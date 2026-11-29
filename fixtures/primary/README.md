@@ -13,14 +13,18 @@ They exist so the parser can be built and tested offline, in CI, without any net
 
 ## Sanitization
 
+- the third-party host and brand are replaced with `source.invalid` / `Primary Source`; the real
+  base URL lives in the on-host environment file, never in the repository;
+- uploader and channel display names replaced with `channelNN`;
+- analytics id, ad-unit account id and stylesheet names replaced with neutral placeholders;
 - session ids replaced with `<redacted>`, and no `Cookie` or `Set-Cookie` headers are kept;
 - the page-issued `dtrToken` value is zeroed (its *shape* is preserved, so the parser can be
   tested against it);
 - the ad-tag callback counter is zeroed;
-- nothing account-specific, because the captures are anonymous: no usernames, no e-mails, no
+- nothing account-specific, because the captures are anonymous: no accounts, no e-mails, no
   membership payload.
 
-The captures keep the site's own public markup unchanged, including Korean titles, so tests
+The captures keep the site's public markup shape unchanged, including Korean titles, so tests
 exercise real HTML and real encoding.
 
 ## Notes for the parser

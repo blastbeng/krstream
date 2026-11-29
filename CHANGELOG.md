@@ -9,6 +9,50 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
+Roadmap step 3: the backend core. The adapter contract, the SQLite schema with additive migrations
+and the primary source parser now exist and are exercised by thirty-six offline tests. There is no
+HTTP server, no poll loop and no container yet — those are step 4.
+
+### Added
+
+- `backend/krstream/`, a standard-library-only core: `htmltree.py` (a small read-only HTML tree on
+  `html.parser`), `models.py` (normalized `ContentItem` and `ResolvedStream`), `adapters/base.py`
+  (the `SourceAdapter` contract with injected `fetch`), `adapters/primary.py` (the parser and the
+  click-time player path) and `db.py` (storage).
+- `backend/krstream/migrations/0001_initial.sql`, applied in file-name order and recorded in
+  `schema_migrations`: `series`, `items`, `adapters`, unique on `(source, source_id)`.
+  `first_seen_at` is written once, `last_seen_at` on every poll, and both the raw relative
+  timestamp and the absolute value derived from it are stored.
+- `backend/krstream/adapters/primary.py` reads the server-rendered grid (title, episode number,
+  thumbnail, date badge, relative upload time, channel), builds the player path at click time and
+  extracts the media URL from the player page. A page whose shape changed raises `SourceGone`
+  instead of returning an empty list.
+- Thirty-six tests in `backend/tests/`: the HTML tree, the grid parser against the committed
+  capture, Korean titles, relative-time variants, the player page, the adapter registry, migration
+  idempotency, a repeated poll that inserts nothing, the novelty query, and a database that
+  survives closing and reopening the file.
+
+### Changed
+
+- The committed captures under `fixtures/primary/2026-11-29/` are now fully sanitized: the
+  third-party host and brand became `source.invalid` / "Primary Source", uploader names became
+  `channelNN`, and the analytics id, ad-unit account id and theme name were neutralized. The
+  capture README documents each replacement.
+
+### Verified
+
+- `ruff check`, `ruff format --check` and `python -m pytest -q` pass (36 tests), and
+  `scripts/check_no_secrets.py --all` passes on the working tree.
+- The same parser was run by hand against the live category pages from the development machine:
+  drama 180 items, variety 180, news 180, movie 60, golf 60, with 44 items stamped same-day
+  ("오늘"); a live player page returned the HLS playlist URL, as the spike reported. Nothing was
+  served from a committed capture, which is what the new regression test asserts.
+- Playback itself is unchanged from the spike: the media host still refuses this network for every
+  path under its media prefix, so the primary adapter remains listing and novelty until that gate is
+  explained.
+
 ## [0.2.0] - 2026-11-29
 
 Roadmap step 2: repository skeleton, continuous integration and the trilingual documentation site.
@@ -81,6 +125,7 @@ service code yet.
   browser with the ad stack reachable, from this network. The listing lane works; the playback
   lane for this source is blocked below the account layer.
 
-[Unreleased]: https://github.com/blastbeng/krstream/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/blastbeng/krstream/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/blastbeng/krstream/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/blastbeng/krstream/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/blastbeng/krstream/releases/tag/v0.1.0

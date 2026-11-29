@@ -1,0 +1,62 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+import krstream
+from krstream.adapters import ADAPTERS, AdapterError, AdapterUnsupported, build_adapters
+from krstream.adapters.primary import PrimaryAdapter
+
+
+def test_runtime_package_never_reads_the_committed_fixtures() -> None:
+    """Fixtures are test inputs only: renaming one must not change what the service serves."""
+    package = Path(krstream.__file__).parent
+    for module in package.rglob("*.py"):
+        assert "fixtures" not in module.read_text(encoding="utf-8"), module
+
+
+def test_registry_knows_the_primary_adapter() -> None:
+    assert set(ADAPTERS) == {"primary"}
+
+
+def test_build_adapters_wires_base_url_and_fetcher() -> None:
+    def fetch(url: str) -> str:  # pragma: no cover - never called here
+        return ""
+
+    built = build_adapters({"primary": "https://source.invalid/"}, fetch, enabled=["primary"])
+    adapter = built["primary"]
+    assert isinstance(adapter, PrimaryAdapter)
+    assert adapter.base_url == "https://source.invalid"
+    assert (
+        adapter.absolute_url("//source.invalid/thumbs/a.jpg")
+        == "https://source.invalid/thumbs/a.jpg"
+    )
+
+
+def test_enabling_an_adapter_without_a_base_url_fails_loudly() -> None:
+    with pytest.raises(AdapterError):
+        build_adapters({}, None, enabled=["primary"])
+
+
+def test_unknown_adapter_name_fails_loudly() -> None:
+    with pytest.raises(AdapterError):
+        build_adapters({"nope": "https://example.invalid"}, None, enabled=["nope"])
+
+
+def test_categories_and_listing_paths() -> None:
+    adapter = PrimaryAdapter("https://source.invalid")
+    assert [category.key for category in adapter.categories()] == [
+        "drama",
+        "variety",
+        "news",
+        "movie",
+        "golf",
+    ]
+    assert adapter.listing_path("movie") == "/cat/movie"
+
+
+def test_search_is_unsupported_until_its_step() -> None:
+    adapter = PrimaryAdapter("https://source.invalid")
+    with pytest.raises(AdapterUnsupported):
+        adapter.search("테이블")

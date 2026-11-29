@@ -1,0 +1,162 @@
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from krstream.adapters.primary import PrimaryAdapter
+from krstream.db import (
+    connect,
+    ensure_adapter,
+    episodes,
+    find_item,
+    list_new,
+    list_series,
+    migrate,
+    record_poll,
+    set_breaker,
+    stats,
+    upsert_items,
+)
+from krstream.models import ContentItem
+
+BASE_URL = "https://source.invalid"
+NOW = datetime(2026, 11, 29, 18, 0, tzinfo=UTC)
+
+
+@pytest.fixture()
+def conn():
+    connection = connect(":memory:")
+    migrate(connection)
+    yield connection
+    connection.close()
+
+
+@pytest.fixture(scope="module")
+def parsed_items(drama_grid: str) -> list[ContentItem]:
+    return PrimaryAdapter(BASE_URL).parse_listing(drama_grid, "drama", now=NOW)
+
+
+def test_migrations_are_additive_and_idempotent(conn) -> None:
+    assert migrate(conn) == []
+    tables = {
+        row["name"] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+    }
+    assert {"series", "items", "adapters", "schema_migrations"} <= tables
+
+
+def test_first_poll_inserts_rows(conn, parsed_items) -> None:
+    summary = upsert_items(conn, parsed_items, now=NOW)
+    assert summary.seen == len(parsed_items) == 180
+    assert summary.new == 180
+    assert stats(conn)["items"] == 180
+    assert stats(conn)["series"] > 1
+
+
+def test_second_poll_creates_no_duplicates(conn, parsed_items) -> None:
+    upsert_items(conn, parsed_items, now=NOW)
+    summary = upsert_items(conn, parsed_items, now=NOW + timedelta(minutes=12))
+    assert summary.new == 0
+    assert summary.updated == 0
+    assert stats(conn)["items"] == 180
+
+
+def test_first_seen_at_is_written_once(conn, parsed_items) -> None:
+    upsert_items(conn, parsed_items, now=NOW)
+    upsert_items(conn, parsed_items, now=NOW + timedelta(minutes=12))
+    row = find_item(conn, "primary", parsed_items[0].source_id)
+    assert row is not None
+    assert row["first_seen_at"] == NOW.replace(microsecond=0).isoformat()
+    item_last_seen = conn.execute(
+        "SELECT last_seen_at FROM items WHERE source = ? AND source_id = ?",
+        ("primary", parsed_items[0].source_id),
+    ).fetchone()
+    assert item_last_seen["last_seen_at"] == (NOW + timedelta(minutes=12)).isoformat()
+
+
+def test_new_feed_only_reports_what_arrived_after_the_cursor(conn, parsed_items) -> None:
+    upsert_items(conn, parsed_items, now=NOW)
+    assert len(list_new(conn, NOW - timedelta(minutes=1))) == 180
+    assert list_new(conn, NOW + timedelta(minutes=1)) == []
+
+    fresh = replace(
+        parsed_items[0],
+        source_id="a999999",
+        title="새 드라마",
+        series_title="새 드라마",
+        episode_no=1,
+        episode_label="1",
+    )
+    upsert_items(conn, [fresh], now=NOW + timedelta(minutes=12))
+    feed = list_new(conn, NOW + timedelta(minutes=1))
+    assert [row["source_id"] for row in feed] == ["a999999"]
+    assert feed[0]["series_title"] == "새 드라마"
+    assert feed[0]["category"] == "drama"
+
+
+def test_changed_metadata_updates_without_touching_first_seen(conn, parsed_items) -> None:
+    upsert_items(conn, parsed_items, now=NOW)
+    changed = replace(parsed_items[0], thumb_url=f"{BASE_URL}/thumbs/20261130/new.jpg")
+    summary = upsert_items(conn, [changed], now=NOW + timedelta(minutes=12))
+    assert summary.updated == 1
+    row = find_item(conn, "primary", changed.source_id)
+    assert row["thumb_url"].endswith("new.jpg")
+    assert row["first_seen_at"] == NOW.isoformat()
+
+
+def test_item_without_published_time_still_lands(conn, parsed_items) -> None:
+    unscheduled = replace(
+        parsed_items[0],
+        source_id="a888888",
+        published_at=None,
+        published_hint=None,
+        date_label=None,
+    )
+    upsert_items(conn, [unscheduled], now=NOW)
+    row = find_item(conn, "primary", "a888888")
+    assert row["published_at"] is None
+    assert row["first_seen_at"] == NOW.isoformat()
+
+
+def test_series_and_episode_queries(conn, parsed_items) -> None:
+    upsert_items(conn, parsed_items, now=NOW)
+    series = list_series(conn, category="drama")
+    assert series and all(row["category"] == "drama" for row in series)
+    assert list_series(conn, category="news") == []
+
+    final_table = [item for item in parsed_items if item.series_title == "파이널 테이블"]
+    rows = episodes(conn, "primary", final_table[0].series_key)
+    numbers = [row["episode_no"] for row in rows]
+    assert numbers == sorted(numbers, reverse=True)
+    assert {11, 12} <= set(numbers)
+    assert episodes(conn, "primary", "missing") == []
+
+
+def test_adapter_registry_state(conn) -> None:
+    ensure_adapter(conn, "primary", enabled=True)
+    ensure_adapter(conn, "primary", enabled=True)
+    record_poll(conn, "primary", ok=True, at=NOW)
+    record_poll(conn, "primary", ok=False, error="HTTP 503", at=NOW + timedelta(minutes=12))
+    rows = stats(conn)["adapters"]
+    assert len(rows) == 1
+    assert rows[0]["last_ok_at"] == NOW.isoformat()
+    assert rows[0]["last_error"] == "HTTP 503"
+    set_breaker(conn, "primary", "open")
+    assert stats(conn)["adapters"][0]["breaker_state"] == "open"
+
+
+def test_database_survives_a_restart(tmp_path, parsed_items) -> None:
+    path = tmp_path / "krstream.sqlite3"
+    first = connect(path)
+    migrate(first)
+    upsert_items(first, parsed_items, now=NOW)
+    first.close()
+
+    second = connect(path)
+    try:
+        assert migrate(second) == []
+        assert stats(second)["items"] == 180
+        assert find_item(second, "primary", parsed_items[0].source_id) is not None
+    finally:
+        second.close()

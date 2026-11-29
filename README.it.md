@@ -92,8 +92,8 @@ Un passo di roadmap per release; la tabella è lo stato reale di `main`.
 | --- | --- | --- |
 | 1 | Spike sulla sorgente primaria, fixture sanificate, report scritto | fatto |
 | 2 | Scheletro del repository, CI, sito di documentazione, README e changelog in en/ko/it | fatto |
-| 3 | Nucleo del backend: interfaccia adapter, database, parser primary sulle fixture | prossimo |
-| 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | pianificato |
+| 3 | Nucleo del backend: interfaccia adapter, database, parser primary sulle fixture | fatto |
+| 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | prossimo |
 | 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | pianificato |
 | 6 | Riproduzione: prima diretta, poi passthrough DRM | pianificato |
 | 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | pianificato |
@@ -108,7 +108,7 @@ un'app di terze parti.
 
 | Adapter | Offre | Stato |
 | --- | --- | --- |
-| `primary` | Categorie, serie, episodi, ricerca, feed novità; caricamenti dello stesso giorno | parser prossimo (3) |
+| `primary` | Categorie, serie, episodi, ricerca, feed novità; caricamenti dello stesso giorno | parser fatto (3) |
 | `viki_api` | Solo browse, ricerca e novità — la riproduzione resta nell'add-on comunitario sul box | pianificato (8) |
 | `secondary` | Sorgenti comunitarie per contenuti coreani ospitati all'estero | pianificato (9) |
 | `kiwidisk` | Interfaccia più stub disabilitato; tier a pagamento, non implementato | parcheggiato (10) |

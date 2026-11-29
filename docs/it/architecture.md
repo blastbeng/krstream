@@ -54,33 +54,46 @@ Ogni sorgente è un modulo che implementa la stessa piccola interfaccia, così l
 polling non conoscono i dettagli di nessuna sorgente:
 
 ```python
-class Adapter(Protocol):
+class SourceAdapter(ABC):
     name: str                     # "primary", "viki_api", "secondary", "kiwidisk"
     enabled: bool                 # gli adapter parcheggiati arrivano disabilitati
 
-    def categories(self) -> list[Category]: ...
-    def list_series(self, category: str | None) -> list[Series]: ...
-    def episodes(self, series_id: str) -> list[Episode]: ...
-    def search(self, query: str) -> list[Series]: ...
-    def resolve(self, item_id: str) -> ResolvedStream: ...
+    def categories(self) -> Sequence[Category]: ...
+    def listing_path(self, category: str) -> str: ...
+
+    def parse_listing(self, html, category, *, now=None) -> list[ContentItem]: ...  # puro
+    def play_path(self, item) -> str: ...
+    def parse_play_page(self, html, item=None) -> ResolvedStream: ...               # puro
+
+    def fetch_listing(self, category) -> list[ContentItem]: ...                     # live
+    def resolve(self, item) -> ResolvedStream: ...                                  # live
 ```
+
+I metodi puri ricevono una pagina già in memoria; quelli live passano da una callable `fetch`
+iniettata. È questa separazione che permette di provare lo stesso parser offline in CI e che impedisce
+a una cattura committata di diventare la risposta a runtime.
 
 `resolve()` restituisce `url`, `headers`, `expires_at`, `is_direct`, `drm` (o `null`) e `subtitles`.
 Un adapter che non sa risolvere restituisce un errore esplicito: mai un URL vecchio, mai una supposizione.
+Il contratto è implementato in `backend/krstream/adapters/base.py`; la sorgente primaria è
+`backend/krstream/adapters/primary.py`.
 
 ## Database
 
-Tre tabelle, solo migrazioni additive:
+Tre tabelle, solo migrazioni additive, applicate in ordine di nome da `backend/krstream/migrations/` e
+registrate in `schema_migrations`:
 
 | Tabella | Colonne principali |
 | --- | --- |
 | `series` | `id`, `source`, `source_id`, `title`, `category`, `poster_url`, `first_seen_at`, `last_seen_at` |
-| `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `published_at`, `page_url`, `first_seen_at`, `last_seen_at`, `payload_hash` |
+| `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `episode_label`, `published_at`, `published_hint`, `page_path`, `data_target`, `thumb_url`, `uploader`, `payload_hash`, `first_seen_at`, `last_seen_at` |
 | `adapters` | `name`, `enabled`, `last_poll_at`, `last_ok_at`, `last_error`, `breaker_state` |
 
 L'unicità è `(source, source_id)` su entrambe le tabelle, quindi un polling ripetuto è un upsert e non
 può duplicare righe. `first_seen_at` viene scritto una volta e mai aggiornato: è ciò che rende
-significativo `/v1/new?since=`, anche quando la sorgente non pubblica date.
+significativo `/v1/new?since=`, anche quando la sorgente non pubblica date. La sorgente pubblica orari
+relativi ("4 시간 전"): li salviamo accanto al valore assoluto che ne ricaviamo, così un cambio nel
+parsing si vede invece di passare in silenzio.
 
 ## Cortesia verso le sorgenti
 

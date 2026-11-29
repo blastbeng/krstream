@@ -53,33 +53,45 @@ sequenceDiagram
 못합니다.
 
 ```python
-class Adapter(Protocol):
+class SourceAdapter(ABC):
     name: str                     # "primary", "viki_api", "secondary", "kiwidisk"
     enabled: bool                 # 보류 어댑터는 비활성으로 배포
 
-    def categories(self) -> list[Category]: ...
-    def list_series(self, category: str | None) -> list[Series]: ...
-    def episodes(self, series_id: str) -> list[Episode]: ...
-    def search(self, query: str) -> list[Series]: ...
-    def resolve(self, item_id: str) -> ResolvedStream: ...
+    def categories(self) -> Sequence[Category]: ...
+    def listing_path(self, category: str) -> str: ...
+
+    def parse_listing(self, html, category, *, now=None) -> list[ContentItem]: ...  # 순수
+    def play_path(self, item) -> str: ...
+    def parse_play_page(self, html, item=None) -> ResolvedStream: ...               # 순수
+
+    def fetch_listing(self, category) -> list[ContentItem]: ...                     # 라이브
+    def resolve(self, item) -> ResolvedStream: ...                                  # 라이브
 ```
+
+순수 메서드는 이미 메모리에 있는 페이지를 받고, 라이브 메서드는 주입된 `fetch` 호출을 씁니다. 이
+분리가 CI에서 오프라인으로 같은 파서를 검증하는 이유이며, 커밋된 캡처가 런타임 응답이 될 수 없는
+이유입니다.
 
 `resolve()`는 `url`, `headers`, `expires_at`, `is_direct`, `drm`(없으면 `null`), `subtitles`를
 반환합니다. 해석할 수 없는 어댑터는 명시적 오류를 반환합니다. 낡은 URL도, 추측도 반환하지 않습니다.
+계약은 `backend/krstream/adapters/base.py`에, 기본 소스는 `backend/krstream/adapters/primary.py`에
+구현되어 있습니다.
 
 ## 데이터베이스
 
-테이블 세 개, 추가만 하는 마이그레이션:
+테이블 세 개, 추가만 하는 마이그레이션. `backend/krstream/migrations/`의 파일을 이름 순으로 적용하고
+`schema_migrations`에 기록합니다:
 
 | 테이블 | 주요 컬럼 |
 | --- | --- |
 | `series` | `id`, `source`, `source_id`, `title`, `category`, `poster_url`, `first_seen_at`, `last_seen_at` |
-| `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `published_at`, `page_url`, `first_seen_at`, `last_seen_at`, `payload_hash` |
+| `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `episode_label`, `published_at`, `published_hint`, `page_path`, `data_target`, `thumb_url`, `uploader`, `payload_hash`, `first_seen_at`, `last_seen_at` |
 | `adapters` | `name`, `enabled`, `last_poll_at`, `last_ok_at`, `last_error`, `breaker_state` |
 
 두 테이블 모두 `(source, source_id)`가 유일 키이므로 같은 폴링이 반복되어도 upsert가 되고 행이
 중복되지 않습니다. `first_seen_at`은 한 번 쓰고 절대 갱신하지 않습니다. 소스가 날짜를 주지 않아도
-`/v1/new?since=`를 의미 있게 만드는 값입니다.
+`/v1/new?since=`를 의미 있게 만드는 값입니다. 소스는 상대 시각("4 시간 전")을 주므로, 그 원문과
+우리가 계산한 절대 시각을 함께 저장합니다. 파싱이 바뀌면 조용히 넘어가지 않고 드러납니다.
 
 ## 예의
 

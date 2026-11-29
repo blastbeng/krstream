@@ -1,0 +1,224 @@
+"""Primary source adapter: a YouPHPTube v7.8 instance with same-day Korean uploads.
+
+Everything here is derived from the captures committed under the test tree and from the spike
+report in ``docs/en/spike-primary-source.md``. The parser is pure: it takes HTML that is already in
+memory and returns normalized items, so it can be tested offline and cannot silently fall back to a
+stored page at runtime.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+from urllib.parse import quote
+
+from krstream.adapters.base import AdapterError, SourceAdapter, SourceGone
+from krstream.htmltree import Node, parse_html
+from krstream.models import Category, ContentItem, ResolvedStream
+
+SOURCE = "primary"
+
+CATEGORIES: tuple[Category, ...] = (
+    Category("drama", "드라마"),
+    Category("variety", "예능"),
+    Category("news", "뉴스"),
+    Category("movie", "영화"),
+    Category("golf", "골프"),
+)
+
+# Relative timestamps the grid renders in Korean, e.g. "4 시간 전".
+_RELATIVE = re.compile(r"^(\d+)\s*(분|시간|일|주|달|개월|년)\s*전$")
+_MEDIA_SOURCE = re.compile(r"<source[^>]+src=\"(?P<url>[^\"]+)\"", re.IGNORECASE)
+_MEDIA_ID = re.compile(r"var\s+mediaId\s*=\s*\"(?P<id>[^\"]*)\"")
+_NOT_FOUND_THUMB = "notfoundThumbs"
+
+_RELATIVE_UNITS = {
+    "분": timedelta(minutes=1),
+    "시간": timedelta(hours=1),
+    "일": timedelta(days=1),
+    "주": timedelta(weeks=1),
+    "달": timedelta(days=30),
+    "개월": timedelta(days=30),
+    "년": timedelta(days=365),
+}
+
+_SAME_DAY_LABELS = {"오늘", "방금"}
+_YESTERDAY_LABELS = {"어제"}
+
+
+def parse_relative_time(hint: str | None, now: datetime) -> datetime | None:
+    """Turn a Korean relative timestamp into an absolute one, or ``None`` when it is unreadable."""
+    if not hint:
+        return None
+    text = " ".join(hint.split())
+    if text in _SAME_DAY_LABELS:
+        return now
+    if text in _YESTERDAY_LABELS:
+        return now - timedelta(days=1)
+    match = _RELATIVE.match(text)
+    if match is None:
+        return None
+    amount, unit = int(match.group(1)), match.group(2)
+    return now - amount * _RELATIVE_UNITS[unit]
+
+
+def _text_without(node: Node, excluded: Node) -> str:
+    """Text of ``node`` with the subtree of ``excluded`` left out."""
+    parts: list[str] = []
+    for child in node.children:
+        if child is excluded:
+            continue
+        parts.append(child if isinstance(child, str) else child.text())
+    return "".join(parts)
+
+
+def _absolute(base_url: str, url: str | None) -> str | None:
+    if not url:
+        return None
+    if url.startswith("//"):
+        return f"https:{url}"
+    if url.startswith("/"):
+        return f"{base_url}{url}"
+    return url
+
+
+class PrimaryAdapter(SourceAdapter):
+    name = SOURCE
+    enabled = True
+    categories_order = CATEGORIES
+
+    def __init__(self, base_url: str, fetch=None) -> None:
+        super().__init__(base_url, fetch)
+
+    def categories(self) -> Sequence[Category]:
+        return CATEGORIES
+
+    def listing_path(self, category: str) -> str:
+        if category not in {entry.key for entry in CATEGORIES}:
+            raise AdapterError(f"{self.name}: unknown category {category!r}")
+        return f"/cat/{category}"
+
+    def play_path(self, item: ContentItem) -> str:
+        if not item.data_target:
+            raise SourceGone(f"{self.name}: item {item.source_id} has no navigation key")
+        query = (
+            f"v={quote(item.source_id, safe='')}"
+            f"&title={quote(item.title, safe='')}"
+            f"&data={quote(item.data_target, safe='')}"
+        )
+        return f"/view/PLAY.php?{query}"
+
+    # -- parsing ------------------------------------------------------------
+
+    def parse_listing(
+        self,
+        html: str,
+        category: str,
+        *,
+        now: datetime | None = None,
+    ) -> list[ContentItem]:
+        reference = now or datetime.now(UTC)
+        root = parse_html(html)
+        cards = root.find_all("div", cls="galleryVideo")
+        if not cards:
+            raise SourceGone(f"{self.name}: no video cards on the {category} listing")
+
+        items: dict[str, ContentItem] = {}
+        for card in cards:
+            item = self._parse_card(card, category, reference)
+            if item is not None and item.source_id not in items:
+                items[item.source_id] = item
+
+        if not items:
+            raise SourceGone(f"{self.name}: cards present but none carried a video id")
+        return list(items.values())
+
+    def _parse_card(
+        self,
+        card: Node,
+        category: str,
+        now: datetime,
+    ) -> ContentItem | None:
+        anchors = [node for node in card.find_all("a") if node.attr("videos_id")]
+        if not anchors:
+            return None
+        anchor = anchors[0]
+        source_id = anchor.attr("videos_id")
+        data_target = anchor.attr("data-target")
+
+        heading = card.find("h2")
+        series_title = anchor.attr("title") or (heading.clean_text() if heading else "")
+        episode_label = None
+        episode_no = None
+        if heading is not None:
+            episode_node = heading.find("span")
+            if episode_node is not None:
+                episode_label = episode_node.clean_text() or None
+                series_title = (
+                    " ".join(_text_without(heading, episode_node).split()) or series_title
+                )
+                if episode_label and episode_label.isdigit():
+                    episode_no = int(episode_label)
+        if not series_title:
+            return None
+
+        published_hint = self._icon_text(card, "fa-clock-o")
+        date_label = None
+        badge = card.find("span", cls="duration")
+        if badge is not None:
+            date_label = badge.clean_text() or None
+        published_at = parse_relative_time(published_hint, now)
+        if published_at is None and date_label in _SAME_DAY_LABELS | _YESTERDAY_LABELS:
+            published_at = parse_relative_time(date_label, now)
+
+        return ContentItem(
+            source=self.name,
+            source_id=source_id,
+            title=series_title,
+            series_title=series_title,
+            category=category,
+            page_path=f"/video/{quote(data_target, safe='')}",
+            data_target=data_target,
+            episode_no=episode_no,
+            episode_label=episode_label,
+            thumb_url=self._thumb_url(card),
+            date_label=date_label,
+            published_hint=published_hint,
+            published_at=published_at,
+            uploader=self._icon_text(card, "fa-user"),
+        )
+
+    def _thumb_url(self, card: Node) -> str | None:
+        for image in card.find_all("img"):
+            candidate = image.attr("data-src") or image.attr("src")
+            if not candidate or _NOT_FOUND_THUMB in candidate:
+                continue
+            return _absolute(self.base_url, candidate)
+        return None
+
+    @staticmethod
+    def _icon_text(card: Node, icon_class: str) -> str | None:
+        """Text that sits next to an icon, e.g. ``4 시간 전`` after the clock glyph."""
+        for icon in card.find_all("i"):
+            if icon_class not in icon.classes or icon.parent is None:
+                continue
+            text = icon.parent.clean_text()
+            if text:
+                return text
+        return None
+
+    def parse_play_page(self, html: str, item: ContentItem | None = None) -> ResolvedStream:
+        match = _MEDIA_SOURCE.search(html)
+        if match is None:
+            media_id = _MEDIA_ID.search(html)
+            detail = f" for media {media_id.group('id')}" if media_id else ""
+            raise SourceGone(f"{self.name}: player page carries no media source{detail}")
+        url = match.group("url")
+        return ResolvedStream(
+            url=url,
+            headers={},
+            expires_at=None,
+            is_direct=True,
+            drm=None,
+        )

@@ -92,8 +92,8 @@ One roadmap step per release; this table is the honest state of `main`.
 | --- | --- | --- |
 | 1 | Spike on the primary source, sanitized fixtures, written report | done |
 | 2 | Repository skeleton, CI, docs site, README and changelog in en/ko/it | done |
-| 3 | Backend core: adapter interface, database, primary parser on fixtures | next |
-| 4 | Poll loop, `/v1` API, token, health, compose file, `deploy.sh` | planned |
+| 3 | Backend core: adapter interface, database, primary parser on fixtures | done |
+| 4 | Poll loop, `/v1` API, token, health, compose file, `deploy.sh` | next |
 | 5 | Kodi add-on skeleton: settings, menus, live list from the API | planned |
 | 6 | Playback: direct first, then DRM passthrough | planned |
 | 7 | Search, new-feed cursor, Korean and Italian strings | planned |
@@ -107,7 +107,7 @@ the architecture diagram instead, and no capture of a third-party site or app is
 
 | Adapter | Provides | State |
 | --- | --- | --- |
-| `primary` | Categories, series, episodes, search, novelty feed; same-day uploads | parser next (step 3) |
+| `primary` | Categories, series, episodes, search, novelty feed; same-day uploads | parser done (step 3) |
 | `viki_api` | Browse, search, new releases only — playback stays in the community add-on on the box | planned (step 8) |
 | `secondary` | Community sources for Korean content hosted abroad | planned (step 9) |
 | `kiwidisk` | Interface plus a disabled stub; paid tier, not implemented | parked (step 10) |

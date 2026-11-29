@@ -9,6 +9,45 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
+로드맵 3단계: 백엔드 코어. 어댑터 계약, 추가만 하는 마이그레이션이 있는 SQLite 스키마, primary 소스
+파서가 생겼고 오프라인 테스트 36개로 검증합니다. HTTP 서버, 폴링 루프, 컨테이너는 아직 없습니다.
+4단계에서 나옵니다.
+
+### 추가
+
+- 표준 라이브러리만 쓰는 `backend/krstream/` 코어: `htmltree.py`(`html.parser` 위의 작은 읽기 전용
+  HTML 트리), `models.py`(정규화된 `ContentItem`, `ResolvedStream`), `adapters/base.py`(`fetch`를
+  주입받는 `SourceAdapter` 계약), `adapters/primary.py`(파서와 클릭 시점 플레이어 경로), `db.py`(저장).
+- `backend/krstream/migrations/0001_initial.sql`. 파일 이름 순으로 적용하고 `schema_migrations`에
+  기록합니다. 테이블은 `series`, `items`, `adapters`이고 `(source, source_id)`가 유일 키입니다.
+  `first_seen_at`은 한 번만, `last_seen_at`은 폴링마다 쓰며, 상대 시각 원문과 계산된 절대 시각을
+  함께 저장합니다.
+- `backend/krstream/adapters/primary.py`는 서버가 렌더링한 그리드(제목, 에피소드 번호, 썸네일, 날짜
+  배지, 상대 업로드 시각, 채널)를 읽고, 클릭 시점에 플레이어 경로를 만들며, 플레이어 페이지에서 미디어
+  URL을 추출합니다. 페이지 구조가 바뀌면 빈 목록 대신 `SourceGone`을 던집니다.
+- `backend/tests/`의 테스트 36개: HTML 트리, 커밋된 캡처에 대한 그리드 파서, 한국어 제목, 상대 시각
+  변형, 플레이어 페이지, 어댑터 레지스트리, 마이그레이션 멱등성, 아무것도 넣지 않는 반복 폴링, 새 항목
+  쿼리, 파일을 닫았다 다시 열어도 남는 데이터.
+
+### 변경
+
+- `fixtures/primary/2026-11-29/`의 커밋된 캡처를 완전히 정리했습니다. 제3자 호스트와 브랜드는
+  `source.invalid` / "Primary Source", 업로더 이름은 `channelNN`, 분석 ID·광고 단위 계정 ID·테마
+  이름은 중립 값으로 바꿨습니다. 교체 내역은 캡처 README에 기록했습니다.
+
+### 검증
+
+- `ruff check`, `ruff format --check`, `python -m pytest -q`(36개) 통과,
+  `scripts/check_no_secrets.py --all`도 작업 트리에서 통과합니다.
+- 같은 파서를 개발 머신에서 실제 카테고리 페이지에 직접 실행했습니다. 드라마 180, 예능 180, 뉴스 180,
+  영화 60, 골프 60개 항목, 그중 44개가 당일("오늘") 표시였습니다. 실제 플레이어 페이지는 스파이크
+  보고와 같이 HLS 재생목록 URL을 돌려주었습니다. 커밋된 캡처가 응답한 경우는 없으며, 새 회귀 테스트가
+  이를 보장합니다.
+- 재생 자체는 스파이크 이후 달라지지 않았습니다. 미디어 호스트는 이 네트워크에 대해 미디어 경로 전체를
+  여전히 거부합니다. 그래서 primary 어댑터는 그 관문이 설명될 때까지 목록·새 항목 레인에 머뭅니다.
+
 ## [0.2.0] - 2026-11-29
 
 로드맵 2단계: 저장소 뼈대, 지속적 통합, 3개 언어 문서 사이트. 런타임 코드는 아직 없습니다. 백엔드는
@@ -70,6 +109,7 @@
 - CDN은 `/A/` 아래 모든 경로를 우리 네트워크에서 거부합니다. 평범한 클라이언트도, 광고 스택이 닿는 실제
   브라우저도 마찬가지입니다. 목록 레인은 동작하고, 이 소스의 재생 레인은 계정 계층 아래에서 막혀 있습니다.
 
-[Unreleased]: https://github.com/blastbeng/krstream/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/blastbeng/krstream/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/blastbeng/krstream/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/blastbeng/krstream/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/blastbeng/krstream/releases/tag/v0.1.0

@@ -54,33 +54,46 @@ Every source is a module implementing the same small interface, so the API and t
 learn source-specific details:
 
 ```python
-class Adapter(Protocol):
+class SourceAdapter(ABC):
     name: str                     # "primary", "viki_api", "secondary", "kiwidisk"
     enabled: bool                 # parked adapters ship disabled
 
-    def categories(self) -> list[Category]: ...
-    def list_series(self, category: str | None) -> list[Series]: ...
-    def episodes(self, series_id: str) -> list[Episode]: ...
-    def search(self, query: str) -> list[Series]: ...
-    def resolve(self, item_id: str) -> ResolvedStream: ...
+    def categories(self) -> Sequence[Category]: ...
+    def listing_path(self, category: str) -> str: ...
+
+    def parse_listing(self, html, category, *, now=None) -> list[ContentItem]: ...  # pure
+    def play_path(self, item) -> str: ...
+    def parse_play_page(self, html, item=None) -> ResolvedStream: ...               # pure
+
+    def fetch_listing(self, category) -> list[ContentItem]: ...                     # live
+    def resolve(self, item) -> ResolvedStream: ...                                  # live
 ```
 
+The pure methods take a page that is already in memory; the live ones go through an injected
+`fetch` callable. That split is why the same parser is exercised offline in CI and why a committed
+capture can never become the answer at runtime.
+
 `resolve()` returns `url`, `headers`, `expires_at`, `is_direct`, `drm` (or `null`) and `subtitles`.
-An adapter that cannot resolve returns an explicit error, never a stale URL and never a guess.
+An adapter that cannot resolve returns an explicit error, never a stale URL and never a guess. The
+contract is implemented in `backend/krstream/adapters/base.py`; the primary source is
+`backend/krstream/adapters/primary.py`.
 
 ## Database
 
-Three tables, additive migrations only:
+Three tables, additive migrations only, applied in file-name order from
+`backend/krstream/migrations/` and recorded in `schema_migrations`:
 
 | Table | Key columns |
 | --- | --- |
 | `series` | `id`, `source`, `source_id`, `title`, `category`, `poster_url`, `first_seen_at`, `last_seen_at` |
-| `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `published_at`, `page_url`, `first_seen_at`, `last_seen_at`, `payload_hash` |
+| `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `episode_label`, `published_at`, `published_hint`, `page_path`, `data_target`, `thumb_url`, `uploader`, `payload_hash`, `first_seen_at`, `last_seen_at` |
 | `adapters` | `name`, `enabled`, `last_poll_at`, `last_ok_at`, `last_error`, `breaker_state` |
 
 Uniqueness is `(source, source_id)` on both tables, so a repeated poll is an upsert and cannot
 duplicate rows. `first_seen_at` is written once and never updated: it is what makes
-`/v1/new?since=` meaningful, even when the source itself does not publish a date.
+`/v1/new?since=` meaningful, even when the source itself does not publish a date. The source
+publishes relative times ("4 시간 전"), which are stored next to the absolute value we derived from
+them, so a parsing change is visible instead of silent.
 
 ## Politeness
 

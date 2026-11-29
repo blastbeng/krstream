@@ -1,0 +1,378 @@
+"""SQLite storage: schema migrations, the upsert the poll loop uses, and the queries behind the API.
+
+One file, no ORM, additive migrations only. Everything a restart needs lives in here, so the whole
+catalogue can be rebuilt by polling again.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from krstream.models import ContentItem
+
+MIGRATIONS_DIR = Path(__file__).with_name("migrations")
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def iso(moment: datetime) -> str:
+    """UTC ISO-8601 with a fixed shape, so string comparison in SQL is chronological."""
+    return moment.astimezone(UTC).replace(microsecond=0).isoformat()
+
+
+def parse_iso(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+@dataclass(frozen=True, slots=True)
+class UpsertSummary:
+    seen: int = 0
+    new: int = 0
+    updated: int = 0
+
+
+def connect(path: str | Path) -> sqlite3.Connection:
+    if str(path) != ":memory:":
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 5000")
+    return conn
+
+
+def migrate(conn: sqlite3.Connection, migrations_dir: Path = MIGRATIONS_DIR) -> list[int]:
+    """Apply every migration that has not run yet, in file-name order."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+            version    INTEGER PRIMARY KEY,
+            name       TEXT NOT NULL,
+            applied_at TEXT NOT NULL
+        )
+        """
+    )
+    applied = {row["version"] for row in conn.execute("SELECT version FROM schema_migrations")}
+    ran: list[int] = []
+    for path in sorted(migrations_dir.glob("*.sql")):
+        try:
+            version = int(path.name.split("_", 1)[0])
+        except ValueError as error:  # pragma: no cover - a broken filename is a developer mistake
+            raise ValueError(f"migration {path.name} does not start with a number") from error
+        if version in applied:
+            continue
+        with conn:
+            conn.executescript(path.read_text(encoding="utf-8"))
+            conn.execute(
+                "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                (version, path.name, iso(utcnow())),
+            )
+        ran.append(version)
+    return ran
+
+
+def ensure_adapter(conn: sqlite3.Connection, name: str, *, enabled: bool = True) -> None:
+    with conn:
+        conn.execute(
+            """
+            INSERT INTO adapters (name, enabled) VALUES (?, ?)
+            ON CONFLICT (name) DO UPDATE SET enabled = excluded.enabled
+            """,
+            (name, 1 if enabled else 0),
+        )
+
+
+def record_poll(
+    conn: sqlite3.Connection,
+    name: str,
+    *,
+    ok: bool,
+    error: str | None = None,
+    at: datetime | None = None,
+) -> None:
+    moment = iso(at or utcnow())
+    with conn:
+        conn.execute(
+            """
+            INSERT INTO adapters (name, last_poll_at, last_ok_at, last_error)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT (name) DO UPDATE SET
+                last_poll_at = excluded.last_poll_at,
+                last_ok_at = COALESCE(excluded.last_ok_at, adapters.last_ok_at),
+                last_error = excluded.last_error
+            """,
+            (name, moment, moment if ok else None, error),
+        )
+
+
+def set_breaker(conn: sqlite3.Connection, name: str, state: str) -> None:
+    with conn:
+        conn.execute("UPDATE adapters SET breaker_state = ? WHERE name = ?", (state, name))
+
+
+def payload_hash(item: ContentItem) -> str:
+    payload = json.dumps(
+        {
+            "title": item.title,
+            "series": item.series_title,
+            "episode": item.episode_label,
+            "thumb": item.thumb_url,
+            "published_hint": item.published_hint,
+            "category": item.category,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+    )
+    return hashlib.sha1(payload.encode()).hexdigest()
+
+
+def upsert_items(
+    conn: sqlite3.Connection,
+    items: Iterable[ContentItem],
+    *,
+    now: datetime | None = None,
+) -> UpsertSummary:
+    """Store one parsed page. A repeat of the same page changes nothing but ``last_seen_at``."""
+    moment = iso(now or utcnow())
+    seen = new = updated = 0
+    with conn:
+        for item in items:
+            seen += 1
+            existing_series = conn.execute(
+                "SELECT id FROM series WHERE source = ? AND source_id = ?",
+                (item.source, item.series_key),
+            ).fetchone()
+            if existing_series is None:
+                conn.execute(
+                    """
+                    INSERT INTO series
+                        (source, source_id, title, category, poster_url, first_seen_at, last_seen_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        item.source,
+                        item.series_key,
+                        item.series_title,
+                        item.category,
+                        item.thumb_url,
+                        moment,
+                        moment,
+                    ),
+                )
+                series_id = conn.execute(
+                    "SELECT id FROM series WHERE source = ? AND source_id = ?",
+                    (item.source, item.series_key),
+                ).fetchone()["id"]
+            else:
+                series_id = existing_series["id"]
+                conn.execute(
+                    """
+                    UPDATE series SET
+                        title = ?,
+                        category = ?,
+                        poster_url = COALESCE(?, poster_url),
+                        last_seen_at = ?
+                    WHERE id = ?
+                    """,
+                    (item.series_title, item.category, item.thumb_url, moment, series_id),
+                )
+
+            existing_item = conn.execute(
+                "SELECT payload_hash FROM items WHERE source = ? AND source_id = ?",
+                (item.source, item.source_id),
+            ).fetchone()
+            digest = payload_hash(item)
+            if existing_item is None:
+                new += 1
+                conn.execute(
+                    """
+                    INSERT INTO items
+                        (source, source_id, series_id, title, episode_no, episode_label,
+                         published_at, published_hint, page_path, data_target, thumb_url, uploader,
+                         payload_hash, first_seen_at, last_seen_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        item.source,
+                        item.source_id,
+                        series_id,
+                        item.title,
+                        item.episode_no,
+                        item.episode_label,
+                        iso(item.published_at) if item.published_at else None,
+                        item.published_hint,
+                        item.page_path,
+                        item.data_target,
+                        item.thumb_url,
+                        item.uploader,
+                        digest,
+                        moment,
+                        moment,
+                    ),
+                )
+            else:
+                if existing_item["payload_hash"] != digest:
+                    updated += 1
+                conn.execute(
+                    """
+                    UPDATE items SET
+                        series_id = ?,
+                        title = ?,
+                        episode_no = ?,
+                        episode_label = ?,
+                        published_at = ?,
+                        published_hint = ?,
+                        page_path = ?,
+                        data_target = ?,
+                        thumb_url = ?,
+                        uploader = ?,
+                        payload_hash = ?,
+                        last_seen_at = ?
+                    WHERE source = ? AND source_id = ?
+                    """,
+                    (
+                        series_id,
+                        item.title,
+                        item.episode_no,
+                        item.episode_label,
+                        iso(item.published_at) if item.published_at else None,
+                        item.published_hint,
+                        item.page_path,
+                        item.data_target,
+                        item.thumb_url,
+                        item.uploader,
+                        digest,
+                        moment,
+                        item.source,
+                        item.source_id,
+                    ),
+                )
+    return UpsertSummary(seen=seen, new=new, updated=updated)
+
+
+NEW_FEED_SQL = """
+    SELECT i.id, i.source, i.source_id, i.title, i.episode_no, i.episode_label,
+           i.published_at, i.published_hint, i.first_seen_at, i.last_seen_at,
+           i.thumb_url, i.page_path,
+           s.source_id AS series_id, s.title AS series_title, s.category
+    FROM items AS i
+    JOIN series AS s ON s.id = i.series_id
+    WHERE i.first_seen_at > ?
+"""
+
+
+def list_new(
+    conn: sqlite3.Connection,
+    since: datetime,
+    *,
+    source: str | None = None,
+    limit: int = 200,
+) -> list[dict]:
+    """Items first seen after ``since``, newest first: the novelty feed."""
+    sql = NEW_FEED_SQL
+    params: list[object] = [iso(since)]
+    if source:
+        sql += " AND i.source = ?"
+        params.append(source)
+    sql += " ORDER BY i.first_seen_at DESC, i.id DESC LIMIT ?"
+    params.append(limit)
+    return [dict(row) for row in conn.execute(sql, params)]
+
+
+def find_item(conn: sqlite3.Connection, source: str, source_id: str) -> dict | None:
+    row = conn.execute(
+        """
+        SELECT i.id, i.source, i.source_id, i.title, i.episode_no, i.episode_label,
+               i.published_at, i.published_hint, i.first_seen_at, i.thumb_url, i.page_path,
+               i.data_target, s.source_id AS series_id, s.title AS series_title, s.category
+        FROM items AS i
+        JOIN series AS s ON s.id = i.series_id
+        WHERE i.source = ? AND i.source_id = ?
+        """,
+        (source, source_id),
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
+def stats(conn: sqlite3.Connection) -> dict:
+    def scalar(sql: str) -> int:
+        return int(conn.execute(sql).fetchone()[0])
+
+    per_source = [
+        dict(row)
+        for row in conn.execute(
+            """
+            SELECT source, COUNT(*) AS items,
+                   COUNT(DISTINCT series_id) AS series,
+                   MAX(first_seen_at) AS newest
+            FROM items GROUP BY source ORDER BY source
+            """
+        )
+    ]
+    adapters = [dict(row) for row in conn.execute("SELECT * FROM adapters ORDER BY name")]
+    newest = conn.execute("SELECT MAX(first_seen_at) FROM items").fetchone()[0]
+    return {
+        "items": scalar("SELECT COUNT(*) FROM items"),
+        "series": scalar("SELECT COUNT(*) FROM series"),
+        "newest_first_seen": newest,
+        "sources": per_source,
+        "adapters": adapters,
+    }
+
+
+def list_series(
+    conn: sqlite3.Connection,
+    *,
+    category: str | None = None,
+    source: str | None = None,
+    limit: int = 200,
+) -> list[dict]:
+    sql = """
+        SELECT s.source, s.source_id, s.title, s.category, s.poster_url,
+               s.first_seen_at, s.last_seen_at, COUNT(i.id) AS episodes
+        FROM series AS s
+        LEFT JOIN items AS i ON i.series_id = s.id
+    """
+    clauses: list[str] = []
+    params: list[object] = []
+    if category:
+        clauses.append("s.category = ?")
+        params.append(category)
+    if source:
+        clauses.append("s.source = ?")
+        params.append(source)
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    sql += " GROUP BY s.id ORDER BY s.last_seen_at DESC LIMIT ?"
+    params.append(limit)
+    return [dict(row) for row in conn.execute(sql, params)]
+
+
+def episodes(conn: sqlite3.Connection, source: str, series_source_id: str) -> list[dict]:
+    series_row = conn.execute(
+        "SELECT id, title FROM series WHERE source = ? AND source_id = ?",
+        (source, series_source_id),
+    ).fetchone()
+    if series_row is None:
+        return []
+    rows: Sequence[sqlite3.Row] = conn.execute(
+        """
+        SELECT i.source, i.source_id, i.title, i.episode_no, i.episode_label, i.published_at,
+               i.published_hint, i.first_seen_at, i.thumb_url, i.page_path
+        FROM items AS i
+        WHERE i.series_id = ?
+        ORDER BY COALESCE(i.episode_no, 0) DESC, i.first_seen_at DESC
+        """,
+        (series_row["id"],),
+    ).fetchall()
+    return [dict(row) for row in rows]

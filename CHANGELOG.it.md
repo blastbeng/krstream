@@ -9,6 +9,51 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
+Passo 3 della roadmap: il nucleo del backend. Esistono il contratto degli adapter, lo schema SQLite con
+migrazioni additive e il parser della sorgente primaria, coperti da trentasei test offline. Non ci sono
+ancora server HTTP, ciclo di polling né container: arrivano con il passo 4.
+
+### Aggiunto
+
+- `backend/krstream/`, un nucleo con sola libreria standard: `htmltree.py` (un piccolo albero HTML in
+  sola lettura su `html.parser`), `models.py` (`ContentItem` e `ResolvedStream` normalizzati),
+  `adapters/base.py` (il contratto `SourceAdapter` con `fetch` iniettata), `adapters/primary.py` (il
+  parser e il percorso del player al momento del click) e `db.py` (persistenza).
+- `backend/krstream/migrations/0001_initial.sql`, applicata in ordine di nome e registrata in
+  `schema_migrations`: `series`, `items`, `adapters`, uniche su `(source, source_id)`.
+  `first_seen_at` viene scritto una volta, `last_seen_at` a ogni polling, e vengono salvati sia
+  l'orario relativo originale sia il valore assoluto che ne deriva.
+- `backend/krstream/adapters/primary.py` legge la griglia renderizzata dal server (titolo, numero
+  dell'episodio, miniatura, data, orario relativo di caricamento, canale), costruisce il percorso del
+  player al click ed estrae l'URL del media dalla pagina del player. Se la pagina cambia forma solleva
+  `SourceGone` invece di restituire una lista vuota.
+- Trentasei test in `backend/tests/`: l'albero HTML, il parser della griglia sulla cattura committata,
+  i titoli coreani, le varianti di orario relativo, la pagina del player, il registro degli adapter,
+  l'idempotenza delle migrazioni, un polling ripetuto che non inserisce nulla, la query delle novità e
+  un database che sopravvive alla chiusura e riapertura del file.
+
+### Modificato
+
+- Le catture committate in `fixtures/primary/2026-11-29/` sono ora completamente sanificate: host e
+  marchio della terza parte sono diventati `source.invalid` / "Primary Source", i nomi dei caricatori
+  `channelNN`, e l'id analytics, l'account delle unit pubblicitarie e il nome del tema sono stati
+  neutralizzati. Il README delle catture documenta ogni sostituzione.
+
+### Verificato
+
+- `ruff check`, `ruff format --check` e `python -m pytest -q` (36 test) passano, e
+  `scripts/check_no_secrets.py --all` passa sull'albero di lavoro.
+- Lo stesso parser è stato eseguito a mano sulle pagine di categoria reali dalla macchina di sviluppo:
+  drama 180 elementi, variety 180, news 180, movie 60, golf 60, con 44 elementi marcati dello stesso
+  giorno ("오늘"); una pagina player reale ha restituito l'URL della playlist HLS, come riportato nello
+  spike. Nulla è stato servito da una cattura committata, ed è ciò che il nuovo test di regressione
+  verifica.
+- La riproduzione è invariata rispetto allo spike: l'host dei media rifiuta ancora questa rete per ogni
+  percorso sotto il suo prefisso, quindi l'adapter primary resta su elenco e novità finché quel
+  blocco non sarà spiegato.
+
 ## [0.2.0] - 2026-11-29
 
 Passo 2 della roadmap: scheletro del repository, integrazione continua e sito di documentazione in tre
@@ -79,6 +124,7 @@ codice del servizio.
   browser reale con lo stack pubblicitario raggiungibile, da questa rete. La corsia elenco funziona; la
   corsia di riproduzione di questa sorgente è bloccata sotto il livello dell'account.
 
-[Unreleased]: https://github.com/blastbeng/krstream/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/blastbeng/krstream/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/blastbeng/krstream/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/blastbeng/krstream/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/blastbeng/krstream/releases/tag/v0.1.0
