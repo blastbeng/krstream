@@ -9,6 +9,51 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-29
+
+Passo 5 della roadmap: l'add-on Kodi. `plugin.video.krstream` è un client sottile per l'API `/v1` —
+impostazioni, menu, elenchi dal vivo, ricerca e cursore delle novità — impacchettato in un unico zip
+installabile su Kodi 21 per LibreELEC e Android. La riproduzione (prima diretta, poi passthrough DRM)
+è il passo 6.
+
+### Aggiunto
+
+- `addon/plugin.video.krstream/`: metadati (`xbmc.python 3.0.0`, `script.module.requests`),
+  impostazioni Kodi 21 (`backend_url`, `api_token`, `cache_ttl`, `page_size`), stringhe en_gb / ko_kr
+  / it_it, icona e un `default.py` che mette `resources/lib` in `sys.path`.
+- `resources/lib/krstream/api.py`: un client HTTP con cache TTL, un token che non finisce mai nei log
+  e tipi di errore (`not-configured`, `unreachable`, `unauthorized`, `busy`, `http`, `bad-response`)
+  mappati su messaggi localizzati.
+- `resources/lib/krstream/plugin.py`: routing per feed novità, categorie, serie, episodi, ricerca,
+  sorgenti, impostazioni e play. Gli stream `is_direct` passano a Kodi con le loro intestazioni; una
+  risposta DRM viene rifiutata con un messaggio esplicito fino al passo 6.
+- `resources/lib/krstream/state.py` e `views.py`: il cursore "novità dall'ultima visita" nel profilo
+  dell'add-on e la mappatura pura delle righe, testabile senza Kodi.
+- `addon/tests/`: 30 test offline con moduli `xbmc*` finti e un'API finta; nessun socket aperto.
+- `scripts/build_addon.py`: zip deterministico (`dist/plugin.video.krstream-<version>.zip`) che
+  rifiuta versioni discordanti e non include test né `__pycache__`.
+- `scripts/kodi-hangul-font.sh`: correzione lato host per le etichette coreane, che Estuary disegna
+  come rettangoli vuoti perché il suo Noto Sans non ha l'Hangul. Installa una copia utente della skin
+  con Noto Sans KR mantenendo l'aspetto originale.
+- CI: un job `addon` esegue i test, costruisce lo zip e lo carica come artifact; il workflow di
+  release lo allega alla release.
+
+### Modificato
+
+- `scripts/deploy.sh` è POSIX `sh` perché l'host di destinazione ha busybox ash: trova Docker nei
+  percorsi degli add-on LibreELEC, sopravvive a `stat` di busybox e scrive il `.env` locale dello
+  stack che serve all'unit systemd per interpolare `KRSTREAM_ENV_FILE`.
+- Il backend riporta la versione `0.5.0`, così API, add-on e zip condividono un solo numero.
+- Documentazione, README e changelog in en/ko/it descrivono il flusso dell'add-on, la correzione del
+  font lato host, la convenzione della directory di configurazione per stack e mostrano uno
+  screenshot della nostra UI.
+
+### Corretto
+
+- I titoli coreani non dipendono più da un font pack installato: la correzione documentata è stata
+  verificata su Kodi 21.3, inclusa la trappola per cui un font skin `.otf` viene aperto in silenzio e
+  non disegna alcun glifo, mentre lo stesso carattere in `.ttf` funziona.
+
 ## [0.4.0] - 2026-11-29
 
 Passo 4 della roadmap: il backend è un servizio in esecuzione. Un container interroga la sorgente

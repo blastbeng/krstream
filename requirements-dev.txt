@@ -3,6 +3,8 @@
 # The runtime pins are installed too, from the same file the image uses, so a local or CI test
 # run exercises exactly the versions that ship. uvicorn is imported by krstream.__main__.
 -r backend/requirements.txt
+# The add-on ships with requests; the tests exercise its client against a fake session.
+requests==2.34.2
 ruff==0.17.6
 pytest==9.2.0
 httpx==0.29.0

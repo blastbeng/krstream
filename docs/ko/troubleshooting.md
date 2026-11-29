@@ -40,6 +40,29 @@ docker compose run --rm --no-deps backend python -m krstream --poll-once
 마지막 명령은 동기로 폴링하고 어댑터마다 `seen`, `new`, `updated`가 담긴 JSON 한 줄을 출력합니다.
 캐시 구간 안에서 두 번 실행하면 `new: 0`이며 아무것도 삽입하지 않습니다.
 
+## 한국어 제목이 빈 네모로 보입니다
+
+Kodi는 목록 글자를 스킨 폰트로 그리는데, Estuary의 `NotoSans-Regular.ttf`에는 한글 글리프가 없습니다.
+한국어 언어 팩은 번역만 추가할 뿐 폰트를 넣지 않습니다. 애드온 쪽에서는 해결할 수 없습니다.
+
+`scripts/kodi-hangul-font.sh`는 `Font.xml`이 Noto Sans KR(SIL OFL 1.1)을 가리키는 Estuary 사용자
+복사본을 설치하므로, 인터페이스는 원래 모습을 유지합니다:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/blastbeng/krstream/main/scripts/kodi-hangul-font.sh
+sh kodi-hangul-font.sh --restart
+```
+
+Kodi가 도는 기기에서 직접 실행하세요(LibreELEC에서는 `/storage`만 쓰기 가능). 두 가지를 자주 틀립니다:
+
+- 폰트는 **TrueType(`.ttf`)** 여야 합니다. Kodi 21은 OpenType `.otf` 파일을 오류 없이 열고는 아무
+  글자도 그리지 않아, 모든 목록의 글자가 사라집니다.
+- 복사본은 스킨 id `skin.estuary`를 유지해야 합니다. 그렇지 않으면 Kodi가 다른 스킨으로 보고 화면
+  구성이 바뀝니다.
+
+복사본은 `<kodi-home>/addons/skin.estuary`에 있으며 기본 스킨을 가립니다. 지우면 원래 스킨으로
+돌아갑니다.
+
 ## 어댑터별 참고
 
 **primary 소스.** 목록, 검색, 새 항목 피드는 동작합니다. 해석은 실패할 수 있습니다. 미디어 호스트가

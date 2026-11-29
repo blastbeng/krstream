@@ -3,8 +3,8 @@
 Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Italiano](../it/quick-start.md)
 
 이 문서는 저장소를 클론한 상태에서 `/v1/health`에 응답하고 실제 소스에서 데이터베이스를 채우는
-백엔드까지 안내합니다. API를 사용할 Kodi 애드온은 로드맵 5단계에서 나옵니다. 그때까지 아래 모든
-단계는 `curl`과 `python3`로 검증할 수 있습니다.
+백엔드, 그리고 그 API를 탐색하는 Kodi 애드온까지 안내합니다. 백엔드 단계는 Kodi를 건드리기 전에
+`curl`과 `python3`로도 검증할 수 있습니다.
 
 ## 준비물
 
@@ -78,8 +78,8 @@ Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Ita
     `q=`와 `since=`에는 `--data-urlencode`(또는 퍼센트 인코딩)를 쓰세요. 타임스탬프의 `+`는 그대로
     보내면 공백으로 해석됩니다.
 
-6. **애드온 설치.** 로드맵 5단계에서 zip이 나오면 백엔드 base URL을 `http://<host>:<port>`로
-   지정합니다. [Kodi 애드온 설치](install-addon.md)를 따르세요.
+6. **애드온 설치.** 백엔드 base URL을 `http://<host>:<port>`로 지정합니다.
+   [Kodi 애드온 설치](install-addon.md)를 따르세요.
 
 ## 오늘 기준 "정상"의 의미
 

@@ -2,10 +2,9 @@
 
 Language: [English](../en/install-addon.md) · [한국어](../ko/install-addon.md) · [Italiano](install-addon.md)
 
-!!! warning "Percorso pianificato"
-    Lo zip dell'add-on viene prodotto dal passo 5 della roadmap. Fino ad allora non c'è nulla da
-    installare; questa pagina documenta i passi esatti che lo zip richiederà, comprese le parti dove
-    di solito ci si blocca.
+!!! note "Da dove arriva lo zip"
+    Ogni release dalla 0.5.0 allega `plugin.video.krstream-<version>.zip`, costruito dalla CI sullo
+    stesso commit su cui girano i test.
 
 L'add-on è un client sottile. Non salva né catalogo né database: tutto ciò che mostra arriva dal tuo
 backend krstream via HTTP.
@@ -44,9 +43,11 @@ backend krstream via HTTP.
    [Risoluzione dei problemi](troubleshooting.md).
 2. Apri **Categorie**, scegli una, apri una serie, apri un episodio. L'add-on chiede al backend di
    risolvere lo stream in quel momento; non riproduce mai un URL salvato prima.
-3. I titoli coreani devono apparire in coreano. Kodi 21 su LibreELEC e Android include un font con
-   copertura Hangul; se vedi dei quadratini, il box usa un font pack che ha sostituito Noto — vedi
-   [Risoluzione dei problemi](troubleshooting.md).
+3. I titoli coreani devono apparire in coreano. Il font predefinito di Estuary (Noto Sans) copre
+   latino, greco e cirillico ma non l'Hangul, quindi su un'installazione stock le etichette coreane
+   sono rettangoli vuoti. L'add-on non può cambiare i font della skin:
+   [Risoluzione dei problemi](troubleshooting.md#i-titoli-coreani-appaiono-come-rettangoli-vuoti) ha
+   la soluzione lato host.
 
 ## Note su Android
 

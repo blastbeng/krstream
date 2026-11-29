@@ -12,6 +12,11 @@ The file is read by compose from the on-host secrets directory, for example
 `<secrets-dir>/krstream/krstream.env`, mode 600. [`/.env.example`](https://github.com/blastbeng/krstream/blob/main/.env.example)
 lists every key with a placeholder.
 
+`<secrets-dir>` stands for wherever the host keeps operator state. If it keeps one directory per
+compose stack — the usual convention with the LibreELEC Docker add-on — the file lives at
+`<configs-dir>/krstream/krstream.env` and that path is passed as `KRSTREAM_ENV_FILE`; the stack
+directory stays a plain checkout of this repository.
+
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `KRSTREAM_API_TOKEN` | — (required) | The single shared token every `/v1` call must present as `Authorization: Bearer <token>`. The service refuses to start without it. |

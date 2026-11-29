@@ -3,8 +3,8 @@
 Language: [English](quick-start.md) · [한국어](../ko/quick-start.md) · [Italiano](../it/quick-start.md)
 
 This page takes you from a clone to a running backend that answers `/v1/health` and is filling its
-database from the live source. The Kodi add-on that consumes the API arrives with roadmap step 5;
-until then every step below can be verified with `curl` and `python3`.
+database from the live source, then to the Kodi add-on that browses it. Every backend step can also
+be verified with `curl` and `python3` before you touch Kodi.
 
 ## What you need
 
@@ -80,8 +80,8 @@ until then every step below can be verified with `curl` and `python3`.
     Use `--data-urlencode` (or percent-encoding) for `q=` and for `since=`: a raw `+` in a
     timestamp is decoded as a space.
 
-6. **Install the add-on** once roadmap step 5 ships it, and set the backend base URL to
-   `http://<host>:<port>`. Follow [Install the Kodi add-on](install-addon.md).
+6. **Install the add-on** and set the backend base URL to `http://<host>:<port>`. Follow
+   [Install the Kodi add-on](install-addon.md).
 
 ## What "working" looks like today
 

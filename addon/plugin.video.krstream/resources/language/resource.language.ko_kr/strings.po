@@ -1,0 +1,153 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: plugin.video.krstream\n"
+"Report-Msgid-Bugs-To: https://github.com/blastbeng/krstream/issues\n"
+"Language: ko_KR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgctxt "#30001"
+msgid "New since last visit"
+msgstr "지난 방문 이후 새 항목"
+
+msgctxt "#30002"
+msgid "Categories"
+msgstr "카테고리"
+
+msgctxt "#30003"
+msgid "Search"
+msgstr "검색"
+
+msgctxt "#30004"
+msgid "Sources"
+msgstr "소스"
+
+msgctxt "#30005"
+msgid "Settings"
+msgstr "설정"
+
+msgctxt "#30006"
+msgid "Nothing new since your last visit"
+msgstr "지난 방문 이후 새 항목이 없습니다"
+
+msgctxt "#30007"
+msgid "The backend cannot be reached. Check the backend base URL and that the service is running."
+msgstr "백엔드에 연결할 수 없습니다. 백엔드 주소와 서비스 실행 상태를 확인하세요."
+
+msgctxt "#30008"
+msgid "The backend rejected the API token. Copy it from the backend secrets file."
+msgstr "백엔드가 API 토큰을 거부했습니다. 백엔드 비밀 파일의 값을 복사하세요."
+
+msgctxt "#30009"
+msgid "No results"
+msgstr "결과가 없습니다"
+
+msgctxt "#30010"
+msgid "Connection"
+msgstr "연결"
+
+msgctxt "#30011"
+msgid "Backend base URL"
+msgstr "백엔드 기본 주소"
+
+msgctxt "#30012"
+msgid "Address of your krstream backend on the local network, for example http://<host>:<port>. No trailing slash needed."
+msgstr "로컬 네트워크의 krstream 백엔드 주소입니다. 예: http://<host>:<port>. 끝의 슬래시는 필요 없습니다."
+
+msgctxt "#30013"
+msgid "API token"
+msgstr "API 토큰"
+
+msgctxt "#30014"
+msgid "The shared token your backend expects (KRSTREAM_API_TOKEN). Leave empty only if your backend runs without a token."
+msgstr "백엔드가 요구하는 공유 토큰(KRSTREAM_API_TOKEN)입니다. 백엔드를 토큰 없이 운영할 때만 비워 두세요."
+
+msgctxt "#30015"
+msgid "Catalogue"
+msgstr "카탈로그"
+
+msgctxt "#30016"
+msgid "List cache (seconds)"
+msgstr "목록 캐시(초)"
+
+msgctxt "#30017"
+msgid "How long the add-on reuses a list before asking the backend again. Playable URLs are always resolved live."
+msgstr "백엔드에 다시 묻기 전까지 목록을 재사용하는 시간입니다. 재생 주소는 항상 실시간으로 확인합니다."
+
+msgctxt "#30018"
+msgid "Items per request"
+msgstr "요청당 항목 수"
+
+msgctxt "#30019"
+msgid "How many items the new feed and search ask for in one call."
+msgstr "새 항목 피드와 검색이 한 번에 요청하는 항목 수입니다."
+
+msgctxt "#30020"
+msgid "Search a series or an episode"
+msgstr "시리즈나 에피소드 검색"
+
+msgctxt "#30021"
+msgid "Search cancelled"
+msgstr "검색이 취소되었습니다"
+
+msgctxt "#30022"
+msgid "The backend answered with an error (%s)"
+msgstr "백엔드가 오류를 반환했습니다 (%s)"
+
+msgctxt "#30023"
+msgid "The source is backing off; try again in a minute"
+msgstr "소스가 잠시 대기 중입니다. 1분 후 다시 시도하세요"
+
+msgctxt "#30024"
+msgid "Unexpected answer from the backend"
+msgstr "백엔드의 응답을 이해할 수 없습니다"
+
+msgctxt "#30025"
+msgid "Set the backend base URL in the add-on settings first"
+msgstr "먼저 애드온 설정에서 백엔드 주소를 지정하세요"
+
+msgctxt "#30026"
+msgid "Last poll: %s"
+msgstr "마지막 수집: %s"
+
+msgctxt "#30027"
+msgid "Circuit: %s"
+msgstr "회로 상태: %s"
+
+msgctxt "#30028"
+msgid "Last error: %s"
+msgstr "마지막 오류: %s"
+
+msgctxt "#30029"
+msgid "This stream is DRM protected: playback arrives with roadmap step 6"
+msgstr "DRM 보호 스트림입니다. 재생은 로드맵 6단계에서 제공됩니다"
+
+msgctxt "#30030"
+msgid "Playback failed"
+msgstr "재생 실패"
+
+msgctxt "#30031"
+msgid "The backend returned no playable URL"
+msgstr "백엔드가 재생 주소를 반환하지 않았습니다"
+
+msgctxt "#30032"
+msgid "%d episode(s)"
+msgstr "에피소드 %d개"
+
+msgctxt "#30033"
+msgid "Source: %s"
+msgstr "소스: %s"
+
+msgctxt "#30034"
+msgid "No categories yet: the first poll may still be running"
+msgstr "아직 카테고리가 없습니다. 첫 수집이 진행 중일 수 있습니다"
+
+msgctxt "#30035"
+msgid "No sources enabled on the backend"
+msgstr "백엔드에서 활성화된 소스가 없습니다"
+
+msgctxt "#30036"
+msgid "Last visit: %s"
+msgstr "마지막 방문: %s"

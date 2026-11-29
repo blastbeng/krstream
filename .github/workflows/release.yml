@@ -44,7 +44,7 @@ jobs:
         id: addon
         run: |
           if [ -f addon/plugin.video.krstream/addon.xml ]; then
-            bash scripts/build_addon.sh
+            python3 scripts/build_addon.py
             echo "asset=$(ls dist/plugin.video.krstream-*.zip | head -1)" >> "$GITHUB_OUTPUT"
           else
             echo "No add-on to package yet: it arrives with roadmap step 5."

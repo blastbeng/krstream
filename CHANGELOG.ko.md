@@ -9,6 +9,49 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-29
+
+로드맵 5단계: Kodi 애드온. `plugin.video.krstream`은 `/v1` API를 쓰는 얇은 클라이언트로, 설정, 메뉴,
+실시간 목록, 검색, 새 항목 커서를 제공하며 LibreELEC과 Android의 Kodi 21용 설치 zip 하나로
+패키징됩니다. 재생(직접 스트림 먼저, 다음 DRM 패스스루)은 6단계입니다.
+
+### 추가
+
+- `addon/plugin.video.krstream/`: 애드온 메타데이터(`xbmc.python 3.0.0`, `script.module.requests`),
+  Kodi 21 설정(`backend_url`, `api_token`, `cache_ttl`, `page_size`), en_gb / ko_kr / it_it 문자열,
+  아이콘, `resources/lib`를 `sys.path`에 넣는 `default.py`.
+- `resources/lib/krstream/api.py`: TTL 캐시를 둔 HTTP 클라이언트 하나, 로그에 남지 않는 토큰,
+  `not-configured`, `unreachable`, `unauthorized`, `busy`, `http`, `bad-response` 오류 종류를 지역화된
+  메시지로 대응.
+- `resources/lib/krstream/plugin.py`: 새 항목 피드, 카테고리, 시리즈, 에피소드, 검색, 소스, 설정,
+  재생 라우팅. `is_direct` 스트림은 헤더와 함께 Kodi에 넘기고, DRM 응답은 6단계 전까지 명시적
+  메시지로 거부합니다.
+- `resources/lib/krstream/state.py`, `views.py`: 애드온 프로필에 저장하는 "지난 방문 이후" 커서와,
+  Kodi 없이 테스트할 수 있는 순수 행 매핑.
+- `addon/tests/`: `xbmc*` 스텁과 가짜 API를 쓰는 오프라인 테스트 30개. 소켓을 열지 않습니다.
+- `scripts/build_addon.py`: 버전 불일치를 거부하고 테스트나 `__pycache__`를 넣지 않는 결정적
+  zip(`dist/plugin.video.krstream-<version>.zip`).
+- `scripts/kodi-hangul-font.sh`: Estuary의 Noto Sans에 한글이 없어 한국어 라벨이 빈 네모로 보이는
+  문제를 호스트에서 고치는 스크립트. Noto Sans KR을 쓰는 사용자 스킨 복사본을 설치하며 원래
+  모습은 유지합니다.
+- CI: `addon` 작업이 애드온 테스트를 돌리고 zip을 만들어 아티팩트로 올리며, 릴리스 워크플로가 그
+  zip을 릴리스에 첨부합니다.
+
+### 변경
+
+- `scripts/deploy.sh`가 POSIX `sh`가 되었습니다. 대상 호스트가 busybox ash이기 때문이며, LibreELEC
+  애드온 경로에서 Docker를 찾고, busybox `stat`에서도 동작하며, systemd 유닛이 `KRSTREAM_ENV_FILE`을
+  보간할 수 있도록 스택 로컬 `.env`를 씁니다.
+- 백엔드가 `0.5.0`을 보고하므로 API, 애드온, zip이 같은 번호를 씁니다.
+- en/ko/it 문서, README, 체인지로그가 애드온 흐름, 호스트 폰트 해결, 스택별 설정 디렉터리 관례를
+  설명하고 우리 UI 스크린샷을 보여 줍니다.
+
+### 수정
+
+- 한국어 제목이 폰트 팩 설치에 의존하지 않습니다. Kodi 21.3에서 해결 방법을 검증했으며, `.otf` 스킨
+  폰트는 오류 없이 열리고 아무 글자도 그리지 않지만 같은 글꼴의 `.ttf`는 동작한다는 함정도
+  포함합니다.
+
 ## [0.4.0] - 2026-11-29
 
 로드맵 4단계: 백엔드가 실제로 도는 서비스가 되었습니다. 컨테이너 하나가 12분 주기로 기본 소스를

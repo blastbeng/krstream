@@ -79,15 +79,18 @@ krstream avanza un passo di roadmap per release. La tabella è lo stato reale di
 | 2 | Scheletro del repository, CI, sito di documentazione, README e changelog in inglese, coreano e italiano | fatto |
 | 3 | Nucleo del backend: interfaccia adapter, database, parser primary testato sulle fixture | fatto |
 | 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | fatto — questa release |
-| 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | prossimo |
+| 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | fatto — questa release |
 | 6 | Riproduzione: prima diretta, poi passthrough DRM | pianificato |
-| 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | pianificato |
+| 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | incluso nella 0.5.0; rifinitura pianificata |
 | 8–10 | Adapter Viki browse, adapter community secondario, stub kiwidisk | pianificato |
 | 11 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |
 
 L'immagine del backend, lo stack compose e `scripts/deploy.sh` esistono dal passo 4 e sono verificati su
-un Docker host reale. Lo zip dell'add-on arriva con il passo 5: su questo sito tutto ciò che non è
-costruito è marcato come pianificato, non descritto come funzionante.
+un Docker host reale. Dal passo 5 l'add-on si installa su Kodi 21 dallo zip della release ed elenca
+categorie, serie, episodi, risultati di ricerca e il feed novità dall'API live. Su questo sito tutto
+ciò che non è costruito è marcato come pianificato, non descritto come funzionante.
+
+![L'add-on krstream che elenca serie drama coreane in Kodi](../assets/kodi-series-ko.png)
 
 ## Da dove iniziare
 

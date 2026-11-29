@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addon id="plugin.video.krstream" name="krstream" version="0.5.0" provider-name="krstream">
+    <requires>
+        <import addon="xbmc.python" version="3.0.0"/>
+        <import addon="script.module.requests" version="2.22.0" optional="false"/>
+    </requires>
+    <extension point="xbmc.python.pluginsource" library="default.py">
+        <provides>video</provides>
+    </extension>
+    <extension point="xbmc.addon.metadata">
+        <summary lang="en_GB">Korean series and films from your own krstream backend</summary>
+        <summary lang="ko_KR">내 krstream 백엔드에서 제공하는 한국 드라마와 영화</summary>
+        <summary lang="it_IT">Serie e film coreani dal tuo backend krstream</summary>
+        <description lang="en_GB">A thin client: it stores no catalogue, it only asks your krstream backend
+over the local network and plays what the backend resolves at click time.</description>
+        <description lang="ko_KR">얇은 클라이언트입니다. 카탈로그를 저장하지 않고 로컬 네트워크의 krstream
+백엔드에 물어보며, 클릭하는 순간 백엔드가 확인한 스트림을 재생합니다.</description>
+        <description lang="it_IT">Un client sottile: non conserva alcun catalogo, interroga il backend
+krstream sulla rete locale e riproduce lo stream risolto al momento del clic.</description>
+        <platform>all</platform>
+        <license>MIT</license>
+        <source>https://github.com/blastbeng/krstream</source>
+        <website>https://blastbeng.github.io/krstream/</website>
+        <assets>
+            <icon>icon.png</icon>
+        </assets>
+    </extension>
+</addon>

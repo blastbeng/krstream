@@ -65,6 +65,10 @@ flowchart LR
 - **Resolve al click.** L'URL riproducibile nasce quando premi play, mai fissato alla build.
 - **Il DRM resta in Kodi.** Il backend consegna manifest e license URL e nulla più.
 
+## Screenshot
+
+![L'add-on krstream che elenca serie drama coreane in Kodi](docs/assets/kodi-series-ko.png)
+
 ## Avvio rapido
 
 ```sh
@@ -77,9 +81,10 @@ KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
 curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 ```
 
-`deploy.sh` fa pull, build, migrazioni, avvio, attesa di `/v1/health` e attesa che il primo polling
-inserisca righe. Eseguito due volte lascia lo stesso stato e non crea duplicati. L'add-on Kodi che
-consuma questa API arriva con il passo 5; oggi l'API si verifica con `curl`.
+`deploy.sh` fa pull quando la directory dello stack è un checkout git, poi build, migrazioni, avvio,
+attesa di `/v1/health` e attesa che il primo polling inserisca righe. Eseguito due volte lascia lo
+stesso stato e non crea duplicati. L'add-on Kodi che consuma questa API è allegato come zip a ogni
+[release](https://github.com/blastbeng/krstream/releases).
 
 - [Avvio rapido](https://blastbeng.github.io/krstream/it/quick-start/) · [Installare l'add-on](https://blastbeng.github.io/krstream/it/install-addon/)
 - [Configurazione](https://blastbeng.github.io/krstream/it/configuration/) · [Architettura](https://blastbeng.github.io/krstream/it/architecture/)
@@ -94,16 +99,16 @@ Un passo di roadmap per release; la tabella è lo stato reale di `main`.
 | 1 | Spike sulla sorgente primaria, fixture sanificate, report scritto | fatto |
 | 2 | Scheletro del repository, CI, sito di documentazione, README e changelog in en/ko/it | fatto |
 | 3 | Nucleo del backend: interfaccia adapter, database, parser primary sulle fixture | fatto |
-| 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | fatto — questa release |
-| 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | prossimo |
+| 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | fatto |
+| 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | fatto — questa release |
 | 6 | Riproduzione: prima diretta, poi passthrough DRM | pianificato |
-| 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | pianificato |
+| 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | incluso nella 0.5.0; rifinitura pianificata |
 | 8–10 | Adapter Viki browse, adapter community secondario, stub kiwidisk | pianificato |
 | 11 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |
 
-Il container del backend, il compose file e lo script di deploy esistono oggi. Gli screenshot dell'add-on
-arrivano con il passo 5, quando esiste una UI da catturare; fino ad allora questo README mostra il
-diagramma dell'architettura, e non viene mai pubblicata una cattura di un sito o di un'app di terze parti.
+Il container del backend, il compose file, lo script di deploy e l'add-on esistono oggi. Lo screenshot
+qui sopra è la nostra UI su un box Kodi 21; non viene mai pubblicata una cattura di un sito o di un'app
+di terze parti.
 
 ## Sorgenti
 

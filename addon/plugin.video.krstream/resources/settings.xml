@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<settings version="2">
+    <category id="connection" label="30010">
+        <group id="1">
+            <setting id="backend_url" type="text" label="30011" default="http://127.0.0.1:8080">
+                <level>0</level>
+                <constraints>
+                    <allowempty>false</allowempty>
+                </constraints>
+                <control type="edit" format="url">
+                    <heading>30011</heading>
+                </control>
+                <help>30012</help>
+            </setting>
+            <setting id="api_token" type="text" label="30013" default="">
+                <level>0</level>
+                <control type="edit" format="string">
+                    <heading>30013</heading>
+                    <hidden>true</hidden>
+                </control>
+                <help>30014</help>
+            </setting>
+        </group>
+    </category>
+    <category id="catalogue" label="30015">
+        <group id="1">
+            <setting id="cache_ttl" type="integer" label="30016" default="300">
+                <level>0</level>
+                <constraints>
+                    <minimum>0</minimum>
+                    <maximum>3600</maximum>
+                    <step>30</step>
+                </constraints>
+                <control type="spinner" format="integer">
+                    <heading>30016</heading>
+                </control>
+                <help>30017</help>
+            </setting>
+            <setting id="page_size" type="integer" label="30018" default="50">
+                <level>0</level>
+                <constraints>
+                    <minimum>10</minimum>
+                    <maximum>500</maximum>
+                    <step>10</step>
+                </constraints>
+                <control type="spinner" format="integer">
+                    <heading>30018</heading>
+                </control>
+                <help>30019</help>
+            </setting>
+        </group>
+    </category>
+</settings>

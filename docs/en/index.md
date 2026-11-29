@@ -77,15 +77,18 @@ krstream is built one roadmap step per release. The table below is the honest st
 | 2 | Repository skeleton, CI, docs site, README and changelog in English, Korean and Italian | done |
 | 3 | Backend core: adapter interface, database, primary parser tested on fixtures | done |
 | 4 | Poll loop, `/v1` API, token, health, compose file, `deploy.sh` | done — this release |
-| 5 | Kodi add-on skeleton: settings, menus, live list from the API | next |
+| 5 | Kodi add-on skeleton: settings, menus, live list from the API | done — this release |
 | 6 | Playback: direct first, then DRM passthrough | planned |
-| 7 | Search, new-feed cursor, Korean and Italian strings | planned |
+| 7 | Search, new-feed cursor, Korean and Italian strings | shipped inside 0.5.0; refinement planned |
 | 8–10 | Viki browse adapter, secondary community adapter, kiwidisk stub | planned |
 | 11 | Documentation depth, screenshots, troubleshooting | planned |
 
 The backend image, the compose stack and `scripts/deploy.sh` exist as of step 4 and are exercised
-on a real Docker host. The add-on zip arrives with step 5: everything on this site that is not built
-yet is marked as planned rather than described as working.
+on a real Docker host. As of step 5 the add-on is installed on Kodi 21 from the release zip and
+lists categories, series, episodes, search results and the novelty feed from the live API.
+Everything on this site that is not built yet is marked as planned rather than described as working.
+
+![The krstream add-on listing Korean drama series in Kodi](../assets/kodi-series-ko.png)
 
 ## Start here
 

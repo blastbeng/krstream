@@ -40,6 +40,30 @@ docker compose run --rm --no-deps backend python -m krstream --poll-once
 The last command polls synchronously and prints one JSON line per adapter with `seen`, `new` and
 `updated`. Running it twice inside the cache window reports `new: 0` and inserts nothing.
 
+## Korean titles render as empty boxes
+
+Kodi draws list labels with the skin font, and Estuary's `NotoSans-Regular.ttf` has no Hangul
+glyphs; the Korean language pack adds translations, not a font. The add-on cannot work around this.
+
+`scripts/kodi-hangul-font.sh` installs a user copy of Estuary whose `Font.xml` points at Noto Sans KR
+(SIL OFL 1.1), so the interface keeps the stock look:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/blastbeng/krstream/main/scripts/kodi-hangul-font.sh
+sh kodi-hangul-font.sh --restart
+```
+
+Run it on the Kodi box itself (on LibreELEC only `/storage` is writable). Two details are easy to get
+wrong:
+
+- the font must be **TrueType (`.ttf`)**. Kodi 21 opens an OpenType `.otf` file without logging an
+  error and then draws no text at all, so every label in every list goes blank.
+- the copy must keep the skin id `skin.estuary`, otherwise Kodi treats it as a different skin and the
+  layout changes.
+
+The copy lives in `<kodi-home>/addons/skin.estuary` and shadows the built-in skin; delete it to go
+back to the untouched one.
+
 ## Adapter-specific notes
 
 **Primary source.** Listing, search and the new feed work. A resolve may fail because the media host

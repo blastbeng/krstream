@@ -11,6 +11,11 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 [`.env.example`](https://github.com/blastbeng/krstream/blob/main/.env.example)에 자리표시자와 함께
 모든 키가 나열되어 있습니다.
 
+`<secrets-dir>`은 호스트가 운영 상태를 두는 위치를 뜻하는 자리표시자입니다. compose 스택마다
+디렉터리를 하나 두는 방식(LibreELEC Docker 애드온의 일반적인 관례)이라면 파일은
+`<configs-dir>/krstream/krstream.env`에 있고 그 경로를 `KRSTREAM_ENV_FILE`로 넘깁니다. 스택
+디렉터리는 이 저장소의 평범한 체크아웃으로 남습니다.
+
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
 | `KRSTREAM_API_TOKEN` | — (필수) | 모든 `/v1` 호출이 `Authorization: Bearer <token>`으로 제시해야 하는 공유 토큰. 없으면 서비스가 시작하지 않습니다. |

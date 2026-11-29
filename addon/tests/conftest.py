@@ -1,0 +1,243 @@
+"""Stand-in Kodi modules, so the add-on can be exercised without a box.
+
+Kodi's Python modules exist only inside Kodi. The stubs below record what the plugin asks the UI to
+do, which is enough to check menus, URLs and the resolve-to-play hand-over.
+"""
+
+from __future__ import annotations
+
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+ADDON_ROOT = Path(__file__).resolve().parent.parent / "plugin.video.krstream"
+LIB_ROOT = ADDON_ROOT / "resources" / "lib"
+REPO_ROOT = ADDON_ROOT.parent.parent
+
+
+def _reset() -> None:
+    xbmc = sys.modules["xbmc"]
+    xbmc.LOG.clear()
+    xbmc.BUILTINS.clear()
+    xbmcgui = sys.modules["xbmcgui"]
+    xbmcgui.NOTIFICATIONS.clear()
+    xbmcplugin = sys.modules["xbmcplugin"]
+    xbmcplugin.DIRECTORIES.clear()
+    xbmcplugin.CONTENTS.clear()
+    xbmcplugin.END_OF_DIRECTORY.clear()
+    xbmcplugin.RESOLVED.clear()
+    xbmcaddon = sys.modules["xbmcaddon"]
+    xbmcaddon.SETTINGS.clear()
+    xbmcaddon.SETTINGS.update({"backend_url": "http://backend.invalid:8080", "page_size": "50"})
+    xbmcvfs = sys.modules["xbmcvfs"]
+    xbmcvfs.FILES.clear()
+
+
+def _build_xbmc() -> types.ModuleType:
+    module = types.ModuleType("xbmc")
+    module.LOGINFO = 1
+    module.LOGWARNING = 2
+    module.LOGERROR = 3
+    module.LOG = []
+    module.BUILTINS = []
+    module.KEYBOARD_TEXT = {"value": "", "confirmed": True}
+
+    def log(message, level=module.LOGINFO):
+        module.LOG.append((level, message))
+
+    def executebuiltin(command):
+        module.BUILTINS.append(command)
+
+    class Keyboard:
+        def __init__(self, default="", heading=""):
+            self._text = default
+
+        def doModal(self):
+            self._text = module.KEYBOARD_TEXT["value"]
+            self.confirmed = module.KEYBOARD_TEXT["confirmed"]
+
+        def isConfirmed(self):
+            return getattr(self, "confirmed", False)
+
+        def getText(self):
+            return self._text
+
+    module.log = log
+    module.executebuiltin = executebuiltin
+    module.Keyboard = Keyboard
+    return module
+
+
+def _build_xbmcgui() -> types.ModuleType:
+    module = types.ModuleType("xbmcgui")
+    module.NOTIFICATION_INFO = "info"
+    module.NOTIFICATION_ERROR = "error"
+    module.NOTIFICATIONS = []
+
+    class VideoInfoTag:
+        def __init__(self):
+            self.data = {}
+
+        def setTitle(self, value):
+            self.data["title"] = value
+
+        def setPlot(self, value):
+            self.data["plot"] = value
+
+        def setMediaType(self, value):
+            self.data["mediatype"] = value
+
+        def setEpisode(self, value):
+            self.data["episode"] = value
+
+        def setAired(self, value):
+            self.data["aired"] = value
+
+    class ListItem:
+        def __init__(self, label="", path=""):
+            self.label = label
+            self.path = path
+            self.art = {}
+            self.info = {}
+            self.properties = {}
+            self.tag = VideoInfoTag()
+
+        def setArt(self, art):
+            self.art.update(art)
+
+        def setProperty(self, key, value):
+            self.properties[key] = value
+
+        def setInfo(self, kind, info):
+            self.info.update(info)
+
+        def getVideoInfoTag(self):
+            return self.tag
+
+    class Dialog:
+        def notification(self, heading, message, icon=None, time=5000):
+            module.NOTIFICATIONS.append((heading, message, icon))
+
+    module.ListItem = ListItem
+    module.VideoInfoTag = VideoInfoTag
+    module.Dialog = Dialog
+    return module
+
+
+def _build_xbmcplugin() -> types.ModuleType:
+    module = types.ModuleType("xbmcplugin")
+    module.SORT_METHOD_UNSORTED = 0
+    module.DIRECTORIES = []
+    module.CONTENTS = []
+    module.END_OF_DIRECTORY = []
+    module.RESOLVED = []
+
+    def addDirectoryItems(handle, items, total=0):
+        module.DIRECTORIES.append((handle, list(items), total))
+
+    def setContent(handle, content):
+        module.CONTENTS.append(content)
+
+    def addSortMethod(handle, method):
+        pass
+
+    def endOfDirectory(handle, succeeded=True, cacheToDisc=True):
+        module.END_OF_DIRECTORY.append((handle, succeeded))
+
+    def setResolvedUrl(handle, succeeded, item):
+        module.RESOLVED.append((handle, succeeded, item))
+
+    module.addDirectoryItems = addDirectoryItems
+    module.setContent = setContent
+    module.addSortMethod = addSortMethod
+    module.endOfDirectory = endOfDirectory
+    module.setResolvedUrl = setResolvedUrl
+    return module
+
+
+def _build_xbmcaddon() -> types.ModuleType:
+    module = types.ModuleType("xbmcaddon")
+    module.SETTINGS = {}
+
+    class Addon:
+        def __init__(self, addon_id=None):
+            self.addon_id = addon_id or "plugin.video.krstream"
+
+        def getSetting(self, key):
+            return module.SETTINGS.get(key, "")
+
+        def setSetting(self, key, value):
+            module.SETTINGS[key] = value
+
+        def getAddonInfo(self, key):
+            if key == "profile":
+                return "special://profile/addon_data/plugin.video.krstream/"
+            return self.addon_id
+
+        def getLocalizedString(self, number):
+            return f"<{number}>"
+
+    module.Addon = Addon
+    return module
+
+
+def _build_xbmcvfs() -> types.ModuleType:
+    module = types.ModuleType("xbmcvfs")
+    module.FILES = {}
+
+    class File:
+        def __init__(self, path, mode="r"):
+            self.path = path
+            self.mode = mode
+            self._buffer = ""
+            if mode == "r":
+                self._buffer = module.FILES.get(path, "")
+
+        def read(self):
+            return self._buffer
+
+        def write(self, text):
+            module.FILES[self.path] = text
+
+        def close(self):
+            pass
+
+    def translatePath(path):
+        return path
+
+    def mkdirs(path):
+        return True
+
+    module.File = File
+    module.translatePath = translatePath
+    module.mkdirs = mkdirs
+    return module
+
+
+# Installed at import time: test modules import the add-on at module level, before any fixture runs.
+if "xbmc" not in sys.modules:
+    sys.modules["xbmc"] = _build_xbmc()
+    sys.modules["xbmcgui"] = _build_xbmcgui()
+    sys.modules["xbmcplugin"] = _build_xbmcplugin()
+    sys.modules["xbmcaddon"] = _build_xbmcaddon()
+    sys.modules["xbmcvfs"] = _build_xbmcvfs()
+if str(LIB_ROOT) not in sys.path:
+    sys.path.insert(0, str(LIB_ROOT))
+
+
+@pytest.fixture(autouse=True)
+def clean_state():
+    _reset()
+    yield
+
+
+@pytest.fixture
+def kodi():
+    return sys.modules["xbmc"], sys.modules["xbmcgui"], sys.modules["xbmcplugin"]
+
+
+@pytest.fixture
+def addon():
+    return sys.modules["xbmcaddon"].Addon("plugin.video.krstream")

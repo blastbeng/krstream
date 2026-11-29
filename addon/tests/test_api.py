@@ -1,0 +1,122 @@
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+import requests
+
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "plugin.video.krstream" / "resources" / "lib")
+)
+
+from krstream.api import ApiError, Client, normalize_base_url  # noqa: E402
+
+
+class FakeResponse:
+    def __init__(self, status_code=200, payload=None, text=""):
+        self.status_code = status_code
+        self._payload = payload if payload is not None else {}
+        self.text = text
+
+    def json(self):
+        if isinstance(self._payload, Exception):
+            raise self._payload
+        return self._payload
+
+
+class FakeSession:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def request(self, method, url, **kwargs):
+        self.calls.append((method, url, kwargs))
+        outcome = self.responses.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def client_with(responses, **kwargs):
+    session = FakeSession(responses)
+    kwargs.setdefault("cache_ttl", 120)
+    return Client("http://backend.invalid:8080", "secret-token", session=session, **kwargs), session
+
+
+def test_normalize_base_url_adds_scheme_and_strips_slash():
+    assert normalize_base_url(" http://box:8080/ ") == "http://box:8080"
+    assert normalize_base_url("box:8080") == "http://box:8080"
+    with pytest.raises(ApiError) as error:
+        normalize_base_url("")
+    assert error.value.kind == "not-configured"
+
+
+def test_get_sends_the_token_and_uses_the_cache():
+    clock = iter([100.0, 110.0, 400.0, 401.0])
+    client, session = client_with(
+        [FakeResponse(200, {"ok": 1}), FakeResponse(200, {"ok": 2})],
+        clock=lambda: next(clock),
+    )
+    first = client.get("/v1/categories")
+    second = client.get("/v1/categories")
+    assert first == second == {"ok": 1}
+    assert len(session.calls) == 1
+    assert session.calls[0][2]["headers"]["Authorization"] == "Bearer secret-token"
+    third = client.get("/v1/categories")
+    assert third == {"ok": 2}
+    assert len(session.calls) == 2
+
+
+def test_no_token_means_no_authorization_header():
+    client, session = client_with([FakeResponse(200, {})])
+    client.token = ""
+    client.get("/v1/health")
+    assert "Authorization" not in session.calls[0][2]["headers"]
+
+
+def test_status_codes_map_to_kinds():
+    client, _ = client_with(
+        [
+            FakeResponse(401),
+            FakeResponse(503),
+            FakeResponse(500, text="boom"),
+            FakeResponse(200, ValueError("not json")),
+        ]
+    )
+    with pytest.raises(ApiError) as unauthorized:
+        client.get("/v1/categories")
+    assert unauthorized.value.kind == "unauthorized"
+    with pytest.raises(ApiError) as busy:
+        client.get("/v1/categories")
+    assert busy.value.kind == "busy"
+    with pytest.raises(ApiError) as http:
+        client.get("/v1/categories")
+    assert http.value.kind == "http" and http.value.status == 500
+    with pytest.raises(ApiError) as bad:
+        client.get("/v1/categories")
+    assert bad.value.kind == "bad-response"
+
+
+def test_transport_errors_are_unreachable():
+    client, _ = client_with([requests.ConnectionError("no route")])
+    with pytest.raises(ApiError) as error:
+        client.get("/v1/health")
+    assert error.value.kind == "unreachable"
+
+
+def test_resolve_posts_and_is_never_cached():
+    client, session = client_with(
+        [
+            FakeResponse(200, {"url": "http://media.invalid/a.m3u8", "is_direct": True}),
+            FakeResponse(200, {"url": "http://media.invalid/b.m3u8", "is_direct": True}),
+        ]
+    )
+    first = client.resolve("primary", "item-1")
+    second = client.resolve("primary", "item-1")
+    assert first["url"].endswith("a.m3u8")
+    assert second["url"].endswith("b.m3u8")
+    assert len(session.calls) == 2
+    method, url, kwargs = session.calls[0]
+    assert method == "POST" and url.endswith("/v1/resolve")
+    assert kwargs["json"] == {"source": "primary", "id": "item-1"}

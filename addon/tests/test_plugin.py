@@ -1,0 +1,234 @@
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "plugin.video.krstream" / "resources" / "lib")
+)
+
+from krstream.plugin import Plugin  # noqa: E402
+from krstream.state import Cursor  # noqa: E402
+
+from krstream.api import ApiError  # noqa: E402
+
+PROFILE = "special://profile/addon_data/plugin.video.krstream/"
+
+
+class FakeClient:
+    def __init__(self):
+        self.calls = []
+        self.payloads = {}
+        self.errors = {}
+
+    def _answer(self, name, **kwargs):
+        self.calls.append((name, kwargs))
+        error = self.errors.get(name)
+        if error is not None:
+            raise error
+        return self.payloads.get(name, {})
+
+    def health(self, **kwargs):
+        return self._answer("health", **kwargs)
+
+    def categories(self, **kwargs):
+        return self._answer("categories", **kwargs)
+
+    def series(self, **kwargs):
+        return self._answer("series", **kwargs)
+
+    def episodes(self, series_id, **kwargs):
+        return self._answer("episodes", series_id=series_id, **kwargs)
+
+    def new(self, **kwargs):
+        return self._answer("new", **kwargs)
+
+    def search(self, query, **kwargs):
+        return self._answer("search", query=query, **kwargs)
+
+    def resolve(self, source, item_id):
+        return self._answer("resolve", source=source, item_id=item_id)
+
+
+def make_plugin(action="", *, client, addon, cursor=None, **params):
+    merged = {"action": action}
+    merged.update(params)
+    return Plugin(
+        7,
+        "plugin://plugin.video.krstream/",
+        merged,
+        addon=addon,
+        client=client,
+        cursor=cursor or Cursor(PROFILE),
+    )
+
+
+def test_root_lists_the_four_menus_and_settings(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    make_plugin("", client=client, addon=addon).run()
+    handle, items, total = xbmcplugin.DIRECTORIES[-1]
+    assert handle == 7 and total == 5
+    urls = [url for url, _, _ in items]
+    assert any("action=new" in url for url in urls)
+    assert any("action=categories" in url for url in urls)
+    assert any("action=search" in url for url in urls)
+    assert any("action=sources" in url for url in urls)
+    assert any("action=settings" in url for url in urls)
+    assert xbmcplugin.END_OF_DIRECTORY[-1] == (7, True)
+
+
+def test_new_feed_asks_since_the_cursor_and_moves_it(kodi, addon):
+    xbmcplugin = kodi[2]
+    xbmcvfs = sys.modules["xbmcvfs"]
+    cursor = Cursor(PROFILE)
+    cursor.set(new_since="2026-11-20T00:00:00+00:00")
+    client = FakeClient()
+    client.payloads["new"] = {
+        "items": [
+            {
+                "source": "primary",
+                "source_id": "a1",
+                "title": "테이블 17-1화",
+                "series_title": "테이블",
+            }
+        ]
+    }
+    make_plugin("new", client=client, addon=addon, cursor=cursor).run()
+    assert client.calls[0] == ("new", {"since": "2026-11-20T00:00:00+00:00", "limit": 50})
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    assert items[0][1].label == "테이블 17-1화"
+    assert items[0][2] is False  # playable
+    stored = Cursor(PROFILE).read()
+    assert stored["new_since"] > "2026-11-20"
+    assert "last_visit" in stored
+    assert Cursor(PROFILE).path in xbmcvfs.FILES
+
+
+def test_play_hands_a_direct_url_with_headers_to_the_player(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["resolve"] = {
+        "url": "http://media.invalid/a.m3u8",
+        "headers": {"Referer": "http://source.invalid/"},
+        "is_direct": True,
+        "drm": None,
+    }
+    make_plugin("play", client=client, addon=addon, source="primary", id="a1", title="테이블").run()
+    handle, succeeded, item = xbmcplugin.RESOLVED[-1]
+    assert handle == 7 and succeeded is True
+    assert item.path == "http://media.invalid/a.m3u8|Referer=http://source.invalid/"
+    assert client.calls[0] == ("resolve", {"source": "primary", "item_id": "a1"})
+
+
+def test_drm_streams_are_refused_for_now_with_an_explanation(kodi, addon):
+    _, xbmcgui, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["resolve"] = {"url": "", "drm": {"keysystem": "com.widevine.alpha"}}
+    make_plugin("play", client=client, addon=addon, source="viki", id="9").run()
+    assert xbmcplugin.RESOLVED[-1][1] is False
+    assert xbmcgui.NOTIFICATIONS[-1][1] == "<30029>"
+
+
+def test_unauthorized_play_reports_the_token(kodi, addon):
+    _, xbmcgui, xbmcplugin = kodi
+    client = FakeClient()
+    client.errors["resolve"] = ApiError("unauthorized", status=403)
+    make_plugin("play", client=client, addon=addon, source="primary", id="a1").run()
+    assert xbmcplugin.RESOLVED[-1][1] is False
+    assert xbmcgui.NOTIFICATIONS[-1][1] == "<30008>"
+
+
+def test_unreachable_backend_is_reported_on_a_menu(kodi, addon):
+    _, xbmcgui, xbmcplugin = kodi
+    client = FakeClient()
+    client.errors["categories"] = ApiError("unreachable")
+    make_plugin("categories", client=client, addon=addon).run()
+    assert xbmcgui.NOTIFICATIONS[-1][1] == "<30007>"
+    assert xbmcplugin.END_OF_DIRECTORY[-1] == (7, False)
+
+
+def test_categories_series_episodes_keep_source_and_ids(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["categories"] = {
+        "sources": [
+            {"source": "primary", "categories": [{"key": "drama", "title": "드라마"}]},
+        ]
+    }
+    client.payloads["series"] = {
+        "series": [
+            {
+                "source": "primary",
+                "source_id": "abc",
+                "title": "테이블",
+                "category": "drama",
+                "episodes": 2,
+            }
+        ]
+    }
+    client.payloads["episodes"] = {
+        "episodes": [
+            {"source": "primary", "source_id": "e1", "title": "테이블 1화", "episode_no": 1},
+        ]
+    }
+    make_plugin("categories", client=client, addon=addon).run()
+    assert "category=drama" in xbmcplugin.DIRECTORIES[-1][1][0][0]
+    make_plugin("series", client=client, addon=addon, category="drama", source="primary").run()
+    assert client.calls[-1] == ("series", {"category": "drama", "source": "primary"})
+    assert "series_id=abc" in xbmcplugin.DIRECTORIES[-1][1][0][0]
+    make_plugin("episodes", client=client, addon=addon, series_id="abc", source="primary").run()
+    assert client.calls[-1] == ("episodes", {"series_id": "abc", "source": "primary"})
+    assert xbmcplugin.CONTENTS[-1] == "episodes"
+    url, item, folder = xbmcplugin.DIRECTORIES[-1][1][0]
+    assert folder is False and item.properties["IsPlayable"] == "true"
+
+
+def test_search_uses_the_keyboard_text(kodi, addon):
+    xbmc, _, xbmcplugin = kodi
+    xbmc.KEYBOARD_TEXT.update({"value": "테이블", "confirmed": True})
+    client = FakeClient()
+    client.payloads["search"] = {
+        "items": [{"source": "primary", "source_id": "e1", "title": "테이블 1화"}],
+        "live": [],
+    }
+    make_plugin("search", client=client, addon=addon).run()
+    assert client.calls[-1] == ("search", {"query": "테이블", "limit": 50})
+    assert xbmcplugin.DIRECTORIES[-1][1][0][1].label == "테이블 1화"
+
+
+def test_search_with_a_q_parameter_skips_the_keyboard(kodi, addon):
+    xbmc, _, _ = kodi
+    xbmc.KEYBOARD_TEXT.update({"value": "", "confirmed": False})
+    client = FakeClient()
+    client.payloads["search"] = {"items": [], "live": []}
+    make_plugin("search", client=client, addon=addon, q="테이블").run()
+    assert client.calls[-1] == ("search", {"query": "테이블", "limit": 50})
+
+
+def test_sources_lists_the_adapters(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["health"] = {
+        "adapters": [{"name": "primary", "enabled": True, "breaker_state": "closed"}],
+    }
+    make_plugin("sources", client=client, addon=addon).run()
+    url, item, folder = xbmcplugin.DIRECTORIES[-1][1][0]
+    assert item.label == "primary"
+    assert url == "" and folder is False
+
+
+def test_settings_opens_the_dialog_and_redraws_the_root(kodi, addon):
+    xbmc, _, xbmcplugin = kodi
+    client = FakeClient()
+    make_plugin("settings", client=client, addon=addon).run()
+    assert xbmc.BUILTINS == ["Addon.OpenSettings(plugin.video.krstream)"]
+    assert xbmcplugin.END_OF_DIRECTORY[-1] == (7, True)
+
+
+def test_unknown_action_fails_cleanly(kodi, addon):
+    _, xbmcgui, xbmcplugin = kodi
+    client = FakeClient()
+    make_plugin("nonsense", client=client, addon=addon).run()
+    assert xbmcplugin.END_OF_DIRECTORY[-1] == (7, False)
+    assert xbmcgui.NOTIFICATIONS[-1][1] == "<30024>"

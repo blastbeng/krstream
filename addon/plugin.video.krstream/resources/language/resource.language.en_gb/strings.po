@@ -1,0 +1,153 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: plugin.video.krstream\n"
+"Report-Msgid-Bugs-To: https://github.com/blastbeng/krstream/issues\n"
+"Language: en_GB\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "#30001"
+msgid "New since last visit"
+msgstr ""
+
+msgctxt "#30002"
+msgid "Categories"
+msgstr ""
+
+msgctxt "#30003"
+msgid "Search"
+msgstr ""
+
+msgctxt "#30004"
+msgid "Sources"
+msgstr ""
+
+msgctxt "#30005"
+msgid "Settings"
+msgstr ""
+
+msgctxt "#30006"
+msgid "Nothing new since your last visit"
+msgstr ""
+
+msgctxt "#30007"
+msgid "The backend cannot be reached. Check the backend base URL and that the service is running."
+msgstr ""
+
+msgctxt "#30008"
+msgid "The backend rejected the API token. Copy it from the backend secrets file."
+msgstr ""
+
+msgctxt "#30009"
+msgid "No results"
+msgstr ""
+
+msgctxt "#30010"
+msgid "Connection"
+msgstr ""
+
+msgctxt "#30011"
+msgid "Backend base URL"
+msgstr ""
+
+msgctxt "#30012"
+msgid "Address of your krstream backend on the local network, for example http://<host>:<port>. No trailing slash needed."
+msgstr ""
+
+msgctxt "#30013"
+msgid "API token"
+msgstr ""
+
+msgctxt "#30014"
+msgid "The shared token your backend expects (KRSTREAM_API_TOKEN). Leave empty only if your backend runs without a token."
+msgstr ""
+
+msgctxt "#30015"
+msgid "Catalogue"
+msgstr ""
+
+msgctxt "#30016"
+msgid "List cache (seconds)"
+msgstr ""
+
+msgctxt "#30017"
+msgid "How long the add-on reuses a list before asking the backend again. Playable URLs are always resolved live."
+msgstr ""
+
+msgctxt "#30018"
+msgid "Items per request"
+msgstr ""
+
+msgctxt "#30019"
+msgid "How many items the new feed and search ask for in one call."
+msgstr ""
+
+msgctxt "#30020"
+msgid "Search a series or an episode"
+msgstr ""
+
+msgctxt "#30021"
+msgid "Search cancelled"
+msgstr ""
+
+msgctxt "#30022"
+msgid "The backend answered with an error (%s)"
+msgstr ""
+
+msgctxt "#30023"
+msgid "The source is backing off; try again in a minute"
+msgstr ""
+
+msgctxt "#30024"
+msgid "Unexpected answer from the backend"
+msgstr ""
+
+msgctxt "#30025"
+msgid "Set the backend base URL in the add-on settings first"
+msgstr ""
+
+msgctxt "#30026"
+msgid "Last poll: %s"
+msgstr ""
+
+msgctxt "#30027"
+msgid "Circuit: %s"
+msgstr ""
+
+msgctxt "#30028"
+msgid "Last error: %s"
+msgstr ""
+
+msgctxt "#30029"
+msgid "This stream is DRM protected: playback arrives with roadmap step 6"
+msgstr ""
+
+msgctxt "#30030"
+msgid "Playback failed"
+msgstr ""
+
+msgctxt "#30031"
+msgid "The backend returned no playable URL"
+msgstr ""
+
+msgctxt "#30032"
+msgid "%d episode(s)"
+msgstr ""
+
+msgctxt "#30033"
+msgid "Source: %s"
+msgstr ""
+
+msgctxt "#30034"
+msgid "No categories yet: the first poll may still be running"
+msgstr ""
+
+msgctxt "#30035"
+msgid "No sources enabled on the backend"
+msgstr ""
+
+msgctxt "#30036"
+msgid "Last visit: %s"
+msgstr ""

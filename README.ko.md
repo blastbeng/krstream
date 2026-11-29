@@ -64,6 +64,10 @@ flowchart LR
 - **클릭 시 해석.** 재생 가능한 URL은 재생 버튼을 누를 때 만들어지며 빌드 시점에 고정되지 않습니다.
 - **DRM은 Kodi에 남습니다.** 백엔드는 매니페스트와 라이선스 URL만 건넵니다.
 
+## 스크린샷
+
+![Kodi에서 한국 드라마 시리즈를 나열하는 krstream 애드온](docs/assets/kodi-series-ko.png)
+
 ## 빠른 시작
 
 ```sh
@@ -76,9 +80,10 @@ KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
 curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 ```
 
-`deploy.sh`는 pull, 빌드, 마이그레이션, 기동, `/v1/health` 대기, 첫 폴링이 행을 넣을 때까지 대기를
-한 번에 수행합니다. 두 번 실행해도 같은 상태가 되고 중복이 생기지 않습니다. 이 API를 쓰는 Kodi
-애드온은 로드맵 5단계에서 나오며, 오늘은 `curl`로 API를 검증합니다.
+`deploy.sh`는 스택 디렉터리가 git 체크아웃일 때 pull하고, 빌드, 마이그레이션, 기동, `/v1/health`
+대기, 첫 폴링이 행을 넣을 때까지 대기를 한 번에 수행합니다. 두 번 실행해도 같은 상태가 되고 중복이
+생기지 않습니다. 이 API를 쓰는 Kodi 애드온은 모든
+[릴리스](https://github.com/blastbeng/krstream/releases)에 zip으로 첨부됩니다.
 
 - [빠른 시작](https://blastbeng.github.io/krstream/ko/quick-start/) · [애드온 설치](https://blastbeng.github.io/krstream/ko/install-addon/)
 - [설정](https://blastbeng.github.io/krstream/ko/configuration/) · [아키텍처](https://blastbeng.github.io/krstream/ko/architecture/)
@@ -93,16 +98,15 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | 1 | 기본 소스 스파이크, 정제된 픽스처, 보고서 작성 | 완료 |
 | 2 | 저장소 뼈대, CI, 문서 사이트, en/ko/it README와 체인지로그 | 완료 |
 | 3 | 백엔드 코어: 어댑터 인터페이스, 데이터베이스, 픽스처 기반 primary 파서 | 완료 |
-| 4 | 폴링 루프, `/v1` API, 토큰, 헬스, compose 파일, `deploy.sh` | 완료 — 이번 릴리스 |
-| 5 | Kodi 애드온 뼈대: 설정, 메뉴, API에서 가져오는 실시간 목록 | 다음 |
+| 4 | 폴링 루프, `/v1` API, 토큰, 헬스, compose 파일, `deploy.sh` | 완료 |
+| 5 | Kodi 애드온 뼈대: 설정, 메뉴, API에서 가져오는 실시간 목록 | 완료 — 이번 릴리스 |
 | 6 | 재생: 직접 스트림 먼저, 다음 DRM 패스스루 | 예정 |
-| 7 | 검색, 새 항목 피드 커서, 한국어·이탈리아어 문자열 | 예정 |
+| 7 | 검색, 새 항목 피드 커서, 한국어·이탈리아어 문자열 | 0.5.0에 포함, 다듬기 예정 |
 | 8–10 | Viki 탐색 어댑터, secondary 커뮤니티 어댑터, kiwidisk 스텁 | 예정 |
 | 11 | 문서 심화, 스크린샷, 문제 해결 | 예정 |
 
-백엔드 컨테이너, compose 파일, 배포 스크립트는 오늘 존재합니다. 애드온 스크린샷은 캡처할 UI가 생기는
-5단계에서 추가합니다. 그전까지 이 README는 아키텍처 다이어그램을 보여 주며, 제3자 사이트나 앱의 화면
-캡처는 게시하지 않습니다.
+백엔드 컨테이너, compose 파일, 배포 스크립트, 애드온은 오늘 존재합니다. 위 스크린샷은 Kodi 21 기기에서
+찍은 우리 UI이며, 제3자 사이트나 앱의 화면 캡처는 게시하지 않습니다.
 
 ## 소스
 
