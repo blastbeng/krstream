@@ -1,5 +1,7 @@
 # Changelog
 
+English · [한국어](CHANGELOG.ko.md) · [Italiano](CHANGELOG.it.md)
+
 All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
@@ -22,6 +24,8 @@ the add-on with step 5.
   architecture diagram, the honest roadmap status table, the quick-start flow, the source table and
   the language switcher.
 - `CONTRIBUTING.md` in English, Korean and Italian, and the long form under `docs/<lang>/contributing.md`.
+- This changelog in Korean (`CHANGELOG.ko.md`) and Italian (`CHANGELOG.it.md`), kept in step with the
+  English text.
 - Documentation site for GitHub Pages (`mkdocs.yml` plus `requirements-docs.txt`), English / Korean /
   Italian navigation and eleven pages per language: overview, quick start, add-on install,
   configuration, architecture, sources and adapters, troubleshooting, FAQ, contributing, license and

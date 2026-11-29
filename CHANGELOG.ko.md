@@ -1,0 +1,75 @@
+# 체인지로그
+
+[English](CHANGELOG.md) · 한국어 · [Italiano](CHANGELOG.it.md)
+
+이 프로젝트의 주요 변경 사항을 이 파일에 기록합니다.
+
+형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를 따르며, 이 프로젝트는
+[유의적 버전](https://semver.org/lang/ko/)을 따릅니다.
+
+## [Unreleased]
+
+## [0.2.0] - 2026-11-29
+
+로드맵 2단계: 저장소 뼈대, 지속적 통합, 3개 언어 문서 사이트. 런타임 코드는 아직 없습니다. 백엔드는
+3단계, 컨테이너와 `deploy.sh`는 4단계, 애드온은 5단계에서 나옵니다.
+
+### 추가
+
+- 저장소 뼈대: `LICENSE`(MIT), `.editorconfig`, 비밀·런타임 데이터·빌드 산출물을 제외하는
+  `.gitignore`, 자리표시자만 담은 `.env.example`, 그리고 로드맵이 가리키는 `backend/`, `addon/`,
+  `scripts/`, `fixtures/`, `docs/` 구조.
+- 영어(기본) `README.md`와 `README.ko.md`, `README.it.md`. 각 문서에 아키텍처 다이어그램, 실제
+  로드맵 상태표, 빠른 시작 흐름, 소스 표, 언어 전환 링크를 담았습니다.
+- 영어·한국어·이탈리아어 `CONTRIBUTING.md`와 `docs/<lang>/contributing.md`의 상세 문서.
+- GitHub Pages용 문서 사이트(`mkdocs.yml`, `requirements-docs.txt`). 영어 / 한국어 / 이탈리아어
+  탐색과 언어별 11개 페이지: 개요, 빠른 시작, 애드온 설치, 설정, 아키텍처, 소스와 어댑터, 문제 해결,
+  자주 묻는 질문, 기여, 라이선스, 1단계 스파이크 보고서.
+- 이 파일의 한국어·이탈리아어 번역(`CHANGELOG.ko.md`, `CHANGELOG.it.md`).
+- GitHub Actions:
+  - `ci.yml` — 저장소 위생, `ruff check`와 `ruff format --check`, 오프라인 단위·픽스처 테스트(백엔드가
+    생기기 전에는 건너뜀), 엄격 모드 문서 빌드, `backend/Dockerfile`이 생기면 동작하는 백엔드 이미지 빌드;
+  - `pages.yml` — 문서 사이트를 빌드하고, 게시 산출물에 개인 정보가 없는지 확인한 뒤 GitHub Pages로
+    배포;
+  - `release.yml` — 요청한 버전의 `CHANGELOG.md` 구간을 추출하고 애드온이 있으면 zip을 만들어 게시하는
+    `workflow_dispatch` 릴리스.
+- `scripts/check_no_secrets.py`: 사설 IPv4 주소, 개인 홈 경로, LAN 형식 호스트 이름, 자격 증명 형태의
+  대입, 알려진 토큰 형식, 세션 쿠키 값을 게시 파일에서 찾으면 실패하는 무의존성 게이트.
+- `scripts/changelog_section.py`: 태그가 빈 체인지로그 항목으로 게시되지 않도록 릴리스 워크플로가
+  사용합니다.
+
+### 검증
+
+- 문서 사이트가 영어·한국어·이탈리아어 탐색으로 엄격 모드에서 빌드되며, 생성된 페이지에 개인 정보가
+  없습니다.
+- 저장소의 모든 파이썬 파일에서 `ruff check`와 `ruff format --check`가 통과합니다.
+- 위생 게이트가 작업 트리 전체에서 통과하고, 의도적으로 사설 IPv4 주소를 넣은 파일(테스트 후 삭제)과
+  자격 증명 형태의 대입(테스트 후 삭제)에서 실패합니다.
+- README와 사이트의 모든 로드맵 서술이 완료 / 다음 / 예정으로 구분되어 있으며, 아직 없는 기능을 동작하는
+  것으로 설명하지 않습니다.
+
+## [0.1.0] - 2026-11-29
+
+로드맵 1단계: 기본 제3자 소스에 대한 스파이크. 문서만 있고 서비스 코드는 없습니다.
+
+### 추가
+
+- 기본 소스 리졸버 스파이크 보고서를 영어·한국어·이탈리아어로 작성
+  (`docs/en|ko|it/spike-primary-source.md`). 세 가지 열린 질문에 대한 근거 포함: 로그인이 필요한지,
+  평범한 HTTP 클라이언트에서 소스를 재생할 수 있는지, URL에 세션에 묶인 토큰이나 만료가 있는지.
+- Docker 호스트에서 실시간으로 캡처한 정제 픽스처(`fixtures/primary/2026-11-29/`): 카테고리 그리드,
+  비디오 페이지, 미디어 URL이 담긴 플레이어 페이지, CDN 거부 헤더, 그리고 캡처와 정제 방법을 설명하는
+  README.
+
+### 발견
+
+- 미디어 URL은 서버가 플레이어 페이지에 직접 렌더링합니다. 재생할 소스 XHR도 로그인 단계도 없습니다.
+  플레이어 페이지에 대한 `GET` 한 번이 리졸버의 전부입니다.
+- 재생 목록 URL에는 쿼리 문자열도, 서명도, 만료도 없고 미디어 엣지로 쿠키가 전송되지 않습니다. 따라서
+  백엔드가 유지해야 할 세션 상태가 없습니다.
+- CDN은 `/A/` 아래 모든 경로를 우리 네트워크에서 거부합니다. 평범한 클라이언트도, 광고 스택이 닿는 실제
+  브라우저도 마찬가지입니다. 목록 레인은 동작하고, 이 소스의 재생 레인은 계정 계층 아래에서 막혀 있습니다.
+
+[Unreleased]: https://github.com/blastbeng/krstream/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/blastbeng/krstream/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/blastbeng/krstream/releases/tag/v0.1.0
