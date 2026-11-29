@@ -1,0 +1,4 @@
+# Backend runtime, pinned: the image must be reproducible.
+fastapi==0.165.0
+uvicorn==0.55.0
+APScheduler==3.11.3

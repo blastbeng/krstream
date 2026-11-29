@@ -12,15 +12,33 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | --- | --- | --- |
 | Connection refused / timeout | Container not running, or the port is not published on the LAN | `docker compose ps`, then the stack unit status; check the port mapping in the compose file |
 | `401` on any `/v1` call except health | Token missing or different from `KRSTREAM_API_TOKEN` | Send `Authorization: Bearer <token>`; fix the add-on setting or the secrets file |
-| Health shows an adapter in `error` | The source refused the request or changed its markup | Read the redacted log line: HTTP status or parse error. A parse error means the adapter must be fixed, not the data |
+| Health shows `status: degraded` | At least one adapter has a `last_error` or an open breaker | Read the redacted `last_error`: an HTTP status, a network error or a parse error. A parse error means the adapter must be fixed, not the data. The API keeps serving the last good catalogue |
 | Health shows `last_poll` hours old | Poll loop not scheduled, or the process restarted repeatedly | `docker compose logs --tail=100`; look for start-up errors such as a missing token |
-| Breaker `open` | Repeated failures against one host | Nothing to do: it closes on its own after the cool-down. If it stays open, the host is blocking you |
+| Breaker `open` | Repeated failures against one host | Nothing to do: it half-opens after the cool-down and closes on the first success. If it stays open, the host is blocking you |
+| `/v1/resolve` answers `503` with `Retry-After` | The per-host breaker is open | Wait for the cool-down, then press play again. The service will not hand out a URL it cannot refresh |
+| `/v1/new?since=` answers `422` | The cursor was not ISO-8601, or a literal `+` in `+00:00` was decoded as a space | Percent-encode the cursor (`--data-urlencode` in curl), or send it without the offset as `...Z` |
 | `/v1/new` returns nothing | Empty database, or no items since the cursor | `/v1/stats` for row counts; the add-on's new-feed cursor can be reset in its settings |
 | `/v1/new` returns old items | Cursor was reset, or the database was recreated | Check the volume: data must survive a stack restart |
 | `/v1/resolve` returns an error | The source refused, or the media host blocks our network | See the adapter section below |
 | Playback starts and stops | The resolved URL expired before the player used it | Keep the resolve cache short; the add-on re-resolves on every play |
 | Boxes instead of Korean text in Kodi | A font pack replaced the default font | Restore the Kodi default font, or install Noto with Hangul coverage |
 | `Install from zip` fails: missing dependency | `script.module.requests` is not installed | Install that module package first, then the add-on zip |
+| `deploy.sh` stops with `configuration error` | A required variable is missing, too short, or still the example | Compare the secrets file with `.env.example`; the message names the variable |
+| `deploy.sh` cannot reach the stack unit | No rights for `systemctl`, or the unit name is not the one in `KRSTREAM_STACK_NAME` | Run it with the rights the host uses for that unit, or pass `--compose` |
+| `deploy.sh` warns that no items arrived | The first poll failed or the source is empty | `/v1/health` and `/v1/stats` show why; the next poll runs on the configured cadence |
+
+## Checking a deploy
+
+`deploy.sh` is the supported path and prints what it did. To reproduce its checks by hand:
+
+```sh
+curl -s http://<host>:<port>/v1/health | python3 -m json.tool
+curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/stats
+docker compose run --rm --no-deps backend python -m krstream --poll-once
+```
+
+The last command polls synchronously and prints one JSON line per adapter with `seen`, `new` and
+`updated`. Running it twice inside the cache window reports `new: 0` and inserts nothing.
 
 ## Adapter-specific notes
 

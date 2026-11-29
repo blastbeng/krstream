@@ -1,0 +1,262 @@
+"""One hardened HTTP client per adapter: conditional GET, a short cache, single-flight, retry with
+backoff and a per-host circuit breaker.
+
+Politeness is enforced here rather than in every adapter, so no source module can accidentally
+hammer a host. The transport is injectable: tests exercise the retry, cache and breaker logic
+without a socket, and CI never touches the network.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from urllib.parse import urlsplit
+
+from krstream.adapters.base import AdapterError
+
+# Never disguise the client: the project name and repository are part of the request.
+HONEST_HEADERS = {
+    "Accept": "text/html,application/json;q=0.9,*/*;q=0.5",
+    "Accept-Language": "ko,en;q=0.8",
+}
+
+RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+
+
+class FetchError(AdapterError):
+    """One request failed after the retries this client is allowed to spend."""
+
+
+class CircuitOpen(FetchError):
+    """The per-host breaker is open: the host keeps failing, stop asking for a while."""
+
+
+@dataclass(frozen=True, slots=True)
+class TransportResponse:
+    status: int
+    headers: Mapping[str, str] = field(default_factory=dict)
+    body: str = ""
+
+
+# url, headers, timeout -> response. Injected in tests; the default talks to the network.
+Transport = Callable[[str, dict[str, str], int], TransportResponse]
+
+
+def _urllib_transport(url: str, headers: dict[str, str], timeout: int) -> TransportResponse:
+    request = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - http(s)
+            body = response.read().decode("utf-8", errors="replace")
+            return TransportResponse(response.status, dict(response.headers), body)
+    except urllib.error.HTTPError as error:
+        body = error.read().decode("utf-8", errors="replace") if error.fp else ""
+        return TransportResponse(error.code, dict(error.headers or {}), body)
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        raise FetchError(f"network error: {error}") from error
+
+
+@dataclass(slots=True)
+class _CachedPage:
+    body: str
+    etag: str | None
+    last_modified: str | None
+    expires_at: float
+
+
+@dataclass(slots=True)
+class _Breaker:
+    failures: int = 0
+    open_count: int = 0
+    opened_at: float | None = None
+    open_until: float | None = None
+    half_open: bool = False
+    last_error: str | None = None
+
+    def state(self) -> str:
+        if self.open_until is None:
+            return "closed"
+        return "half-open" if self.half_open else "open"
+
+
+class HttpClient:
+    """Shared by every adapter, keyed per host so one failing source cannot block another."""
+
+    def __init__(
+        self,
+        *,
+        user_agent: str,
+        timeout_seconds: int = 20,
+        cache_seconds: int = 600,
+        breaker_failures: int = 3,
+        breaker_reset_seconds: int = 60,
+        max_retries: int = 1,
+        transport: Transport | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.user_agent = user_agent
+        self.timeout_seconds = timeout_seconds
+        self.cache_seconds = cache_seconds
+        self.breaker_failures = breaker_failures
+        self.breaker_reset_seconds = breaker_reset_seconds
+        self.max_retries = max_retries
+        self._transport = transport or _urllib_transport
+        self._clock = clock
+        self._sleep = sleep
+        self._cache: dict[str, _CachedPage] = {}
+        self._breakers: dict[str, _Breaker] = {}
+        self._inflight: dict[str, threading.Lock] = {}
+        self._guard = threading.Lock()
+
+    # -- public -------------------------------------------------------------
+
+    def get(self, url: str, *, cache_seconds: int | None = None) -> str:
+        """Return the decoded body, from cache when it is fresh and single-flight otherwise."""
+        host = urlsplit(url).netloc
+        with self._guard:
+            lock = self._inflight.setdefault(url, threading.Lock())
+        with lock:
+            now = self._clock()
+            cached = self._cache.get(url)
+            ttl = self.cache_seconds if cache_seconds is None else cache_seconds
+            if cached is not None and now < cached.expires_at:
+                return cached.body
+            return self._fetch(url, host, cached, ttl, now)
+
+    def breaker_snapshot(self) -> list[dict]:
+        with self._guard:
+            items = list(self._breakers.items())
+        snapshot = []
+        for host, breaker in sorted(items):
+            snapshot.append(
+                {
+                    "host": host,
+                    "state": breaker.state(),
+                    "failures": breaker.failures,
+                    "last_error": breaker.last_error,
+                }
+            )
+        return snapshot
+
+    def clear_cache(self) -> None:
+        with self._guard:
+            self._cache.clear()
+
+    # -- internals ----------------------------------------------------------
+
+    def _breaker(self, host: str) -> _Breaker:
+        with self._guard:
+            return self._breakers.setdefault(host, _Breaker())
+
+    def _fetch(
+        self,
+        url: str,
+        host: str,
+        cached: _CachedPage | None,
+        ttl: int,
+        now: float,
+    ) -> str:
+        breaker = self._breaker(host)
+        self._guard_breaker(breaker, now)
+        headers = dict(HONEST_HEADERS, **{"User-Agent": self.user_agent})
+        if cached is not None:
+            if cached.etag:
+                headers["If-None-Match"] = cached.etag
+            if cached.last_modified:
+                headers["If-Modified-Since"] = cached.last_modified
+
+        attempt = 0
+        while True:
+            try:
+                response = self._transport(url, headers, self.timeout_seconds)
+            except FetchError as error:
+                if self._retry(attempt, None):
+                    attempt += 1
+                    continue
+                self._record_failure(breaker, str(error), self._clock())
+                raise
+            if response.status == 304 and cached is not None:
+                cached.expires_at = self._clock() + ttl
+                self._record_success(breaker)
+                return cached.body
+            if 200 <= response.status < 300:
+                page = _CachedPage(
+                    body=response.body,
+                    etag=response.headers.get("ETag"),
+                    last_modified=response.headers.get("Last-Modified"),
+                    expires_at=self._clock() + ttl,
+                )
+                with self._guard:
+                    self._cache[url] = page
+                self._record_success(breaker)
+                return page.body
+            if self._retry(attempt, response.status):
+                attempt += 1
+                continue
+            self._record_failure(breaker, f"HTTP {response.status}", self._clock())
+            raise FetchError(f"HTTP {response.status}")
+
+    def _retry(self, attempt: int, status: int | None) -> bool:
+        if attempt >= self.max_retries:
+            return False
+        if status is not None and status not in RETRYABLE_STATUS:
+            return False
+        self._sleep(min(2.0**attempt, 4.0))
+        return True
+
+    def _guard_breaker(self, breaker: _Breaker, now: float) -> None:
+        """Refuse the request while open; allow one probe after the cooldown."""
+        if breaker.open_until is None:
+            return
+        if now < breaker.open_until:
+            remaining = int(breaker.open_until - now)
+            raise CircuitOpen(f"circuit open for another {remaining}s")
+        breaker.half_open = True
+
+    def _record_success(self, breaker: _Breaker) -> None:
+        breaker.failures = 0
+        breaker.open_count = 0
+        breaker.opened_at = None
+        breaker.open_until = None
+        breaker.half_open = False
+        breaker.last_error = None
+
+    def _record_failure(self, breaker: _Breaker, message: str, now: float) -> None:
+        breaker.failures += 1
+        breaker.last_error = message
+        if breaker.half_open or breaker.failures >= self.breaker_failures:
+            breaker.open_count += 1
+            cooldown = min(
+                self.breaker_reset_seconds * (2 ** (breaker.open_count - 1)),
+                15 * 60,
+            )
+            breaker.opened_at = now
+            breaker.open_until = now + cooldown
+            breaker.half_open = False
+
+
+def make_fetcher(client: HttpClient) -> Callable[[str], str]:
+    """The callable adapters receive, so they never see the client itself."""
+    return client.get
+
+
+def redact(text: str | None) -> str | None:
+    """Strip anything URL-shaped from a string bound for logs or ``/v1/health``."""
+    if not text:
+        return text
+    words = []
+    for word in text.split():
+        if word.startswith(("http://", "https://", "//")):
+            words.append("<url>")
+        else:
+            words.append(word)
+    return " ".join(words)
+
+
+def now_iso() -> str:
+    return datetime.now(UTC).replace(microsecond=0).isoformat()

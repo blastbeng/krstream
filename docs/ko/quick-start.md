@@ -2,18 +2,18 @@
 
 Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Italiano](../it/quick-start.md)
 
-!!! warning "예정된 흐름"
-    백엔드 컨테이너와 `scripts/deploy.sh`는 로드맵 4단계에서, 애드온 zip은 5단계에서 나옵니다.
-    이 문서는 저장소가 향하는 정상 경로를 설명하며, 현재 `main`에서는 실행되지 않습니다.
-    [상태](index.md#_1)를 참고하세요.
+이 문서는 저장소를 클론한 상태에서 `/v1/health`에 응답하고 실제 소스에서 데이터베이스를 채우는
+백엔드까지 안내합니다. API를 사용할 Kodi 애드온은 로드맵 5단계에서 나옵니다. 그때까지 아래 모든
+단계는 `curl`과 `python3`로 검증할 수 있습니다.
 
 ## 준비물
 
 - 직접 관리하는 Docker 호스트. 모든 것은 LAN 전용입니다. 공개 도메인, 터널, 포트 포워딩은 없습니다.
 - 호스트의 스택 디렉터리 아래에 스택마다 디렉터리 하나, 기존 `docker-compose@<name>.service`
   systemd 유닛으로 구동. krstream은 자체 감독 방식을 만들지 않고 이 관례를 따릅니다.
-- LibreELEC x86_64 또는 Android의 Kodi 21 "Omega". 두 플랫폼 모두 같은 애드온 zip을 씁니다.
+- Docker 24 이상과 compose 플러그인, `git`, 그리고 호스트의 `curl` 또는 `python3`.
 - Kodi 박스에서 접근 가능한 호스트의 빈 포트, 예: `8080`.
+- 6단계부터는 LibreELEC x86_64 또는 Android의 Kodi 21 "Omega".
 
 ## 단계
 
@@ -34,34 +34,69 @@ Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Ita
     ${EDITOR:-vi} <secrets-dir>/krstream/krstream.env
     ```
 
-    최소한 `KRSTREAM_API_TOKEN`(길이가 긴 임의 문자열, 가구당 공유 토큰 하나)이 필요합니다.
-    [설정](configuration.md)을 참고하세요.
+    최소한 다음 값이 필요합니다.
 
-3. **배포.** 멱등 명령 하나: pull, 마이그레이션, compose up, 헬스 대기, 검증. 두 번 실행해도 같은
-    상태가 되고 중복이 생기지 않습니다.
+    - `KRSTREAM_API_TOKEN` — 길이가 긴 임의 문자열, 예: `openssl rand -hex 32`. 가구당 공유 토큰
+      하나입니다.
+    - `KRSTREAM_PRIMARY_BASE_URL` — 사용하는 주 소스의 base URL.
+    - `KRSTREAM_PORT` — LAN 포트. 다른 포트가 필요하지 않으면 `8080`.
+
+    나머지는 기본값으로 동작합니다. [설정](configuration.md)을 참고하세요. `deploy.sh`가 이 파일을
+    직접 읽고(`KEY=VALUE` 줄만, 셸 실행 없음) 필요하면 권한을 600으로 조정합니다.
+
+3. **배포.** 멱등 명령 하나: pull, 빌드, 마이그레이션, 기동, 헬스 대기, 첫 폴링이 행을 넣을 때까지
+   대기. 두 번 실행해도 같은 상태가 되고 중복이 생기지 않습니다.
 
     ```sh
-    ./scripts/deploy.sh
+    KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
     ```
+
+    스택이 `docker-compose@<name>.service` 유닛으로 구동된다면 `KRSTREAM_STACK_NAME=<name>`을
+    추가하세요. 그러면 `deploy.sh`가 `docker compose up` 대신 그 유닛을 재시작합니다. 다른 플래그는
+    `--help`에 있습니다.
 
 4. **헬스 확인.** LAN의 아무 기기에서:
 
     ```sh
-    curl -s -H "Authorization: Bearer <token>" http://<host>:<port>/v1/health
+    curl -s http://<host>:<port>/v1/health | python3 -m json.tool
     ```
 
-    정상 응답에는 각 어댑터, 마지막 성공 폴링, 서킷 상태가 나옵니다. 첫 폴링이 데이터베이스를
-    채우며, 커밋된 파일에서 초기 데이터를 넣지 않습니다.
+    응답은 `status: "ok"`이며, 어댑터마다 `last_poll_at`, `last_ok_at`, 가려진 `last_error`,
+    서킷 `breaker_state`가 나옵니다. 이 엔드포인트는 토큰이 필요 없고 카탈로그 데이터를 노출하지
+    않습니다.
 
-5. **애드온 설치 후 백엔드 주소 설정.** 백엔드 base URL을 `http://<host>:<port>`로 지정합니다.
-   [Kodi 애드온 설치](install-addon.md)를 따르세요.
+5. **카탈로그 읽기.** 비밀 파일의 토큰을 사용합니다:
 
-6. **"마지막 방문 이후 새 항목" 열기.** 처음에는 마지막 폴링 결과 전체가 보이고, 이후에는 지난 방문
-   이후 새로 나타난 항목만 보입니다.
+    ```sh
+    TOKEN=<the value of KRSTREAM_API_TOKEN>
+    curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/stats
+    curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/categories
+    curl -s -G -H "Authorization: Bearer $TOKEN" --data-urlencode "q=테이블" \
+        http://<host>:<port>/v1/search
+    ```
 
-## "정상"의 기준
+    `q=`와 `since=`에는 `--data-urlencode`(또는 퍼센트 인코딩)를 쓰세요. 타임스탬프의 `+`는 그대로
+    보내면 공백으로 해석됩니다.
 
-- `/v1/new`가 최근 24시간 내 공개된 에피소드를 하나 이상 반환합니다.
-- `POST /v1/resolve`가 브라우저 없이 평범한 HTTP 클라이언트에서 `ffprobe`로 열리는 URL을 반환합니다.
-- 스택을 재시작해도 데이터가 남고, 네트워크를 2분 끊으면 호스트별 서킷 브레이커가 열렸다가 다시
-  닫히며 크래시 루프가 없습니다.
+6. **애드온 설치.** 로드맵 5단계에서 zip이 나오면 백엔드 base URL을 `http://<host>:<port>`로
+   지정합니다. [Kodi 애드온 설치](install-addon.md)를 따르세요.
+
+## 오늘 기준 "정상"의 의미
+
+- `/v1/health`가 `ok`를 반환하고 어댑터에 `last_ok_at`이 있으며 `/v1/stats`에 행이 있습니다.
+- 첫 폴링이 데이터베이스를 채우고, 같은 폴링을 반복하면(`--poll-once` 두 번, 또는 다음 예약 실행)
+  `new: 0`이며 중복 행이 생기지 않습니다.
+- `/v1/new`는 `first_seen_at`이 커서 이후인 항목을 반환하며, 현재 실제 카탈로그에는 최근 24시간 내
+  공개된 항목이 있습니다.
+- `POST /v1/resolve`는 URL과 함께, 직접 소스라면 `is_direct: true`를 반환합니다. 그 URL이 재생되는지는
+  미디어 호스트에 달려 있습니다. 일부 네트워크에서는 미디어 경로 전체에 `403`을 반환하며, 이는
+  [스파이크 보고서](spike-primary-source.md)에 기록되어 있습니다. 거부는 숨기지 않고 드러내며, 오래된
+  링크로 대체하지 않습니다.
+- 스택을 재시작해도 데이터가 남고, 네트워크가 끊기면 호스트별 서킷 브레이커가 열리며 서비스는
+  크래시 루프 대신 `status: degraded`로 `/v1/health`에 계속 응답합니다.
+
+## 다음 문서
+
+- [설정](configuration.md) — 엔드포인트, 어댑터, 폴링 주기, 토큰.
+- [아키텍처](architecture.md) — 왜 컨테이너 하나와 SQLite 파일 하나인지.
+- [문제 해결](troubleshooting.md) — 헬스가 정상이 아니거나 API가 호출을 거부할 때.

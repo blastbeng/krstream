@@ -9,6 +9,74 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-29
+
+Passo 4 della roadmap: il backend è un servizio in esecuzione. Un container interroga la sorgente
+primaria ogni dodici minuti, salva ciò che trova in SQLite e serve l'API `/v1` documentata dietro un
+unico token condiviso. L'add-on non c'è ancora: il prossimo passo è il 5.
+
+### Aggiunto
+
+- `backend/krstream/config.py`: ogni variabile d'ambiente viene letta e validata una volta. Token
+  mancante, segnaposto, cadenza sotto i dieci minuti, adapter sconosciuto o adapter abilitato senza
+  base URL fermano l'avvio con un errore che nomina la variabile.
+- `backend/krstream/httpclient.py`: GET condizionale (`If-None-Match` / `If-Modified-Since`), cache
+  TTL delle pagine, single-flight per URL, un retry con backoff, circuit breaker per host con cooldown
+  che raddoppia e `User-Agent` onesto. Il transport è iniettabile, quindi i test non aprono socket.
+- `backend/krstream/poller.py`: un job per adapter. Ogni categoria viene scaricata e upsertata; una
+  categoria fallita viene registrata mentre quelle riuscite restano, e un adapter senza categorie
+  riuscite non viene mai segnato come sano.
+- `backend/krstream/storage.py`: una connessione SQLite dietro un lock, migrazioni all'avvio, WAL e un
+  conteggio dei byte che include il write-ahead log.
+- `backend/krstream/api.py`: `/v1/health` (aperto, nessun dato del catalogo), `/v1/categories`,
+  `/v1/series`, `/v1/series/{id}/episodes`, `/v1/new?since=&source=`, `/v1/search?q=` con input
+  coreano, `POST /v1/resolve` e `/v1/stats`, tutti dietro `Authorization: Bearer`. Il resolve
+  risponde `502` se la sorgente fallisce e `503` con `Retry-After` se il breaker è aperto; le risposte
+  riuscite restano in cache per `KRSTREAM_RESOLVE_CACHE_SECONDS`.
+- `backend/krstream/__main__.py`: logging con URL oscurati, APScheduler con un job a intervallo per
+  adapter (jitter 60 s, primo giro immediato) e uvicorn. Modalità `--migrate-only` e `--poll-once` per
+  operatore e verifica.
+- `backend/Dockerfile` (python:3.12-slim, uid 10001 non root), `docker-compose.yml` (volume nominato,
+  `cap_drop: ALL`, `no-new-privileges`, tmpfs `/tmp`, rotazione dei log), `backend/requirements.txt`
+  con pin e `backend/.dockerignore`.
+- `scripts/deploy.sh`: pull → build → migrazioni → avvio → health → verifica del primo polling, con
+  lock file, parsing `KEY=VALUE` che non esegue mai il file dei segreti, permessi 600 automatici su
+  quel file, riavvio opzionale di `docker-compose@<name>.service`, nessun prompt e nessun passo
+  distruttivo.
+- Quaranta test offline in più (76 in totale): validazione della configurazione, cache e GET
+  condizionale, retry, apertura e recupero del breaker, idempotenza del polling anche concorrente,
+  fallimenti parziali e totali della sorgente, il controllo del token, ricerca coreana, cache del
+  resolve e le modalità CLI.
+
+### Cambiato
+
+- `.env.example` ora corrisponde al codice: `KRSTREAM_ADAPTERS=primary`, timeout delle richieste e
+  parametri del breaker, nessun commento in linea dopo i valori, variabili di deploy documentate.
+- Il parser primary ignora le miniature segnaposto invece di salvarle come poster.
+- `/v1/health` riporta `status: ok|degraded`; degraded significa un errore oscurato o un breaker
+  aperto, e l'API continua a servire il catalogo salvato.
+- README, sito di documentazione e tabelle di stato in inglese, coreano e italiano descrivono il passo
+  4 come costruito e indicano il passo 5 come prossimo.
+
+### Verificato
+
+- `ruff check`, `ruff format --check` e `python -m pytest -q` passano (76 test) senza accesso alla rete.
+- L'immagine è stata costruita con Docker 29 ed eseguita contro la sorgente primaria live: un polling ha
+  salvato 660 elementi per 296 serie, `/v1/health` ha risposto `ok`, `/v1/stats` ha riportato
+  `categories_ok: 5` e `--poll-once` ha riportato `new: 0` riapplicando le stesse righe.
+- `/v1/new?since=<24 h fa>` ha restituito elementi, 44 righe salvate erano state pubblicate nelle ultime
+  24 ore e la ricerca coreana di `테이블` ha restituito la serie live.
+- `POST /v1/resolve` su un elemento live ha restituito l'URL HLS, lo ha messo in cache per il TTL
+  configurato e non lo ha mai servito oltre `expires_at`. La riproduzione da questa rete è invariata:
+  l'host dei media risponde `403` per il manifest sia a `curl` sia a `ffprobe`, come documenta il
+  report dello spike.
+- Riavviare il container sullo stesso volume ha conservato tutti i 660 elementi. Rendendo di proposito
+  irraggiungibile l'indirizzo della sorgente, il polling è fallito, il breaker si è aperto,
+  `/v1/health` ha risposto `degraded` e il processo ha continuato a servire le letture senza crash
+  loop.
+- `docker compose config` accetta il compose file committato con il percorso dei segreti iniettato e
+  `scripts/deploy.sh` passa `bash -n`.
+
 ## [0.3.0] - 2026-11-29
 
 Passo 3 della roadmap: il nucleo del backend. Esistono il contratto degli adapter, lo schema SQLite con

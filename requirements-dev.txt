@@ -1,3 +1,7 @@
 # Development and CI tooling for the backend.
 ruff==0.17.6
 pytest==9.2.0
+# Runtime packages are imported by the API tests; keep the pins identical to backend/requirements.txt.
+fastapi==0.165.0
+httpx==0.29.0
+APScheduler==3.11.3

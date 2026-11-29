@@ -66,18 +66,19 @@ flowchart LR
 
 ## 빠른 시작
 
-> **이 흐름의 상태.** 이미지와 `scripts/deploy.sh`는 로드맵 4단계에서, 애드온 zip은 5단계에서 나옵니다.
-> [상태](#상태)를 참고하세요.
-
 ```sh
 # Docker 호스트의 스택 디렉터리에서
 git pull --ff-only
-cp .env.example <secrets-dir>/krstream/krstream.env    # 실제 값 입력, 권한 600
-./scripts/deploy.sh                                     # 멱등: pull, 마이그레이션, up, 헬스
-curl -s http://<host>:<port>/v1/health                  # 어댑터, 마지막 폴링, 브레이커 상태
+install -d -m 700 <secrets-dir>/krstream
+install -m 600 /dev/null <secrets-dir>/krstream/krstream.env
+# KRSTREAM_API_TOKEN, KRSTREAM_PRIMARY_BASE_URL, 필요하면 KRSTREAM_PORT를 채웁니다
+KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
+curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 ```
 
-그다음 Kodi 21에 애드온 zip을 설치하고 **백엔드 base URL**을 `http://<host>:<port>`로 지정합니다.
+`deploy.sh`는 pull, 빌드, 마이그레이션, 기동, `/v1/health` 대기, 첫 폴링이 행을 넣을 때까지 대기를
+한 번에 수행합니다. 두 번 실행해도 같은 상태가 되고 중복이 생기지 않습니다. 이 API를 쓰는 Kodi
+애드온은 로드맵 5단계에서 나오며, 오늘은 `curl`로 API를 검증합니다.
 
 - [빠른 시작](https://blastbeng.github.io/krstream/ko/quick-start/) · [애드온 설치](https://blastbeng.github.io/krstream/ko/install-addon/)
 - [설정](https://blastbeng.github.io/krstream/ko/configuration/) · [아키텍처](https://blastbeng.github.io/krstream/ko/architecture/)
@@ -92,21 +93,22 @@ curl -s http://<host>:<port>/v1/health                  # 어댑터, 마지막 �
 | 1 | 기본 소스 스파이크, 정제된 픽스처, 보고서 작성 | 완료 |
 | 2 | 저장소 뼈대, CI, 문서 사이트, en/ko/it README와 체인지로그 | 완료 |
 | 3 | 백엔드 코어: 어댑터 인터페이스, 데이터베이스, 픽스처 기반 primary 파서 | 완료 |
-| 4 | 폴링 루프, `/v1` API, 토큰, 헬스, compose 파일, `deploy.sh` | 다음 |
-| 5 | Kodi 애드온 뼈대: 설정, 메뉴, API에서 가져오는 실시간 목록 | 예정 |
+| 4 | 폴링 루프, `/v1` API, 토큰, 헬스, compose 파일, `deploy.sh` | 완료 — 이번 릴리스 |
+| 5 | Kodi 애드온 뼈대: 설정, 메뉴, API에서 가져오는 실시간 목록 | 다음 |
 | 6 | 재생: 직접 스트림 먼저, 다음 DRM 패스스루 | 예정 |
 | 7 | 검색, 새 항목 피드 커서, 한국어·이탈리아어 문자열 | 예정 |
 | 8–10 | Viki 탐색 어댑터, secondary 커뮤니티 어댑터, kiwidisk 스텁 | 예정 |
 | 11 | 문서 심화, 스크린샷, 문제 해결 | 예정 |
 
-애드온 스크린샷은 캡처할 UI가 생기는 5단계에서 추가합니다. 그전까지 이 README는 아키텍처 다이어그램을
-보여 주며, 제3자 사이트나 앱의 화면 캡처는 게시하지 않습니다.
+백엔드 컨테이너, compose 파일, 배포 스크립트는 오늘 존재합니다. 애드온 스크린샷은 캡처할 UI가 생기는
+5단계에서 추가합니다. 그전까지 이 README는 아키텍처 다이어그램을 보여 주며, 제3자 사이트나 앱의 화면
+캡처는 게시하지 않습니다.
 
 ## 소스
 
 | 어댑터 | 제공 | 상태 |
 | --- | --- | --- |
-| `primary` | 카테고리, 시리즈, 에피소드, 검색, 새 항목 피드, 당일 업로드 | 파서 완료(3) |
+| `primary` | 카테고리, 시리즈, 에피소드, 검색, 새 항목 피드, 당일 업로드 | 4단계부터 라이브: 폴링, 저장, 새 항목 피드, 해석 |
 | `viki_api` | 탐색, 검색, 신작만 — 재생은 박스의 커뮤니티 애드온이 담당 | 예정(8) |
 | `secondary` | 해외 호스팅 한국 콘텐츠 커뮤니티 소스 | 예정(9) |
 | `kiwidisk` | 인터페이스와 비활성 스텁, 유료 등급이라 미구현 | 보류(10) |

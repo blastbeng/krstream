@@ -9,6 +9,66 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-29
+
+로드맵 4단계: 백엔드가 실제로 도는 서비스가 되었습니다. 컨테이너 하나가 12분 주기로 기본 소스를
+폴링하고, 찾은 것을 SQLite에 저장하며, 공유 토큰 하나 뒤에서 문서화된 `/v1` API를 제공합니다. 애드온은
+아직 없으며 다음은 5단계입니다.
+
+### 추가
+
+- `backend/krstream/config.py`: 환경 변수를 한 번 읽고 검증합니다. 토큰 누락, 자리표시자, 10분 미만의
+  주기, 알 수 없는 어댑터, base URL 없는 활성 어댑터는 변수 이름을 담은 오류와 함께 기동을 멈춥니다.
+- `backend/krstream/httpclient.py`: 조건부 GET(`If-None-Match` / `If-Modified-Since`), TTL 페이지
+  캐시, URL별 단일 실행, 백오프를 둔 재시도 한 번, 대기 시간이 두 배로 늘어나는 호스트별 서킷
+  브레이커, 정직한 `User-Agent`. 전송 계층을 주입할 수 있어 테스트는 소켓을 열지 않습니다.
+- `backend/krstream/poller.py`: 어댑터별 작업 하나. 카테고리마다 가져와 upsert하며, 실패한 카테고리는
+  기록하고 성공한 카테고리는 유지합니다. 성공한 카테고리가 없는 어댑터는 정상으로 기록하지 않습니다.
+- `backend/krstream/storage.py`: 잠금 뒤의 SQLite 연결 하나, 시작 시 마이그레이션, WAL, 그리고
+  write-ahead log를 포함한 크기 보고.
+- `backend/krstream/api.py`: `/v1/health`(공개, 카탈로그 데이터 없음), `/v1/categories`,
+  `/v1/series`, `/v1/series/{id}/episodes`, `/v1/new?since=&source=`, 한국어 입력을 받는
+  `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. 모두 `Authorization: Bearer` 뒤에 있습니다.
+  소스 실패는 `502`, 열린 브레이커는 `Retry-After`와 함께 `503`이며, 성공 응답은
+  `KRSTREAM_RESOLVE_CACHE_SECONDS` 동안 캐시됩니다.
+- `backend/krstream/__main__.py`: URL을 가리는 로깅, 어댑터별 인터벌 작업이 있는 APScheduler(60초
+  지터, 즉시 첫 실행), uvicorn. 운영과 검증을 위한 `--migrate-only`, `--poll-once` 모드.
+- `backend/Dockerfile`(python:3.12-slim, 비루트 uid 10001), `docker-compose.yml`(명명 볼륨,
+  `cap_drop: ALL`, `no-new-privileges`, tmpfs `/tmp`, 로그 로테이션), 고정된
+  `backend/requirements.txt`, `backend/.dockerignore`.
+- `scripts/deploy.sh`: 멱등 pull → 빌드 → 마이그레이션 → 기동 → 헬스 → 첫 폴링 검증. 잠금 파일,
+  비밀 파일을 실행하지 않는 `KEY=VALUE` 파싱, 비밀 파일 권한 자동 600, 선택적
+  `docker-compose@<name>.service` 재시작, 프롬프트 없음, 파괴적 단계 없음.
+- 오프라인 테스트 40개 추가(총 76개): 설정 검증, 캐시와 조건부 GET, 재시도, 브레이커 열림과 복구,
+  동시 폴링을 포함한 폴링 멱등성, 부분·전체 소스 실패, 토큰 가드, 한국어 검색, resolve 캐시, CLI 모드.
+
+### 변경
+
+- `.env.example`이 코드와 일치합니다: `KRSTREAM_ADAPTERS=primary`, 요청 타임아웃과 브레이커 설정,
+  값 뒤 인라인 주석 없음, 배포 시 변수 문서화.
+- primary 파서가 자리표시자 썸네일을 포스터로 저장하지 않고 무시합니다.
+- `/v1/health`가 `status: ok|degraded`를 보고합니다. degraded는 가려진 오류나 열린 브레이커를 뜻하며,
+  API는 저장된 카탈로그를 계속 제공합니다.
+- 영어·한국어·이탈리아어 README, 문서 사이트, 상태 표가 4단계를 구현된 것으로, 5단계를 다음으로
+  설명합니다.
+
+### 검증
+
+- `ruff check`, `ruff format --check`, `python -m pytest -q`가 네트워크 없이 통과합니다(76개 테스트).
+- Docker 29로 이미지를 빌드해 실제 기본 소스에 대해 실행했습니다. 폴링 한 번에 660개 항목과 296개
+  시리즈가 저장되었고, `/v1/health`는 `ok`, `/v1/stats`는 `categories_ok: 5`를 보고했으며, 같은 행을
+  다시 upsert한 `--poll-once`는 `new: 0`을 보고했습니다.
+- `/v1/new?since=<24시간 전>`이 항목을 반환했고, 저장된 항목 중 44개가 최근 24시간 내 공개된
+  것이었으며, `테이블` 한국어 검색이 실제 시리즈를 반환했습니다.
+- 실제 항목에 대한 `POST /v1/resolve`가 HLS URL을 반환하고 설정된 TTL 동안 캐시했으며
+  `expires_at`을 넘겨 제공하지 않았습니다. 이 네트워크에서의 재생은 그대로입니다. 미디어 호스트가
+  `curl`과 `ffprobe` 모두에 매니페스트 `403`을 반환하며, 이는 스파이크 보고서에 기록된 그대로입니다.
+- 같은 볼륨으로 컨테이너를 재시작해도 660개 항목이 모두 남았습니다. 소스 주소를 일부러 도달 불가로
+  만들자 폴링이 실패하고 브레이커가 열렸으며, `/v1/health`는 `degraded`를 반환하고 프로세스는 크래시
+  루프 없이 읽기 요청을 계속 처리했습니다.
+- `docker compose config`가 비밀 파일 경로를 주입한 커밋된 compose 파일을 받아들이고,
+  `scripts/deploy.sh`가 `bash -n`을 통과합니다.
+
 ## [0.3.0] - 2026-11-29
 
 로드맵 3단계: 백엔드 코어. 어댑터 계약, 추가만 하는 마이그레이션이 있는 SQLite 스키마, primary 소스

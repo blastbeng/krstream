@@ -1,0 +1,69 @@
+from __future__ import annotations
+
+import pytest
+
+from krstream.config import ConfigError, Settings
+
+TOKEN = "x" * 24
+BASE = {
+    "KRSTREAM_API_TOKEN": TOKEN,
+    "KRSTREAM_PRIMARY_BASE_URL": "https://source.invalid",
+}
+
+
+def test_minimal_environment_produces_defaults() -> None:
+    settings = Settings.from_env(BASE)
+    assert settings.port == 8080
+    assert settings.db_path == "/data/krstream.sqlite3"
+    assert settings.adapters == ("primary",)
+    assert settings.poll_interval_minutes == 12
+    assert settings.base_urls == {"primary": "https://source.invalid"}
+    assert settings.user_agent.startswith("krstream/0.4.0 (+")
+
+
+def test_token_is_required() -> None:
+    with pytest.raises(ConfigError, match="KRSTREAM_API_TOKEN is required"):
+        Settings.from_env({"KRSTREAM_PRIMARY_BASE_URL": "https://source.invalid"})
+
+
+def test_short_token_is_rejected() -> None:
+    with pytest.raises(ConfigError, match="too short"):
+        Settings.from_env({**BASE, "KRSTREAM_API_TOKEN": "short"})
+
+
+@pytest.mark.parametrize("placeholder", ["replace-with-a-long-random-string", "changeme-please"])
+def test_placeholder_token_is_rejected(placeholder: str) -> None:
+    with pytest.raises(ConfigError, match="placeholder"):
+        Settings.from_env({**BASE, "KRSTREAM_API_TOKEN": placeholder})
+
+
+def test_poll_interval_below_ten_minutes_is_rejected() -> None:
+    with pytest.raises(ConfigError, match="at least 10"):
+        Settings.from_env({**BASE, "KRSTREAM_POLL_INTERVAL_MINUTES": "5"})
+
+
+def test_poll_interval_at_the_floor_is_accepted() -> None:
+    settings = Settings.from_env({**BASE, "KRSTREAM_POLL_INTERVAL_MINUTES": "10"})
+    assert settings.poll_interval_minutes == 10
+
+
+def test_unknown_adapter_is_rejected_not_ignored() -> None:
+    with pytest.raises(ConfigError, match="unknown adapter"):
+        Settings.from_env({**BASE, "KRSTREAM_ADAPTERS": "primary,viki_api"})
+
+
+def test_enabled_adapter_without_a_base_url_fails_at_boot() -> None:
+    with pytest.raises(ConfigError, match="KRSTREAM_PRIMARY_BASE_URL is required"):
+        Settings.from_env({"KRSTREAM_API_TOKEN": TOKEN})
+
+
+def test_integer_variables_are_validated() -> None:
+    with pytest.raises(ConfigError, match="KRSTREAM_PORT"):
+        Settings.from_env({**BASE, "KRSTREAM_PORT": "http"})
+    with pytest.raises(ConfigError, match="KRSTREAM_PORT must be at most 65535"):
+        Settings.from_env({**BASE, "KRSTREAM_PORT": "70000"})
+
+
+def test_base_url_loses_its_trailing_slash() -> None:
+    settings = Settings.from_env({**BASE, "KRSTREAM_PRIMARY_BASE_URL": "https://source.invalid/"})
+    assert settings.base_urls["primary"] == "https://source.invalid"

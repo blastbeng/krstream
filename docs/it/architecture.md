@@ -42,11 +42,25 @@ sequenceDiagram
 
 | Componente | Scelta | Perché |
 | --- | --- | --- |
-| Framework web | FastAPI su `python:3.12-slim` | Lavoro SQLite sincrono, HTTP asincrono, risposte tipizzate, immagine piccola |
+| Framework web | FastAPI su `python:3.12-slim` | SQLite e richieste alle sorgenti sincrone nei thread worker di FastAPI; risposte tipizzate, immagine piccola |
 | Scheduler | APScheduler | Un job di polling per adapter, con jitter, nessuna coda esterna |
 | Storage | Un file SQLite in un volume nominato | Il disco dell'host è stretto: niente Redis, niente object storage, nessun secondo servizio |
 | Client HTTP | Un client robusto per adapter | GET condizionale, timeout, retry con backoff, circuit breaker per host |
 | Client Kodi | stdlib + `requests` | Deve girare su LibreELEC x86_64 e Android Kodi 21: nessuna dipendenza compilata |
+
+## Runtime implementato (0.4.0)
+
+| Modulo | Responsabilità |
+| --- | --- |
+| `krstream/config.py` | Legge e valida l'ambiente una volta; un valore mancante o segnaposto ferma l'avvio invece di produrre richieste verso il nulla. |
+| `krstream/httpclient.py` | GET condizionale, single-flight per URL, cache TTL, un retry con backoff, circuit breaker per host e User-Agent onesto. Gli adapter lo ricevono come semplice callable `fetch`. |
+| `krstream/poller.py` | Un job per adapter: ogni categoria viene scaricata, interpretata e upsertata. Una categoria fallita viene registrata e le pagine buone restano; un adapter senza categorie riuscite non viene segnato come riuscito. |
+| `krstream/storage.py` | Una connessione SQLite dietro un lock: il thread dello scheduler scrive, i worker dell'API leggono, le migrazioni partono all'avvio. |
+| `krstream/api.py` | Le rotte `/v1`, la dipendenza bearer token, la cache breve di resolve e il report di health. |
+| `krstream/__main__.py` | Entry point: logging con URL oscurati, migrazioni, APScheduler (un job a intervallo per adapter, jitter 60 s, primo giro immediato) e uvicorn. |
+
+`--migrate-only` e `--poll-once` sono le modalità per l'operatore: `deploy.sh` esegue la prima prima di
+avviare lo stack, la seconda è uno smoke test sincrono che stampa una riga JSON per adapter.
 
 ## Contratto dell'adapter
 
@@ -99,8 +113,8 @@ parsing si vede invece di passare in silenzio.
 
 - Al massimo un polling ogni 10 minuti per adapter, imposto dal codice, non dalla buona volontà.
 - GET condizionale e cache della risposta dentro la finestra di polling.
-- Single-flight: una seconda richiesta per lo stesso adapter attende la prima invece di duplicare il
-  traffico.
+- Single-flight: una seconda richiesta per lo stesso URL attende la prima, e un secondo polling dello
+  stesso adapter attende quello in corso; nessuno dei due duplica il traffico.
 - Backoff esponenziale sugli errori, circuit breaker per host che si apre dopo fallimenti ripetuti e si
   richiude da solo.
 - `User-Agent` onesto con nome e URL del progetto. Nessun replay di cookie oltre a quelli che le pagine
@@ -109,7 +123,10 @@ parsing si vede invece di passare in silenzio.
 ## Comportamento in caso di guasto
 
 - Una sorgente che cambia forma fallisce in modo visibile: l'adapter registra l'errore di parsing,
-  `/v1/health` lo mostra e il catalogo tiene gli ultimi dati buoni invece di inventare righe.
+  `/v1/health` risponde `status: "degraded"` con un messaggio oscurato e il catalogo tiene gli ultimi
+  dati buoni invece di inventare righe.
+- Un resolve che non può produrre un URL fresco risponde `502`; un breaker aperto risponde `503` con
+  `Retry-After`. Gli URL in cache durano poco e non vengono serviti oltre `expires_at`.
 - Le fixture committate sono solo input di test. Rinominare o cancellare una fixture non rompe il
   servizio, che a runtime non le legge mai: è un test di accettazione esplicito.
 - Due minuti di rete assente aprono il breaker e lo richiudono senza crash loop; riavviare lo stack

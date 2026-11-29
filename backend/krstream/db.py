@@ -358,6 +358,45 @@ def list_series(
     return [dict(row) for row in conn.execute(sql, params)]
 
 
+def series_sources(conn: sqlite3.Connection, series_source_id: str) -> list[str]:
+    """Sources that publish a series with this id. The id is only unique inside one source."""
+    rows = conn.execute(
+        "SELECT source FROM series WHERE source_id = ? ORDER BY source",
+        (series_source_id,),
+    ).fetchall()
+    return [row["source"] for row in rows]
+
+
+def search_items(
+    conn: sqlite3.Connection,
+    query: str,
+    *,
+    source: str | None = None,
+    limit: int = 100,
+) -> list[dict]:
+    """Substring search over episode and series titles, Korean input included.
+
+    ``LIKE`` with an explicit escape keeps a literal ``%`` in a title from becoming a wildcard.
+    """
+    escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    pattern = f"%{escaped}%"
+    sql = """
+        SELECT i.source, i.source_id, i.title, i.episode_no, i.episode_label,
+               i.published_at, i.published_hint, i.first_seen_at, i.thumb_url, i.page_path,
+               s.source_id AS series_id, s.title AS series_title, s.category
+        FROM items AS i
+        JOIN series AS s ON s.id = i.series_id
+        WHERE (i.title LIKE ? ESCAPE '\\' OR s.title LIKE ? ESCAPE '\\')
+    """
+    params: list[object] = [pattern, pattern]
+    if source:
+        sql += " AND i.source = ?"
+        params.append(source)
+    sql += " ORDER BY i.first_seen_at DESC, i.id DESC LIMIT ?"
+    params.append(limit)
+    return [dict(row) for row in conn.execute(sql, params)]
+
+
 def episodes(conn: sqlite3.Connection, source: str, series_source_id: str) -> list[dict]:
     series_row = conn.execute(
         "SELECT id, title FROM series WHERE source = ? AND source_id = ?",

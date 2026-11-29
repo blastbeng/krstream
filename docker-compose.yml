@@ -1,0 +1,35 @@
+# krstream backend stack.
+#
+# Run it from the stack directory on the Docker host, through scripts/deploy.sh, which exports the
+# secret file path and the port. The real environment file lives outside the repository:
+#   KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env
+services:
+  backend:
+    build:
+      context: ./backend
+    image: krstream-backend:local
+    container_name: krstream-backend
+    restart: unless-stopped
+    env_file:
+      - ${KRSTREAM_ENV_FILE:?set KRSTREAM_ENV_FILE to the on-host secrets file}
+    ports:
+      - "${KRSTREAM_PORT:-8080}:${KRSTREAM_PORT:-8080}"
+    volumes:
+      - krstream-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+volumes:
+  krstream-data:

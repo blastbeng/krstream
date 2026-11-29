@@ -35,3 +35,6 @@ site/
 
 # Packaged add-on builds
 *.zip
+
+# Deploy lock
+.deploy.lock

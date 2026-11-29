@@ -67,18 +67,19 @@ flowchart LR
 
 ## Quick start
 
-> **Status of this flow.** The image and `scripts/deploy.sh` arrive with roadmap step 4, the add-on
-> zip with step 5; see [status](#status).
-
 ```sh
 # on the Docker host, inside the stack directory
 git pull --ff-only
-cp .env.example <secrets-dir>/krstream/krstream.env    # then fill in real values, mode 600
-./scripts/deploy.sh                                     # idempotent: pull, migrate, up, health
-curl -s http://<host>:<port>/v1/health                  # adapters, last poll, breaker state
+install -d -m 700 <secrets-dir>/krstream
+install -m 600 /dev/null <secrets-dir>/krstream/krstream.env
+# fill in KRSTREAM_API_TOKEN, KRSTREAM_PRIMARY_BASE_URL and, if needed, KRSTREAM_PORT
+KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
+curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 ```
 
-Then install the add-on zip in Kodi 21 and set **backend base URL** to `http://<host>:<port>`.
+`deploy.sh` pulls, builds, applies migrations, starts the stack, waits for `/v1/health` and waits for
+the first poll to land rows. Running it twice leaves the same state and creates no duplicates. The
+Kodi add-on that consumes this API arrives with roadmap step 5; today the API is verified with `curl`.
 
 - [Quick start](https://blastbeng.github.io/krstream/en/quick-start/) · [Install the add-on](https://blastbeng.github.io/krstream/en/install-addon/)
 - [Configuration](https://blastbeng.github.io/krstream/en/configuration/) · [Architecture](https://blastbeng.github.io/krstream/en/architecture/)
@@ -93,21 +94,22 @@ One roadmap step per release; this table is the honest state of `main`.
 | 1 | Spike on the primary source, sanitized fixtures, written report | done |
 | 2 | Repository skeleton, CI, docs site, README and changelog in en/ko/it | done |
 | 3 | Backend core: adapter interface, database, primary parser on fixtures | done |
-| 4 | Poll loop, `/v1` API, token, health, compose file, `deploy.sh` | next |
-| 5 | Kodi add-on skeleton: settings, menus, live list from the API | planned |
+| 4 | Poll loop, `/v1` API, token, health, compose file, `deploy.sh` | done — this release |
+| 5 | Kodi add-on skeleton: settings, menus, live list from the API | next |
 | 6 | Playback: direct first, then DRM passthrough | planned |
 | 7 | Search, new-feed cursor, Korean and Italian strings | planned |
 | 8–10 | Viki browse adapter, secondary community adapter, kiwidisk stub | planned |
 | 11 | Documentation depth, screenshots, troubleshooting | planned |
 
-Screenshots of the add-on are added with step 5, when there is a UI to capture; this README shows
-the architecture diagram instead, and no capture of a third-party site or app is ever published.
+The backend container, the compose file and the deploy script exist today. Screenshots of the
+add-on are added with step 5, when there is a UI to capture; this README shows the architecture
+diagram instead, and no capture of a third-party site or app is ever published.
 
 ## Sources
 
 | Adapter | Provides | State |
 | --- | --- | --- |
-| `primary` | Categories, series, episodes, search, novelty feed; same-day uploads | parser done (step 3) |
+| `primary` | Categories, series, episodes, search, novelty feed; same-day uploads | live from step 4: poll, store, novelty feed, resolve |
 | `viki_api` | Browse, search, new releases only — playback stays in the community add-on on the box | planned (step 8) |
 | `secondary` | Community sources for Korean content hosted abroad | planned (step 9) |
 | `kiwidisk` | Interface plus a disabled stub; paid tier, not implemented | parked (step 10) |

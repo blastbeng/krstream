@@ -1,0 +1,107 @@
+"""The poll loop: fetch every category of an adapter, parse it, upsert, and leave a trail.
+
+One job per adapter. A page that fails is reported per category instead of aborting the whole
+adapter, because one removed category is not a dead source. Nothing is read from a committed file:
+each poll re-reads the live page and the parser does the rest.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from urllib.parse import urlsplit
+
+from krstream.adapters.base import AdapterError, SourceAdapter
+from krstream.httpclient import HttpClient, redact
+from krstream.storage import Storage
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass(slots=True)
+class PollResult:
+    adapter: str
+    ok: bool = False
+    categories_ok: int = 0
+    categories_failed: int = 0
+    seen: int = 0
+    new: int = 0
+    updated: int = 0
+    duration_ms: int = 0
+    errors: list[str] = field(default_factory=list)
+
+
+class Poller:
+    def __init__(
+        self,
+        storage: Storage,
+        adapters: Mapping[str, SourceAdapter],
+        client: HttpClient,
+        *,
+        clock: Callable[[], datetime] = utcnow,
+        timer: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.storage = storage
+        self.adapters = adapters
+        self.client = client
+        self._clock = clock
+        self._timer = timer
+        self._locks = {name: threading.Lock() for name in adapters}
+        self.last_results: dict[str, PollResult] = {}
+
+    def poll(self, name: str) -> PollResult:
+        adapter = self.adapters[name]
+        lock = self._locks.setdefault(name, threading.Lock())
+        with lock:
+            return self._poll(adapter)
+
+    def poll_all(self) -> list[PollResult]:
+        return [self.poll(name) for name in self.adapters]
+
+    # -- one adapter --------------------------------------------------------
+
+    def _poll(self, adapter: SourceAdapter) -> PollResult:
+        started = self._timer()
+        result = PollResult(adapter=adapter.name)
+        for category in adapter.categories():
+            try:
+                items = adapter.fetch_listing(category.key)
+                summary = self.storage.upsert_items(items)
+            except AdapterError as error:
+                result.categories_failed += 1
+                result.errors.append(f"{category.key}: {redact(str(error))}")
+                continue
+            except Exception as error:  # noqa: BLE001 - one bad page must not kill the loop
+                result.categories_failed += 1
+                result.errors.append(
+                    f"{category.key}: {type(error).__name__}: {redact(str(error))}"
+                )
+                continue
+            result.categories_ok += 1
+            result.seen += summary.seen
+            result.new += summary.new
+            result.updated += summary.updated
+
+        result.ok = result.categories_ok > 0
+        result.duration_ms = int((self._timer() - started) * 1000)
+        self.storage.record_poll(
+            adapter.name,
+            ok=result.ok,
+            error="; ".join(result.errors) if result.errors else None,
+            at=self._clock(),
+        )
+        self.storage.set_breaker(adapter.name, self.breaker_state(adapter))
+        self.last_results[adapter.name] = result
+        return result
+
+    def breaker_state(self, adapter: SourceAdapter) -> str:
+        host = urlsplit(adapter.base_url).netloc
+        for entry in self.client.breaker_snapshot():
+            if entry["host"] == host:
+                return str(entry["state"])
+        return "closed"

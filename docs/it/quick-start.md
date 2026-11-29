@@ -2,10 +2,9 @@
 
 Language: [English](../en/quick-start.md) · [한국어](../ko/quick-start.md) · [Italiano](quick-start.md)
 
-!!! warning "Percorso pianificato"
-    Il container del backend e `scripts/deploy.sh` arrivano con il passo 4 della roadmap, lo zip
-    dell'add-on con il passo 5. Questa pagina descrive il percorso che il repository sta costruendo:
-    su `main` oggi nulla di quanto segue è eseguibile. Vedi [Stato](index.md#stato).
+Questa pagina porta da un clone a un backend in esecuzione che risponde su `/v1/health` e sta
+riempiendo il database dalla sorgente live. L'add-on Kodi che consuma l'API arriva con il passo 5
+della roadmap; fino ad allora ogni passo qui sotto si verifica con `curl` e `python3`.
 
 ## Cosa ti serve
 
@@ -13,8 +12,9 @@ Language: [English](../en/quick-start.md) · [한국어](../ko/quick-start.md) �
   tunnel, nessun port forwarding.
 - Una directory per stack sotto la directory degli stack dell'host, governata dalla sua unità
   systemd `docker-compose@<name>.service`. krstream segue quella convenzione invece di inventarne una.
-- Kodi 21 "Omega" su LibreELEC x86_64 o su Android: lo stesso zip gira su entrambi.
+- Docker 24 o più recente con il plugin compose, `git` e `curl` oppure `python3` sull'host.
 - Una porta libera sull'host, per esempio `8080`, raggiungibile dal box Kodi.
+- Kodi 21 "Omega" su LibreELEC x86_64 o su Android, dal passo 6 in poi.
 
 ## Passi
 
@@ -35,40 +35,70 @@ Language: [English](../en/quick-start.md) · [한국어](../ko/quick-start.md) �
     ${EDITOR:-vi} <secrets-dir>/krstream/krstream.env
     ```
 
-    Come minimo contiene `KRSTREAM_API_TOKEN` (una stringa casuale lunga; un token condiviso per
-    nucleo familiare). Vedi [Configurazione](configuration.md).
+    Come minimo contiene:
 
-3. **Fai il deploy.** Un comando idempotente: pull, migrazioni, compose up, attesa dell'health,
-   verifica. Eseguito due volte lascia lo stesso stato e non crea duplicati.
+    - `KRSTREAM_API_TOKEN` — una stringa casuale lunga, per esempio `openssl rand -hex 32`. Un token
+      condiviso per nucleo familiare.
+    - `KRSTREAM_PRIMARY_BASE_URL` — il base URL della sorgente primaria che usi.
+    - `KRSTREAM_PORT` — la porta sulla LAN, `8080` se non ne serve un'altra.
+
+    Il resto ha default funzionanti; vedi [Configurazione](configuration.md). `deploy.sh` legge il
+    file da sé (righe `KEY=VALUE`, nessuna esecuzione di shell) e lo porta a permessi 600 se serve.
+
+3. **Fai il deploy.** Un comando idempotente: pull, build, migrazioni, avvio, attesa dell'health e
+   attesa che il primo polling inserisca righe. Eseguito due volte lascia lo stesso stato e non crea
+   duplicati.
 
     ```sh
-    ./scripts/deploy.sh
+    KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
     ```
+
+    Se lo stack è governato da un'unità `docker-compose@<name>.service`, aggiungi
+    `KRSTREAM_STACK_NAME=<name>`: `deploy.sh` riavvia quell'unità invece di chiamare
+    `docker compose up` direttamente. `--help` elenca gli altri flag.
 
 4. **Controlla l'health** da qualsiasi macchina sulla LAN:
 
     ```sh
-    curl -s -H "Authorization: Bearer <token>" http://<host>:<port>/v1/health
+    curl -s http://<host>:<port>/v1/health | python3 -m json.tool
     ```
 
-    Una risposta verde elenca ogni adapter, l'ultimo polling riuscito e lo stato del circuit breaker.
-    Il primo polling riempie il database: niente viene seminato da un file committato.
+    La risposta ha `status: "ok"` e, per ogni adapter, `last_poll_at`, `last_ok_at`, un `last_error`
+    oscurato e il `breaker_state` del circuit breaker. L'endpoint non richiede token e non espone dati
+    del catalogo.
 
-5. **Installa l'add-on** e imposta il base URL del backend a `http://<host>:<port>`. Segui
-   [Installare l'add-on Kodi](install-addon.md).
+5. **Leggi il catalogo** con il token del file dei segreti:
 
-6. **Apri "Novità dall'ultima visita"**. Al primo avvio mostra quello che l'ultimo polling ha trovato;
-   poi solo ciò che è comparso dalla visita precedente.
+    ```sh
+    TOKEN=<the value of KRSTREAM_API_TOKEN>
+    curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/stats
+    curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/categories
+    curl -s -G -H "Authorization: Bearer $TOKEN" --data-urlencode "q=테이블" \
+        http://<host>:<port>/v1/search
+    ```
 
-## Come si riconosce che funziona
+    Usa `--data-urlencode` (o la percent-encoding) per `q=` e `since=`: un `+` grezzo in un timestamp
+    viene decodificato come spazio.
 
-- `/v1/new` restituisce almeno un episodio pubblicato nelle ultime 24 ore.
-- `POST /v1/resolve` restituisce un URL che `ffprobe` apre da un client HTTP semplice, senza browser.
-- Riavviare lo stack conserva i dati; due minuti di rete assente aprono il circuit breaker per host e
-  poi lo richiudono senza crash loop.
+6. **Installa l'add-on** quando arriva con il passo 5 della roadmap e imposta il base URL del backend
+   a `http://<host>:<port>`. Segui [Installare l'add-on Kodi](install-addon.md).
+
+## Come si riconosce che funziona, oggi
+
+- `/v1/health` risponde `ok`, l'adapter ha un `last_ok_at` e `/v1/stats` mostra righe.
+- Il primo polling riempie il database; lo stesso polling ripetuto (`--poll-once` due volte, o il
+  prossimo giro pianificato) riporta `new: 0` e non crea righe duplicate.
+- `/v1/new` restituisce elementi con `first_seen_at` successivo al cursore, e il catalogo live ha
+  oggi elementi pubblicati nelle ultime 24 ore.
+- `POST /v1/resolve` restituisce un URL e, per una sorgente diretta, `is_direct: true`. Che quell'URL
+  sia riproducibile dipende dall'host dei media: da alcune reti risponde `403` per ogni percorso sotto
+  il suo prefisso, come documenta il [report dello spike](spike-primary-source.md). Un rifiuto è
+  onesto e visibile; non viene mai sostituito da un link vecchio.
+- Riavviare lo stack conserva i dati; togliere la rete apre il circuit breaker per host e il servizio
+  continua a rispondere su `/v1/health` con `status: degraded` invece di entrare in crash loop.
 
 ## Dopo
 
 - [Configurazione](configuration.md) — endpoint, adapter, intervallo di polling, token.
 - [Architettura](architecture.md) — perché un container e un file SQLite.
-- [Risoluzione dei problemi](troubleshooting.md) — quando l'health non è verde o l'add-on non si connette.
+- [Risoluzione dei problemi](troubleshooting.md) — quando l'health non è verde o l'API rifiuta una chiamata.

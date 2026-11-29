@@ -31,7 +31,7 @@ CATEGORIES: tuple[Category, ...] = (
 _RELATIVE = re.compile(r"^(\d+)\s*(분|시간|일|주|달|개월|년)\s*전$")
 _MEDIA_SOURCE = re.compile(r"<source[^>]+src=\"(?P<url>[^\"]+)\"", re.IGNORECASE)
 _MEDIA_ID = re.compile(r"var\s+mediaId\s*=\s*\"(?P<id>[^\"]*)\"")
-_NOT_FOUND_THUMB = "notfoundThumbs"
+_NOT_FOUND_THUMB = "notfound"
 
 _RELATIVE_UNITS = {
     "분": timedelta(minutes=1),
@@ -192,7 +192,7 @@ class PrimaryAdapter(SourceAdapter):
     def _thumb_url(self, card: Node) -> str | None:
         for image in card.find_all("img"):
             candidate = image.attr("data-src") or image.attr("src")
-            if not candidate or _NOT_FOUND_THUMB in candidate:
+            if not candidate or _NOT_FOUND_THUMB in candidate.lower():
                 continue
             return _absolute(self.base_url, candidate)
         return None

@@ -42,11 +42,25 @@ sequenceDiagram
 
 | Component | Choice | Why |
 | --- | --- | --- |
-| Web framework | FastAPI on `python:3.12-slim` | Sync SQLite work, async HTTP, typed responses, tiny image. |
+| Web framework | FastAPI on `python:3.12-slim` | Sync SQLite and source requests run in FastAPI's worker threads; typed responses, tiny image. |
 | Scheduler | APScheduler | One poll job per adapter, jittered, no external queue. |
 | Storage | One SQLite file in a named volume | Disk on the host is tight; no Redis, no object storage, no second service. |
 | HTTP client | One hardened client per adapter | Conditional GET, timeouts, retry with backoff, per-host circuit breaker. |
 | Client | Kodi add-on, stdlib + `requests` | Must run on LibreELEC x86_64 and Android Kodi 21; no compiled dependencies. |
+
+## Runtime as built (0.4.0)
+
+| Module | Responsibility |
+| --- | --- |
+| `krstream/config.py` | Reads and validates the environment once; a missing or placeholder value stops the boot instead of producing requests to nowhere. |
+| `krstream/httpclient.py` | Conditional GET, per-URL single-flight, a TTL cache, one retry with backoff, a per-host circuit breaker and an honest User-Agent. Adapters receive it as a plain `fetch` callable. |
+| `krstream/poller.py` | One job per adapter: every category is fetched, parsed and upserted. A failed category is recorded and the good pages are kept; an adapter with no successful category is not marked successful. |
+| `krstream/storage.py` | One SQLite connection behind a lock: the scheduler thread writes, API workers read, migrations run at start-up. |
+| `krstream/api.py` | The `/v1` routes, the bearer-token dependency, the short resolve cache and the health report. |
+| `krstream/__main__.py` | Entry point: logging with URL redaction, migrations, APScheduler (one interval job per adapter, 60 s jitter, immediate first run) and uvicorn. |
+
+`--migrate-only` and `--poll-once` are the operator modes: `deploy.sh` runs the first before starting
+the stack, and the second is a synchronous smoke test that prints one JSON line per adapter.
 
 ## Adapter contract
 
@@ -99,8 +113,8 @@ them, so a parsing change is visible instead of silent.
 
 - At most one poll every 10 minutes per adapter, enforced in code, not by convention.
 - Conditional GET and a response cache inside the poll window.
-- Single-flight: a second poll request for the same adapter waits for the first, it does not
-  duplicate traffic.
+- Single-flight: a second request for the same URL waits for the first, and a second poll of the
+  same adapter waits for the one in progress; neither duplicates traffic.
 - Exponential backoff on errors, per-host circuit breaker that opens after repeated failures and
   closes on its own.
 - Honest `User-Agent` with the project name and URL. No cookie replay beyond what a source's own
@@ -108,8 +122,11 @@ them, so a parsing change is visible instead of silent.
 
 ## Failure semantics
 
-- A source that changes shape fails loudly: the adapter records the parse error, `/v1/health` shows
-  it, and the catalogue keeps the last good data instead of inventing rows.
+- A source that changes shape fails loudly: the adapter records the parse error, `/v1/health`
+  answers `status: "degraded"` with a redacted message, and the catalogue keeps the last good data
+  instead of inventing rows.
+- A resolve that cannot produce a fresh URL answers `502`; an open breaker answers `503` with
+  `Retry-After`. Cached URLs are short-lived and are never served beyond `expires_at`.
 - Committed fixtures are test inputs only. If a fixture is renamed or deleted, the service still
   works because it never reads fixtures at runtime — that is an explicit acceptance test.
 - Killing the network for two minutes opens the breaker and closes it again without a crash loop;

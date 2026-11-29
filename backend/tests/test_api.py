@@ -1,0 +1,199 @@
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from krstream.adapters.base import AdapterUnsupported
+from krstream.api import create_app
+from krstream.config import Settings
+from krstream.httpclient import HttpClient
+from krstream.models import Category, ContentItem, ResolvedStream
+from krstream.poller import Poller
+from krstream.storage import Storage
+
+TOKEN = "x" * 24
+NOW = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+
+
+class StubAdapter:
+    name = "stub"
+    enabled = True
+    base_url = "https://source.invalid"
+
+    def __init__(self) -> None:
+        self.play_calls = 0
+
+    def categories(self) -> Sequence[Category]:
+        return [Category("drama", "드라마")]
+
+    def listing_path(self, category: str) -> str:
+        return f"/cat/{category}"
+
+    def fetch_listing(self, category: str) -> list[ContentItem]:
+        return [
+            ContentItem(
+                source=self.name,
+                source_id="v1",
+                title="테이블의 주인",
+                series_title="테이블의 주인",
+                category=category,
+                page_path="/video/token-1",
+                data_target="token-1",
+                episode_no=1,
+                episode_label="1",
+                published_hint="1 시간 전",
+                published_at=NOW - timedelta(hours=1),
+            ),
+            ContentItem(
+                source=self.name,
+                source_id="v2",
+                title="서울의 봄",
+                series_title="서울의 봄",
+                category=category,
+                page_path="/video/token-2",
+                data_target="token-2",
+                published_hint="어제",
+                published_at=NOW - timedelta(days=1),
+            ),
+        ]
+
+    def parse_listing(self, html: str, category: str, *, now=None) -> list[ContentItem]:
+        return self.fetch_listing(category)
+
+    def play_path(self, item: ContentItem) -> str:
+        return f"/view/PLAY.php?v={item.source_id}"
+
+    def parse_play_page(self, html: str, item=None) -> ResolvedStream:
+        self.play_calls += 1
+        return ResolvedStream(
+            url="https://media.invalid/a/b/playlist.m3u8",
+            headers={"Referer": "https://source.invalid/"},
+            expires_at=NOW + timedelta(minutes=2),
+            is_direct=True,
+            drm=None,
+        )
+
+    def resolve(self, item: ContentItem) -> ResolvedStream:
+        return self.parse_play_page("", item)
+
+    def search(self, query: str) -> list[ContentItem]:
+        raise AdapterUnsupported("stub: search is not implemented")
+
+
+@pytest.fixture()
+def client() -> TestClient:
+    storage = Storage(":memory:")
+    adapter = StubAdapter()
+    storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, {adapter.name: adapter}, http)
+    poller.poll(adapter.name)
+    settings = Settings(api_token=TOKEN, adapters=(adapter.name,))
+    app = create_app(settings, storage, {adapter.name: adapter}, http, poller)
+    app.state.adapter = adapter
+    return TestClient(app)
+
+
+def auth() -> dict[str, str]:
+    return {"Authorization": f"Bearer {TOKEN}"}
+
+
+def test_health_is_open_and_reports_adapter_state(client: TestClient) -> None:
+    response = client.get("/v1/health")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["version"] == "0.4.0"
+    assert body["items"] == 2
+    assert body["adapters"][0]["name"] == "stub"
+    assert body["adapters"][0]["breaker_state"] == "closed"
+
+
+def test_every_other_endpoint_requires_the_shared_token(client: TestClient) -> None:
+    for path in ("/v1/categories", "/v1/stats", "/v1/new", "/v1/search?q=a"):
+        assert client.get(path).status_code == 401
+        assert client.get(path, headers={"Authorization": "Bearer wrong"}).status_code == 403
+        assert client.get(path, headers=auth()).status_code == 200
+
+
+def test_resolve_requires_the_token_too(client: TestClient) -> None:
+    body = {"source": "stub", "id": "v1"}
+    assert client.post("/v1/resolve", json=body).status_code == 401
+    assert client.post("/v1/resolve", json=body, headers=auth()).status_code == 200
+
+
+def test_categories_are_grouped_per_source(client: TestClient) -> None:
+    body = client.get("/v1/categories", headers=auth()).json()
+    assert body == {
+        "sources": [{"source": "stub", "categories": [{"key": "drama", "title": "드라마"}]}]
+    }
+
+
+def test_series_and_episodes_are_linked(client: TestClient) -> None:
+    series = client.get("/v1/series", headers=auth()).json()["series"]
+    assert len(series) == 2
+    first = series[0]
+    assert first["episodes"] == 1
+
+    episodes = client.get(f"/v1/series/{first['source_id']}/episodes", headers=auth())
+    assert episodes.status_code == 200
+    assert episodes.json()["episodes"][0]["source_id"] in {"v1", "v2"}
+
+
+def test_unknown_series_is_a_404(client: TestClient) -> None:
+    assert client.get("/v1/series/nope/episodes", headers=auth()).status_code == 404
+
+
+def test_new_feed_accepts_an_iso_cursor(client: TestClient) -> None:
+    since = (NOW - timedelta(minutes=5)).isoformat()
+    body = client.get("/v1/new", params={"since": since}, headers=auth()).json()
+    assert body["count"] == 2
+
+    older = client.get(
+        "/v1/new", params={"since": "2000-01-01T00:00:00+00:00"}, headers=auth()
+    ).json()
+    assert older["count"] == 2
+
+
+def test_new_feed_rejects_a_bad_cursor(client: TestClient) -> None:
+    assert client.get("/v1/new", params={"since": "yesterday"}, headers=auth()).status_code == 422
+
+
+def test_search_accepts_korean_input(client: TestClient) -> None:
+    body = client.get("/v1/search", params={"q": "테이블"}, headers=auth()).json()
+    assert body["query"] == "테이블"
+    assert [row["source_id"] for row in body["items"]] == ["v1"]
+    assert body["live"] == []
+
+
+def test_resolve_returns_a_live_url_and_caches_it(client: TestClient) -> None:
+    for _ in range(2):
+        response = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth())
+        assert response.status_code == 200
+        body = response.json()
+        assert body["url"].endswith("playlist.m3u8")
+        assert body["is_direct"] is True
+        assert body["drm"] is None
+        assert body["expires_at"].startswith("2026-11-29T12:02")
+
+    assert client.app.state.adapter.play_calls == 1
+
+
+def test_resolve_unknown_item_is_a_404(client: TestClient) -> None:
+    response = client.post("/v1/resolve", json={"source": "stub", "id": "missing"}, headers=auth())
+    assert response.status_code == 404
+
+
+def test_resolve_unknown_source_is_a_404(client: TestClient) -> None:
+    response = client.post("/v1/resolve", json={"source": "nope", "id": "v1"}, headers=auth())
+    assert response.status_code == 404
+
+
+def test_stats_reports_the_last_poll(client: TestClient) -> None:
+    body = client.get("/v1/stats", headers=auth()).json()
+    assert body["items"] == 2
+    assert body["polls"]["stub"]["new"] == 2
+    assert body["db_bytes"] >= 0

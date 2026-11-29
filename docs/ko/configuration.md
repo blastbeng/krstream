@@ -18,26 +18,42 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_PORT` | `8080` | 컨테이너 내부 포트. compose가 호스트로 매핑합니다. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | 볼륨 안의 SQLite 파일 하나. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. 로그는 stdout으로 나가며 민감 정보가 가려집니다. |
-| `KRSTREAM_ADAPTERS` | 보류된 것 제외 전체 | 활성화할 어댑터 이름을 쉼표로 구분, 예: `primary,viki_api`. |
+| `KRSTREAM_ADAPTERS` | `primary` | 활성화할 어댑터 이름을 쉼표로 구분. 이번 릴리스는 `primary`만 제공하며, 알 수 없는 이름은 무시하지 않고 기동을 거부합니다. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | 어댑터별 폴링 주기. `10` 미만은 거부됩니다. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | 폴링 루프에서 가져온 페이지를 재사용할 수 있는 시간. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | `/v1/resolve`가 해석한 URL을 재사용하는 시간. 의도적으로 짧게 유지합니다. |
+| `KRSTREAM_REQUEST_TIMEOUT_SECONDS` | `20` | 소스에 대한 요청별 타임아웃. |
+| `KRSTREAM_BREAKER_FAILURES` | `3` | 호스트별 브레이커가 열리는 연속 실패 횟수. |
+| `KRSTREAM_BREAKER_RESET_SECONDS` | `60` | 브레이커의 첫 대기 시간. 다시 열릴 때마다 두 배, 최대 15분. |
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+저장소 URL)` | 모든 소스에 보내는 정직한 User-Agent. 클라이언트를 숨기지 않습니다. |
 | `KRSTREAM_PRIMARY_BASE_URL` | — | 기본 소스의 base URL. 운영자가 지정하며 커밋하지 않습니다. |
-| `KRSTREAM_VIKI_APP` | `100005a` | 커뮤니티 애드온 소스에 공개된 Viki 공개 클라이언트 id. |
-| `KRSTREAM_VIKI_APP_SECRET` | 공개된 값 | 같은 출처의 Viki 공개 클라이언트 시크릿. 사용자 자격 증명이 아니므로 커밋 가능합니다. |
-| `KRSTREAM_VIKI_DEVICE_ID` | 공개된 값 | 해당 애드온이 쓰는 기기 id. |
-| `KRSTREAM_VIKI_APP_VERSION` | 공개된 값 | 해당 애드온이 쓰는 앱 버전. |
-| `KRSTREAM_SECONDARY_BASE_URL` | — | secondary 커뮤니티 소스의 base URL, 운영자 지정. |
+| `KRSTREAM_SECONDARY_BASE_URL` | — | secondary 커뮤니티 소스의 base URL, 운영자 지정 (9단계). |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | 보류된 kiwidisk 스텁만 읽습니다. 유료 등급이며 구현되어 있지 않습니다. |
+
+커뮤니티 애드온 소스에 공개된 Viki 공개 클라이언트 값(앱 id, 앱 시크릿, 기기 id, 앱 버전)은 이번
+릴리스에서 읽지 않습니다. `viki_api` 어댑터는 8단계에서 나오며, 사용자 자격 증명이 아닌 공개 클라이언트
+자격 증명이므로 기본값으로 내장할 예정입니다.
 
 원칙:
 
 - `.env.example`, compose, 문서, 테스트에는 **절대** 실제 값을 넣지 않습니다. 자리표시자만.
+- `KRSTREAM_API_TOKEN`이 없거나, 16자 미만이거나, 예시 값을 그대로 쓰고 있으면 서비스가 시작하지
+  않습니다. `KRSTREAM_POLL_INTERVAL_MINUTES`가 `10` 미만이거나 활성화된 어댑터에 base URL이 없어도
+  마찬가지입니다. 아무 데도 폴링하지 않는 서비스보다 기동 시 크게 실패하는 편이 낫습니다.
 - `KRSTREAM_ADAPTERS`, `KRSTREAM_POLL_INTERVAL_MINUTES` 변경은 스택 재시작만 필요합니다. 둘 다
   시작 시 읽습니다.
-- 데이터베이스 경로는 볼륨 안이어야 합니다. 마이그레이션은 추가만 하며 시작 시 실행되므로, 업데이트 후
-  재시작해도 카탈로그가 사라지지 않습니다.
+- 데이터베이스 경로는 볼륨 안이어야 합니다. 마이그레이션은 추가만 하며 시작 시(`deploy.sh`에서 한 번
+  더) 실행되므로, 업데이트 후 재시작해도 카탈로그가 사라지지 않습니다.
+
+## 배포 시 변수
+
+`scripts/deploy.sh`는 자체 환경에서 몇 개의 변수를 읽습니다. 이 값은 컨테이너에 들어가지 않습니다.
+
+| 변수 | 기본값 | 설명 |
+| --- | --- | --- |
+| `KRSTREAM_ENV_FILE` | 있으면 `./.env` | 위에서 설명한 비밀 파일 경로. 둘 다 없으면 필수입니다. |
+| `KRSTREAM_STACK_NAME` | 없음 | 호스트가 이 스택을 `docker-compose@<name>.service`로 구동할 때, `deploy.sh`가 `docker compose up` 대신 그 유닛을 재시작합니다. |
+| `KRSTREAM_PORT` | `8080` | 비밀 파일에서 읽어 compose 포트 매핑과 헬스 확인에 사용합니다. |
 
 ## 애드온 설정
 
@@ -70,7 +86,16 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `GET` | `/v1/stats` | 어댑터별 개수, 데이터베이스 크기, 마지막 폴링 소요 시간. |
 
 `/v1/resolve`만 요청 시점에 소스와 통신합니다. 지금 동작하는 URL과 몇 분간 신뢰할 수 있는
-`expires_at`을 반환하며, 다음 재생 때 애드온이 다시 호출합니다.
+`expires_at`을 반환하며, 다음 재생 때 애드온이 다시 호출합니다. 소스가 응답하지 못하면 `502`,
+해당 호스트의 브레이커가 열려 있으면 `Retry-After`와 함께 `503`을 반환합니다. 추측도, 오래된 URL도
+내보내지 않습니다. `since` 없는 `/v1/new`는 최근 7일을 반환하므로 첫 실행이 비어 있지 않습니다.
+`/v1/search`는 저장된 카탈로그를 검색하고, 어댑터가 지원하면 실제 소스도 함께 검색합니다. 이번
+릴리스에서 `primary`는 카탈로그 검색만 지원합니다.
+
+`/v1/health`는 `200`과 함께 `status: "ok"` 또는 `status: "degraded"`를 반환합니다. degraded는 활성
+어댑터 중 하나에 가려진 `last_error`가 있거나 브레이커가 열려 있다는 뜻이며, 프로세스는 계속 읽기
+요청을 처리합니다. 이 엔드포인트는 의도적으로 토큰이 필요 없고 카탈로그 데이터를 담지 않으므로
+컨테이너 헬스 체크로 쓸 수 있습니다.
 
 ## 포트와 노출
 

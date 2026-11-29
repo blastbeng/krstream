@@ -12,7 +12,7 @@ Users are responsible for the rights to the content they access.
 
 | Adapter | Provides | Playback | State |
 | --- | --- | --- | --- |
-| `primary` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Resolver implemented; the stream host refuses our network (see below) | Parser next (step 3) |
+| `primary` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Resolver implemented; the stream host refuses our network (see below) | Live from step 4: poll, store, novelty feed, resolve |
 | `viki_api` | Browse, search, new releases via the public API | Not ours: playback stays in the reference add-on on the box | Planned (step 8) |
 | `secondary` | Community sources for Korean content hosted abroad | Direct, resolved by the backend | Planned (step 9) |
 | `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked (step 10) |

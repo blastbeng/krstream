@@ -76,17 +76,18 @@ krstream avanza un passo di roadmap per release. La tabella è lo stato reale di
 | Passo | Ambito | Stato |
 | --- | --- | --- |
 | 1 | Spike sulla sorgente primaria, fixture sanificate, report scritto | fatto — [report](spike-primary-source.md) |
-| 2 | Scheletro del repository, CI, sito di documentazione, README e changelog in inglese, coreano e italiano | fatto — questa release |
-| 3 | Nucleo del backend: interfaccia adapter, database, parser primary testato sulle fixture | prossimo |
-| 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | pianificato |
-| 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | pianificato |
+| 2 | Scheletro del repository, CI, sito di documentazione, README e changelog in inglese, coreano e italiano | fatto |
+| 3 | Nucleo del backend: interfaccia adapter, database, parser primary testato sulle fixture | fatto |
+| 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | fatto — questa release |
+| 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | prossimo |
 | 6 | Riproduzione: prima diretta, poi passthrough DRM | pianificato |
 | 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | pianificato |
 | 8–10 | Adapter Viki browse, adapter community secondario, stub kiwidisk | pianificato |
 | 11 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |
 
-L'immagine del backend e lo zip dell'add-on non esistono ancora: arrivano con i passi 4 e 5. Su questo
-sito tutto ciò che non è costruito è marcato come pianificato, non descritto come funzionante.
+L'immagine del backend, lo stack compose e `scripts/deploy.sh` esistono dal passo 4 e sono verificati su
+un Docker host reale. Lo zip dell'add-on arriva con il passo 5: su questo sito tutto ciò che non è
+costruito è marcato come pianificato, non descritto come funzionante.
 
 ## Da dove iniziare
 

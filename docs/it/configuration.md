@@ -20,26 +20,44 @@ un segnaposto.
 | `KRSTREAM_PORT` | `8080` | Porta nel container; compose la mappa sull'host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | L'unico file SQLite, nel volume del container. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Log su stdout, con dati sensibili oscurati. |
-| `KRSTREAM_ADAPTERS` | tutti tranne i parcheggiati | Nomi degli adapter da attivare, separati da virgola, es. `primary,viki_api`. |
+| `KRSTREAM_ADAPTERS` | `primary` | Nomi degli adapter da attivare, separati da virgola. Questa release pubblica solo `primary`; un nome sconosciuto rifiuta l'avvio invece di essere ignorato. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | Cadenza di polling per adapter. Valori sotto `10` vengono rifiutati. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | Per quanto una pagina scaricata può essere riusata nel ciclo di polling. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | Per quanto un URL risolto può essere riusato da `/v1/resolve`. Volutamente breve. |
+| `KRSTREAM_REQUEST_TIMEOUT_SECONDS` | `20` | Timeout per singola richiesta verso una sorgente. |
+| `KRSTREAM_BREAKER_FAILURES` | `3` | Fallimenti consecutivi dopo i quali il breaker per host si apre. |
+| `KRSTREAM_BREAKER_RESET_SECONDS` | `60` | Primo cooldown del breaker; raddoppia a ogni riapertura, massimo 15 minuti. |
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+URL repository)` | User-Agent onesto inviato a ogni sorgente. Non mascherare il client. |
 | `KRSTREAM_PRIMARY_BASE_URL` | — | Base URL della sorgente primaria, impostato dall'operatore, mai committato. |
-| `KRSTREAM_VIKI_APP` | `100005a` | Client id pubblico di Viki, pubblicato nel sorgente dell'add-on comunitario. |
-| `KRSTREAM_VIKI_APP_SECRET` | valore pubblicato | Client secret pubblico di Viki, stessa origine. Committabile: non è una credenziale utente. |
-| `KRSTREAM_VIKI_DEVICE_ID` | valore pubblicato | Device id usato da quell'add-on. |
-| `KRSTREAM_VIKI_APP_VERSION` | valore pubblicato | Versione app usata da quell'add-on. |
-| `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL della sorgente comunitaria secondaria, fornita dall'operatore. |
+| `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL della sorgente comunitaria secondaria, fornita dall'operatore (passo 9). |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Letti solo dallo stub kiwidisk parcheggiato, che resta disabilitato. Tier a pagamento, non implementato. |
+
+I valori pubblici del client Viki diffusi nel sorgente dell'add-on comunitario (app id, app secret,
+device id, versione app) non sono letti da questa release: l'adapter `viki_api` arriva con il passo 8 e
+li porterà come default incorporati, perché sono credenziali client pubbliche e non credenziali utente.
 
 Regole pratiche:
 
 - **Mai** un valore reale in `.env.example`, nel compose, nei documenti o nei test. Solo segnaposto.
+- Il servizio rifiuta di partire se `KRSTREAM_API_TOKEN` manca, è più corto di 16 caratteri o contiene
+  ancora il valore di esempio, se `KRSTREAM_POLL_INTERVAL_MINUTES` è sotto `10`, o se un adapter
+  abilitato non ha un base URL. Un fallimento rumoroso all'avvio è meglio di un servizio che non fa
+  polling da nessuna parte.
 - Cambiare `KRSTREAM_ADAPTERS` o `KRSTREAM_POLL_INTERVAL_MINUTES` richiede solo un riavvio dello
   stack: sono letti all'avvio.
 - Il percorso del database deve restare dentro il volume. Le migrazioni sono additive e partono
-  all'avvio, quindi un riavvio dopo un aggiornamento non perde il catalogo.
+  all'avvio (e una volta in più da `deploy.sh`), quindi un riavvio dopo un aggiornamento non perde il
+  catalogo.
+
+## Variabili di deploy
+
+`scripts/deploy.sh` legge alcune variabili dal proprio ambiente; non arrivano mai al container.
+
+| Variabile | Default | Scopo |
+| --- | --- | --- |
+| `KRSTREAM_ENV_FILE` | `./.env` se presente | Percorso del file dei segreti descritto sopra. Obbligatorio se nessuno dei due esiste. |
+| `KRSTREAM_STACK_NAME` | non impostata | Quando l'host governa lo stack con `docker-compose@<name>.service`, `deploy.sh` riavvia quell'unità invece di chiamare `docker compose up`. |
+| `KRSTREAM_PORT` | `8080` | Letta dal file dei segreti, esportata per la mappatura delle porte del compose e per l'health check. |
 
 ## Impostazioni dell'add-on
 
@@ -74,7 +92,16 @@ Tutte le risposte sono JSON. Ogni richiesta richiede il token, tranne l'health.
 
 `/v1/resolve` è l'unico endpoint che parla con una sorgente al momento della richiesta. Restituisce un
 URL che funziona adesso e un `expires_at` affidabile per un paio di minuti; l'add-on lo richiama alla
-riproduzione successiva.
+riproduzione successiva. Una sorgente che non riesce a rispondere dà `502`; un breaker aperto per
+quell'host dà `503` con `Retry-After`, mai una supposizione e mai un URL vecchio. `/v1/new` senza
+`since` restituisce gli ultimi sette giorni, così la prima esecuzione è utile invece che vuota.
+`/v1/search` interroga il catalogo salvato e, quando un adapter lo supporta, anche la sorgente live;
+in questa release `primary` è solo catalogo.
+
+`/v1/health` risponde `200` con `status: "ok"` o `status: "degraded"`. Degraded significa che almeno un
+adapter abilitato ha un `last_error` oscurato o un breaker aperto; il processo continua a servire le
+letture. L'endpoint non richiede token e non contiene dati del catalogo: è ciò che lo rende usabile
+come health check del container.
 
 ## Porte ed esposizione
 

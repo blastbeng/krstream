@@ -2,10 +2,9 @@
 
 Language: [English](quick-start.md) · [한국어](../ko/quick-start.md) · [Italiano](../it/quick-start.md)
 
-!!! warning "Planned flow"
-    The backend container and `scripts/deploy.sh` arrive with roadmap step 4, the add-on zip with
-    step 5. This page describes the happy path the repository is being built towards; nothing here
-    is runnable against `main` yet. See [Status](index.md#status).
+This page takes you from a clone to a running backend that answers `/v1/health` and is filling its
+database from the live source. The Kodi add-on that consumes the API arrives with roadmap step 5;
+until then every step below can be verified with `curl` and `python3`.
 
 ## What you need
 
@@ -14,8 +13,9 @@ Language: [English](quick-start.md) · [한국어](../ko/quick-start.md) · [Ita
 - One directory per stack under the host's stacks directory, driven by its
   `docker-compose@<name>.service` systemd unit. krstream follows that convention instead of
   inventing its own.
-- Kodi 21 "Omega" on LibreELEC x86_64 or on Android. Both run the same add-on zip.
+- Docker 24 or newer with the compose plugin, `git`, and either `curl` or `python3` on the host.
 - A free port on the host, for example `8080`, reachable from the Kodi box.
+- Kodi 21 "Omega" on LibreELEC x86_64 or on Android, for step 6 onwards.
 
 ## Steps
 
@@ -36,41 +36,69 @@ Language: [English](quick-start.md) · [한국어](../ko/quick-start.md) · [Ita
     ${EDITOR:-vi} <secrets-dir>/krstream/krstream.env
     ```
 
-    At minimum it holds `KRSTREAM_API_TOKEN` (any long random string; one shared token per
-    household). See [Configuration](configuration.md).
+    At minimum it holds:
 
-3. **Deploy.** One idempotent command: pull, migrate, compose up, wait for health, verify. Running
-   it twice leaves the same state and creates no duplicates.
+    - `KRSTREAM_API_TOKEN` — any long random string, for example `openssl rand -hex 32`. One shared
+      token per household.
+    - `KRSTREAM_PRIMARY_BASE_URL` — the base URL of the primary source you use.
+    - `KRSTREAM_PORT` — the port on the LAN, `8080` unless you need another one.
+
+    The rest has working defaults; see [Configuration](configuration.md). `deploy.sh` reads the
+    file itself (`KEY=VALUE` lines, no shell evaluation) and tightens it to mode 600 if needed.
+
+3. **Deploy.** One idempotent command: pull, build, migrate, start, wait for health, and wait for
+   the first poll to land rows. Running it twice leaves the same state and creates no duplicates.
 
     ```sh
-    ./scripts/deploy.sh
+    KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
     ```
+
+    If the stack is driven by a `docker-compose@<name>.service` unit, add
+    `KRSTREAM_STACK_NAME=<name>` so `deploy.sh` restarts that unit instead of calling
+    `docker compose up` directly. `--help` lists the other flags.
 
 4. **Check health** from any machine on the LAN:
 
     ```sh
-    curl -s -H "Authorization: Bearer <token>" http://<host>:<port>/v1/health
+    curl -s http://<host>:<port>/v1/health | python3 -m json.tool
     ```
 
-    A green answer lists each adapter, its last successful poll and its circuit state. The first
-    poll fills the database; nothing is seeded from a committed file.
+    The answer has `status: "ok"` and, per adapter, `last_poll_at`, `last_ok_at`, a redacted
+    `last_error` and the circuit `breaker_state`. The endpoint needs no token and exposes no
+    catalogue data.
 
-5. **Install the add-on** and set the backend base URL to `http://<host>:<port>`. Follow
-   [Install the Kodi add-on](install-addon.md).
+5. **Read the catalogue** with the token from the secrets file:
 
-6. **Open "New since last visit"** in the add-on. The first run shows whatever the last poll found;
-   afterwards it shows only what appeared since your previous visit.
+    ```sh
+    TOKEN=<the value of KRSTREAM_API_TOKEN>
+    curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/stats
+    curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/categories
+    curl -s -G -H "Authorization: Bearer $TOKEN" --data-urlencode "q=테이블" \
+        http://<host>:<port>/v1/search
+    ```
 
-## What "working" looks like
+    Use `--data-urlencode` (or percent-encoding) for `q=` and for `since=`: a raw `+` in a
+    timestamp is decoded as a space.
 
-- `/v1/new` returns at least one episode published in the last 24 hours.
-- `POST /v1/resolve` returns a URL that `ffprobe` can open from a plain HTTP client, with no
-  browser in the loop.
-- Restarting the stack keeps the data; killing the network for a couple of minutes opens the
-  per-host circuit breaker and closes it again without a crash loop.
+6. **Install the add-on** once roadmap step 5 ships it, and set the backend base URL to
+   `http://<host>:<port>`. Follow [Install the Kodi add-on](install-addon.md).
+
+## What "working" looks like today
+
+- `/v1/health` answers `ok`, the adapter has a `last_ok_at`, and `/v1/stats` shows rows.
+- The first poll fills the database; the same poll repeated (`--poll-once` twice, or the next
+  scheduled run) reports `new: 0` and creates no duplicate rows.
+- `/v1/new` returns items whose `first_seen_at` is after the cursor, and the live catalogue
+  currently has items published in the last 24 hours.
+- `POST /v1/resolve` returns a URL and, for a direct source, `is_direct: true`. Whether that URL
+  plays depends on the media host: from some networks it answers `403` for every path under its
+  media prefix, as the [spike report](spike-primary-source.md) documents. A refusal is honest and
+  visible; it is never replaced by a stale link.
+- Restarting the stack keeps the data; killing the network opens the per-host circuit breaker and
+  the service keeps answering `/v1/health` with `status: degraded` instead of crash-looping.
 
 ## After that
 
 - [Configuration](configuration.md) — endpoints, adapters, poll interval, token.
 - [Architecture](architecture.md) — why it is one container and one SQLite file.
-- [Troubleshooting](troubleshooting.md) — when health is not green or the add-on cannot connect.
+- [Troubleshooting](troubleshooting.md) — when health is not green or the API refuses a call.

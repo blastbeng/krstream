@@ -9,6 +9,71 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-29
+
+Roadmap step 4: the backend is a running service. One container polls the primary source on a
+twelve-minute cadence, stores what it finds in SQLite, and serves the documented `/v1` API behind a
+single shared token. There is still no add-on: step 5 is next.
+
+### Added
+
+- `backend/krstream/config.py`: every environment variable is read and validated once. A missing
+  token, a placeholder, a cadence under ten minutes, an unknown adapter or an enabled adapter without
+  a base URL stops the boot with an error that names the variable.
+- `backend/krstream/httpclient.py`: conditional GET (`If-None-Match` / `If-Modified-Since`), a TTL
+  page cache, per-URL single flight, one retry with backoff, a per-host circuit breaker with a
+  doubling cool-down and an honest `User-Agent`. The transport is injectable, so tests never open a
+  socket.
+- `backend/krstream/poller.py`: one job per adapter. Every category is fetched and upserted; a failed
+  category is recorded while the successful ones are kept, and an adapter with no successful category
+  is never marked healthy.
+- `backend/krstream/storage.py`: one SQLite connection behind a lock, migrations at start-up, WAL,
+  and a size report that includes the write-ahead log.
+- `backend/krstream/api.py`: `/v1/health` (open, no catalogue data), `/v1/categories`,
+  `/v1/series`, `/v1/series/{id}/episodes`, `/v1/new?since=&source=`, `/v1/search?q=` with Korean
+  input, `POST /v1/resolve` and `/v1/stats`, all behind `Authorization: Bearer`. Resolve answers
+  `502` when the source fails and `503` with `Retry-After` when the breaker is open; successful
+  answers are cached for `KRSTREAM_RESOLVE_CACHE_SECONDS`.
+- `backend/krstream/__main__.py`: logging with URL redaction, APScheduler with one interval job per
+  adapter (60 s jitter, immediate first run) and uvicorn. `--migrate-only` and `--poll-once` modes for
+  operators and verification.
+- `backend/Dockerfile` (python:3.12-slim, non-root uid 10001), `docker-compose.yml` (named volume,
+  `cap_drop: ALL`, `no-new-privileges`, tmpfs `/tmp`, log rotation), pinned
+  `backend/requirements.txt` and `backend/.dockerignore`.
+- `scripts/deploy.sh`: idempotent pull → build → migrate → start → health → first-poll verification,
+  with a lock file, `KEY=VALUE` parsing that never evaluates the secrets file, automatic mode 600 on
+  that file, an optional `docker-compose@<name>.service` restart, no prompt and no destructive step.
+- Forty new offline tests (76 in total): configuration validation, cache and conditional GET, retry,
+  breaker opening and recovery, poll idempotency including a concurrent poll, partial and total
+  source failures, the token guard, Korean search, resolve caching and the CLI modes.
+
+### Changed
+
+- `.env.example` now matches the code: `KRSTREAM_ADAPTERS=primary`, the request timeout and breaker
+  knobs, no inline comments after values, and the deploy-time variables documented.
+- The primary parser ignores placeholder thumbnails instead of storing them as posters.
+- `/v1/health` reports `status: ok|degraded`; degraded means a redacted error or an open breaker, and
+  the API keeps serving the stored catalogue.
+- README, the documentation site and the status tables in English, Korean and Italian describe step 4
+  as built and name step 5 as next.
+
+### Verified
+
+- `ruff check`, `ruff format --check` and `python -m pytest -q` pass (76 tests) with no network access.
+- The image was built with Docker 29 and run against the live primary source: one poll stored 660
+  items for 296 series, `/v1/health` answered `ok`, `/v1/stats` reported `categories_ok: 5`, and
+  `--poll-once` reported `new: 0` on the same rows when re-upserted.
+- `/v1/new?since=<24 h ago>` returned items, 44 stored items were published in the last 24 hours, and
+  a Korean search for `테이블` returned the live series.
+- `POST /v1/resolve` on a live item returned the HLS URL, cached it for the configured TTL and never
+  served it past `expires_at`. Playback from this network is unchanged: the media host answers `403`
+  for the manifest to both `curl` and `ffprobe`, exactly as the spike report documents.
+- Restarting the container against the same volume kept all 660 items. With the source address made
+  unreachable on purpose, the poll failed, the breaker opened, `/v1/health` answered `degraded`, and
+  the process kept serving reads instead of crash-looping.
+- `docker compose config` accepts the committed compose file with the secrets path injected, and
+  `scripts/deploy.sh` passes `bash -n`.
+
 ## [0.3.0] - 2026-11-29
 
 Roadmap step 3: the backend core. The adapter contract, the SQLite schema with additive migrations

@@ -12,15 +12,33 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | --- | --- | --- |
 | Connessione rifiutata / timeout | Container non attivo, o porta non pubblicata sulla LAN | `docker compose ps`, stato dell'unità dello stack, mappatura delle porte nel compose |
 | `401` su ogni chiamata `/v1` tranne health | Token assente o diverso da `KRSTREAM_API_TOKEN` | Invia `Authorization: Bearer <token>`; correggi l'impostazione dell'add-on o il file dei segreti |
-| Un adapter è in `error` | La sorgente ha rifiutato la richiesta o ha cambiato markup | Leggi la riga di log oscurata: stato HTTP o errore di parsing. Un errore di parsing richiede di correggere l'adapter, non i dati |
+| L'health è `status: degraded` | Almeno un adapter ha un `last_error` o un breaker aperto | Leggi il `last_error` oscurato: stato HTTP, errore di rete o di parsing. Un errore di parsing richiede di correggere l'adapter, non i dati. L'API continua a servire l'ultimo catalogo buono |
 | `last_poll` vecchio di ore | Ciclo di polling non schedulato, o processo riavviato di continuo | `docker compose logs --tail=100`; cerca errori di avvio come un token mancante |
-| Breaker `open` | Fallimenti ripetuti verso un host | Nulla da fare: si richiude da solo dopo il cooldown. Se resta aperto, l'host ti sta bloccando |
+| Breaker `open` | Fallimenti ripetuti verso un host | Nulla da fare: dopo il cooldown passa a half-open e si chiude al primo successo. Se resta aperto, l'host ti sta bloccando |
+| `/v1/resolve` risponde `503` con `Retry-After` | Il circuit breaker per host è aperto | Attendi il cooldown e riprova la riproduzione. Il servizio non consegna un URL che non riesce ad aggiornare |
+| `/v1/new?since=` risponde `422` | Il cursore non è ISO-8601, o un `+` letterale in `+00:00` è stato decodificato come spazio | Fai la percent-encoding del cursore (`--data-urlencode` in curl), o invialo senza offset come `...Z` |
 | `/v1/new` vuoto | Database vuoto, o nessuna novità dopo il cursore | `/v1/stats` per il numero di righe; il cursore del feed si può azzerare nelle impostazioni dell'add-on |
 | `/v1/new` restituisce cose vecchie | Cursore azzerato o database ricreato | Controlla il volume: i dati devono sopravvivere a un riavvio dello stack |
 | `/v1/resolve` restituisce errore | Sorgente che rifiuta, o host media che blocca la nostra rete | Vedi la sezione per adapter qui sotto |
 | La riproduzione parte e si ferma | L'URL risolto è scaduto prima che il player lo usasse | Tieni breve la cache di resolve; l'add-on risolve a ogni riproduzione |
 | Quadratini invece del coreano in Kodi | Un font pack ha sostituito il font predefinito | Ripristina il font predefinito di Kodi, o installa Noto con copertura Hangul |
 | `Installa da zip` fallisce: dipendenza mancante | `script.module.requests` non installato | Installa prima quel modulo, poi lo zip dell'add-on |
+| `deploy.sh` si ferma con `configuration error` | Una variabile obbligatoria manca, è troppo corta o è ancora l'esempio | Confronta il file dei segreti con `.env.example`; il messaggio nomina la variabile |
+| `deploy.sh` non raggiunge l'unità dello stack | Mancano i diritti per `systemctl`, o il nome non è quello in `KRSTREAM_STACK_NAME` | Eseguilo con i diritti che l'host usa per quell'unità, o passa `--compose` |
+| `deploy.sh` avvisa che non sono arrivati elementi | Il primo polling è fallito o la sorgente è vuota | `/v1/health` e `/v1/stats` spiegano perché; il polling successivo segue la cadenza configurata |
+
+## Verificare un deploy
+
+`deploy.sh` è il percorso supportato e stampa cosa ha fatto. Per ripetere i suoi controlli a mano:
+
+```sh
+curl -s http://<host>:<port>/v1/health | python3 -m json.tool
+curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/stats
+docker compose run --rm --no-deps backend python -m krstream --poll-once
+```
+
+L'ultimo comando fa polling sincrono e stampa una riga JSON per adapter con `seen`, `new` e `updated`.
+Eseguito due volte dentro la finestra di cache riporta `new: 0` e non inserisce nulla.
 
 ## Note per adapter
 

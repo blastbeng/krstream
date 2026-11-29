@@ -12,15 +12,33 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | --- | --- | --- |
 | 연결 거부 / 타임아웃 | 컨테이너 미실행 또는 LAN에 포트가 게시되지 않음 | `docker compose ps`, 스택 유닛 상태 확인, compose의 포트 매핑 확인 |
 | 헬스를 제외한 `/v1` 호출이 `401` | 토큰 누락 또는 `KRSTREAM_API_TOKEN`과 불일치 | `Authorization: Bearer <token>` 전송. 애드온 설정 또는 비밀 파일 수정 |
-| 어댑터가 `error` 상태 | 소스가 요청을 거부했거나 마크업이 바뀜 | 가려진 로그 한 줄 확인: HTTP 상태 또는 파싱 오류. 파싱 오류라면 데이터가 아니라 어댑터를 고쳐야 함 |
+| 헬스가 `status: degraded` | 어댑터 하나 이상에 `last_error`가 있거나 브레이커가 열려 있음 | 가려진 `last_error` 확인: HTTP 상태, 네트워크 오류, 파싱 오류. 파싱 오류라면 데이터가 아니라 어댑터를 고쳐야 합니다. API는 마지막 정상 카탈로그를 계속 제공합니다 |
 | `last_poll`이 몇 시간 전 | 폴링이 스케줄되지 않았거나 프로세스가 반복 재시작 | `docker compose logs --tail=100`에서 토큰 누락 같은 시작 오류 확인 |
-| 브레이커 `open` | 한 호스트에 대한 반복 실패 | 조치 없음: 쿨다운 후 스스로 닫힘. 계속 열려 있으면 호스트가 차단 중 |
+| 브레이커 `open` | 한 호스트에 대한 반복 실패 | 조치 없음: 쿨다운 후 half-open이 되고 첫 성공에 닫힙니다. 계속 열려 있으면 호스트가 차단 중 |
+| `/v1/resolve`가 `Retry-After`와 함께 `503` | 호스트별 브레이커가 열려 있음 | 쿨다운을 기다린 뒤 다시 재생하세요. 새로 고칠 수 없는 URL은 내보내지 않습니다 |
+| `/v1/new?since=`가 `422` | 커서가 ISO-8601이 아니거나, `+00:00`의 `+`가 공백으로 해석됨 | 커서를 퍼센트 인코딩하거나(curl에서는 `--data-urlencode`), 오프셋 없이 `...Z`로 보내세요 |
 | `/v1/new`가 비어 있음 | 빈 데이터베이스 또는 커서 이후 새 항목 없음 | `/v1/stats`로 행 수 확인. 애드온 설정에서 새 항목 커서 초기화 가능 |
 | `/v1/new`가 오래된 항목을 반환 | 커서 초기화 또는 데이터베이스 재생성 | 볼륨 확인: 스택 재시작 후에도 데이터가 남아야 함 |
 | `/v1/resolve`가 오류 | 소스 거부 또는 미디어 호스트가 우리 네트워크를 차단 | 아래 어댑터별 설명 참고 |
 | 재생이 시작되다 끊김 | 플레이어가 쓰기 전에 해석 URL이 만료 | 해석 캐시를 짧게 유지. 애드온은 재생마다 다시 해석함 |
 | Kodi에서 한글이 네모 상자 | 글꼴 팩이 기본 글꼴을 교체 | Kodi 기본 글꼴 복원, 또는 한글 지원 Noto 설치 |
 | `zip으로 설치` 시 의존성 오류 | `script.module.requests` 미설치 | 해당 모듈 패키지를 먼저 설치한 뒤 애드온 zip 설치 |
+| `deploy.sh`가 `configuration error`로 멈춤 | 필수 변수가 없거나, 너무 짧거나, 예시 값 그대로 | 비밀 파일을 `.env.example`과 비교하세요. 메시지에 변수 이름이 나옵니다 |
+| `deploy.sh`가 스택 유닛에 접근하지 못함 | `systemctl` 권한 부족 또는 `KRSTREAM_STACK_NAME`과 실제 유닛 이름 불일치 | 호스트가 그 유닛에 쓰는 권한으로 실행하거나 `--compose`를 넘기세요 |
+| `deploy.sh`가 항목이 없다고 경고 | 첫 폴링이 실패했거나 소스가 비어 있음 | `/v1/health`와 `/v1/stats`가 이유를 보여 줍니다. 다음 폴링은 설정된 주기로 실행됩니다 |
+
+## 배포 확인
+
+지원 경로는 `deploy.sh`이며 실행한 일을 출력합니다. 같은 확인을 직접 하려면:
+
+```sh
+curl -s http://<host>:<port>/v1/health | python3 -m json.tool
+curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/stats
+docker compose run --rm --no-deps backend python -m krstream --poll-once
+```
+
+마지막 명령은 동기로 폴링하고 어댑터마다 `seen`, `new`, `updated`가 담긴 JSON 한 줄을 출력합니다.
+캐시 구간 안에서 두 번 실행하면 `new: 0`이며 아무것도 삽입하지 않습니다.
 
 ## 어댑터별 참고
 

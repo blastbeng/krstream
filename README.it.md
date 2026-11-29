@@ -67,18 +67,19 @@ flowchart LR
 
 ## Avvio rapido
 
-> **Stato di questo flusso.** L'immagine e `scripts/deploy.sh` arrivano con il passo 4 della roadmap, lo zip
-> dell'add-on con il passo 5; vedi [stato](#stato).
-
 ```sh
 # sul Docker host, nella directory dello stack
 git pull --ff-only
-cp .env.example <secrets-dir>/krstream/krstream.env    # poi i valori reali, permessi 600
-./scripts/deploy.sh                                     # idempotente: pull, migrazioni, up, health
-curl -s http://<host>:<port>/v1/health                  # adapter, ultimo polling, breaker
+install -d -m 700 <secrets-dir>/krstream
+install -m 600 /dev/null <secrets-dir>/krstream/krstream.env
+# compila KRSTREAM_API_TOKEN, KRSTREAM_PRIMARY_BASE_URL e, se serve, KRSTREAM_PORT
+KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
+curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 ```
 
-Poi installa lo zip dell'add-on in Kodi 21 e imposta il **base URL del backend** a `http://<host>:<port>`.
+`deploy.sh` fa pull, build, migrazioni, avvio, attesa di `/v1/health` e attesa che il primo polling
+inserisca righe. Eseguito due volte lascia lo stesso stato e non crea duplicati. L'add-on Kodi che
+consuma questa API arriva con il passo 5; oggi l'API si verifica con `curl`.
 
 - [Avvio rapido](https://blastbeng.github.io/krstream/it/quick-start/) · [Installare l'add-on](https://blastbeng.github.io/krstream/it/install-addon/)
 - [Configurazione](https://blastbeng.github.io/krstream/it/configuration/) · [Architettura](https://blastbeng.github.io/krstream/it/architecture/)
@@ -93,22 +94,22 @@ Un passo di roadmap per release; la tabella è lo stato reale di `main`.
 | 1 | Spike sulla sorgente primaria, fixture sanificate, report scritto | fatto |
 | 2 | Scheletro del repository, CI, sito di documentazione, README e changelog in en/ko/it | fatto |
 | 3 | Nucleo del backend: interfaccia adapter, database, parser primary sulle fixture | fatto |
-| 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | prossimo |
-| 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | pianificato |
+| 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | fatto — questa release |
+| 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | prossimo |
 | 6 | Riproduzione: prima diretta, poi passthrough DRM | pianificato |
 | 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | pianificato |
 | 8–10 | Adapter Viki browse, adapter community secondario, stub kiwidisk | pianificato |
 | 11 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |
 
-Gli screenshot dell'add-on arrivano con il passo 5, quando esiste una UI da catturare; fino ad allora questo
-README mostra il diagramma dell'architettura, e non viene mai pubblicata una cattura di un sito o di
-un'app di terze parti.
+Il container del backend, il compose file e lo script di deploy esistono oggi. Gli screenshot dell'add-on
+arrivano con il passo 5, quando esiste una UI da catturare; fino ad allora questo README mostra il
+diagramma dell'architettura, e non viene mai pubblicata una cattura di un sito o di un'app di terze parti.
 
 ## Sorgenti
 
 | Adapter | Offre | Stato |
 | --- | --- | --- |
-| `primary` | Categorie, serie, episodi, ricerca, feed novità; caricamenti dello stesso giorno | parser fatto (3) |
+| `primary` | Categorie, serie, episodi, ricerca, feed novità; caricamenti dello stesso giorno | live dal passo 4: polling, storage, feed novità, resolve |
 | `viki_api` | Solo browse, ricerca e novità — la riproduzione resta nell'add-on comunitario sul box | pianificato (8) |
 | `secondary` | Sorgenti comunitarie per contenuti coreani ospitati all'estero | pianificato (9) |
 | `kiwidisk` | Interfaccia più stub disabilitato; tier a pagamento, non implementato | parcheggiato (10) |

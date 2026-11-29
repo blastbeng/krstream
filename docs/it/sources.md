@@ -12,7 +12,7 @@ Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
 | Adapter | Offre | Riproduzione | Stato |
 | --- | --- | --- | --- |
-| `primary` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, caricamenti dello stesso giorno | Resolver implementato; l'host dello stream rifiuta la nostra rete (vedi sotto) | Parser al passo 3 |
+| `primary` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, caricamenti dello stesso giorno | Resolver implementato; l'host dello stream rifiuta la nostra rete (vedi sotto) | Live dal passo 4: polling, storage, feed novità, resolve |
 | `viki_api` | Browse, ricerca, novità tramite l'API pubblica | Non nostra: la riproduzione resta nell'add-on di riferimento sul box | Pianificato (8) |
 | `secondary` | Sorgenti comunitarie per contenuti coreani ospitati all'estero | Diretta, risolta dal backend | Pianificato (9) |
 | `kiwidisk` | Nulla per ora: interfaccia più stub disabilitato che legge solo credenziali da env | — | Parcheggiato (10) |

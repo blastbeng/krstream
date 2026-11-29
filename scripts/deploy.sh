@@ -1,0 +1,214 @@
+#!/usr/bin/env bash
+# Idempotent deploy for the krstream backend stack.
+#
+# Runs on the Docker host, from the stack directory. Re-running it is safe: the image build is
+# cached, migrations are additive, and `up -d` converges. It never deletes data and never touches
+# another stack.
+#
+#   KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
+#
+# Options:
+#   --no-pull          skip git pull (default: pull when this is a git checkout)
+#   --pull             force git pull
+#   --compose          always use docker compose, even when a systemd unit exists
+#   --systemd          require the docker-compose@<name>.service unit
+#   --skip-build       reuse the image already built
+#   --timeout=<secs>   health wait budget (default 120)
+#   -h, --help         this text
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+PULL="auto"
+MODE="auto"
+BUILD=1
+TIMEOUT=120
+
+log() { printf '%s\n' "deploy: $*"; }
+die() { printf '%s\n' "deploy: error: $*" >&2; exit 1; }
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; }
+
+for argument in "$@"; do
+    case "$argument" in
+        --no-pull) PULL=0 ;;
+        --pull) PULL=1 ;;
+        --compose) MODE=compose ;;
+        --systemd) MODE=systemd ;;
+        --skip-build) BUILD=0 ;;
+        --timeout=*) TIMEOUT="${argument#*=}" ;;
+        -h|--help) usage; exit 0 ;;
+        *) die "unknown argument: $argument" ;;
+    esac
+done
+
+# One deploy at a time, without waiting for the previous one.
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$ROOT/.deploy.lock"
+    flock -n 9 || die "another deploy is already running"
+fi
+
+# --- secret file ----------------------------------------------------------
+
+ENV_FILE="${KRSTREAM_ENV_FILE:-}"
+if [[ -z "$ENV_FILE" && -f "$ROOT/.env" ]]; then
+    ENV_FILE="$ROOT/.env"
+fi
+[[ -n "$ENV_FILE" && -f "$ENV_FILE" ]] || die \
+    "set KRSTREAM_ENV_FILE to the on-host secrets file (see .env.example and docs/quick-start)"
+ENV_FILE="$(cd "$(dirname "$ENV_FILE")" && pwd)/$(basename "$ENV_FILE")"
+
+mode_bits="$(stat -c '%a' "$ENV_FILE" 2>/dev/null || echo '')"
+if [[ -n "$mode_bits" && "$mode_bits" != "600" ]]; then
+    chmod 600 "$ENV_FILE" 2>/dev/null || die "cannot set mode 600 on $ENV_FILE"
+    log "tightened permissions on the secret file to 600"
+fi
+
+# Read KEY=VALUE lines without executing the file.
+while IFS='=' read -r key value || [[ -n "$key" ]]; do
+    key="${key%$'\r'}"
+    value="${value%$'\r'}"
+    [[ "$key" =~ ^[A-Z_][A-Z0-9_]*$ ]] || continue
+    value="${value#\"}"; value="${value%\"}"
+    value="${value#\'}"; value="${value%\'}"
+    printf -v "$key" '%s' "$value"
+    export "${key?}"
+done < "$ENV_FILE"
+
+TOKEN="${KRSTREAM_API_TOKEN:-}"
+[[ ${#TOKEN} -ge 16 ]] || die "KRSTREAM_API_TOKEN is missing or shorter than 16 characters"
+case "${TOKEN,,}" in
+    replace-with*|changeme*|change-me*|your-*) die "KRSTREAM_API_TOKEN still holds the example value" ;;
+esac
+
+PORT="${KRSTREAM_PORT:-8080}"
+[[ "$PORT" =~ ^[0-9]+$ ]] || die "KRSTREAM_PORT must be a number"
+ADAPTERS="${KRSTREAM_ADAPTERS:-primary}"
+if [[ ",$ADAPTERS," == *",primary,"* ]]; then
+    [[ -n "${KRSTREAM_PRIMARY_BASE_URL:-}" ]] || die \
+        "KRSTREAM_PRIMARY_BASE_URL is required while the primary adapter is enabled"
+fi
+
+export KRSTREAM_ENV_FILE="$ENV_FILE"
+export KRSTREAM_PORT="$PORT"
+
+# --- tooling --------------------------------------------------------------
+
+command -v docker >/dev/null 2>&1 || die "docker is not installed"
+if docker compose version >/dev/null 2>&1; then
+    COMPOSE=(docker compose)
+elif command -v docker-compose >/dev/null 2>&1; then
+    COMPOSE=(docker-compose)
+else
+    die "neither 'docker compose' nor 'docker-compose' is available"
+fi
+
+if command -v curl >/dev/null 2>&1; then
+    HTTP=curl
+elif command -v python3 >/dev/null 2>&1; then
+    HTTP=python3
+else
+    die "curl or python3 is required for the health check"
+fi
+
+http_health() {
+    if [[ "$HTTP" == curl ]]; then
+        curl -fsS --max-time 5 "http://127.0.0.1:${PORT}/v1/health"
+    else
+        python3 - "$PORT" <<'PY'
+import sys, urllib.request
+port = sys.argv[1]
+with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/health", timeout=5) as response:
+    sys.stdout.write(response.read().decode())
+PY
+    fi
+}
+
+http_stats() {
+    if [[ "$HTTP" == curl ]]; then
+        curl -fsS --max-time 5 -H "Authorization: Bearer ${TOKEN}" \
+            "http://127.0.0.1:${PORT}/v1/stats"
+    else
+        KRSTREAM_TOKEN="$TOKEN" python3 - "$PORT" <<'PY'
+import os, sys, urllib.request
+request = urllib.request.Request(
+    f"http://127.0.0.1:{sys.argv[1]}/v1/stats",
+    headers={"Authorization": "Bearer " + os.environ["KRSTREAM_TOKEN"]},
+)
+with urllib.request.urlopen(request, timeout=5) as response:
+    sys.stdout.write(response.read().decode())
+PY
+    fi
+}
+
+# --- pull -----------------------------------------------------------------
+
+if [[ "$PULL" != 0 ]] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    log "pulling the stack directory"
+    git pull --ff-only
+fi
+
+# --- build, migrate, start ------------------------------------------------
+
+if [[ "$BUILD" == 1 ]]; then
+    log "building the backend image"
+    "${COMPOSE[@]}" build --pull backend
+fi
+
+log "applying migrations"
+"${COMPOSE[@]}" run --rm --no-deps backend python -m krstream --migrate-only
+
+STACK_NAME="${KRSTREAM_STACK_NAME:-}"
+if [[ "$MODE" == auto ]]; then
+    if [[ -n "$STACK_NAME" ]] && command -v systemctl >/dev/null 2>&1 \
+        && systemctl list-unit-files "docker-compose@${STACK_NAME}.service" --no-legend 2>/dev/null | grep -q .; then
+        MODE=systemd
+    else
+        MODE=compose
+    fi
+fi
+
+if [[ "$MODE" == systemd ]]; then
+    [[ -n "$STACK_NAME" ]] || die "--systemd needs KRSTREAM_STACK_NAME"
+    log "restarting docker-compose@${STACK_NAME}.service"
+    systemctl restart "docker-compose@${STACK_NAME}.service"
+else
+    log "starting the stack"
+    "${COMPOSE[@]}" up -d --remove-orphans
+fi
+
+# --- health and verify ----------------------------------------------------
+
+log "waiting up to ${TIMEOUT}s for /v1/health"
+deadline=$((SECONDS + TIMEOUT))
+health=""
+while (( SECONDS < deadline )); do
+    if health="$(http_health 2>/dev/null)"; then
+        break
+    fi
+    health=""
+    sleep 2
+done
+[[ -n "$health" ]] || die "health endpoint stayed unavailable; see: ${COMPOSE[*]} logs --tail 50 backend"
+log "health: $(printf '%s' "$health" | tr -d '\n' | cut -c1-200)"
+
+stats="$(http_stats)" || die "the API rejected the configured token"
+log "stats: $(printf '%s' "$stats" | tr -d '\n' | cut -c1-200)"
+
+# The first poll starts with the container; wait for it so a fresh deploy proves itself.
+poll_deadline=$((SECONDS + TIMEOUT))
+items=0
+while (( SECONDS < poll_deadline )); do
+    items="$(printf '%s' "$stats" | sed -n 's/.*"items": *\([0-9]\+\).*/\1/p' | head -1)"
+    [[ -n "$items" ]] || items=0
+    (( items > 0 )) && break
+    sleep 5
+    stats="$(http_stats)" || true
+done
+if (( items > 0 )); then
+    log "first poll landed ${items} item(s); the service is live"
+else
+    log "warning: no items yet after ${TIMEOUT}s; the next poll is scheduled, check adapter health"
+fi
+
+log "done: http://127.0.0.1:${PORT}/v1/health"
