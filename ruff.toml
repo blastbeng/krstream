@@ -1,0 +1,13 @@
+target-version = "py312"
+line-length = 100
+src = ["backend", "scripts"]
+# Documentation code samples are illustrative, not executable source.
+extend-exclude = ["docs", "site", "dist"]
+
+[lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[format]
+quote-style = "double"
+indent-style = "space"

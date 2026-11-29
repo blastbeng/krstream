@@ -1,1 +1,37 @@
+# Tooling and editor artefacts
 .aider*
+.aider-desk/
+.vscode/
+.idea/
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+*.egg-info/
+dist/
+build/
+
+# Local secrets and environment overrides (only the example file is committed)
+.env
+.env.*
+!.env.example
+secrets/
+*.env
+!*.env.example
+
+# Runtime data and generated output
+data/
+site/
+*.sqlite
+*.sqlite3
+*.db
+*.log
+
+# Packaged add-on builds
+*.zip

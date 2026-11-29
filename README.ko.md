@@ -1,0 +1,136 @@
+# krstream
+
+[English](README.md) · 한국어 · [Italiano](README.it.md)
+
+[![CI](https://github.com/blastbeng/krstream/actions/workflows/ci.yml/badge.svg)](https://github.com/blastbeng/krstream/actions/workflows/ci.yml)
+[![Docs](https://github.com/blastbeng/krstream/actions/workflows/pages.yml/badge.svg)](https://blastbeng.github.io/krstream/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+한국 콘텐츠를 Kodi로 동적으로 공급하는 자체 호스팅 서비스입니다.
+
+krstream은 직접 운영하는 Docker 호스트에서 돌리는 작은 백엔드와 얇은 Kodi 애드온으로 이루어집니다.
+백엔드는 커뮤니티 제3자 소스에서 한국 드라마·예능·뉴스·영화를 주기적으로 가져와 코드로 파싱하고, 각
+항목을 처음 본 시각과 함께 저장한 뒤 JSON API로 제공합니다. 애드온은 그 API만 호출하므로 화면에 보이는
+것은 항상 마지막 폴링만큼 최신이며, 빌드 시점에 고정된 재생 목록이 아닙니다.
+
+콘텐츠 이용에 대한 권리는 사용자에게 있습니다.
+
+## 왜 필요한가
+
+한국 콘텐츠를 다루는 Kodi 애드온은 대개 손으로 만든 재생 목록이 낡아버리거나, TV 박스에서 돌릴 수 없는
+브라우저 자동화에 의존합니다. krstream은 어려운 부분(폴링, 파싱, 캐싱, 해석)을 감당할 수 있는
+컨테이너에 두고, 애드온은 LibreELEC과 Android에서 파이썬 표준 라이브러리와 `requests`만으로 돌아갈
+만큼 얇게 유지합니다.
+
+## 아키텍처
+
+```mermaid
+flowchart LR
+  subgraph src["제3자 소스 (실시간)"]
+    S1["primary<br/>서버 렌더링 HTML"]
+    S2["Viki 공개 API"]
+    S3["secondary 커뮤니티"]
+    S4["kiwidisk<br/>보류된 스텁"]
+  end
+
+  subgraph host["Docker 호스트 — 스택 하나"]
+    P["폴링 루프<br/>10–15분마다"]
+    DB[("SQLite<br/>series · items · first_seen_at")]
+    API["HTTP API /v1<br/>FastAPI + 공유 토큰"]
+    RS["클릭 시 해석<br/>짧은 TTL 캐시"]
+    P --> DB
+    DB --> API
+    API --> RS
+  end
+
+  subgraph client["Kodi 21 Omega"]
+    A["krstream 애드온<br/>얇은 클라이언트"]
+  end
+
+  S1 --> P
+  S2 --> P
+  S3 --> P
+  S4 -.-> P
+  A -->|"JSON, LAN 전용"| API
+  RS -->|"mp4 / m3u8 + 헤더"| A
+  A -->|"매니페스트 + 라이선스 URL"| DRM["inputstream.adaptive<br/>Widevine은 Kodi 안에서"]
+```
+
+- **컨테이너 하나, SQLite 파일 하나.** Redis도, 오브젝트 스토리지도, 웹 UI도 없습니다.
+- **소스는 어댑터입니다.** 소스마다 모듈 하나, 런타임에 실시간 동작하며, 구조가 바뀐 소스는 낡은 수작업
+  파일을 내놓지 않고 소리 내어 실패합니다.
+- **새 항목 피드가 핵심입니다.** `/v1/new?since=`는 소스가 공개한 날짜가 아니라 `first_seen_at`을 기준으로
+  지난 방문 이후 나타난 항목을 반환합니다.
+- **클릭 시 해석.** 재생 가능한 URL은 재생 버튼을 누를 때 만들어지며 빌드 시점에 고정되지 않습니다.
+- **DRM은 Kodi에 남습니다.** 백엔드는 매니페스트와 라이선스 URL만 건넵니다.
+
+## 빠른 시작
+
+> **이 흐름의 상태.** 이미지와 `scripts/deploy.sh`는 로드맵 4단계에서, 애드온 zip은 5단계에서 나옵니다.
+> [상태](#상태)를 참고하세요.
+
+```sh
+# Docker 호스트의 스택 디렉터리에서
+git pull --ff-only
+cp .env.example <secrets-dir>/krstream/krstream.env    # 실제 값 입력, 권한 600
+./scripts/deploy.sh                                     # 멱등: pull, 마이그레이션, up, 헬스
+curl -s http://<host>:<port>/v1/health                  # 어댑터, 마지막 폴링, 브레이커 상태
+```
+
+그다음 Kodi 21에 애드온 zip을 설치하고 **백엔드 base URL**을 `http://<host>:<port>`로 지정합니다.
+
+- [빠른 시작](https://blastbeng.github.io/krstream/ko/quick-start/) · [애드온 설치](https://blastbeng.github.io/krstream/ko/install-addon/)
+- [설정](https://blastbeng.github.io/krstream/ko/configuration/) · [아키텍처](https://blastbeng.github.io/krstream/ko/architecture/)
+- [소스와 어댑터](https://blastbeng.github.io/krstream/ko/sources/) · [문제 해결](https://blastbeng.github.io/krstream/ko/troubleshooting/)
+
+## 상태
+
+릴리스마다 로드맵 한 단계씩 진행합니다. 아래 표는 `main`의 실제 상태입니다.
+
+| 단계 | 범위 | 상태 |
+| --- | --- | --- |
+| 1 | 기본 소스 스파이크, 정제된 픽스처, 보고서 작성 | 완료 |
+| 2 | 저장소 뼈대, CI, 문서 사이트, en/ko/it README와 체인지로그 | 완료 |
+| 3 | 백엔드 코어: 어댑터 인터페이스, 데이터베이스, 픽스처 기반 primary 파서 | 다음 |
+| 4 | 폴링 루프, `/v1` API, 토큰, 헬스, compose 파일, `deploy.sh` | 예정 |
+| 5 | Kodi 애드온 뼈대: 설정, 메뉴, API에서 가져오는 실시간 목록 | 예정 |
+| 6 | 재생: 직접 스트림 먼저, 다음 DRM 패스스루 | 예정 |
+| 7 | 검색, 새 항목 피드 커서, 한국어·이탈리아어 문자열 | 예정 |
+| 8–10 | Viki 탐색 어댑터, secondary 커뮤니티 어댑터, kiwidisk 스텁 | 예정 |
+| 11 | 문서 심화, 스크린샷, 문제 해결 | 예정 |
+
+애드온 스크린샷은 캡처할 UI가 생기는 5단계에서 추가합니다. 그전까지 이 README는 아키텍처 다이어그램을
+보여 주며, 제3자 사이트나 앱의 화면 캡처는 게시하지 않습니다.
+
+## 소스
+
+| 어댑터 | 제공 | 상태 |
+| --- | --- | --- |
+| `primary` | 카테고리, 시리즈, 에피소드, 검색, 새 항목 피드, 당일 업로드 | 파서 다음(3) |
+| `viki_api` | 탐색, 검색, 신작만 — 재생은 박스의 커뮤니티 애드온이 담당 | 예정(8) |
+| `secondary` | 해외 호스팅 한국 콘텐츠 커뮤니티 소스 | 예정(9) |
+| `kiwidisk` | 인터페이스와 비활성 스텁, 유료 등급이라 미구현 | 보류(10) |
+
+[스파이크 보고서](docs/ko/spike-primary-source.md)에 primary 소스의 요청 체인이 근거와 함께 정리되어
+있습니다. 미디어 URL은 서버가 렌더링하고 로그인은 관여하지 않으며, 스트림 호스트는 우리 네트워크의
+재생을 거부합니다. 그래서 목록과 새 항목 레인이 먼저 나옵니다.
+
+## 저장소 구조
+
+| 경로 | 내용 |
+| --- | --- |
+| `backend/` | FastAPI 서비스, 어댑터, 폴링 루프, 데이터베이스, 테스트 |
+| `addon/` | Kodi 애드온, CI가 zip으로 패키징 |
+| `scripts/` | 배포, 릴리스, 저장소 위생 스크립트 |
+| `fixtures/` | 테스트 전용 정제 캡처 |
+| `docs/` | 영어·한국어·이탈리아어 문서 사이트 |
+
+## 기여
+
+[CONTRIBUTING.md](CONTRIBUTING.md)를 먼저 읽어 주세요. 중요한 규칙: 커밋되는 어떤 파일에도 비밀, LAN
+주소, 호스트 이름, 개인 경로를 넣지 않습니다. 픽스처는 정제해서만, 기여물은 MIT로.
+
+## 라이선스
+
+자체 코드는 MIT입니다([LICENSE](LICENSE)). 제3자 카탈로그, 미디어, 로고, 상표를 포함하거나 핫링크하지
+않습니다. 콘텐츠 이용에 대한 권리는 사용자에게 있습니다.

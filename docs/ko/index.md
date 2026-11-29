@@ -1,0 +1,105 @@
+# krstream
+
+Language: [English](../en/index.md) · [한국어](index.md) · [Italiano](../it/index.md)
+
+한국 콘텐츠를 Kodi로 동적으로 공급하는 자체 호스팅 서비스입니다.
+
+krstream은 직접 운영하는 Docker 호스트에서 돌리는 작은 백엔드와 얇은 Kodi 애드온으로 이루어집니다.
+백엔드는 커뮤니티 제3자 소스에서 한국 드라마·예능·뉴스·영화 목록을 주기적으로 가져와 코드로
+파싱하고, 각 항목을 처음 본 시각과 함께 저장한 뒤 JSON API로 제공합니다. 애드온은 그 API만
+호출하므로, 화면에 보이는 콘텐츠는 항상 마지막 폴링 시점만큼 최신이며 빌드 시점에 고정된 재생
+목록이 아닙니다.
+
+콘텐츠 이용에 대한 권리는 사용자에게 있습니다.
+
+## 왜 필요한가
+
+한국 콘텐츠를 다루는 Kodi 애드온은 대개 손으로 만든 재생 목록이 낡아버리거나, TV 박스에서는 돌릴 수
+없는 브라우저 자동화에 의존합니다. krstream은 어려운 부분을 감당할 수 있는 기계, 즉 폴링·파싱·캐싱·
+해석을 담당하는 컨테이너에 두고, 애드온은 LibreELEC과 Android에서 파이썬 표준 라이브러리와
+`requests`만으로 돌아갈 만큼 얇게 유지합니다.
+
+## 구성
+
+```mermaid
+flowchart LR
+  subgraph src["제3자 소스 (실시간)"]
+    S1["primary<br/>서버 렌더링 HTML"]
+    S2["Viki 공개 API"]
+    S3["secondary 커뮤니티"]
+    S4["kiwidisk<br/>보류된 스텁"]
+  end
+
+  subgraph host["Docker 호스트 — 스택 하나"]
+    P["폴링 루프<br/>10–15분마다"]
+    DB[("SQLite<br/>series · items · first_seen_at")]
+    API["HTTP API /v1<br/>FastAPI + 공유 토큰"]
+    RS["클릭 시 해석<br/>짧은 TTL 캐시"]
+    P --> DB
+    DB --> API
+    API --> RS
+  end
+
+  subgraph client["Kodi 21 Omega"]
+    A["krstream 애드온<br/>얇은 클라이언트"]
+  end
+
+  S1 --> P
+  S2 --> P
+  S3 --> P
+  S4 -.-> P
+  A -->|"JSON, LAN 전용"| API
+  RS -->|"mp4 / m3u8 + 헤더"| A
+  A -->|"매니페스트 + 라이선스 URL"| DRM["inputstream.adaptive<br/>Widevine은 Kodi 안에서"]
+```
+
+컨테이너 하나, SQLite 파일 하나. Redis도, 오브젝트 스토리지도, 웹 UI도 없습니다. 애드온은 별도의
+얇은 클라이언트이며, 백엔드가 Kodi로 콘텐츠를 밀어 넣을 수는 없습니다.
+
+## 구성 요소
+
+| 요소 | 역할 |
+| --- | --- |
+| 소스 어댑터 | 소스마다 모듈 하나, 런타임에 실시간 동작: primary, Viki 검색·탐색, secondary 커뮤니티, 보류된 kiwidisk 스텁 |
+| 폴링 루프 | APScheduler, 어댑터당 10–15분, 조건부 GET, 적극적 캐시, 단일 실행 보장, 지수 백오프, 호스트별 서킷 브레이커 |
+| 저장소 | SQLite: `series`, `items`(`first_seen_at` 포함), `adapters` 레지스트리. 마이그레이션은 추가만 |
+| HTTP API | `/v1/health`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. 공유 토큰 하나 |
+| 리졸버 | 클릭 시 호출: 지금 재생 가능한 URL, 또는 DRM이면 매니페스트와 라이선스 URL. 빌드 시점에 고정된 URL은 없음 |
+| Kodi 애드온 | 메뉴: 마지막 방문 이후 새 항목, 카테고리, 시리즈, 검색, 소스. 직접 스트림은 자체 재생, DRM은 `inputstream.adaptive`에 위임 |
+
+## 상태
+
+krstream은 릴리스마다 로드맵 한 단계씩 진행합니다. 아래 표는 `main`의 실제 상태입니다.
+
+| 단계 | 범위 | 상태 |
+| --- | --- | --- |
+| 1 | 기본 소스 스파이크, 정제된 픽스처, 보고서 작성 | 완료 — [보고서](spike-primary-source.md) |
+| 2 | 저장소 뼈대, CI, 문서 사이트, 영어·한국어·이탈리아어 README와 체인지로그 | 완료 — 이번 릴리스 |
+| 3 | 백엔드 코어: 어댑터 인터페이스, 데이터베이스, 픽스처로 테스트한 primary 파서 | 다음 |
+| 4 | 폴링 루프, `/v1` API, 토큰, 헬스, compose 파일, `deploy.sh` | 예정 |
+| 5 | Kodi 애드온 뼈대: 설정, 메뉴, API에서 가져오는 실시간 목록 | 예정 |
+| 6 | 재생: 직접 스트림 먼저, 다음 DRM 패스스루 | 예정 |
+| 7 | 검색, 새 항목 피드 커서, 한국어·이탈리아어 문자열 | 예정 |
+| 8–10 | Viki 탐색 어댑터, secondary 커뮤니티 어댑터, kiwidisk 스텁 | 예정 |
+| 11 | 문서 심화, 스크린샷, 문제 해결 | 예정 |
+
+백엔드 이미지와 애드온 zip은 아직 없습니다. 각각 4단계와 5단계에서 나옵니다. 이 사이트에서 아직
+만들지 않은 것은 동작한다고 쓰지 않고 "예정"으로 표시합니다.
+
+## 시작하기
+
+- [빠른 시작](quick-start.md) — 무엇을 실행하고 스택이 어떻게 배치되는지.
+- [Kodi 애드온 설치](install-addon.md) — zip으로 설치한 뒤 백엔드를 지정합니다.
+- [설정](configuration.md) — 환경 변수와 애드온 설정 전체.
+- [아키텍처](architecture.md) — 구성 요소, 데이터 흐름, 예의 규칙.
+- [소스와 어댑터](sources.md) — 각 어댑터가 제공하는 것과 제공하지 않는 것.
+- [문제 해결](troubleshooting.md), [자주 묻는 질문](faq.md) — 무언가 초록색이 아닐 때.
+
+## 프로젝트 문서
+
+- [README](https://github.com/blastbeng/krstream/blob/main/README.ko.md) ·
+  [English](https://github.com/blastbeng/krstream#readme) ·
+  [Italiano](https://github.com/blastbeng/krstream/blob/main/README.it.md)
+- [CHANGELOG](https://github.com/blastbeng/krstream/blob/main/CHANGELOG.md)
+- [기여하기](contributing.md)
+- [라이선스](license.md) — 자체 코드는 MIT.

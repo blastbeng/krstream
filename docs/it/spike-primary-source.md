@@ -17,7 +17,7 @@ condividono la stessa uscita di rete, quindi la conclusione sulla raggiungibilit
 per macchina.
 
 Le risposte sono archiviate come fixture ripulite in
-[`fixtures/primary/2026-11-29/`](../../fixtures/primary/2026-11-29/); il README di quella
+[`fixtures/primary/2026-11-29/`](https://github.com/blastbeng/krstream/tree/main/fixtures/primary/2026-11-29); il README di quella
 directory descrive cosa è stato catturato e come è stato ripulito.
 
 ## La catena delle richieste

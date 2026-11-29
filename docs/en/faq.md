@@ -1,0 +1,71 @@
+# FAQ
+
+Language: [English](faq.md) · [한국어](../ko/faq.md) · [Italiano](../it/faq.md)
+
+**Does krstream host or provide content?**
+No. It reads pages and APIs that third-party sources already serve publicly, and it hands Kodi a
+playable URL. Users are responsible for the rights to the content they access.
+
+**Do I need a paid plan?**
+Not for the service, which is MIT and self-hosted. The sources are their own thing: the primary
+adapter works anonymously, Viki browse works through public client credentials, and the kiwidisk
+lane needs a paid tier and therefore ships as a disabled stub.
+
+**Do I need an account anywhere?**
+Not for the lanes that exist today, and krstream never creates accounts automatically: registration
+flows that require an interactive browser challenge are out of scope.
+
+**Do I need a browser on the server?**
+No. That is the point of doing the work in a backend: no headless Chrome, no Selenium, no Playwright
+in the container, and no browser on the TV box either.
+
+**Why is the add-on so thin?**
+Kodi 21 runs Python on LibreELEC and on Android with no compiler and a small dependency set. Parsing
+third-party pages there would be brittle and slow; the add-on only talks to your backend.
+
+**Which Kodi versions are supported?**
+Kodi 21 "Omega" only, on LibreELEC x86_64 and Android. Older versions have a different Python and
+add-on API.
+
+**Does it work outside my LAN?**
+No, by design. There is no public domain, no tunnel and no port forwarding in the documented setup.
+If you need remote access, that is a VPN problem, not a krstream feature.
+
+**Where is my data?**
+In one SQLite file inside the container volume. Restarting the stack keeps it; recreating the volume
+does not. Everything can be rebuilt by polling again, because the sources are the source of truth.
+
+**How does "new since last visit" work?**
+The backend stores `first_seen_at` the first time it sees an item, and never changes it. The add-on
+sends the timestamp of your previous visit, and `/v1/new?since=` returns what appeared after it.
+Source publication dates are kept too, but they are not what the feed relies on.
+
+**Why not use Sonarr, Radarr or TMDb here?**
+Those are library automation tools, and TMDb is weak on Korean titles. krstream is a streaming front
+end: it does not download and does not manage a library, and the media automation stack on your
+server stays untouched.
+
+**Why SQLite and not Postgres or Redis?**
+Disk on the host is tight and the workload is a few hundred rows every ten minutes for one
+household. One file, no second service, no cache server.
+
+**Why does the primary adapter fail to play even though the page shows a URL?**
+Because the media host refuses requests from our network, for every path under its media prefix,
+plain clients and real browsers alike. The evidence is in the [spike report](spike-primary-source.md).
+Listing works; playback for that source is blocked below the account layer.
+
+**What about DRM?**
+It stays in Kodi, in `inputstream.adaptive`. The backend returns a manifest and a license URL and
+never decrypts anything or proxies license traffic.
+
+**Are subtitles included?**
+When a source offers them, the adapter lists them with language and URL and the add-on passes them
+to the player. No translation, no subtitle storage.
+
+**Can I use it with several households?**
+The API has one shared token, sized for one household. Giving a token to many people is not a
+supported multi-tenant setup.
+
+**How do updates work?**
+Pull on the host and run `scripts/deploy.sh`. Migrations are additive, so a restart after an update
+keeps the catalogue. Releases are published with a changelog entry for every step of the roadmap.

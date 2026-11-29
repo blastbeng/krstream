@@ -1,0 +1,105 @@
+# krstream
+
+Language: [English](index.md) · [한국어](../ko/index.md) · [Italiano](../it/index.md)
+
+Self-hosted services that feed dynamic Korean content into Kodi.
+
+krstream is a small backend you run on your own Docker host plus a thin Kodi add-on. The backend
+polls community third-party sources for Korean drama, variety, news and movies, parses the live
+responses in code, stores every item with the timestamp it was first seen, and serves a JSON API.
+The add-on does nothing but call that API, so the content it shows is always as fresh as the last
+poll, never a playlist frozen at build time.
+
+Users are responsible for the rights to the content they access.
+
+## Why it exists
+
+Most Kodi add-ons for Korean content are either a hand-made playlist that rots, or a browser
+automation stack that cannot run on a TV box. krstream keeps the hard part on a machine that can
+do it — a container that polls, parses, caches and resolves — and keeps the add-on thin enough to
+run on LibreELEC and Android with the Python standard library and `requests` only.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  subgraph src["Third-party sources (live)"]
+    S1["primary<br/>server-rendered HTML"]
+    S2["Viki public API"]
+    S3["secondary community"]
+    S4["kiwidisk<br/>parked stub"]
+  end
+
+  subgraph host["Docker host — one compose stack"]
+    P["poll loop<br/>every 10–15 min"]
+    DB[("SQLite<br/>series · items · first_seen_at")]
+    API["HTTP API /v1<br/>FastAPI + shared token"]
+    RS["resolve on click<br/>short-TTL cache"]
+    P --> DB
+    DB --> API
+    API --> RS
+  end
+
+  subgraph client["Kodi 21 Omega"]
+    A["krstream add-on<br/>thin client"]
+  end
+
+  S1 --> P
+  S2 --> P
+  S3 --> P
+  S4 -.-> P
+  A -->|"JSON, LAN only"| API
+  RS -->|"mp4 / m3u8 + headers"| A
+  A -->|"manifest + license URL"| DRM["inputstream.adaptive<br/>Widevine stays in Kodi"]
+```
+
+One container, one SQLite file, no Redis, no object storage, no web UI. The add-on is a separate
+thin client: the backend cannot push anything into Kodi.
+
+## What is in the box
+
+| Piece | What it does |
+| --- | --- |
+| Source adapters | One module per source, live at runtime: primary, Viki browse/search, secondary community, a parked kiwidisk stub. |
+| Poll loop | APScheduler, 10–15 minutes per adapter, conditional GET, aggressive cache, single-flight, exponential backoff, per-host circuit breaker. |
+| Storage | SQLite: `series`, `items` (with `first_seen_at`), `adapters` registry. Additive migrations only. |
+| HTTP API | `/v1/health`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. One shared token. |
+| Resolver | Called on click: returns a playable URL now, or a manifest plus license URL when the stream is DRM. Never a URL baked at build time. |
+| Kodi add-on | Menus: new since last visit, categories, series, search, sources. Plays direct streams itself and hands DRM to `inputstream.adaptive`. |
+
+## Status
+
+krstream is built one roadmap step per release. The table below is the honest state of `main`.
+
+| Step | Scope | State |
+| --- | --- | --- |
+| 1 | Spike on the primary source, sanitized fixtures, written report | done — [report](spike-primary-source.md) |
+| 2 | Repository skeleton, CI, docs site, README and changelog in English, Korean and Italian | done — this release |
+| 3 | Backend core: adapter interface, database, primary parser tested on fixtures | next |
+| 4 | Poll loop, `/v1` API, token, health, compose file, `deploy.sh` | planned |
+| 5 | Kodi add-on skeleton: settings, menus, live list from the API | planned |
+| 6 | Playback: direct first, then DRM passthrough | planned |
+| 7 | Search, new-feed cursor, Korean and Italian strings | planned |
+| 8–10 | Viki browse adapter, secondary community adapter, kiwidisk stub | planned |
+| 11 | Documentation depth, screenshots, troubleshooting | planned |
+
+The backend image and the add-on zip do not exist yet: they arrive with steps 4 and 5. Everything
+on this site that is not built yet is marked as planned rather than described as working.
+
+## Start here
+
+- [Quick start](quick-start.md) — what you will run and how the stack is laid out.
+- [Install the Kodi add-on](install-addon.md) — from a zip, then point it at your backend.
+- [Configuration](configuration.md) — every environment variable and add-on setting.
+- [Architecture](architecture.md) — components, data flow, politeness rules.
+- [Sources and adapters](sources.md) — what each adapter provides, and what it does not.
+- [Troubleshooting](troubleshooting.md) and [FAQ](faq.md) — when something is not green.
+
+## Project documents
+
+- [README](https://github.com/blastbeng/krstream#readme) ·
+  [한국어](https://github.com/blastbeng/krstream/blob/main/README.ko.md) ·
+  [Italiano](https://github.com/blastbeng/krstream/blob/main/README.it.md)
+- [CHANGELOG](https://github.com/blastbeng/krstream/blob/main/CHANGELOG.md)
+- [CONTRIBUTING](contributing.md)
+- [LICENSE](license.md) — MIT for our own code.

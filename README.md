@@ -1,0 +1,138 @@
+# krstream
+
+English · [한국어](README.ko.md) · [Italiano](README.it.md)
+
+[![CI](https://github.com/blastbeng/krstream/actions/workflows/ci.yml/badge.svg)](https://github.com/blastbeng/krstream/actions/workflows/ci.yml)
+[![Docs](https://github.com/blastbeng/krstream/actions/workflows/pages.yml/badge.svg)](https://blastbeng.github.io/krstream/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Self-hosted services that feed dynamic Korean content into Kodi.
+
+krstream is a small backend you run on your own Docker host, plus a thin Kodi add-on. The backend
+polls community third-party sources for Korean drama, variety, news and movies, parses the live
+responses in code, stores every item with the moment it was first seen, and serves a JSON API. The
+add-on only calls that API, so what you browse is always as fresh as the last poll — never a
+playlist frozen at build time.
+
+Users are responsible for the rights to the content they access.
+
+## Why it exists
+
+Kodi add-ons for Korean content are usually either a hand-made playlist that rots, or a browser
+automation stack that cannot run on a TV box. krstream puts the hard part — polling, parsing,
+caching, resolving — in a container that can do it, and keeps the add-on thin enough to run on
+LibreELEC and Android with the Python standard library and `requests` only.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph src["Third-party sources (live)"]
+    S1["primary<br/>server-rendered HTML"]
+    S2["Viki public API"]
+    S3["secondary community"]
+    S4["kiwidisk<br/>parked stub"]
+  end
+
+  subgraph host["Docker host — one compose stack"]
+    P["poll loop<br/>every 10–15 min"]
+    DB[("SQLite<br/>series · items · first_seen_at")]
+    API["HTTP API /v1<br/>FastAPI + shared token"]
+    RS["resolve on click<br/>short-TTL cache"]
+    P --> DB
+    DB --> API
+    API --> RS
+  end
+
+  subgraph client["Kodi 21 Omega"]
+    A["krstream add-on<br/>thin client"]
+  end
+
+  S1 --> P
+  S2 --> P
+  S3 --> P
+  S4 -.-> P
+  A -->|"JSON, LAN only"| API
+  RS -->|"mp4 / m3u8 + headers"| A
+  A -->|"manifest + license URL"| DRM["inputstream.adaptive<br/>Widevine stays in Kodi"]
+```
+
+- **One container, one SQLite file.** No Redis, no object storage, no web UI.
+- **Sources are adapters.** One module each, live at runtime; a source that changes shape fails
+  loudly instead of serving a stale hand-made file.
+- **The novelty feed is the point.** `/v1/new?since=` returns what appeared since your last visit,
+  based on `first_seen_at`, not on what a source happens to publish.
+- **Resolve at click time.** A playable URL is produced when you press play, never baked at build.
+- **DRM stays in Kodi.** The backend hands over a manifest and a license URL and nothing else.
+
+## Quick start
+
+> **Status of this flow.** The image and `scripts/deploy.sh` arrive with roadmap step 4, the add-on
+> zip with step 5; see [status](#status).
+
+```sh
+# on the Docker host, inside the stack directory
+git pull --ff-only
+cp .env.example <secrets-dir>/krstream/krstream.env    # then fill in real values, mode 600
+./scripts/deploy.sh                                     # idempotent: pull, migrate, up, health
+curl -s http://<host>:<port>/v1/health                  # adapters, last poll, breaker state
+```
+
+Then install the add-on zip in Kodi 21 and set **backend base URL** to `http://<host>:<port>`.
+
+- [Quick start](https://blastbeng.github.io/krstream/en/quick-start/) · [Install the add-on](https://blastbeng.github.io/krstream/en/install-addon/)
+- [Configuration](https://blastbeng.github.io/krstream/en/configuration/) · [Architecture](https://blastbeng.github.io/krstream/en/architecture/)
+- [Sources and adapters](https://blastbeng.github.io/krstream/en/sources/) · [Troubleshooting](https://blastbeng.github.io/krstream/en/troubleshooting/)
+
+## Status
+
+One roadmap step per release; this table is the honest state of `main`.
+
+| Step | Scope | State |
+| --- | --- | --- |
+| 1 | Spike on the primary source, sanitized fixtures, written report | done |
+| 2 | Repository skeleton, CI, docs site, README and changelog in en/ko/it | done |
+| 3 | Backend core: adapter interface, database, primary parser on fixtures | next |
+| 4 | Poll loop, `/v1` API, token, health, compose file, `deploy.sh` | planned |
+| 5 | Kodi add-on skeleton: settings, menus, live list from the API | planned |
+| 6 | Playback: direct first, then DRM passthrough | planned |
+| 7 | Search, new-feed cursor, Korean and Italian strings | planned |
+| 8–10 | Viki browse adapter, secondary community adapter, kiwidisk stub | planned |
+| 11 | Documentation depth, screenshots, troubleshooting | planned |
+
+Screenshots of the add-on are added with step 5, when there is a UI to capture; this README shows
+the architecture diagram instead, and no capture of a third-party site or app is ever published.
+
+## Sources
+
+| Adapter | Provides | State |
+| --- | --- | --- |
+| `primary` | Categories, series, episodes, search, novelty feed; same-day uploads | parser next (step 3) |
+| `viki_api` | Browse, search, new releases only — playback stays in the community add-on on the box | planned (step 8) |
+| `secondary` | Community sources for Korean content hosted abroad | planned (step 9) |
+| `kiwidisk` | Interface plus a disabled stub; paid tier, not implemented | parked (step 10) |
+
+The [spike report](docs/en/spike-primary-source.md) documents the primary source request chain with
+evidence: the media URL is rendered by the server, no login is involved, and the stream host refuses
+our network for playback — which is why the listing and novelty lanes are what ship first.
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `backend/` | FastAPI service, adapters, poll loop, database, tests |
+| `addon/` | Kodi add-on, packaged as a zip by CI |
+| `scripts/` | Deploy, release and repository hygiene scripts |
+| `fixtures/` | Sanitized captures used by tests only |
+| `docs/` | Documentation site in English, Korean and Italian |
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first. The rules that matter: no secrets, no LAN addresses,
+no hostnames and no personal paths in any committed file; sanitized fixtures only; contributions
+under MIT.
+
+## License
+
+MIT for our own code, see [LICENSE](LICENSE). No third-party catalogue, media, logo or trademark is
+bundled or hot-linked. Users are responsible for the rights to the content they access.

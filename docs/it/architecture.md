@@ -1,0 +1,124 @@
+# Architettura
+
+Language: [English](../en/architecture.md) · [한국어](../ko/architecture.md) · [Italiano](architecture.md)
+
+Due processi, un contratto:
+
+- un **backend** in container che interroga le sorgenti, le interpreta, salva ciò che trova e risolve
+  gli stream su richiesta;
+- un **add-on Kodi sottile** che parla solo HTTP con quel backend.
+
+Il backend non può spingere nulla dentro Kodi e l'add-on non interpreta mai una pagina di terze parti.
+
+## Flusso dei dati
+
+```mermaid
+sequenceDiagram
+  participant Src as Sorgente terza
+  participant Poll as Ciclo di polling
+  participant DB as SQLite
+  participant API as /v1 API
+  participant Addon as Add-on Kodi
+  participant CDN as Host dello stream
+
+  loop ogni 10–15 min, per adapter
+    Poll->>Src: GET condizionale (If-None-Match / If-Modified-Since)
+    Src-->>Poll: HTML o JSON
+    Poll->>Poll: interpreta con il codice, normalizza
+    Poll->>DB: upsert series + items (first_seen_at)
+  end
+
+  Addon->>API: GET /v1/new?since=<ultima visita>
+  API->>DB: select per first_seen_at
+  API-->>Addon: lista JSON
+  Addon->>API: POST /v1/resolve {source, id}
+  API->>Src: richiesta della pagina che contiene l'URL
+  Src-->>API: pagina con l'URL
+  API-->>Addon: {url, headers, expires_at, is_direct, drm}
+  Addon->>CDN: riproduzione (diretta, o via inputstream.adaptive per DRM)
+```
+
+## Scelte
+
+| Componente | Scelta | Perché |
+| --- | --- | --- |
+| Framework web | FastAPI su `python:3.12-slim` | Lavoro SQLite sincrono, HTTP asincrono, risposte tipizzate, immagine piccola |
+| Scheduler | APScheduler | Un job di polling per adapter, con jitter, nessuna coda esterna |
+| Storage | Un file SQLite in un volume nominato | Il disco dell'host è stretto: niente Redis, niente object storage, nessun secondo servizio |
+| Client HTTP | Un client robusto per adapter | GET condizionale, timeout, retry con backoff, circuit breaker per host |
+| Client Kodi | stdlib + `requests` | Deve girare su LibreELEC x86_64 e Android Kodi 21: nessuna dipendenza compilata |
+
+## Contratto dell'adapter
+
+Ogni sorgente è un modulo che implementa la stessa piccola interfaccia, così l'API e il ciclo di
+polling non conoscono i dettagli di nessuna sorgente:
+
+```python
+class Adapter(Protocol):
+    name: str                     # "primary", "viki_api", "secondary", "kiwidisk"
+    enabled: bool                 # gli adapter parcheggiati arrivano disabilitati
+
+    def categories(self) -> list[Category]: ...
+    def list_series(self, category: str | None) -> list[Series]: ...
+    def episodes(self, series_id: str) -> list[Episode]: ...
+    def search(self, query: str) -> list[Series]: ...
+    def resolve(self, item_id: str) -> ResolvedStream: ...
+```
+
+`resolve()` restituisce `url`, `headers`, `expires_at`, `is_direct`, `drm` (o `null`) e `subtitles`.
+Un adapter che non sa risolvere restituisce un errore esplicito: mai un URL vecchio, mai una supposizione.
+
+## Database
+
+Tre tabelle, solo migrazioni additive:
+
+| Tabella | Colonne principali |
+| --- | --- |
+| `series` | `id`, `source`, `source_id`, `title`, `category`, `poster_url`, `first_seen_at`, `last_seen_at` |
+| `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `published_at`, `page_url`, `first_seen_at`, `last_seen_at`, `payload_hash` |
+| `adapters` | `name`, `enabled`, `last_poll_at`, `last_ok_at`, `last_error`, `breaker_state` |
+
+L'unicità è `(source, source_id)` su entrambe le tabelle, quindi un polling ripetuto è un upsert e non
+può duplicare righe. `first_seen_at` viene scritto una volta e mai aggiornato: è ciò che rende
+significativo `/v1/new?since=`, anche quando la sorgente non pubblica date.
+
+## Cortesia verso le sorgenti
+
+- Al massimo un polling ogni 10 minuti per adapter, imposto dal codice, non dalla buona volontà.
+- GET condizionale e cache della risposta dentro la finestra di polling.
+- Single-flight: una seconda richiesta per lo stesso adapter attende la prima invece di duplicare il
+  traffico.
+- Backoff esponenziale sugli errori, circuit breaker per host che si apre dopo fallimenti ripetuti e si
+  richiude da solo.
+- `User-Agent` onesto con nome e URL del progetto. Nessun replay di cookie oltre a quelli che le pagine
+  pubbliche della sorgente impostano, nessuna elusione dei controlli di accesso.
+
+## Comportamento in caso di guasto
+
+- Una sorgente che cambia forma fallisce in modo visibile: l'adapter registra l'errore di parsing,
+  `/v1/health` lo mostra e il catalogo tiene gli ultimi dati buoni invece di inventare righe.
+- Le fixture committate sono solo input di test. Rinominare o cancellare una fixture non rompe il
+  servizio, che a runtime non le legge mai: è un test di accettazione esplicito.
+- Due minuti di rete assente aprono il breaker e lo richiudono senza crash loop; riavviare lo stack
+  conserva i dati perché stanno nel volume.
+
+## Confine DRM
+
+Il container non decifra nulla. Per un contenuto DRM il backend restituisce manifest e license URL, e
+`inputstream.adaptive` in Kodi fa lo scambio Widevine sul client. Nessuna libreria Widevine, nessun CDM,
+nessun proxy del traffico di licenza nell'immagine.
+
+## Postura di sicurezza
+
+- Un token bearer condiviso, verificato su ogni chiamata `/v1` tranne `/v1/health`.
+- Solo LAN: nessuna esposizione pubblica, nessun tunnel, nessun port forwarding nel percorso documentato.
+- I segreti stanno sull'host fuori dal repository, permessi 600; compose li interpola.
+- Log su stdout con token, cookie e identificativi di account oscurati.
+- Container non privilegiato, filesystem root in sola lettura dove l'immagine lo consente.
+
+## Disposizione del deploy
+
+Una directory per stack sotto la directory degli stack dell'host, governata dall'unità systemd
+`docker-compose@<name>.service` già presente. krstream fornisce un compose file e uno script idempotente
+`scripts/deploy.sh` (pull, migrazioni, up, health, verifica) invece di un proprio supervisore, e non
+tocca gli altri stack dell'host.

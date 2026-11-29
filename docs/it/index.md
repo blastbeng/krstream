@@ -1,0 +1,108 @@
+# krstream
+
+Language: [English](../en/index.md) · [한국어](../ko/index.md) · [Italiano](index.md)
+
+Servizi self-hosted che alimentano Kodi con contenuti coreani presi in tempo reale.
+
+krstream è un piccolo backend che gira sul tuo Docker host, più un add-on Kodi sottile. Il backend
+interroga periodicamente sorgenti comunitarie di terze parti per drama, varietà, notizie e film
+coreani, interpreta le risposte dal vivo con il codice, salva ogni elemento con l'istante in cui è
+stato visto per la prima volta e serve un'API JSON. L'add-on non fa altro che chiamare quell'API:
+quello che vedi è sempre fresco quanto l'ultimo polling, mai una playlist congelata al momento della
+build.
+
+Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
+
+## Perché esiste
+
+La maggior parte degli add-on Kodi per contenuti coreani è o una playlist fatta a mano che invecchia,
+o uno stack di automazione del browser che non può girare su un box TV. krstream tiene la parte
+difficile su una macchina in grado di farla — un container che interroga, interpreta, mette in cache
+e risolve — e lascia l'add-on abbastanza sottile da girare su LibreELEC e Android con la sola
+libreria standard di Python e `requests`.
+
+## Come si incastra
+
+```mermaid
+flowchart LR
+  subgraph src["Sorgenti terze (dal vivo)"]
+    S1["primary<br/>HTML renderizzato dal server"]
+    S2["API pubblica Viki"]
+    S3["secondary community"]
+    S4["kiwidisk<br/>stub parcheggiato"]
+  end
+
+  subgraph host["Docker host — un solo stack"]
+    P["ciclo di polling<br/>ogni 10–15 min"]
+    DB[("SQLite<br/>series · items · first_seen_at")]
+    API["HTTP API /v1<br/>FastAPI + token condiviso"]
+    RS["resolve al click<br/>cache a TTL breve"]
+    P --> DB
+    DB --> API
+    API --> RS
+  end
+
+  subgraph client["Kodi 21 Omega"]
+    A["add-on krstream<br/>client sottile"]
+  end
+
+  S1 --> P
+  S2 --> P
+  S3 --> P
+  S4 -.-> P
+  A -->|"JSON, solo LAN"| API
+  RS -->|"mp4 / m3u8 + header"| A
+  A -->|"manifest + license URL"| DRM["inputstream.adaptive<br/>Widevine resta in Kodi"]
+```
+
+Un container, un file SQLite, niente Redis, niente object storage, niente interfaccia web. L'add-on è
+un client separato e sottile: il backend non può spingere nulla dentro Kodi.
+
+## Cosa c'è dentro
+
+| Componente | Cosa fa |
+| --- | --- |
+| Adapter di sorgente | Un modulo per sorgente, attivi a runtime: primary, Viki browse/search, secondary community, uno stub kiwidisk parcheggiato |
+| Ciclo di polling | APScheduler, 10–15 minuti per adapter, GET condizionale, cache aggressiva, single-flight, backoff esponenziale, circuit breaker per host |
+| Storage | SQLite: `series`, `items` (con `first_seen_at`), registro `adapters`. Solo migrazioni additive |
+| API HTTP | `/v1/health`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. Un token condiviso |
+| Resolver | Chiamato al click: restituisce un URL riproducibile adesso, o manifest più license URL se lo stream è DRM. Mai un URL fissato alla build |
+| Add-on Kodi | Menu: novità dall'ultima visita, categorie, serie, ricerca, sorgenti. Riproduce gli stream diretti e delega il DRM a `inputstream.adaptive` |
+
+## Stato
+
+krstream avanza un passo di roadmap per release. La tabella è lo stato reale di `main`.
+
+| Passo | Ambito | Stato |
+| --- | --- | --- |
+| 1 | Spike sulla sorgente primaria, fixture sanificate, report scritto | fatto — [report](spike-primary-source.md) |
+| 2 | Scheletro del repository, CI, sito di documentazione, README e changelog in inglese, coreano e italiano | fatto — questa release |
+| 3 | Nucleo del backend: interfaccia adapter, database, parser primary testato sulle fixture | prossimo |
+| 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | pianificato |
+| 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | pianificato |
+| 6 | Riproduzione: prima diretta, poi passthrough DRM | pianificato |
+| 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | pianificato |
+| 8–10 | Adapter Viki browse, adapter community secondario, stub kiwidisk | pianificato |
+| 11 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |
+
+L'immagine del backend e lo zip dell'add-on non esistono ancora: arrivano con i passi 4 e 5. Su questo
+sito tutto ciò che non è costruito è marcato come pianificato, non descritto come funzionante.
+
+## Da dove iniziare
+
+- [Avvio rapido](quick-start.md) — cosa eseguirai e come è disposto lo stack.
+- [Installare l'add-on Kodi](install-addon.md) — da zip, poi punta al tuo backend.
+- [Configurazione](configuration.md) — ogni variabile d'ambiente e impostazione dell'add-on.
+- [Architettura](architecture.md) — componenti, flusso dei dati, regole di cortesia verso le sorgenti.
+- [Sorgenti e adapter](sources.md) — cosa offre ogni adapter e cosa non offre.
+- [Risoluzione dei problemi](troubleshooting.md) e [Domande frequenti](faq.md) — quando qualcosa non è
+  verde.
+
+## Documenti del progetto
+
+- [README](https://github.com/blastbeng/krstream/blob/main/README.it.md) ·
+  [English](https://github.com/blastbeng/krstream#readme) ·
+  [한국어](https://github.com/blastbeng/krstream/blob/main/README.ko.md)
+- [CHANGELOG](https://github.com/blastbeng/krstream/blob/main/CHANGELOG.md)
+- [Contribuire](contributing.md)
+- [Licenza](license.md) — MIT per il nostro codice.

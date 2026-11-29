@@ -14,7 +14,7 @@ Docker 호스트에서 일반 HTTP 클라이언트(`curl`)와 `ffprobe`로, 브�
 머신의 헤드리스 Chrome으로 수행했다. 두 머신은 같은 출구를 공유하므로 도달성 결론은
 머신별이 아니라 한 번만 서술한다.
 
-응답은 [`fixtures/primary/2026-11-29/`](../../fixtures/primary/2026-11-29/)에 정제된
+응답은 [`fixtures/primary/2026-11-29/`](https://github.com/blastbeng/krstream/tree/main/fixtures/primary/2026-11-29)에 정제된
 픽스처로 커밋했다. 무엇을 수집했고 어떻게 정제했는지는 해당 디렉터리의 README에 있다.
 
 ## 요청 체인

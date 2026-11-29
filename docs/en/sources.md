@@ -1,0 +1,74 @@
+# Sources and adapters
+
+Language: [English](sources.md) · [한국어](../ko/sources.md) · [Italiano](../it/sources.md)
+
+krstream does not host content. It reads pages and APIs that community third-party sources already
+serve publicly, and it hands Kodi a playable URL. Each source is one adapter module, and an adapter
+is enabled or disabled by configuration.
+
+Users are responsible for the rights to the content they access.
+
+## The adapters
+
+| Adapter | Provides | Playback | State |
+| --- | --- | --- | --- |
+| `primary` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Resolver implemented; the stream host refuses our network (see below) | Parser next (step 3) |
+| `viki_api` | Browse, search, new releases via the public API | Not ours: playback stays in the reference add-on on the box | Planned (step 8) |
+| `secondary` | Community sources for Korean content hosted abroad | Direct, resolved by the backend | Planned (step 9) |
+| `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked (step 10) |
+
+## Primary adapter
+
+The [spike report](spike-primary-source.md) documents the whole request chain with evidence and
+sanitized fixtures. The short version:
+
+- Category pages are server-rendered and list same-day uploads; the resolver is a single `GET` on
+  the player page, which renders the media URL itself. There is no source XHR and no login step.
+- The media URL carries no signature, no query string and no expiry, so nothing needs to be kept
+  alive on the backend for it.
+- The stream host refuses every request under its media path from our network — plain client and
+  real browser alike. The listing lane works; playback from this network does not.
+
+That last point is the reason the resolver is built but not celebrated: the adapter delivers
+categories, series, episodes, search and the novelty feed today, and a `resolve` that fails loudly
+instead of pretending.
+
+## Viki adapter
+
+Viki is a secondary lane on purpose. Its public catalogue no longer carries the same-day Korean
+lineup: the KOCOWA catalogue left Viki at the end of 2025, so "new on Viki" is not "new Korean TV
+tonight". The adapter therefore provides **browse, search and new releases only**.
+
+Playback is deliberately out of scope. Viki streams are DRM protected, and the community add-on
+that already handles them is installed on the box: krstream does not reimplement it, does not touch
+its session and does not proxy its license traffic.
+
+The API credentials used by that add-on are public client credentials published in its source, not
+user credentials; they are therefore committed with the project and documented in
+[Configuration](configuration.md). A user account, if you need one, is yours and stays on your box.
+
+Attribution: the signature scheme and endpoint shapes were taken from the public community add-on
+`plugin.video.vikir` by Arias800 (GPL-2 in metadata, AGPL in file headers). krstream ships its own
+implementation of the documented request shape and copies no code from it; if that ever changes,
+the licence of the copied part comes with it.
+
+## Secondary adapter
+
+Community sources that host Korean content abroad, chosen per roadmap step 9. The adapter is
+ordinary: live fetch, parse, upsert, resolve. A source that starts requiring an account the
+operator does not have is disabled, not worked around.
+
+## kiwidisk
+
+KIWI+ (the kiwidisk / Broad & Media service) targets non-Korean viewers and its Android TV tier
+needs a paid monthly subscription; the free tier covers already-downloaded content. krstream ships
+an interface and a disabled stub that reads credentials from the environment and nothing else. It
+is not sold as working, and it will not be, without an account the operator owns.
+
+## What krstream will not do
+
+- No evasion of access controls, no DRM handling inside the container, no scraping behind a paywall.
+- No downloading and no library management: this is a streaming front end, and the media automation
+  lane on your server is a different tool.
+- No re-publication of third-party assets: titles, metadata timestamps and poster URLs are fetched
+  at runtime, and posters are linked, not mirrored.

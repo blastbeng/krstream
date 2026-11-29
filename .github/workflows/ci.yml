@@ -1,0 +1,93 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  hygiene:
+    name: repository hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: no secrets, LAN addresses, hostnames or personal paths
+        run: python3 scripts/check_no_secrets.py --all
+      - name: changelog extractor works for the current version
+        run: |
+          version=$(grep -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' CHANGELOG.md | head -1 | tr -d '#[] ')
+          echo "checking $version"
+          python3 scripts/changelog_section.py "$version" > /dev/null
+
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: install tooling
+        run: pip install -r requirements-dev.txt
+      - name: ruff check
+        run: ruff check .
+      - name: ruff format
+        run: ruff format --check .
+
+  test:
+    name: unit and fixture tests (offline)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: install tooling
+        run: pip install -r requirements-dev.txt
+      - name: pytest
+        run: |
+          if [ -d backend/tests ] && [ -n "$(find backend/tests -name 'test_*.py' -print -quit)" ]; then
+            python -m pytest -q backend/tests
+          else
+            echo "No backend tests yet: the backend arrives with roadmap step 3."
+          fi
+
+  docs:
+    name: docs build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: install docs tooling
+        run: pip install -r requirements-docs.txt
+      - name: build site in strict mode
+        run: mkdocs build --strict
+
+  image:
+    name: backend image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: build when a Dockerfile exists
+        run: |
+          if [ -f backend/Dockerfile ]; then
+            docker build --tag krstream-backend:ci backend
+          else
+            echo "No backend image yet: the container arrives with roadmap step 4."
+          fi

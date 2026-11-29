@@ -15,7 +15,7 @@ the browser comparison — with headless Chrome on the development machine. Both
 same egress, so a reachability conclusion is stated once, not per box.
 
 The responses are committed as sanitized fixtures under
-[`fixtures/primary/2026-11-29/`](../../fixtures/primary/2026-11-29/); see the README in that
+[`fixtures/primary/2026-11-29/`](https://github.com/blastbeng/krstream/tree/main/fixtures/primary/2026-11-29); see the README in that
 directory for what was captured and how it was cleaned.
 
 ## What the request chain looks like

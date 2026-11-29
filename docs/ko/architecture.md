@@ -1,0 +1,121 @@
+# 아키텍처
+
+Language: [English](../en/architecture.md) · [한국어](architecture.md) · [Italiano](../it/architecture.md)
+
+프로세스는 둘, 계약은 하나입니다.
+
+- 소스를 폴링하고, 파싱하고, 찾은 것을 저장하며, 요청 시 스트림을 해석하는 **백엔드** 컨테이너
+- 백엔드와 HTTP로만 대화하는 **얇은 Kodi 애드온**
+
+백엔드는 Kodi로 무엇도 밀어 넣을 수 없고, 애드온은 제3자 페이지를 절대 파싱하지 않습니다.
+
+## 데이터 흐름
+
+```mermaid
+sequenceDiagram
+  participant Src as 제3자 소스
+  participant Poll as 폴링 루프
+  participant DB as SQLite
+  participant API as /v1 API
+  participant Addon as Kodi 애드온
+  participant CDN as 스트림 호스트
+
+  loop 어댑터별 10–15분마다
+    Poll->>Src: 조건부 GET (If-None-Match / If-Modified-Since)
+    Src-->>Poll: HTML 또는 JSON
+    Poll->>Poll: 코드로 파싱, 정규화
+    Poll->>DB: series + items upsert (first_seen_at)
+  end
+
+  Addon->>API: GET /v1/new?since=<마지막 방문>
+  API->>DB: first_seen_at 기준 조회
+  API-->>Addon: JSON 목록
+  Addon->>API: POST /v1/resolve {source, id}
+  API->>Src: 미디어 URL이 있는 페이지 조회
+  Src-->>API: URL이 담긴 페이지
+  API-->>Addon: {url, headers, expires_at, is_direct, drm}
+  Addon->>CDN: 재생 (직접, 또는 DRM이면 inputstream.adaptive 경유)
+```
+
+## 구성 선택
+
+| 구성 | 선택 | 이유 |
+| --- | --- | --- |
+| 웹 프레임워크 | `python:3.12-slim` 위의 FastAPI | 동기 SQLite 작업과 비동기 HTTP, 타입이 있는 응답, 작은 이미지 |
+| 스케줄러 | APScheduler | 어댑터별 폴링 작업 하나, 지터 적용, 외부 큐 없음 |
+| 저장소 | 이름 있는 볼륨의 SQLite 파일 하나 | 호스트 디스크가 빠듯함. Redis도 오브젝트 스토리지도 두 번째 서비스도 없음 |
+| HTTP 클라이언트 | 어댑터별 강화된 클라이언트 하나 | 조건부 GET, 타임아웃, 백오프 재시도, 호스트별 서킷 브레이커 |
+| 클라이언트 | Kodi 애드온, 표준 라이브러리 + `requests` | LibreELEC x86_64와 Android Kodi 21에서 동작해야 함. 컴파일 의존성 없음 |
+
+## 어댑터 계약
+
+모든 소스는 같은 작은 인터페이스를 구현하는 모듈입니다. 그래서 API와 폴링 루프는 소스별 사정을 알지
+못합니다.
+
+```python
+class Adapter(Protocol):
+    name: str                     # "primary", "viki_api", "secondary", "kiwidisk"
+    enabled: bool                 # 보류 어댑터는 비활성으로 배포
+
+    def categories(self) -> list[Category]: ...
+    def list_series(self, category: str | None) -> list[Series]: ...
+    def episodes(self, series_id: str) -> list[Episode]: ...
+    def search(self, query: str) -> list[Series]: ...
+    def resolve(self, item_id: str) -> ResolvedStream: ...
+```
+
+`resolve()`는 `url`, `headers`, `expires_at`, `is_direct`, `drm`(없으면 `null`), `subtitles`를
+반환합니다. 해석할 수 없는 어댑터는 명시적 오류를 반환합니다. 낡은 URL도, 추측도 반환하지 않습니다.
+
+## 데이터베이스
+
+테이블 세 개, 추가만 하는 마이그레이션:
+
+| 테이블 | 주요 컬럼 |
+| --- | --- |
+| `series` | `id`, `source`, `source_id`, `title`, `category`, `poster_url`, `first_seen_at`, `last_seen_at` |
+| `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `published_at`, `page_url`, `first_seen_at`, `last_seen_at`, `payload_hash` |
+| `adapters` | `name`, `enabled`, `last_poll_at`, `last_ok_at`, `last_error`, `breaker_state` |
+
+두 테이블 모두 `(source, source_id)`가 유일 키이므로 같은 폴링이 반복되어도 upsert가 되고 행이
+중복되지 않습니다. `first_seen_at`은 한 번 쓰고 절대 갱신하지 않습니다. 소스가 날짜를 주지 않아도
+`/v1/new?since=`를 의미 있게 만드는 값입니다.
+
+## 예의
+
+- 어댑터당 폴링은 10분에 최대 한 번. 관례가 아니라 코드로 강제합니다.
+- 조건부 GET과 폴링 구간 내 응답 캐시.
+- 단일 실행 보장: 같은 어댑터에 대한 두 번째 요청은 첫 요청을 기다리며, 트래픽을 중복시키지 않습니다.
+- 오류 시 지수 백오프, 반복 실패하면 열리고 스스로 닫히는 호스트별 서킷 브레이커.
+- 프로젝트 이름과 URL이 담긴 정직한 `User-Agent`. 소스 공개 페이지가 설정한 범위를 넘는 쿠키 재사용도,
+  접근 제어 우회도 없습니다.
+
+## 실패 시 동작
+
+- 소스 구조가 바뀌면 요란하게 실패합니다. 어댑터가 파싱 오류를 기록하고 `/v1/health`에 나타나며,
+  카탈로그는 행을 지어내지 않고 마지막 정상 데이터를 유지합니다.
+- 커밋된 픽스처는 테스트 입력일 뿐입니다. 픽스처 이름을 바꾸거나 지워도 서비스는 계속 동작합니다.
+  런타임에 픽스처를 읽지 않기 때문이며, 이는 명시적인 인수 테스트입니다.
+- 네트워크를 2분 끊으면 브레이커가 열렸다가 다시 닫히고 크래시 루프가 없습니다. 스택을 재시작해도
+  데이터는 볼륨에 있어 남습니다.
+
+## DRM 경계
+
+컨테이너는 아무것도 복호화하지 않습니다. DRM 항목이면 백엔드가 매니페스트와 라이선스 URL을 반환하고,
+Kodi의 `inputstream.adaptive`가 클라이언트에서 Widevine 교환을 합니다. 이미지에는 Widevine 라이브러리도,
+CDM도, 라이선스 트래픽 프록시도 없습니다.
+
+## 보안 태세
+
+- 공유 bearer 토큰 하나. `/v1/health`를 제외한 모든 `/v1` 호출에서 확인합니다.
+- LAN 전용: 공개 노출, 터널, 문서화된 경로의 포트 포워딩 없음.
+- 비밀은 저장소 밖 호스트에 권한 600으로 두고 compose가 주입합니다.
+- 로그는 stdout으로 나가며 토큰, 쿠키, 계정 식별자는 가려집니다.
+- 컨테이너는 비특권으로 실행하고, 이미지가 허용하는 범위에서 루트 파일 시스템을 읽기 전용으로 둡니다.
+
+## 배포 배치
+
+호스트의 스택 디렉터리 아래에 스택마다 디렉터리 하나, 기존 `docker-compose@<name>.service` systemd
+유닛으로 구동합니다. krstream은 자체 감독 도구 대신 compose 파일과 멱등 스크립트
+`scripts/deploy.sh`(pull, 마이그레이션, up, 헬스, 검증)를 제공하며, 호스트의 다른 스택은 건드리지
+않습니다.

@@ -1,0 +1,61 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, without the leading v (must exist in CHANGELOG.md)"
+        required: true
+        type: string
+      draft:
+        description: "Create the release as a draft instead of publishing it"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  release:
+    name: publish release ${{ inputs.version }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: refuse private data before tagging
+        run: python3 scripts/check_no_secrets.py --all
+
+      - name: extract changelog entry
+        run: |
+          python3 scripts/changelog_section.py "${{ inputs.version }}" > "$RUNNER_TEMP/notes.md"
+          echo "--- release notes ---"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: package the Kodi add-on when it exists
+        id: addon
+        run: |
+          if [ -f addon/plugin.video.krstream/addon.xml ]; then
+            bash scripts/build_addon.sh
+            echo "asset=$(ls dist/plugin.video.krstream-*.zip | head -1)" >> "$GITHUB_OUTPUT"
+          else
+            echo "No add-on to package yet: it arrives with roadmap step 5."
+          fi
+
+      - name: create the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ inputs.version }}
+          name: krstream ${{ inputs.version }}
+          body_path: ${{ runner.temp }}/notes.md
+          draft: ${{ inputs.draft }}
+          files: ${{ steps.addon.outputs.asset }}
+          fail_on_unmatched_files: false

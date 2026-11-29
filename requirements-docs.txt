@@ -1,0 +1,2 @@
+# Documentation site build (GitHub Pages).
+mkdocs-material==9.8.2
