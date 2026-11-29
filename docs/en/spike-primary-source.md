@@ -104,4 +104,10 @@ browser-based playback conclusion is valid on this network.
 3. Test login with a real community account on the Docker host (credentials outside the repo).
 4. Only then write the parser (step 3 of the roadmap), tested against those fixtures.
 
+## Session state
+
+Commit pushed on this branch; the GitHub release for this step is not published yet — the tool
+that publishes releases has no credentials on this machine, so the release will be issued from the
+workflow introduced in step 2 (or manually by the operator).
+
 No feature code was written in this session.

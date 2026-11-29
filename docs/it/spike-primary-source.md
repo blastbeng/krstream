@@ -111,4 +111,10 @@ via browser è valida su questa rete.
 3. Prova il login con un account comunitario reale sul Docker host (credenziali fuori dal repo).
 4. Solo allora scrivi il parser (passo 3 della roadmap), testato su quei fixture.
 
+## Stato della sessione
+
+Commit spinto su questo ramo; la release GitHub per questo passo non è ancora pubblicata — lo strumento
+che pubblica le release non ha credenziali su questa macchina, quindi la release sarà emessa dal
+workflow introdotto nel passo 2 (o manualmente dall'operatore).
+
 In questa sessione non è stato scritto codice di funzione.
