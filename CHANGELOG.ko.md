@@ -44,6 +44,8 @@
 
 ### 변경
 
+- `requirements-dev.txt`가 `backend/requirements.txt`의 런타임 고정 버전(uvicorn 포함)을
+  설치하므로, 로컬이나 CI 테스트가 실제 배포되는 버전으로 실행됩니다.
 - `.env.example`이 코드와 일치합니다: `KRSTREAM_ADAPTERS=primary`, 요청 타임아웃과 브레이커 설정,
   값 뒤 인라인 주석 없음, 배포 시 변수 문서화.
 - primary 파서가 자리표시자 썸네일을 포스터로 저장하지 않고 무시합니다.

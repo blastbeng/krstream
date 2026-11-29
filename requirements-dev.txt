@@ -1,7 +1,8 @@
 # Development and CI tooling for the backend.
+#
+# The runtime pins are installed too, from the same file the image uses, so a local or CI test
+# run exercises exactly the versions that ship. uvicorn is imported by krstream.__main__.
+-r backend/requirements.txt
 ruff==0.17.6
 pytest==9.2.0
-# Runtime packages are imported by the API tests; keep the pins identical to backend/requirements.txt.
-fastapi==0.165.0
 httpx==0.29.0
-APScheduler==3.11.3

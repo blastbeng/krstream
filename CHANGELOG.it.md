@@ -50,6 +50,8 @@ unico token condiviso. L'add-on non c'è ancora: il prossimo passo è il 5.
 
 ### Cambiato
 
+- `requirements-dev.txt` installa le versioni runtime fissate in `backend/requirements.txt`,
+  uvicorn compreso, così i test locali e in CI usano le versioni che vengono distribuite.
 - `.env.example` ora corrisponde al codice: `KRSTREAM_ADAPTERS=primary`, timeout delle richieste e
   parametri del breaker, nessun commento in linea dopo i valori, variabili di deploy documentate.
 - Il parser primary ignora le miniature segnaposto invece di salvarle come poster.

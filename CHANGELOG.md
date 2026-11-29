@@ -49,6 +49,8 @@ single shared token. There is still no add-on: step 5 is next.
 
 ### Changed
 
+- `requirements-dev.txt` installs the runtime pins from `backend/requirements.txt`, uvicorn
+  included, so a local or CI test run exercises the versions that ship.
 - `.env.example` now matches the code: `KRSTREAM_ADAPTERS=primary`, the request timeout and breaker
   knobs, no inline comments after values, and the deploy-time variables documented.
 - The primary parser ignores placeholder thumbnails instead of storing them as posters.
