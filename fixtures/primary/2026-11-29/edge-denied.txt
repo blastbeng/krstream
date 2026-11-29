@@ -1,0 +1,20 @@
+# Plain HTTP client, no cookies, honest User-Agent. Captured 2026-11-29.
+GET https://e6.dotoritv.com/A/20261129/TELBATLANIFCBTJ_12.mp4/playlist.m3u8
+User-Agent: krstream-spike/0.1 (+https://github.com/blastbeng/krstream)
+
+HTTP/2 403 
+date: Sun, 29 Nov 2026 20:50:14 GMT
+server: Nimble/4.0.1-6
+access-control-allow-origin: *
+
+
+# Same request with a Chrome User-Agent and the player page as Referer.
+GET https://e6.dotoritv.com/A/20261129/TELBATLANIFCBTJ_12.mp4/playlist.m3u8
+User-Agent: Mozilla/5.0 (X11; Linux x86_64) ... Chrome/131.0.0.0 Safari/537.36
+Referer: https://dotoritv.com/view/PLAY.php
+
+HTTP/2 403 
+date: Sun, 29 Nov 2026 20:50:14 GMT
+server: Nimble/4.0.1-6
+access-control-allow-origin: *
+

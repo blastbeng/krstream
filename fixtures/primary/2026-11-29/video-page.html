@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="kr">
+    <head>
+        <title> - Dotori TV</title> 
+
+        <link href="//dotoritv.com/view/css/social.css" rel="stylesheet" type="text/css"/>
+        <link href="//dotoritv.com/view/js/jquery-ui/jquery-ui.min.css" rel="stylesheet" type="text/css"/>
+
+<!-- ////////////// DOTORI /////LOC//AboveHEAD//Below jquery///////-->
+<link href="//dotoritv.com/view/js/video.js/video-js.min.css" rel="stylesheet" type="text/css"/>
+<link href="//dotoritv.com/view/css/player.css" rel="stylesheet" type="text/css"/>
+<link href="//dotoritv.com/view/css/player_skin.css" rel="stylesheet" type="text/css"/>
+
+<link href="//dotoritv.com/view/css/videojs-contrib-ads.min.css" rel="stylesheet">
+<link href="//dotoritv.com/view/css/videojs.ima.css" rel="stylesheet">
+<!-- ////////////// DOTORI /////LOC//AboveHEAD//Below jquery///////-->
+        <meta charset="utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content=" ">
+
+<link rel="apple-touch-icon" sizes="180x180" href="/videos/favicon.png">
+<link rel="icon" type="image/png" href="/videos/favicon.png">
+<link rel="shortcut icon" href="/videos/favicon.png" sizes="16x16,24x24,32x32,48x48,144x144">
+<meta name="msapplication-TileImage" content="/videos/favicon.png">
+
+<!-- <link rel="stylesheet" type="text/css" media="only screen and (max-device-width: 768px)" href="view/css/mobile.css" /> -->
+<link href="/view/bootstrap/css/bootstrap.min.css" rel="stylesheet" type="text/css"/>
+<link href="/view/js/webui-popover/jquery.webui-popover.min.css" rel="stylesheet" type="text/css"/>
+<link href="/view/css/flagstrap/css/flags.css" rel="stylesheet" type="text/css"/>
+
+<link href="//dotoritv.com/videos/jscache/css/c08b928338cddbe919cda5be67253590.css?1662990031" rel="stylesheet" type="text/css"/>
+
+<link href="/view/css/dotoritv.min.css?42385" rel="stylesheet" type="text/css"/>
+<!--<script src="/view/js/adblockDetector.js" type="text/javascript"></script>-->
+
+
+<script src="/view/js/jquery-3.3.1.min.js"></script>
+<script>
+    var webSiteRootURL = '//dotoritv.com/';    
+</script>
+
+<!-- Global site tag (gtag.js) - Google Analytics -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=UA-112642968-1"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'UA-112642968-1');
+</script>
+
+<script>var img1 = new Image();img1.src="//dotoritv.com/view/img/video-placeholder.png";</script><link href="//dotoritv.com/plugin/TheaterButton/style.css" rel="stylesheet" type="text/css"/><script>var videoJsId = "mainVideo";</script><!-- OpenGraph --><!-- OpenGraph no video id --><!-- OpenGraph videoName a2htd2FzZW9RQkFuTHdpTWVoVTdha0FmS24vUEUzOXR4eGUvRXhGUjIzS1hJQUMycmV0VkR2aXhpVVNQczQ2eg --><!-- OpenGraph no video --><!-- ld+json --><!-- ld+json no video id --><!-- ld+json videoName a2htd2FzZW9RQkFuTHdpTWVoVTdha0FmS24vUEUzOXR4eGUvRXhGUjIzS1hJQUMycmV0VkR2aXhpVVNQczQ2eg --><!-- ld+json no video -->
+
+<style>
+    /* if it is IE */
+    @media all and (-ms-high-contrast:none){
+        nav ul.items-container li:first-child {
+            display: block;
+            flex: 0 1 auto; /* Default */
+        }
+    }
+
+    #mysearch.in,
+    #mysearch.collapsing {
+        display: block!important;
+    }
+
+    #myNavbar.in,
+    #myNavbar.collapsing {
+        display: block!important;
+    }
+    #searchForm {
+        width: 100%;
+        margin-left: 5px;
+    }
+
+    #rightProfileButton{
+        padding: 0; 
+        margin-right: 40px; 
+        border: 0;
+    }
+    @media (max-width : 992px) {
+        #searchForm input{
+            width: 100px;
+        }
+    }
+    @media (max-width : 767px) {
+        #searchForm {
+            padding-left: 10px;
+        }
+        #rightProfileButton{
+            margin-right: 5px; 
+        }
+
+        #searchForm > div{
+            width: 100%;
+        }
+
+        .mobilesecondnav {
+            position: absolute; left: 40%; right: 5px;
+        }
+
+        #mysearch{
+            /* width: 100%; */
+            position: absolute;
+            right: 0;
+            left: 0;
+            padding-left: 0px;
+            padding-right: 0px;
+            background-color: #FFF;
+
+        }
+
+        #myNavbar{
+            position: absolute;
+            right: 0;
+            top: 50px;
+            background-color: #FFF;
+        }
+        #myNavbar ul.right-menus{
+            display: block;
+        }
+
+        .globalsearchfield {
+            width: 80% !important;
+        }
+
+        .searchli {
+            width: 100%;
+            margin-right: 0;
+            margin-left: 0;
+
+        }
+        .searchdiv {
+
+        }
+        .navbar-toggle {
+            margin-right: 5px !important;
+
+
+        }
+        .left-side {
+            padding: 0 5px;
+        }
+        .searchul{
+            padding-left: 0px;
+        }
+    }
+</style>
+    </head>
+
+    <body class="">
+      <nav class="navbar navbar-default navbar-fixed-top " id="mainNavBar">
+        <ul class="items-container">
+            <li>
+                <ul class="left-side">
+                    <li>
+                        <div class="btn btn-default navbar-btn pull-left" id="buttonMenu" ><span></span><span></span><span></span></div>
+                        <script>
+                            $(document).ready(function () {
+                                $('#buttonMenu').on("click.sidebar", function (event) {
+                                    event.stopPropagation();
+                                    //$('#sidebar').fadeToggle();
+                                    if ($('body').hasClass('youtube')) {
+                                        $('body').removeClass('youtube')
+                                        $("#sidebar").fadeOut();
+                                    } else {
+                                        $('body').addClass('youtube')
+                                        $("#sidebar").fadeIn();
+                                    }
+
+                                    $('#myNavbar').removeClass("in");
+                                    $('#mysearch').removeClass("in");
+                                });
+
+                                $(document).on("click.sidebar", function () {
+                                    $("#sidebar").fadeOut();
+                                });
+                                $("#sidebar").on("click", function (event) {
+                                    event.stopPropagation();
+                                });
+                                $("#buttonSearch").click(function (event) {
+                                    $('#myNavbar').removeClass("in");
+                                    $("#sidebar").fadeOut();
+                                });
+                                $("#buttonMyNavbar").click(function (event) {
+                                    $('#mysearch').removeClass("in");
+                                    $("#sidebar").fadeOut();
+                                });
+                                var wasMobile = true;
+                                $(window).resize(function () {
+                                    if ($(window).width() > 767) {
+                                        // Window is bigger than 767 pixels wide - show search again, if autohide by mobile.
+                                        if (wasMobile) {
+                                            wasMobile = false;
+                                            $('#mysearch').addClass("in");
+                                            $('#myNavbar').addClass("in");
+                                        }
+                                    }
+                                    if ($(window).width() < 767) {
+                                        // Window is smaller 767 pixels wide - show search again, if autohide by mobile.
+                                        if (wasMobile == false) {
+                                            wasMobile = true;
+                                            $('#myNavbar').removeClass("in");
+                                            $('#mysearch').removeClass("in");
+                                        }
+                                    }
+                                });
+                            });
+                        </script>
+                    </li>
+                    <li>
+                        <a class="navbar-brand" href="//dotoritv.com/" >
+                            <img src="//dotoritv.com/videos/userPhoto/logo.png?1582488581" alt="Dotori TV" class="img-responsive ">
+                        </a>
+                    </li>
+
+                </ul>
+            </li>
+            <li class="nav-item" style="margin-right: 0px; ">
+
+                <div class="navbar-header">
+                    <button type="button" id="buttonSearch" class="visible-xs navbar-toggle btn btn-default navbar-btn" data-toggle="collapse" data-target="#mysearch" style="padding: 6px 12px;">
+                        <span class="f"></span>
+                    </button>
+                </div>
+                <div class="input-group hidden-xs"  id="mysearch">
+                    <form class="navbar-form form-inline input-group" role="search" id="searchForm"  action="//dotoritv.com/">
+                        <input class="form-control globalsearchfield" type="text" value="" name="search" placeholder="Search">
+                        <span class="input-group-append">
+                            <button class="btn btn-default btn-outline-secondary border-left-0 border  py-2" type="submit" style="font-size:24px;padding:0 10px;">
+                                &#9754;
+                            </button>
+                        </span>
+                    </form>
+                </div>
+            </li>
+
+            <li style="margin-right: 0px; padding-left: 0px;">
+                <div class="hidden-xs col-md-3 col-sm-4" id="myNavbar">
+                    <ul class="right-menus" style="padding-left: 0;">
+                    
+                        <li>
+                                                        <style>
+                                #navBarFlag .dropdown-menu {
+                                    min-width: 20px;
+                                }
+                            </style>
+                            <div id="navBarFlag" data-input-name="country" data-selected-country="kr"></div>
+                            <script>
+                                $(function () {
+                                    $("#navBarFlag").flagStrap({
+                                        countries: {"kr":"kr","us":"us"},
+                                        inputName: 'country',
+                                        buttonType: "btn-default navbar-btn",
+                                        onSelect: function (value, element) {
+                                            if (!value && element[1]) {
+                                                value = $(element[1]).val();
+                                            }
+                                            window.location.href = "//dotoritv.com/?lang=" + value;
+                                        },
+                                        placeholder: {
+                                            value: "",
+                                            text: ""
+                                        }
+                                    });
+                                });
+                            </script>
+                        </li>
+                        
+
+                    </ul>
+                </div>
+
+                <div class="navbar-header pull-right">
+                    <ul style="margin: 5px 0 0 0; padding: 0;">
+                                                    <li class="rightProfile">
+                                <div class="btn-group">
+                                    <button type="button" class="btn btn-default  dropdown-toggle navbar-btn pull-left"  data-toggle="dropdown" id="rightProfileButton" style="">
+                                        <img src="//dotoritv.com/view/img/userSilhouette.jpg" style="width: 32px; height: 32px; max-width: 32px;"  class="img img-responsive img-circle"/>
+                                    </button>
+
+                                    <ul class="dropdown-menu dropdown-menu-right" role="menu" style="">
+
+
+                                                                                    <li>
+                                                <a href="//dotoritv.com/user" >
+                                                    <i class="fas fa-sign-in-alt"></i>
+                                                    Sign In                                                </a>
+                                            </li>
+                                                                                </ul>
+                                </div>
+
+                            </li>
+                                                </ul>
+                </div>
+                <div class="pull-right">
+                    <button type="button" id="buttonMyNavbar" class=" navbar-toggle btn btn-default navbar-btn" data-toggle="collapse" data-target="#myNavbar" style="padding: 6px 12px;">
+                        <span class="fa fa-bars"></span>
+                    </button>
+                </div>
+            </li>
+        </ul>
+
+
+        <div id="sidebar" style="display: none;">
+            <div id="sideBarContainer">
+                <ul class="nav navbar">
+
+                                            <li>
+
+                            <div>
+                                <a href="//dotoritv.com/" class="btn btn-primary btn-block  ">
+                                    <span class="fa fa-home"></span>
+                                    Home                                </a>
+
+                            </div>
+                        </li>
+                                                <li>
+
+                            <div>
+                                <a href="//dotoritv.com/trending" class="btn btn-primary btn-block ">
+                                    <i class="fas fa-fire"></i>
+                                    Trending                                </a>
+
+                            </div>
+                        </li>
+                                                    <li>
+                                <hr style="border-top: 1px solid #333;">
+                            </li>
+                            <li>
+                                <div>
+                                    <a href="//dotoritv.com/user" class="btn btn-success btn-block">
+                                        <i class="fas fa-sign-in-alt"></i>
+                                        Sign In                                    </a>
+                                </div>
+                            </li>
+                            
+
+                                            <li>
+                            <hr style="border-top: 1px solid #333;">
+                        </li>
+                        <li class="nav-item active">
+                            <a class="nav-link " href="//dotoritv.com/?type=all">
+                                <span class="glyphicon glyphicon-star"></span>
+                                오디오 및 비디오                            </a>
+                        </li>
+                        <li class="nav-item ">
+                            <a class="nav-link " href="//dotoritv.com/videoOnly">
+                                <span class="glyphicon glyphicon-facetime-video"></span>
+                                비디오                            </a>
+                        </li>
+                        <li class="nav-item ">
+                            <a class="nav-link" href="//dotoritv.com/audioOnly">
+                                <span class="glyphicon glyphicon-headphones"></span>
+                                오디오                            </a>
+                        </li>
+                        
+                                            <!-- Channels -->
+                        <li>
+                            <hr style="border-top: 1px solid #333;">
+                        </li>
+                        <li>
+                            <h3 class="text-danger">채널들</h3>
+                        </li>
+                        <li>
+                            <a href="//dotoritv.com/channels">
+                                <i class="fa fa-search"></i>
+                                채널 불러오기                            </a>
+                        </li>
+
+                                            <li>
+                        <hr style="border-top: 1px solid #333;">
+                    </li>
+                    <!-- categories -->
+                    <li>
+                        <h3 class="text-danger">카테고리</h3>
+                    </li>
+                    <li class=""><a href="//dotoritv.com/cat/drama" ><span class="fa fa-angle-left"></span>  Drama</a></li><li class=""><a href="//dotoritv.com/cat/variety" ><span class="fa fa-angle-left"></span>  Variety</a></li><li class=""><a href="//dotoritv.com/cat/news" ><span class="fa fa-angle-left"></span>  News</a></li><li class=""><a href="//dotoritv.com/cat/movie" ><span class="fa fa-angle-left"></span>  Movie</a></li><li class=""><a href="//dotoritv.com/cat/funny" ><span class="fa fa-angle-left"></span>  Funny</a></li><li class=""><a href="//dotoritv.com/cat/golf" ><span class="fa fa-angle-left"></span>  Golf</a></li><li class=""><a href="//dotoritv.com/cat/health" ><span class="fa fa-angle-left"></span>  Health</a></li><li class=""><a href="//dotoritv.com/cat/sports" ><span class="fa fa-angle-left"></span>  Sports</a></li><li class=""><a href="//dotoritv.com/cat/beauty" ><span class="fa fa-angle-left"></span>  Beauty</a></li><li class=""><a href="//dotoritv.com/cat/food" ><span class="fa fa-angle-left"></span>  Food</a></li><li class=""><a href="//dotoritv.com/cat/pets" ><span class="fa fa-angle-left"></span>  Pets</a></li><li class=""><a href="//dotoritv.com/cat/auto" ><span class="fa fa-angle-left"></span>  Auto</a></li><li class=""><a href="//dotoritv.com/cat/education" ><span class="fa fa-angle-left"></span>  Education</a></li><li class=""><a href="//dotoritv.com/cat/kids" ><span class="fa fa-angle-left"></span>  Kids</a></li><li class=""><a href="//dotoritv.com/cat/etc" ><span class="fa fa-angle-left"></span>  ETC</a></li>
+                    
+                    <!-- categories END -->
+
+                    <li>
+                        <hr style="border-top: 1px solid #333;">
+                    </li>
+                                            <li>
+                            <a href="//dotoritv.com/help">
+                                <span class="glyphicon glyphicon-question-sign"></span>
+                                도움말                            </a>
+                        </li>
+                                                <li>
+                            <a href="//dotoritv.com/about">
+                                <span class="glyphicon glyphicon-info-sign"></span>
+                                회사소개                            </a>
+                        </li>
+                                                <li>
+                            <a href="//dotoritv.com/contact">
+                                <span class="glyphicon glyphicon-comment"></span>
+                                연락처                            </a>
+                        </li>
+                                        </ul>
+            </div>
+        </div>
+    </nav>
+
+<script>
+ $( document ).ready(function() {
+
+var xhr = new XMLHttpRequest();
+xhr.onreadystatechange = function() {
+    if (xhr.readyState === 4){
+        var o = JSON.parse(xhr.responseText);
+
+        if(o.status) {
+            if(o.status == "0") {
+                return;
+            }
+
+            if(!o.plan || !o.expire || !o.status) {
+                return;
+            }
+
+           $('.navbar-membership-plan').text(o.plan);
+           $('.navbar-membership-expire').text(o.expire);
+           $('#navbar-membership-stat').text(o.status.toUpperCase());
+           $('#navbar-membership-auto').text(o.auto);
+           $('.membership-detail-holder').css('display', 'inline-block');
+        }
+
+    }
+};
+xhr.open('GET', '//dotoritv.com/ZOHO/userGetMembershipInfo.json.php');
+xhr.send()
+    
+});   
+</script>   
+  
+        <div class="container-fluid principalContainer">
+                            <br>
+                <br>
+                <br>
+                <br>
+                <div class="alert alert-warning">
+                    <span class="glyphicon glyphicon-facetime-video"></span> <strong>Attention!</strong> We have not found any videos or audios to show.
+                </div>
+                    </div>
+        <script src="//dotoritv.com/view/js/jquery-ui/jquery-ui.min.js" type="text/javascript"></script>
+        <script>
+                        /*** Handle jQuery plugin naming conflict between jQuery UI and Bootstrap ***/
+                        $.widget.bridge('uibutton', $.ui.button);
+                        $.widget.bridge('uitooltip', $.ui.tooltip);
+        </script>
+
+
+<script type="text/javascript" src="//imasdk.googleapis.com/js/sdkloader/ima3.js"></script>
+
+                <script src="//dotoritv.com/videos/jscache/js/747b35fd8caf18d9ce274ef4c4b2e85c.js?1662990043" type="text/javascript"></script>
+        <footer>
+            <ul class="list-inline">
+            <li>
+                Powered by <a href="http://www.youphptube.com" class="external btn btn-outline btn-primary btn-xs" target="_blank">YouPHPTube LLC v7.8</a>
+            </li>
+           <li>
+                <a href="/terms" class="external btn btn-outline btn-primary btn-xs" target="_blank">TERMS OF USE</a>
+            </li>
+            <li>
+                <a href="/privacy" class="external btn btn-outline btn-primary btn-xs" target="_blank">PRIVACY POLICY</a>
+            </li>
+        </ul>
+        </footer>
+
+<!-- <script src="//dotoritv.com/bootstrap/js/bootstrap.min.js" type="text/javascript"></script> -->
+<script src="//dotoritv.com/view/js/jquery.lazy/jquery.lazy.min.js" type="text/javascript"></script>
+<script src="//dotoritv.com/view/js/jquery.lazy/jquery.lazy.plugins.min.js" type="text/javascript"></script>
+<script src="//dotoritv.com/view/js/script.js?1586784258" type="text/javascript"></script>
+<script src="//dotoritv.com/videos/jscache/js/7b9270f01d2fc34661bff9d4b6e781c9.js?1662990041" type="text/javascript"></script>
+<div id="pluginFooterCode">
+    </div>
+<!-- Saved querys: 11 --><textarea id="elementToCopy" style="
+          filter: alpha(opacity=0);
+          -moz-opacity: 0;
+          -khtml-opacity: 0;
+          opacity: 0;
+          position: absolute;
+          z-index: -9999;
+          top: 0;
+          left: 0;
+          pointer-events: none;"></textarea>
+        <script src="//dotoritv.com/videos/jscache/js/c309183ecb1a529ff9d5d5ed728aa36a.js?1662990041" type="text/javascript"></script>
+
+        <script type="text/javascript" src="//dotoritv.com/view/js/videojs-contrib-ads.min.js"></script> 
+        <script type="text/javascript" src="//dotoritv.com/view/js/videojs.ima.min.js"></script>
+
+        <script>
+                        var fading = false;
+                        var autoPlaySources = [];
+                        var autoPlayURL = '';
+                        var autoPlayPoster = '';
+                        var autoPlayThumbsSprit = '';
+
+                        $(document).ready(function () {
+                        });
+        </script>
+
+
+
+    </body>
+</html>

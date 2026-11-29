@@ -3,111 +3,146 @@
 Language: [English](spike-primary-source.md) · [한국어](../ko/spike-primary-source.md) · [Italiano](../it/spike-primary-source.md)
 
 Roadmap step 1. Scope: find the request that returns playable video sources on the primary
-third-party source (a YouPHPTube v7.8 instance), and answer three questions with evidence:
-(a) is login required, and is it free; (b) is a source directly playable from a plain HTTP
-client / ffmpeg, no browser; (c) does the URL carry session-bound tokens or an expiry.
+third-party source (a YouPHPTube v7.8 instance) and answer three questions with evidence:
+(a) is a login required, and is it free; (b) is a source directly playable from a plain HTTP
+client / ffmpeg with no browser; (c) does the URL carry session-bound tokens or an expiry.
 No feature code in this step. Users are responsible for the rights to the content they access.
 
 ## Method
 
-All probes were run with a plain HTTP client from the machine that will host the stack, and —
-for the browser comparison — with a headless browser from this development machine. The
-development machine and the Docker host are different boxes, so any conclusion about
-reachability is stated per box. Sanitized fixtures will be re-captured live from the Docker
-host once the blocker below is lifted; nothing captured in this session is committed as a
-fixture, because the grid/page responses still contain session-derived values.
+Probes were run from the Docker host with a plain HTTP client (`curl`) and `ffprobe`, and — for
+the browser comparison — with headless Chrome on the development machine. Both boxes share the
+same egress, so a reachability conclusion is stated once, not per box.
+
+The responses are committed as sanitized fixtures under
+[`fixtures/primary/2026-11-29/`](../../fixtures/primary/2026-11-29/); see the README in that
+directory for what was captured and how it was cleaned.
 
 ## What the request chain looks like
 
 | Step | Request | Anonymous result |
 | --- | --- | --- |
-| 1 | `GET /cat/<category>` (server-rendered grid) | 200, items stamped "today" / "1 hour ago" / "yesterday" (same-day uploads confirmed) |
-| 2 | grid anchor `videos_id="aNNNNNN"` + `data-target="<opaque>"` | `data-target` is a server-issued opaque token (fixed prefix across items ⇒ deterministic encryption under a server secret); it is not decryptable client-side |
-| 3 | `GET /video/<data-target>` (URL-encoded form works; raw base64 with `+` or `/` 404s) | 200 page, but the player is rendered with no sources |
-| 4 | `GET /view/PLAY.php?v=<id>&title=<t>&data=<data-target>` | 200, and this is where the real media appears |
-| 5 | `GET https://eN.<site>/A/<YYYYMMDD>/<mediaId>.mp4/playlist.m3u8` | 403 for a plain client, 403 for the headless browser |
+| 1 | `GET /cat/<category>` (server-rendered grid) | 200; the drama grid carries 360 anchors over 180 distinct items, thumbnail dates spanning the last five weeks up to the current day — same-day uploads confirmed |
+| 2 | grid anchor: `videos_id="aNNNNNN"`, `data-target="<opaque>"`, `title="<korean title>"` | `data-target` is a server-issued opaque token (variable length, deterministic per item); it is only useful as a navigation key |
+| 3 | `GET /video/<data-target>` (URL-encoded form; raw base64 containing `+` or `/` returns 404) | 200 page, no media in it |
+| 4 | `GET /view/PLAY.php?v=<id>&title=<title>&data=<data-target>` | 200, and **this page contains the playable URL** |
+| 5 | `GET https://eN.<site>/A/<YYYYMMDD>/<mediaId>.mp4/playlist.m3u8` | 403 for every client we could try, plain and browser alike |
 
-Step 4 is the response that carries the playable location. On that page, for an anonymous
-visitor, the server renders:
+Step 4 is the resolver. For an anonymous visitor the server renders:
 
-- a player `<source>` element whose `src` is the edge playlist URL above (no query, no signature);
-- `Cookies.set('dtrToken', '<11 bytes>', {path: '/', expires: 1})` — an opaque token, one day,
-  written by the page itself, i.e. issued server-side per render;
-- `var mediaId = "<REDACTED>"`, which is exactly the reversed file name in the edge path
-  (the `/thumbs/YYYYMMDD/` file names are reversed strings too);
-- `var isMember = ""` and `adtagurl = (isMember == "1") ? "" : "/<site-vmap>.php?cb=<n>"` —
-  the ad tag is used for non-members, so the ad-supported path is the normal anonymous path.
+```html
+<source src="https://e8.<site>/A/YYYYMMDD/<mediaId>.mp4/playlist.m3u8" type="application/x-mpegURL">
+...
+Cookies.set('dtrToken', '<11 hex chars>', {path: '/', expires: 1});
+var mediaId = "<mediaId>";
+var isMember = "";
+var adtagurl = (isMember == "1") ? "" : "//<site>/dotori_vmap.php?cb=<n>";
+```
 
-The grid-level JSON endpoint (`/view/videosListRelate.json.php`) answers with JSON (`200`,
-body `[]`) for anonymous GET and POST: it exists, it is not the source resolver. Every
-other public JSON endpoint probed (API, RSS, opensearch, plugin ajax) returns the site's styled
-404 page. `POST /login` is a live JSON API (it answers `{"error":"User and Password can not be
-blank"}` and, with blank credentials, the full category list plus `isLogged:false`).
+`mediaId` is the reversed file name already visible in the thumbnail path (a reversible
+obfuscation, not a capability). The URL has no query string: no signature, no timestamp.
 
-## (a) Is login required, and is it free?
+### There is no source XHR
 
-Required in practice for the player to receive sources: every anonymous render we captured
-produced an empty source list, and the JSON endpoint that reports membership
-(`/ZOHO/userGetMembershipInfo.json.php`) answers with the styled 404 page for an anonymous
-visitor, which means it expects a session. The login endpoint is alive and JSON.
+The original hypothesis — that `var autoPlaySources = [];` is empty because sources arrive
+through an authenticated XHR — is wrong. Every endpoint referenced by the served HTML and by the
+page's JavaScript was enumerated and probed:
 
-Free: unproven on this instance — the registration routes are closed (`/register`, `/signup`,
-`/join` all 404) and there is no signup entry point in the anonymous navigation, so an existing
-account is needed and the "no signup" community claim could not be reproduced. This stays open
-until tested with a real account, on the machine, credentials kept outside the repository.
+| Endpoint | Anonymous result | Returns sources? |
+| --- | --- | --- |
+| `/view/videosListRelate.json.php` | 200, body `[]` | no |
+| `/ZOHO/userGetMembershipInfo.json.php` | styled 404 | no |
+| `/subscribe.json.php`, `/subscribeNotify.json.php` | styled 404 | no |
+| `/videoAddViewCount.json.php` | view counter | no |
+| `/configurationGenerateSiteMap.json.php`, `/configurationClearCache.json.php` | admin-only | no |
+| `/api.php?op=*`, `/api_v1*`, `/rss*`, `/opensearch.php`, `POST /ajax/plugin_agallery*` | styled 404 | no |
+
+`var autoPlaySources` is dead code left over from the previous player; the live player uses the
+`<source>` element in the same document. Consequence for the adapter: one `GET` on the player page
+yields the media URL — no session, no login, no JavaScript, no browser. That is the cheapest
+resolver in the whole chain, and it is a page render, not an XHR.
+
+## (a) Is a login required, and is it free?
+
+Obtaining the URL requires no login: the anonymous player page already contains it, and every
+anonymous render we captured did.
+
+Registration exists — the account page links to `/sign_Up?redirectUri=` — but that route is
+served behind a Cloudflare interactive challenge (`HTTP 403`, `cf-mitigated: challenge`), which a
+plain HTTP client cannot pass and headless Chrome did not pass either. So:
+
+- no account was created, and none was needed for the spike;
+- `var isMember = ""` for anonymous visitors, and members are the ones who get the ad-free path
+  (`adtagurl` empty). Whether a member additionally receives a *different* or signed media URL is
+  **unproven**: it needs an account that a human owns, and the credentials must stay outside the
+  repository.
+- the "no signup, no ads" claim from older community write-ups is neither confirmed nor refuted:
+  the gate we hit sits below the account layer, at the CDN.
 
 ## (b) Is a source directly playable from a plain HTTP client / ffmpeg?
 
-Not yet — and the reason is a local one, not the site's. From the Docker host, plain HTTP
-clients (curl with and without cookies, with the page-issued `dtrToken`, with browser headers,
-with `Range`) and `ffprobe` all get `403` from the edge nodes (`e1`, `e8`, `e9`), including a
-direct request for the `.mp4` itself. The headless browser also gets `403`, and the console
-shows the reason the flow cannot complete in a browser either: the player hands its media URL
-to the ad SDK (`GET https://pagead2.googlesyndication.com/gampad/ads?...&media_url=https://e8...`
-`.../playlist.m3u8`), and that ad request never returns on this network.
+**No — not from this network, and not from a browser either.** Evidence, all reproduced today:
 
-So the honest reading of the evidence: the published playlist URL is served to the ad SDK first,
-and the media only plays after the ad step; a plain client that skips the ad step is refused.
-That is precisely the job this project exists to do — hold the session and the ad step
-server-side and hand Kodi a playable URL.
+| Variable tried | Result |
+| --- | --- |
+| honest `User-Agent`, no cookies, no referer | 403 |
+| `PHPSESSID` from the origin session | 403 |
+| page-issued `dtrToken` cookie, and the value as a query parameter | 403 |
+| exact player-page `Referer`, `Origin`, `Sec-Fetch-*` video hints, `Range: bytes=0-` | 403 |
+| Chrome `User-Agent` | 403 |
+| nodes `e1`, `e6`, `e8`, `e9`; four items across four different days | 403 on all |
+| plain `.mp4` instead of `/playlist.m3u8` | 403 |
+| real Chrome, player page, ads allowed to load | manifest 403 |
+
+The browser run matters: with the player's ad stack reachable, `dotori_vmap.php` answers 200 and
+`pagead2.googlesyndication.com/gampad/ads` answers 200, and the media request is **still** 403.
+So the earlier "the ad blocker breaks playback" hypothesis is disproved — ads are not the gate.
+
+The decisive observation is that the denial is not per item and not per token: a **non-existent**
+path under `/A/` also returns 403, while `/` and `/robots.txt` on the same node return 404. The
+`/A/` tree is refused wholesale for our addresses, by the CDN (`server: Nimble`, OVH ranges),
+before any per-file check happens.
+
+Therefore the premise that justified holding a session server-side does not hold here: there is no
+session step to replay. The backend cannot fix this by logging in, warming cookies or driving a
+browser — the refusal is network-level and path-level.
+
+What we could not test, and why the answer stays conditional:
+
+1. a request from a network the CDN does allow (public proxies either refused the domain or
+   failed; no other vantage point was available);
+2. a member account, because registration is challenge-gated and an account must belong to a human;
+3. the site's own player in an interactive (non-headless) browser on a machine with ads allowed —
+   headless Chrome is the closest we got.
 
 ## (c) Session-bound tokens / expiry
 
-Yes, on both layers we can observe:
+Nothing in the URL expires and nothing in it is tied to a session: no query string, no signature,
+no timestamp, and the same path shape is reused across days.
 
-- the grid token (`data-target`) is opaque, deterministic per item under a server secret, and
-  only accepted by the server that issued it;
-- the page issues a per-render token cookie with an expiry (one day, seen refreshed across
-  sessions), and the edge node pairs it with the session;
-- the edge rejects the unsigned published URL for clients that did not walk the page flow.
+Two tokens do exist, and both are red herrings for playback:
 
-Whether the manifest additionally carries a signed query for clients that do walk the flow is
-the one open item; it is decided by the re-test below, not by assumption.
+- `data-target` on the grid anchor — validated by the origin when navigating to the video page;
+- `dtrToken` — written by the player page as a host-only cookie with a one-day expiry. Because it
+  is host-only, the browser does **not** send it to `eN.<site>`; the browser's own manifest request
+  carries no cookie at all (verified in the captured request headers).
 
-## AdGuard note (why the browser test could not finish)
+So there is no capability to refresh and no expiry to race.
 
-The LAN resolver is AdGuard Home (this development machine). It is **not** blocking the primary
-source domain: all 936 DNS queries seen for it were resolved, no filter rule matched it, and the
-edge names resolve to real CDN addresses. What it does filter, by the enabled blocklists, are the
-ad domains the player needs (`||google-analytics.com^`, `||acscdn.com^`, `||cleftplumous.com^`,
-`||alphonso.tv^`, `securepubads.g.doubleclick.net`, `pagead2.googlesyndication.com`). Exclusions
-for those domains are the agreed action so the player's ad step can complete; until then, no
-browser-based playback conclusion is valid on this network.
+## Decision points before step 3
 
-## Open before step 3
-
-1. Apply the AdGuard exclusions, re-run the browser flow, and record whether the manifest turns
-   200 and whether the URL then carries a signature.
-2. Re-capture sanitized fixtures live from the Docker host: category grid, video page,
-   `PLAY` response, JSON endpoint responses, one manifest, one cookie-free edge probe.
-   Strip cookies, session ids and account identifiers.
-3. Test login with a real community account on the Docker host (credentials outside the repo).
-4. Only then write the parser (step 3 of the roadmap), tested against those fixtures.
+1. **Playback lane for the primary source is blocked at the CDN.** The adapter can deliver the
+   listing and the novelty feed today (categories, items, first-seen timestamps, search over
+   titles) but it cannot deliver a playable URL from this network. Options: (i) confirm whether the
+   block is network-based by testing from an allowed network, (ii) test the member path with an
+   account the operator owns, (iii) treat the primary source as a *listing-only* lane and resolve
+   playback elsewhere.
+2. **Parser can be written from the committed fixtures** — the grid, the video page and the player
+   page are enough to build and test the adapter for step 3 without touching the network.
+3. **No self-service account**: registration sits behind an interactive challenge, so the project
+   must never depend on creating accounts automatically.
 
 ## Session state
 
-Commit pushed on this branch; the GitHub release for this step is not published yet — the tool
-that publishes releases has no credentials on this machine, so the release will be issued from the
-workflow introduced in step 2 (or manually by the operator).
-
-No feature code was written in this session.
+Fixtures and this report are committed; the release for this step is published from that commit.
+No feature code was written — this is the stop-and-report point required before step 3.
