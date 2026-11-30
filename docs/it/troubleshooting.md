@@ -43,26 +43,36 @@ Eseguito due volte dentro la finestra di cache riporta `new: 0` e non inserisce 
 ## I titoli coreani appaiono come rettangoli vuoti
 
 Kodi disegna le etichette con il font della skin, e `NotoSans-Regular.ttf` di Estuary non ha i glifi
-Hangul; il language pack coreano aggiunge traduzioni, non un font. L'add-on non può aggirarlo.
+Hangul; il language pack coreano aggiunge traduzioni, non un font. L'add-on non può aggirarlo, e
+neanche Kodi 21 ha un fallback per singolo carattere: il font usato da un'etichetta deve coprire ogni
+carattere che contiene.
 
-`scripts/kodi-hangul-font.sh` installa una copia utente di Estuary con `Font.xml` che punta a Noto
-Sans KR (SIL OFL 1.1), quindi l'interfaccia mantiene l'aspetto originale:
+Estuary offre già un fontset per i testi non latini: scegli quello che nell'interfaccia si chiama
+**Basato su Arial** e riavvia Kodi. Punta al font full-Unicode che Kodi distribuisce, che disegna gli
+Hangul e tutta la punteggiatura latina del font predefinito, separatori delle etichette della skin
+compresi. Il percorso è **Impostazioni → Interfaccia → Skin → Caratteri**.
+
+`scripts/kodi-skin-font.sh` fa la stessa selezione tramite il JSON-RPC di Kodi, così puoi applicarla
+senza telecomando; eseguilo direttamente sulla macchina Kodi (su LibreELEC solo `/storage` è
+scrivibile):
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/blastbeng/krstream/main/scripts/kodi-hangul-font.sh
-sh kodi-hangul-font.sh --restart
+curl -fsSLO https://raw.githubusercontent.com/blastbeng/krstream/main/scripts/kodi-skin-font.sh
+sh kodi-skin-font.sh --restart
 ```
 
-Eseguilo sulla macchina Kodi (su LibreELEC solo `/storage` è scrivibile). Due dettagli si sbagliano
-facilmente:
+Le credenziali JSON-RPC vengono lette sulla macchina al momento dell'esecuzione: non sono mai stampate
+né committate. Rieseguire lo script è sicuro; se una configurazione precedente ha lasciato una copia
+utente della skin in `<kodi-home>/addons/skin.estuary`, `--remove-legacy-skin-copy` la elimina e la
+macchina torna alla skin integrata più questa impostazione.
 
-- il font deve essere **TrueType (`.ttf`)**. Kodi 21 apre un file OpenType `.otf` senza errori nei
-  log e poi non disegna più nulla: tutte le etichette di tutti gli elenchi diventano vuote.
-- la copia deve mantenere l'id `skin.estuary`, altrimenti Kodi la tratta come una skin diversa e il
-  layout cambia.
-
-La copia vive in `<kodi-home>/addons/skin.estuary` e oscura la skin di sistema; cancellala per
-tornare a quella originale.
+Non puntare la skin a un font solo Hangul: il coreano inizia a rendersi e la punteggiatura si rompe
+dall'altra parte, perché la riga di ordinamento separa i campi con `∙` (U+2219) e la build Noto Sans
+KR non lo contiene, quindi il rettangolo vuoto si sposta semplicemente accanto a "Ordina per". Se
+installi un font tuo, deve essere **TrueType (`.ttf`)** — Kodi 21 apre un `.otf` senza errori nei log e
+poi non disegna più nulla — e una build **Regular statica (400)**, perché un font variabile viene
+disegnato alla sua istanza di default, che per Noto Sans KR è Thin, e tutta l'interfaccia viene
+sottilissima.
 
 ## Note per adapter
 

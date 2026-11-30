@@ -43,25 +43,31 @@ docker compose run --rm --no-deps backend python -m krstream --poll-once
 ## 한국어 제목이 빈 네모로 보입니다
 
 Kodi는 목록 글자를 스킨 폰트로 그리는데, Estuary의 `NotoSans-Regular.ttf`에는 한글 글리프가 없습니다.
-한국어 언어 팩은 번역만 추가할 뿐 폰트를 넣지 않습니다. 애드온 쪽에서는 해결할 수 없습니다.
+한국어 언어 팩은 번역만 추가할 뿐 폰트를 넣지 않습니다. 애드온 쪽에서는 해결할 수 없고, Kodi 21에는
+글자 단위 대체도 없습니다 — 한 라벨이 쓰는 폰트가 그 라벨의 모든 글자를 모두 담아야 합니다.
 
-`scripts/kodi-hangul-font.sh`는 `Font.xml`이 Noto Sans KR(SIL OFL 1.1)을 가리키는 Estuary 사용자
-복사본을 설치하므로, 인터페이스는 원래 모습을 유지합니다:
+Estuary는 라틴 문자 외 텍스트용 폰트셋을 이미 갖추고 있습니다. 인터페이스에서 **Arial 기반**으로
+보이는 것을 고르고 Kodi를 재시작하면 됩니다. Kodi가 함께 배포하는 전체 유니코드 폰트를 가리키므로,
+한글과 기본 폰트가 가진 라틴 문장 부호(스킨 라벨의 구분 기호 포함)를 모두 그립니다. 경로는
+**설정 → 인터페이스 → 스킨 → 글꼴**입니다.
+
+`scripts/kodi-skin-font.sh`는 Kodi의 JSON-RPC로 같은 선택을 하므로 리모컨 없이 적용할 수 있습니다.
+Kodi가 도는 기기에서 직접 실행하세요(LibreELEC에서는 `/storage`만 쓰기 가능):
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/blastbeng/krstream/main/scripts/kodi-hangul-font.sh
-sh kodi-hangul-font.sh --restart
+curl -fsSLO https://raw.githubusercontent.com/blastbeng/krstream/main/scripts/kodi-skin-font.sh
+sh kodi-skin-font.sh --restart
 ```
 
-Kodi가 도는 기기에서 직접 실행하세요(LibreELEC에서는 `/storage`만 쓰기 가능). 두 가지를 자주 틀립니다:
+JSON-RPC 자격 증명은 실행 시 기기에서 읽으며, 출력에도 커밋에도 들어가지 않습니다. 스크립트는 반복
+실행해도 안전합니다. 이전 방식이 `<kodi-home>/addons/skin.estuary`에 사용자 스킨 복사본을 남겼다면
+`--remove-legacy-skin-copy`로 지울 수 있고, 기기는 기본 스킨과 이 설정으로 돌아갑니다.
 
-- 폰트는 **TrueType(`.ttf`)** 여야 합니다. Kodi 21은 OpenType `.otf` 파일을 오류 없이 열고는 아무
-  글자도 그리지 않아, 모든 목록의 글자가 사라집니다.
-- 복사본은 스킨 id `skin.estuary`를 유지해야 합니다. 그렇지 않으면 Kodi가 다른 스킨으로 보고 화면
-  구성이 바뀝니다.
-
-복사본은 `<kodi-home>/addons/skin.estuary`에 있으며 기본 스킨을 가립니다. 지우면 원래 스킨으로
-돌아갑니다.
+스킨을 한글 전용 폰트로 바꾸지 마세요. 한국어는 보이기 시작하지만 문장 부호가 반대쪽으로 깨집니다 —
+정렬 줄은 필드를 `∙`(U+2219)로 구분하는데 Noto Sans KR 빌드에는 그 글자가 없어서, 빈 네모가 "정렬:"
+옆으로 옮겨질 뿐입니다. 직접 폰트를 설치한다면 **TrueType(`.ttf`)**이어야 합니다. Kodi 21은 OpenType
+`.otf`를 오류 없이 열고는 아무 글자도 그리지 않습니다. 그리고 **Regular(400) 정적** 빌드여야 합니다.
+가변 폰트는 기본 인스턴스(Noto Sans KR은 Thin)로 그려져 화면 전체가 너무 가늘어집니다.
 
 ## 어댑터별 참고
 

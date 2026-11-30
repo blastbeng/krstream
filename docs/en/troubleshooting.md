@@ -44,25 +44,35 @@ The last command polls synchronously and prints one JSON line per adapter with `
 
 Kodi draws list labels with the skin font, and Estuary's `NotoSans-Regular.ttf` has no Hangul
 glyphs; the Korean language pack adds translations, not a font. The add-on cannot work around this.
+Kodi 21 has no character-level fallback either, so the one font a label uses has to cover every
+character in it — which is why a skin font is the only real place to fix this.
 
-`scripts/kodi-hangul-font.sh` installs a user copy of Estuary whose `Font.xml` points at Noto Sans KR
-(SIL OFL 1.1), so the interface keeps the stock look:
+Estuary already ships a fontset for non-Latin text: pick the one the UI calls **Arial based** and
+restart Kodi. It points at Kodi's own full-Unicode font, which draws Hangul and all the Latin
+punctuation the default font has — Korean titles and the separators in the skin's own labels
+included. The path is **Settings → Interface → Skin → Fonts** in English; in Italian
+**Impostazioni → Interfaccia → Skin → Caratteri**, where the entry reads *Basato su Arial*, and in
+Korean **설정 → 인터페이스 → 스킨 → 글꼴**, where it reads *Arial 기반*.
+
+`scripts/kodi-skin-font.sh` does the same selection over Kodi's own JSON-RPC interface, so you can
+apply it without a remote — run it on the Kodi box itself (on LibreELEC only `/storage` is writable):
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/blastbeng/krstream/main/scripts/kodi-hangul-font.sh
-sh kodi-hangul-font.sh --restart
+curl -fsSLO https://raw.githubusercontent.com/blastbeng/krstream/main/scripts/kodi-skin-font.sh
+sh kodi-skin-font.sh --restart
 ```
 
-Run it on the Kodi box itself (on LibreELEC only `/storage` is writable). Two details are easy to get
-wrong:
+The JSON-RPC credentials are read from the box at run time; they are never printed and never
+committed. Re-running the script is safe, and if an older setup left a user copy of the skin behind
+in `<kodi-home>/addons/skin.estuary`, `--remove-legacy-skin-copy` deletes it and the box goes back to
+the built-in skin plus this setting.
 
-- the font must be **TrueType (`.ttf`)**. Kodi 21 opens an OpenType `.otf` file without logging an
-  error and then draws no text at all, so every label in every list goes blank.
-- the copy must keep the skin id `skin.estuary`, otherwise Kodi treats it as a different skin and the
-  layout changes.
-
-The copy lives in `<kodi-home>/addons/skin.estuary` and shadows the built-in skin; delete it to go
-back to the untouched one.
+Do not point the skin at a Hangul-only font: Korean starts rendering, and the punctuation breaks the
+other way — the sort footer separates its fields with `∙` (U+2219), which the Noto Sans KR build does
+not carry, so an empty box simply moves next to "Sort by". If you do install your own font, it has to
+be **TrueType (`.ttf`)** — Kodi 21 opens an OpenType `.otf` without logging an error and then draws no
+text at all — and a **static Regular (400)** build, because a variable font renders at its default
+instance, which for Noto Sans KR is Thin, and the whole interface ends up hairline thin.
 
 ## Adapter-specific notes
 

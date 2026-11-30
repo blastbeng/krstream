@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.krstream" name="krstream" version="0.5.0" provider-name="krstream">
+<addon id="plugin.video.krstream" name="krstream" version="0.5.1" provider-name="krstream">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
         <import addon="script.module.requests" version="2.22.0" optional="false"/>
@@ -8,15 +8,12 @@
         <provides>video</provides>
     </extension>
     <extension point="xbmc.addon.metadata">
-        <summary lang="en_GB">Korean series and films from your own krstream backend</summary>
-        <summary lang="ko_KR">내 krstream 백엔드에서 제공하는 한국 드라마와 영화</summary>
-        <summary lang="it_IT">Serie e film coreani dal tuo backend krstream</summary>
-        <description lang="en_GB">A thin client: it stores no catalogue, it only asks your krstream backend
-over the local network and plays what the backend resolves at click time.</description>
-        <description lang="ko_KR">얇은 클라이언트입니다. 카탈로그를 저장하지 않고 로컬 네트워크의 krstream
-백엔드에 물어보며, 클릭하는 순간 백엔드가 확인한 스트림을 재생합니다.</description>
-        <description lang="it_IT">Un client sottile: non conserva alcun catalogo, interroga il backend
-krstream sulla rete locale e riproduce lo stream risolto al momento del clic.</description>
+        <summary lang="en_GB">Browse and play Korean series and films from your own backend</summary>
+        <summary lang="ko_KR">자체 백엔드에서 한국 시리즈와 영화를 찾아 재생합니다</summary>
+        <summary lang="it_IT">Cerca e riproduci serie e film coreani dal tuo backend</summary>
+        <description lang="en_GB">Browse the categories, the series and the search results served by your krstream backend, and open the new feed to see what appeared since your last visit. The stream address is decided when you click, so you always get what the source publishes today. Requires a krstream backend running on your local network. You are responsible for the rights to the content you access.</description>
+        <description lang="ko_KR">krstream 백엔드가 제공하는 카테고리, 시리즈, 검색 결과를 둘러보고, 지난 방문 이후 새로 올라온 항목은 새 피드에서 확인하세요. 재생 주소는 클릭하는 시점에 정해지므로, 소스에 오늘 올라온 내용을 그대로 봅니다. 로컬 네트워크에서 실행 중인 krstream 백엔드가 필요합니다. 접근하는 콘텐츠의 저작권 책임은 사용자 본인에게 있습니다.</description>
+        <description lang="it_IT">Sfoglia categorie, serie e risultati di ricerca del tuo backend krstream, e apri il feed delle novità per vedere cosa è uscito dall'ultima visita. L'indirizzo di riproduzione viene deciso al momento del clic, così vedi ciò che la fonte pubblica oggi. Richiede un backend krstream in esecuzione sulla rete locale. Sei responsabile dei diritti sui contenuti a cui accedi.</description>
         <platform>all</platform>
         <license>MIT</license>
         <source>https://github.com/blastbeng/krstream</source>

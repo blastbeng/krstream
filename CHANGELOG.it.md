@@ -9,6 +9,29 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-11-30
+
+Seguito del passo 5 della roadmap: icona dell'add-on, descrizione dell'add-on e font della skin.
+
+### Modificato
+
+- Icona dell'add-on: sostituita con un design coreano — un disco rosso coreano con una sillaba Hangul
+  bianca su fondo scuro — verificata leggibile fino a 64 px.
+- Riscritti in linguaggio utente il riepilogo e la descrizione dell'add-on in en/ko/it: cosa si può fare
+  nei menu e il fatto che serve un backend krstream in esecuzione sulla rete locale.
+- `scripts/kodi-hangul-font.sh` diventa `scripts/kodi-skin-font.sh` e, invece di installare un font,
+  seleziona il fontset che Estuary offre già per i testi non latini: quello che nell'interfaccia si
+  chiama "Basato su Arial" punta al font full-Unicode distribuito da Kodi, che disegna gli Hangul *e*
+  la punteggiatura che manca alla build Noto Sans KR — la riga di ordinamento della skin separa i campi
+  con `∙` (U+2219), ed era quello il rettangolo vuoto. `--remove-legacy-skin-copy` elimina la copia
+  utente della skin lasciata dall'approccio precedente.
+- Documenti en/ko/it: sezione sul font coreano riscritta attorno a quel fontset integrato; le note su
+  `.ttf` e peso statico restano per chi installa un font a mano; screenshot del sito aggiornato con una
+  cattura fatta sul box dopo la modifica.
+- Versione 0.5.1 per add-on, backend e zip, così una release ha un solo numero.
+
+Nient'altro cambia: menu, chiamate API e test sono quelli della 0.5.0.
+
 ## [0.5.0] - 2026-11-29
 
 Passo 5 della roadmap: l'add-on Kodi. `plugin.video.krstream` è un client sottile per l'API `/v1` —

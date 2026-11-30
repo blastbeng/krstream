@@ -106,7 +106,7 @@ def test_health_is_open_and_reports_adapter_state(client: TestClient) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["version"] == "0.5.0"
+    assert body["version"] == "0.5.1"
     assert body["items"] == 2
     assert body["adapters"][0]["name"] == "stub"
     assert body["adapters"][0]["breaker_state"] == "closed"

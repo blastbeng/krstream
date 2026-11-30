@@ -9,6 +9,29 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-11-30
+
+Follow-up to roadmap step 5: the add-on icon, the add-on description and the skin font.
+
+### Changed
+
+- Add-on icon: replaced with a Korean design — a Korean-red disc with a white Hangul syllable on a
+  dark ground — checked to stay legible down to 64 px.
+- Add-on summary and description in en/ko/it rewritten as plain user-facing text: what the menus do,
+  and that a krstream backend has to be running on the local network.
+- `scripts/kodi-hangul-font.sh` is now `scripts/kodi-skin-font.sh`, and it selects the fontset Estuary
+  already ships for non-Latin text instead of installing one: the fontset the UI calls "Arial based"
+  points at Kodi's own full-Unicode font, which draws Hangul *and* the punctuation the Noto Sans KR
+  build lacks — the skin's sort footer separates its fields with `∙` (U+2219), and that was the box
+  next to "Sort by". `--remove-legacy-skin-copy` deletes the user skin copy the previous approach left
+  behind on a box.
+- Docs in en/ko/it: the Korean-font section rewritten around that built-in fontset — the `.ttf` and
+  static-weight notes stay as advice for anyone who installs a font by hand — and the site screenshot
+  refreshed with a capture taken on the box after the change.
+- Version 0.5.1 for the add-on, the backend and the zip, so a release carries one number.
+
+Nothing else moves: menus, API calls and tests are those of 0.5.0.
+
 ## [0.5.0] - 2026-11-29
 
 Roadmap step 5: the Kodi add-on. `plugin.video.krstream` is a thin client for the `/v1` API —
