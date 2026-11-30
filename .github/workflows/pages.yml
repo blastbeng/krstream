@@ -8,6 +8,10 @@ on:
       - "mkdocs.yml"
       - "requirements-docs.txt"
       - "README*.md"
+      - "CHANGELOG*.md"
+      - "addon/**"
+      - "scripts/build_addon.py"
+      - "scripts/build_kodi_repo.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -36,6 +40,14 @@ jobs:
         run: pip install -r requirements-docs.txt
       - name: build
         run: mkdocs build --strict
+      - name: publish the Kodi repository under /repo
+        run: |
+          python3 scripts/build_kodi_repo.py --out site/repo
+          test -s site/repo/addons.xml
+          test -s site/repo/index.html
+          test "$(cat site/repo/addons.xml.md5)" = "$(md5sum site/repo/addons.xml | cut -d' ' -f1)"
+          echo "the Kodi repository is in the artefact:"
+          find site/repo -type f | sort
       - name: refuse private data in the published artefact
         run: |
           if grep -rIEn '(10\.[0-9]+\.[0-9]+\.[0-9]+|192\.168\.|/home/[a-z]|PHPSESSID=)' site; then

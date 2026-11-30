@@ -1,0 +1,61 @@
+# Install from the repository
+
+Language: [English](install-from-repository.md) · [한국어](../ko/install-from-repository.md) · [Italiano](../it/install-from-repository.md)
+
+`https://blastbeng.github.io/krstream/repo` is a Kodi add-on repository. Install the add-on from it and
+Kodi can check for newer versions on its own; installing the zip by hand works, but then every update
+is a download and an install you do yourself.
+
+The path is not a copy of a page saved by hand. The documentation workflow rebuilds it from the newest
+release on every deploy, so what it lists is what the tests ran against.
+
+## What lives there
+
+| Path | What Kodi uses it for |
+| --- | --- |
+| `addons.xml` | the catalogue: every add-on's own `addon.xml`, in one file, sorted by id |
+| `addons.xml.md5` | the checksum Kodi verifies before it trusts that catalogue |
+| `plugin.video.krstream/plugin.video.krstream-<version>.zip` | the add-on |
+| `repository.krstream/repository.krstream-<version>.zip` | the repository entry point, install this first |
+| `index.html` | the links: GitHub Pages has no directory listing, so Kodi browses this page |
+
+Both zips ride the same release, and the tests fail if the catalogue, the checksum or the file names
+drift apart.
+
+## Add the source
+
+1. In Kodi open **File manager → Add source**.
+2. Choose **Add network location** and type `https://blastbeng.github.io/krstream` — the address of the
+   site, then set the path to `/krstream/repo`. Kodi needs the whole address, and it follows the links
+   on the page it fetches there.
+3. Name it, `krstream` is enough, and confirm.
+4. **Settings → System → Add-ons** and enable **Unknown sources** if Kodi has not asked you yet.
+
+## Install
+
+1. **Add-ons → Install from zip file**, choose the source you just added, and pick
+   `repository.krstream-<version>.zip`. This is the entry point: after it, krstream appears under
+   **Install from repository**.
+2. **Add-ons → Install from repository → krstream repository → krstream**.
+3. **Settings → Add-ons → Update automatically** — **Always** is what makes the update arrive by
+   itself. Kodi compares the version in the catalogue with the one it has installed.
+
+The add-on needs `script.module.requests`. Kodi installs dependencies it can reach, so if the module is
+not in any repository you have enabled, install it first and then install krstream again.
+
+## If you would rather use the zip
+
+Nothing changes on the backend side. Download `plugin.video.krstream-<version>.zip` from the
+[Releases](https://github.com/blastbeng/krstream/releases) page or from the source you added, install
+it, and do the same for each new release. The settings survive an update installed this way.
+
+## When the repository shows nothing
+
+- The checksum is checked first: if `addons.xml.md5` does not match the catalogue, Kodi ignores the
+  repository and says so in the log.
+- Kodi has to reach GitHub over HTTPS from the box, not from your laptop. A proxy that terminates TLS
+  will break the checksum if it rewrites the body.
+- The catalogue is rebuilt by the workflow, so an empty page usually means the deploy has not run yet.
+
+Then the usual [Troubleshooting](troubleshooting.md) and the [FAQ](faq.md) apply. You are responsible
+for the rights to the content you access.

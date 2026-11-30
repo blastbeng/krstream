@@ -9,6 +9,50 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-30
+
+Il percorso `/krstream/repo` delle Pages è ora un repository di add-on per Kodi: da lì Kodi può
+installare l'add-on e controllare da solo se esiste una versione più recente. Nel repository non finiscono
+binari: la cartella la genera la CI dagli stessi sorgenti su cui girano i test, e la pubblicano le Pages,
+quindi contiene sempre ciò che c'è su `main`.
+
+### Aggiunto
+
+- `scripts/build_kodi_repo.py`: un generatore deterministico e offline — impacchetta entrambi gli add-on,
+  scrive il catalogo `addons.xml` con il suo `.md5` (Kodi non accetta un repository che non può
+  verificare), mette ogni zip in `<addon-id>/<id>-<version>.zip` e genera la pagina di link `index.html`,
+  perché le Pages non mostrano l'elenco di una cartella. Due esecuzioni sullo stesso input danno output
+  identico byte per byte: timestamp degli zip fissi, voci in ordine ordinato.
+- `addon/repository.krstream/addon.xml`: l'add-on repository — Kodi elenca altri add-on solo se un add-on
+  repository punta `<info>`, `<checksum>` e `<datadir zip="true">` al percorso pubblicato. Una sorgente
+  normale installa uno zip, ma non propone mai di aggiornarlo.
+- `addon/tests/test_kodi_repo.py`: sei test offline — i due add-on devono essere sulla stessa release, il
+  layout e gli asset dichiarati devono corrispondere, il file di checksum deve essere l'md5 del catalogo,
+  il catalogo deve essere ordinato per id, gli URL del manifesto devono essere il percorso pubblicato e
+  ogni link della pagina generata deve puntare a un file scritto dal generatore. I test dell'add-on sono
+  42 in tutto.
+- `docs/en/install-from-repository.md` (+ `docs/ko/`, `docs/it/`): una guida nelle tre lingue — aggiungere
+  la sorgente, installare da lì, consentire gli aggiornamenti automatici, e cosa controllare quando il
+  repository risponde vuoto.
+
+### Modificato
+
+- La versione è 0.8.0 per il backend, l'add-on e gli zip, così una release porta un solo numero.
+- `.github/workflows/pages.yml`: costruisce `site/repo/` con il generatore subito prima di caricare
+  l'artefatto delle Pages e verifica il checksum contro il catalogo durante la costruzione.
+- Collegamenti incrociati nelle tre lingue: le pagine di installazione e avvio rapido, la FAQ e i README
+  ora puntano alla guida del repository.
+
+### Verificato
+
+- Offline: due esecuzioni del generatore identiche byte per byte; `pytest addon/tests` (42) e
+  `pytest backend/tests` (77) eseguiti separatamente e verdi; `ruff check` e `ruff format --check` puliti;
+  scansione dei segreti (117 file) pulita; `mkdocs build --strict` pulito.
+- Su GitHub: `ci` e `pages` verdi sul commit spinto; `addons.xml` pubblicato, il suo `.md5`, gli zip e la
+  pagina dei link recuperati via HTTPS, checksum corrispondente.
+- Sul box Kodi reale: `repository.krstream` installato dallo zip pubblicato — Kodi elenca
+  `plugin.video.krstream` attraverso di esso, e la versione che propone è quella scritta nel catalogo.
+
 ## [0.7.0] - 2026-11-30
 
 Passo 7 della roadmap: la ricerca, il cursore del feed delle novità e le stringhe in tre lingue. Il feed

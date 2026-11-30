@@ -72,3 +72,8 @@ supported multi-tenant setup.
 **How do updates work?**
 Pull on the host and run `scripts/deploy.sh`. Migrations are additive, so a restart after an update
 keeps the catalogue. Releases are published with a changelog entry for every step of the roadmap.
+
+**Can Kodi update the add-on on its own?**
+Yes, once you install it through the [repository](install-from-repository.md): Kodi compares the version
+written in the catalogue with the one it has installed, and updates it when you allow automatic updates.
+From a zip, every update is yours to do.

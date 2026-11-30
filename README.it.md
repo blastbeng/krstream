@@ -90,6 +90,7 @@ stesso stato e non crea duplicati. L'add-on Kodi che consuma questa API è alleg
 - [Avvio rapido](https://blastbeng.github.io/krstream/it/quick-start/) · [Installare l'add-on](https://blastbeng.github.io/krstream/it/install-addon/)
 - [Configurazione](https://blastbeng.github.io/krstream/it/configuration/) · [Architettura](https://blastbeng.github.io/krstream/it/architecture/)
 - [Sorgenti e adapter](https://blastbeng.github.io/krstream/it/sources/) · [Risoluzione dei problemi](https://blastbeng.github.io/krstream/it/troubleshooting/)
+- [Installare dal repository](https://blastbeng.github.io/krstream/repo/) — `/krstream/repo/` punta sempre all'ultima release, così gli aggiornamenti sono automatici
 
 ## Stato
 

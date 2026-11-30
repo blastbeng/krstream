@@ -89,6 +89,7 @@ every [release](https://github.com/blastbeng/krstream/releases).
 - [Quick start](https://blastbeng.github.io/krstream/en/quick-start/) · [Install the add-on](https://blastbeng.github.io/krstream/en/install-addon/)
 - [Configuration](https://blastbeng.github.io/krstream/en/configuration/) · [Architecture](https://blastbeng.github.io/krstream/en/architecture/)
 - [Sources and adapters](https://blastbeng.github.io/krstream/en/sources/) · [Troubleshooting](https://blastbeng.github.io/krstream/en/troubleshooting/)
+- [Install from the repository](https://blastbeng.github.io/krstream/repo/) — that path always points at the latest release, so Kodi can update the add-on on its own
 
 ## Status
 

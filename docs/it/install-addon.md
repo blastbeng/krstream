@@ -4,7 +4,8 @@ Language: [English](../en/install-addon.md) · [한국어](../ko/install-addon.m
 
 !!! note "Da dove arriva lo zip"
     Ogni release dalla 0.5.0 allega `plugin.video.krstream-<version>.zip`, costruito dalla CI sullo
-    stesso commit su cui girano i test.
+    stesso commit su cui girano i test. Se vuoi che Kodi tenga l'add-on aggiornato da sé, installalo
+    dall'[repository](install-from-repository.md).
 
 L'add-on è un client sottile. Non salva né catalogo né database: tutto ciò che mostra arriva dal tuo
 backend krstream via HTTP.

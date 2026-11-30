@@ -13,7 +13,8 @@ Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Ita
   systemd 유닛으로 구동. krstream은 자체 감독 방식을 만들지 않고 이 관례를 따릅니다.
 - Docker 24 이상과 compose 플러그인, `git`, 그리고 호스트의 `curl` 또는 `python3`.
 - Kodi 박스에서 접근 가능한 호스트의 빈 포트, 예: `8080`.
-- LibreELEC x86_64 또는 Android의 Kodi 21 "Omega"에 릴리스 zip으로 애드온을 설치합니다.
+- LibreELEC x86_64 또는 Android의 Kodi 21 "Omega"에 릴리스 zip이나
+  [저장소에서 설치](install-from-repository.md)로 애드온을 설치합니다.
 
 ## 단계
 

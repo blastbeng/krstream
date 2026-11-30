@@ -9,6 +9,47 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-30
+
+Pages의 `/krstream/repo` 경로가 Kodi 애드온 저장소가 되었습니다. Kodi는 여기서 애드온을 설치하고
+새 버전이 있는지 스스로 확인할 수 있습니다. 저장소에 올리는 바이너리는 없고, 테스트가 도는 것과 같은
+소스에서 CI가 이 폴더를 만들기만 합니다. Pages가 게시하는 것이 곧 `main`이니 늘 최신입니다.
+
+### 추가
+
+- `scripts/build_kodi_repo.py`: 오프라인에서 동작하는 결정적 생성기 — 두 애드온을 패키징하고, 카탈로그
+  `addons.xml`과 그 `.md5`를 쓰며(체크섬을 검증할 수 없는 저장소는 Kodi가 받아 들이지 않습니다), 각 zip을
+  `<addon-id>/<id>-<version>.zip`에 놓고, Pages가 디렉터리 목록을 보여주지 않으니 `index.html` 링크
+  페이지를 만듭니다. 같은 입력을 두 번 실행하면 바이트 단위로 같은 결과가 나옵니다: zip 시각은 고정이고
+  항목은 순서대로 담습니다.
+- `addon/repository.krstream/addon.xml`: 저장소 애드온 — 게시된 주소를 `<info>`, `<checksum>`,
+  `<datadir zip="true">`가 가리켜야만 Kodi는 다른 애드온을 나열합니다. 일반 파일 소스으로는 zip 설치는
+  되어도 업데이트 제안은 오지 않습니다.
+- `addon/tests/test_kodi_repo.py`: 두 애드온이 같은 릴리스에 있어야 한다는 것 등을 보는 오프라인 테스트
+  여섯 개 — 레이아웃과 선언된 자산이 맞아야 하고, 체크섬 파일은 카탈로그의 md5와 같아야 하고, 카탈로그는
+  id 순으로 정렬되어야 하고, 매니페스트 주소는 게시된 경로와 같아야 하고, 생성한 페이지의 모든 링크는
+  실제로 쓴 파일을 가리켜야 합니다. 애드온 테스트는 모두 42개.
+- `docs/en/install-from-repository.md` (+ `docs/ko/`, `docs/it/`): 세 언어 가이드 — 소스 추가, 저장소를
+  통한 설치, 자동 업데이트 허용, 저장소가 비어 답할 때 볼 것.
+
+### 변경
+
+- 버전은 백엔드, 애드온, zip 모두 0.8.0으로 맞춰 릴리스가 하나의 번호를 갖습니다.
+- `.github/workflows/pages.yml`: Pages 아티팩트를 올리기 직전에 생성기로 `site/repo/`를 빌드하고, 체크섬이
+  카탈로그와 같은지 빌드 안에서 확인합니다.
+- 세 언어로 상호 링크를 넣었습니다: 설치와 빠른 시작 페이지, FAQ, README에 저장소 가이드로 가는 길이
+  생겼습니다.
+
+### 검증
+
+- 오프라인: 생성기 두 실행 결과가 바이트 단위로 같고, `pytest addon/tests`(42)와 `pytest backend/tests`(77)를
+  따로 돌려 모두 통과, `ruff check`와 `ruff format --check` 깨끗, 시크릿 스캔(117개 파일) 깨끗,
+  `mkdocs build --strict` 깨끗.
+- GitHub에서: push한 커밋에서 `ci`와 `pages` 통과; 게시된 `addons.xml`과 그 `.md5`, zip과 링크 페이지를
+  HTTPS로 받아 체크섬이 같음을 확인.
+- 실제 Kodi 21에서: 게시된 zip으로 `repository.krstream`을 설치한 뒤 Kodi가 그 안의
+  `plugin.video.krstream`을 나열하고, 제시하는 버전은 카탈로그에 적힌 버전입니다.
+
 ## [0.7.0] - 2026-11-30
 
 로드맵 7단계: 검색, "새" 피드 커서, 그리고 세 언어 문자열입니다. 새 피드는 이제 폴러가 먼저 발견한 것이
