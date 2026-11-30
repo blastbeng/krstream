@@ -9,6 +9,61 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-11-30
+
+Every stream of the add-on had the same symptom on this network: browsing worked, playback was
+refused the moment the player asked for the media. The cause is the media host of the primary source,
+which answers some regions and refuses others: the identical media address is served to a plain HTTP
+client in North America, Brazil and India and refused from Europe and most of Asia, whatever the
+client sends. This release adds the media proxy — the operator's two environment lines — so a direct,
+non-DRM stream can be routed through an address the media host answers, and it closes the three spike
+questions with that evidence.
+
+### Added
+
+- `backend/krstream/mediaproxy.py`: the media lane. The request leaves through an `http(s)` proxy the
+  operator configures, carrying the honest user agent and the headers the source's own player sends
+  (its player page as `Referer`, the site as `Origin`); a playlist coming back is rewritten so every
+  address in it — segment lines, `URI="…"` attributes, absolute addresses — points at this service;
+  byte ranges are passed through untouched. It is not an open proxy: it only serves media addresses
+  this service minted itself, remembered from resolve time.
+- `POST /v1/resolve` now answers with its own address (`GET|HEAD /v1/media/<host>/<path>`) for a lane
+  the operator names, so the add-on needs no change: it already hands the payload headers to the
+  player, and `Authorization: Bearer <token>` is added there so the player can authenticate back.
+- `.env.example`: `KRSTREAM_MEDIA_PROXY_URL` and `KRSTREAM_MEDIA_PROXY_SOURCES`, placeholders and
+  comments only, both unset by default — with them unset nothing changes for anybody.
+- `fixtures/primary/2026-11-29/media-geo-matrix.txt` and `playlist.m3u8`: the same media address asked
+  from many networks at once — a record of observations and a test input, not a source of truth.
+- `backend/tests/test_media_proxy.py`: 30 tests, all offline — addressing, the rewrite, the header
+  allowlist, config accept/refuse, honest identification through the proxy, resolve payloads with and
+  without a proxy, streaming, ranges, HEAD, a 403 that stays a 403, a dead proxy, a host never minted.
+- `addon/tests/test_plugin.py`: proof that no add-on change was needed — a proxied address is played
+  from the backend with the token it asked for.
+
+### Changed
+
+- `backend/krstream/config.py`: the two variables, a scheme allowlist (`http`/`https`), no SOCKS, no
+  placeholder values, and a proxy naming a lane that is not enabled stops the boot.
+- Documentation in English, Korean and Italian: the configuration guide gains a Media proxy section and
+  the new endpoint, the sources pages and the spike report state the region policy and what it means,
+  the troubleshooting pages gain the "browsing works, playback fails at once" case, the architecture
+  pages name the module and restate the boundary — direct streams are the only thing this service
+  proxies, DRM never.
+
+### Verified
+
+- 154 backend tests and 43 add-on tests pass, all offline; `ruff check` and `ruff format --check` are
+  clean; the secret scan covers 142 files; `mkdocs build --strict` builds.
+- Live on the Docker host, code rsynced from this commit, `deploy.sh --build` run twice: the second run
+  converged to the same state with no duplicate rows, `/v1/health` green.
+- Live, on the Docker host and on the development box, the media address fetched from our own exit:
+  refused on every edge node and on both DNS paths tested. Live, the same address asked from allowed
+  networks answers 200 with the playlist — North America, Brazil, India — and refused from Europe,
+  most of Asia and the content's own country.
+- The proxy path end to end is proven against a stubbed upstream in tests (through the proxy, rewritten,
+  ranged, guarded); on this network the only exits available today sit in refused regions, so the last
+  mile — an exit in an answered region — is the operator's, and nothing in this release works without it.
+
 ## [0.11.0] - 2026-11-30
 
 Roadmap step 9: the secondary lane is a live adapter, not a plan. The source chosen for it is a

@@ -52,10 +52,17 @@ server stays untouched.
 Disk on the host is tight and the workload is a few hundred rows every ten minutes for one
 household. One file, no second service, no cache server.
 
-**Why does the primary adapter fail to play even though the page shows a URL?**
-Because the media host refuses requests from our network, for every path under its media prefix,
-plain clients and real browsers alike. The evidence is in the [spike report](spike-primary-source.md).
-Listing works; playback for that source is blocked below the account layer.
+**Why does the primary adapter refuse to play from some networks?**
+Because the media host has a region policy on the client's address: from some networks the very same
+media address answers 200 and from others it answers 403, plain clients and real browsers alike, for
+every path under its media prefix. Listing works everywhere; playback follows the policy. The evidence
+is in the [spike report](spike-primary-source.md), and the answer is the
+[media proxy](configuration.md#media-proxy).
+
+**Browsing works but playback fails at once: what do I set?**
+Set the two media-proxy lines on the backend host, as the
+[configuration guide](configuration.md#media-proxy) explains. Browsing talks to the source and works;
+playback is the media host's decision, and the proxy gives you an address it answers.
 
 **What about DRM?**
 It stays in Kodi, in `inputstream.adaptive`. The backend returns a manifest and a license URL and

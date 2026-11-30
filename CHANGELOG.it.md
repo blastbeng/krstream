@@ -9,6 +9,65 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-11-30
+
+Tutti gli stream dell'add-on avevano lo stesso sintomo su questa rete: la navigazione funzionava, la
+riproduzione veniva rifiutata nell'istante in cui il player chiedeva il media. La causa è l'host media
+della sorgente primaria, che risponde ad alcune regioni e rifiuta le altre: il medesimo indirizzo media
+è servito a un client HTTP semplice in Nord America, Brasile e India ed è rifiutato dall'Europa e dalla
+maggior parte dell'Asia, qualunque cosa il client invii. Questa release aggiunge il proxy media — le due
+righe di ambiente dell'operatore — perché un flusso diretto e non-DRM possa essere instradato attraverso
+un indirizzo cui l'host media risponde, e con quella prova chiude le tre domande dello spike.
+
+### Aggiunto
+
+- `backend/krstream/mediaproxy.py`: la corsia media. La richiesta esce da un proxy `http(s)` che
+  l'operatore configura, portando lo user agent onesto e gli header che il player della sorgente stessa
+  invia (la sua pagina player come `Referer`, il sito come `Origin`); una playlist di ritorno viene
+  riscritta perché ogni indirizzo al suo interno — righe di segmento, attributi `URI="…"`, indirizzi
+  assoluti — punti a questo servizio; i range di byte passano intatti. Non è un proxy aperto: serve solo
+  indirizzi media che questo servizio ha coniato lui, ricordati dal momento del resolve.
+- `POST /v1/resolve` ora risponde con il proprio indirizzo (`GET|HEAD /v1/media/<host>/<path>`) per una
+  corsia che l'operatore nomina, quindi all'add-on non serve alcun cambiamento: passa già gli header del
+  payload al player, e lì viene aggiunto `Authorization: Bearer <token>` così il player può autenticarsi
+  in ritorno.
+- `.env.example`: `KRSTREAM_MEDIA_PROXY_URL` e `KRSTREAM_MEDIA_PROXY_SOURCES`, solo segnaposto e
+  commenti, entrambi non impostati di default — lasciati vuoti, non cambiano nulla per chiunque.
+- `fixtures/primary/2026-11-29/media-geo-matrix.txt` e `playlist.m3u8`: lo stesso indirizzo media chiesto
+  a molte reti contemporaneamente — un registro di osservazioni e un input di test, non una fonte di
+  verità.
+- `backend/tests/test_media_proxy.py`: 30 test, tutti offline — indirizzi, riscrittura, allowlist degli
+  header, config che accetta e che rifiuta, identificazione onesta attraverso il proxy, payload di
+  resolve con e senza proxy, streaming, range, HEAD, un 403 che resta 403, un proxy morto, un host mai
+  coniato.
+- `addon/tests/test_plugin.py`: la prova che all'add-on non serviva alcun cambiamento — un indirizzo
+  proxato viene riprodotto dal backend con il token che ha chiesto.
+
+### Modificato
+
+- `backend/krstream/config.py`: le due variabili, una allowlist di schemi (`http`/`https`), niente
+  SOCKS, nessun valore segnaposto, e un proxy che nomina una corsia non abilitata ferma l'avvio.
+- Documentazione in inglese, coreano e italiano: la guida alla configurazione aggiunge una sezione Proxy
+  media e il nuovo endpoint; le pagine delle sorgenti e il report dello spike dichiarano la politica di
+  regione e cosa significa; le pagine di troubleshooting aggiungono il caso "la navigazione funziona, la
+  riproduzione fallisce subito"; le pagine di architettura nominano il modulo e ribadiscono il confine —
+  i flussi diretti sono l'unica cosa che questo servizio fa proxy, il DRM mai.
+
+### Verificato
+
+- 154 test del backend e 43 dell'add-on passano, tutti offline; `ruff check` e `ruff format --check` sono
+  puliti; la scansione dei segretti copre 142 file; `mkdocs build --strict` costruisce.
+- Vivo sul Docker host, codice rsyncato da questo commit, `deploy.sh --build` eseguito due volte: la
+  seconda esecuzione è convergente allo stesso stato senza righe duplicate, `/v1/health` verde.
+- Vivo, sul Docker host e sulla macchina di sviluppo, l'indirizzo media recuperato dalla nostra uscita:
+  rifiutato su ogni nodo edge e su entrambi i percorsi DNS provati. Vivo, lo stesso indirizzo chiesto da
+  reti consentite risponde 200 con la playlist — Nord America, Brasile, India — e rifiutato da Europa,
+  gran parte dell'Asia e il paese del contenuto stesso.
+- Il percorso del proxy end to end è dimostrato contro un upstream simulato nei test (attraverso il
+  proxy, riscritto, con range, protetto); su questa rete le uniche uscite disponibili oggi stanno in
+  regioni rifiutate, quindi l'ultimo miglio — un'uscita in una regione cui viene risposto — è
+  dell'operatore, e nulla in questa release funziona senza di esso.
+
 ## [0.11.0] - 2026-11-30
 
 Passo 9 della roadmap: la corsia secondaria è un adapter vivo, non un piano. La sorgente scelta è un sito

@@ -31,6 +31,8 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_BREAKER_FAILURES` | `3` | 호스트별 브레이커가 열리는 연속 실패 횟수. |
 | `KRSTREAM_BREAKER_RESET_SECONDS` | `60` | 브레이커의 첫 대기 시간. 다시 열릴 때마다 두 배, 최대 15분. |
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+저장소 URL)` | 모든 소스에 보내는 정직한 User-Agent. 클라이언트를 숨기지 않습니다. |
+| `KRSTREAM_MEDIA_PROXY_URL` | *(비어 있음)* | 아래에 지정한 레인의 미디어 트래픽용 프록시. `http(s)` 프록시 주소이며 운영자가 정하고 커밋하지 않습니다. 비어 있으면 모든 요청이 바로 나갑니다. |
+| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(비어 있음)* | 그 프록시를 쓸, 활성화된 레인들. 직행 스트림만 해당하며 DRM은 클라이언트 쪽에 남습니다. |
 | `KRSTREAM_PRIMARY_BASE_URL` | — | 기본 소스의 base URL. 운영자가 지정하며 커밋하지 않습니다. |
 | `KRSTREAM_VIKI_BASE_URL` | — | Viki 레인 API의 base URL. `viki_api`를 활성화하면 필수이며, 운영자가 지정하고 커밋하지 않습니다. |
 | `KRSTREAM_SECONDARY_BASE_URL` | — | secondary 커뮤니티 소스의 base URL. `secondary`를 활성화하면 필수이며, 운영자가 지정하고 커밋하지 않습니다. 소스는 익명 클라이언트에 응답합니다(계정·쿠키·키 없음). |
@@ -51,6 +53,27 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
   시작 시 읽습니다.
 - 데이터베이스 경로는 볼륨 안이어야 합니다. 마이그레이션은 추가만 하며 시작 시(`deploy.sh`에서 한 번
   더) 실행되므로, 업데이트 후 재시작해도 카탈로그가 사라지지 않습니다.
+
+## 미디어 프록시 {#미디어-프록시}
+
+primary 소스의 목록과 미디어는 서로 다른 곳에서 응답하며, 미디어 호스트는 어떤 지역은 응답하고 어떤
+지역은 거부합니다. 거부되는 네트워크에서는 클라이언트가 무엇을 보내도 재생 목록 요청은 거부가
+돌아옵니다 — 헤더, 유저 에이전트, 쿠키, TLS 형태 모두 ([증거](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/media-geo-matrix.txt)).
+
+우리 네트워크가 그쪽이라면, 답은 미디어 호스트가 응답하는 지역에 있는 프록시고, 미디어 트래픽만 그길로
+보냅니다:
+
+- `KRSTREAM_MEDIA_PROXY_URL` — 프록시 주소(`http(s)`), 서버에 두고 커밋하지 않습니다;
+- `KRSTREAM_MEDIA_PROXY_SOURCES` — 그 프록시를 쓰는, 활성화된 레인들.
+
+그리면 `POST /v1/resolve`는 원본 주소 대신 서비스 자신의 주소를 플레이어에게 주고, 요청은 정직한
+유저 에이전트와 소스 자기 플레이어가 보내는 헤더를 싣고 프록시 너머로 나가며, 재생 목록은 다음 요청이
+다시 여기로 오도록 다시 쓰입니다. 플레이어가 토큰을 다시 가져와야 하므로, 페이는 `headers`에 그것을
+그냥 넣습니다 — 애드온이 모든 호출에 이미 제시하는 바로 그 토큰이라, 애드온에 새 설정은 필요 없습니다.
+
+의도적으로 아닌 것 두 가지. DRM 프록시가 아닙니다 — DRM manifest와 라이선스는 Kodi의 inputstream
+애드온과 소스 사이에 남으므로, 페이의 `drm` 필드는 다시 쓰이지 않습니다. 캐시가 아닙니다 — 모든 재생은
+실제로 가져오고, 미디어 호스트가 거부하면 거부로 보고하므로, 고장난 재생이 몰래 저장본이 되지 않습니다.
 
 ## 배포 시 변수
 
@@ -90,6 +113,7 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `GET` | `/v1/series/{id}/episodes` | 한 시리즈의 에피소드, 최신순. |
 | `GET` | `/v1/new?since=<iso>&source=` | 새 항목 피드: 소스가 `since` 이후에 공개한 항목, 최신순. |
 | `GET` | `/v1/search?q=` | 제목 검색. 한국어 입력 허용. |
+| `GET` | `/v1/media/<host>/<path>` | 프록시 뒤에 둔 레인의 미디어 주소 하나: 요청은 그길로 나가고, 재생 목록은 다시 쓰여 돌아옵니다. GET과 HEAD, 스트리밍, 바이트 범위 통과. |
 | `POST` | `/v1/resolve` | `{source, id}` → `{url, headers{}, expires_at, is_direct, drm, subtitles[]}`. |
 | `GET` | `/v1/stats` | 어댑터별 개수, 데이터베이스 크기, 마지막 폴링 소요 시간. |
 

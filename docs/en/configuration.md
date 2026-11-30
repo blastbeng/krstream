@@ -32,6 +32,8 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_BREAKER_FAILURES` | `3` | Consecutive failures after which the per-host breaker opens. |
 | `KRSTREAM_BREAKER_RESET_SECONDS` | `60` | First cool-down of the breaker; it doubles on each reopening, capped at 15 minutes. |
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+repository URL)` | Honest User-Agent sent to every source. Do not disguise the client. |
+| `KRSTREAM_MEDIA_PROXY_URL` | *(empty)* | Proxy for media traffic, for the lanes named below. An `http(s)` proxy address, set by the operator, never committed. Empty means every request goes direct. |
+| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(empty)* | Which enabled lanes have their media fetched through that proxy. Direct streams only: DRM stays client-side. |
 | `KRSTREAM_PRIMARY_BASE_URL` | — | Base URL of the primary source, set by the operator, never committed. |
 | `KRSTREAM_VIKI_BASE_URL` | — | Base URL of the Viki lane API. Required when `viki_api` is enabled, set by the operator, never committed. |
 | `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL of the secondary community source. Required when `secondary` is enabled, set by the operator, never committed. The source answers an anonymous client: no account, no cookie, no key. |
@@ -45,6 +47,9 @@ they are not yours. Your base URL for that API is, and it stays in the environme
 Rules of thumb:
 
 - **Never** put a value in `.env.example`, in compose, in docs or in tests. Only placeholders.
+- A media proxy left at the example value, a media proxy that is not a plain `http(s)` address, and
+  a proxy naming an adapter that is not enabled all stop the boot. A proxy configured for nothing is
+  a decision you meant to make, so the service asks rather than guessing.
 - The service refuses to start when `KRSTREAM_API_TOKEN` is missing, shorter than 16 characters or
   still holds the example value, when `KRSTREAM_POLL_INTERVAL_MINUTES` is below `10`, or when an
   enabled adapter has no base URL. A loud failure at boot beats a service that polls nowhere.
@@ -52,6 +57,30 @@ Rules of thumb:
   both are read at boot.
 - The database path must stay inside the volume. Migrations are additive and run at start-up (and
   once more from `deploy.sh`), so a restart after an update never drops the catalogue.
+
+## Media proxy
+
+The listing lane and the media of the primary source answer from different places, and the media host
+answers some regions and refuses others. From a network it refuses, a playlist request comes back
+refused whatever the client sends — headers, user agent, cookies, TLS shape (the evidence is
+[`fixtures/primary/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/media-geo-matrix.txt)).
+
+When your network is one of those, the answer is a proxy that sits in a region the media host answers,
+and only media traffic goes through it:
+
+- `KRSTREAM_MEDIA_PROXY_URL` — the proxy, an `http(s)` address, on the host, never committed;
+- `KRSTREAM_MEDIA_PROXY_SOURCES` — the enabled lanes whose media it carries.
+
+Then `POST /v1/resolve` hands the player the service's own address instead of the source's, the fetch
+leaves through the proxy with the honest user agent and the headers the source's own player sends, and a
+playlist comes back rewritten so the player's next request comes back here too. The player needs the
+token to come back, so the payload simply includes it in `headers` — it is the same token the add-on
+already presents on every call, so the add-on needs no new setting.
+
+Two things this deliberately is not. It is not a proxy for DRM: a DRM manifest and its licence stay
+between Kodi's inputstream add-on and the source, which is why the payload's `drm` field never gets
+rewritten. And it is not a cache: every play is fetched live, and a refusal from the media host is
+reported as a refusal, so a broken play never quietly becomes a stored copy.
 
 ## Deploy-time variables
 
@@ -93,6 +122,7 @@ All responses are JSON. Every request needs the token.
 | `GET` | `/v1/new?since=<iso>&source=` | The novelty feed: items the source published after `since`, newest first. |
 | `GET` | `/v1/search?q=` | Text search over titles, Korean input accepted. |
 | `POST` | `/v1/resolve` | `{source, id}` → `{url, headers{}, expires_at, is_direct, drm, subtitles[]}`. |
+| `GET` | `/v1/media/<host>/<path>` | One media address of a lane the operator put behind the proxy: the request leaves through it, a playlist comes back rewritten. GET and HEAD, streaming, byte ranges passed through. |
 | `GET` | `/v1/stats` | Counts per adapter, database size, last poll durations. |
 
 `/v1/resolve` is the only endpoint that talks to a source at request time. It returns a URL that

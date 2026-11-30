@@ -53,11 +53,17 @@ intatto.
 Il disco dell'host è stretto e il carico è di poche centinaia di righe ogni dieci minuti per un nucleo
 familiare. Un file, nessun secondo servizio, nessun cache server.
 
-**Perché l'adapter primary non riproduce anche se la pagina mostra un URL?**
-Perché l'host media rifiuta le richieste dalla nostra rete su ogni percorso sotto il suo prefisso media,
-client semplici e browser reali allo stesso modo. Le prove sono nel
-[report dello spike](spike-primary-source.md). L'elenco funziona; la riproduzione di quella sorgente è
-bloccata sotto il livello dell'account.
+**Perché l'adapter primary non riproduce da alcune reti?**
+Perché l'host media applica una politica di regione sull'indirizzo del client: da alcune reti lo stesso
+indirizzo media risponde 200 e da altre risponde 403, client semplici e browser reali allo stesso modo, su
+ogni percorso sotto il suo prefisso media. L'elenco funziona ovunque; la riproduzione segue la politica. Le
+prove sono nel [report dello spike](spike-primary-source.md), e la risposta è il
+[proxy media](configuration.md#proxy-per-i-media).
+
+**La navigazione funziona ma la riproduzione fallisce subito: cosa imposto?**
+Imposta le due righe del proxy media sull'host del backend, come spiega la
+[guida alla configurazione](configuration.md#proxy-per-i-media). La navigazione parla con la sorgente e funziona;
+la riproduzione è una decisione dell'host media, e il proxy ti dà un indirizzo cui quello risponde.
 
 **E il DRM?**
 Resta in Kodi, in `inputstream.adaptive`. Il backend restituisce manifest e license URL e non decifra

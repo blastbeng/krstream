@@ -174,6 +174,38 @@ Consequences, all three stated once here and mirrored in the user documentation:
 3. **No self-service account**: registration sits behind an interactive challenge, so the project
    must never depend on creating accounts automatically.
 
+## Answered, from an allowed network (2026-11-30)
+
+The three questions were closed by the method the report itself asked for: the same media address,
+requested from many networks at once. The table below is reproduced from
+`fixtures/primary/2026-11-29/media-geo-matrix.txt`, which is a record of observations, not a source
+of truth — the service polls live.
+
+| Where the request came from | Answer |
+| --- | --- |
+| this network | **403** |
+| most of Europe (at, bg, ch, de, es, fr, hu, it, nl, pl, pt, ro, se, si, ua, uk, …) and much of Asia (hk, jp, kr, sg, vn, id, il, kz, …) | **403** |
+| North America (ca, us), Brazil (br), India (in) | **200** |
+
+Headers, user agents, cookies, the page token, `Range`, HTTP/1.1 versus HTTP/2 and the TLS shape
+change nothing; DNS is identical for every client on our LAN, so DNS is not the mechanism either.
+Note that `kr1` — the country the content is made in — answers 403 too: the exit has to be one of the
+answered regions, not the content's own.
+
+- **(a) login:** not required — no account, no interactive challenge in this path. Confirmed as
+  before.
+- **(b) playable from a plain HTTP client / ffmpeg:** yes, from a network the media host answers — the
+  same address serves the full playlist and its segments to a plain HTTP client at those nodes, no
+  browser involved. From our own address the answer stays 403, and a fetch of ours routed through an
+  exit in a refused region stays 403 too: what answers is the region the request comes from.
+- **(c) session-bound tokens / expiry:** none; the address is stable and carries no signature, so
+  nothing needs refreshing.
+
+The decision point is therefore closed in favour of option (i): the media host applies a network
+policy, the listing lane is unaffected, and the media lane can be routed through an `http(s)` proxy
+the operator places in an answered region — implemented as
+[the media proxy](configuration.md#media-proxy), with the address served by the service itself.
+
 ## Session state
 
 Fixtures and this report are committed; the release for this step is published from that commit.

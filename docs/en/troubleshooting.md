@@ -26,6 +26,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | `Install from zip` fails: missing dependency | `script.module.requests` is not installed | Install that module package first, then the add-on zip |
 | `deploy.sh` stops with `configuration error` | A required variable is missing, too short, or still the example | Compare the secrets file with `.env.example`; the message names the variable |
 | `deploy.sh` cannot reach the stack unit | No rights for `systemctl`, or the unit name is not the one in `KRSTREAM_STACK_NAME` | Run it with the rights the host uses for that unit, or pass `--compose` |
+| Playback fails at once, browsing works | The media host answers some regions and refuses ours, whatever the client sends | Set `KRSTREAM_MEDIA_PROXY_URL` + `KRSTREAM_MEDIA_PROXY_SOURCES` so media comes through the service |
 | `deploy.sh` warns that no items arrived | The first poll failed or the source is empty | `/v1/health` and `/v1/stats` show why; the next poll runs on the configured cadence |
 
 ## Checking a deploy
@@ -40,6 +41,29 @@ docker compose run --rm --no-deps backend python -m krstream --poll-once
 
 The last command polls synchronously and prints one JSON line per adapter with `seen`, `new` and
 `updated`. Running it twice inside the cache window reports `new: 0` and inserts nothing.
+
+## Playback fails at once while browsing works
+
+Browsing and playback answer from different places. The listing host answers this network; the media
+host answers some regions and refuses others, and headers, user agent, cookies, TLS shape and the exact
+headers the source's own player sends change nothing (the matrix is in
+[`fixtures/primary/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/media-geo-matrix.txt),
+and a refusal looks like
+[`edge-denied.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/edge-denied.txt)). DNS is not the mechanism: every
+resolver gives the same answers, so the decision is made at the media host, on the address of whoever asks.
+
+So the fix is to make the request come from somewhere the media host answers. Point the service at a
+proxy that is, name the lane, restart, and `POST /v1/resolve` starts handing out the service's own
+address instead of the source's:
+
+```sh
+KRSTREAM_MEDIA_PROXY_URL=http://<proxy-host>:<proxy-port>
+KRSTREAM_MEDIA_PROXY_SOURCES=primary
+```
+
+The add-on needs no change: the payload already tells it which headers to present, and the service's
+address is the one the player was always happy to talk to. Nothing is served from a cache here — if the
+proxy is not in an answered region, playback fails, loudly, exactly as it should.
 
 ## Korean titles render as empty boxes
 

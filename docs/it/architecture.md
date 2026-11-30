@@ -54,6 +54,7 @@ sequenceDiagram
 | --- | --- |
 | `krstream/config.py` | Legge e valida l'ambiente una volta; un valore mancante o segnaposto ferma l'avvio invece di produrre richieste verso il nulla. |
 | `krstream/httpclient.py` | GET condizionale, single-flight per URL, cache TTL, un retry con backoff, circuit breaker per host e User-Agent onesto. Gli adapter lo ricevono come semplice callable `fetch`. |
+| `krstream/mediaproxy.py` | Il traffico media delle corsie che l'operatore nomina, inviato attraverso un proxy `http(s)` che lui configura: la richiesta in uscita, la riscrittura dei manifest, il passthrough dei range di byte. Serve solo indirizzi media che questo servizio ha coniato lui. |
 | `krstream/poller.py` | Un job per adapter: ogni categoria viene scaricata, interpretata e upsertata. Una categoria fallita viene registrata e le pagine buone restano; un adapter senza categorie riuscite non viene segnato come riuscito. |
 | `krstream/storage.py` | Una connessione SQLite dietro un lock: il thread dello scheduler scrive, i worker dell'API leggono, le migrazioni partono all'avvio. |
 | `krstream/api.py` | Le rotte `/v1`, la dipendenza bearer token, la cache breve di resolve e il report di health. |
@@ -142,6 +143,10 @@ indovinare.
 Il container non decifra nulla. Per un contenuto DRM il backend restituisce manifest e license URL, e
 `inputstream.adaptive` in Kodi fa lo scambio Widevine sul client. Nessuna libreria Widevine, nessun CDM,
 nessun proxy del traffico di licenza nell'immagine.
+
+L'unica cosa che questo servizio fa passare da un proxy è un flusso **diretto e non-DRM** di una corsia
+che l'operatore nomina, attraverso un proxy `http(s)` che l'operatore imposta: l'indirizzo passato a Kodi è
+allora il mount `/v1/media/` del servizio stesso, e il traffico dei segmenti esce dal proxy.
 
 ## Postura di sicurezza
 

@@ -30,11 +30,17 @@ fixture sanificate. In breve:
 - Una query di testo non ha alcuna richiesta senza browser: il modulo di ricerca posta a una homepage
   che non rende nulla e nessun endpoint JSON è aperto, quindi la ricerca risponde dal catalogo salvato,
   che è ciò che il polling riempie.
-- L'host dello stream rifiuta ogni richiesta sotto il suo percorso media dalla nostra rete: client
-  semplice e browser reale allo stesso modo. La parte elenco funziona, la riproduzione da questa rete no.
+- L'host dei media risponde ad alcune regioni e rifiuta le altre, e la nostra rete è tra quelle
+  rifiutate: la parte elenco funziona da qui, i media no, qualunque cosa il client invii. È una politica
+  dell'host dei media, non del sito — lo stesso indirizzo chiesto da un nodo in Nord America, Brasile o
+  India restituisce la playlist (la matrice è in
+  [`fixtures/primary/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/media-geo-matrix.txt)).
 
-Per questo il resolver è costruito ma non celebrato: l'adapter offre oggi categorie, serie, episodi,
-ricerca e feed novità, e un `resolve` che fallisce in modo esplicito invece di fingere.
+Quindi l'adapter offre oggi categorie, serie, episodi, ricerca e feed novità, e un `resolve` che consegna
+un indirizzo riproducibile: il proprio, se l'operatore ha impostato un proxy per i media, altrimenti
+quello della sorgente (vedi [Configurazione](configuration.md)). Quello che non fa mai è servire di
+soppiatto una copia memorizzata quando la sorgente rifiuta: una riproduzione che non può avvenire viene
+riportata come tale.
 
 ## Adapter Viki
 

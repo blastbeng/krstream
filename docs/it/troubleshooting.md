@@ -41,6 +41,29 @@ docker compose run --rm --no-deps backend python -m krstream --poll-once
 L'ultimo comando fa polling sincrono e stampa una riga JSON per adapter con `seen`, `new` e `updated`.
 Eseguito due volte dentro la finestra di cache riporta `new: 0` e non inserisce nulla.
 
+## La riproduzione fallisce subito mentre la navigazione funziona
+
+Navigazione e riproduzione ricevono risposta da posti diversi. L'host dell'elenco risponde a questa
+rete; l'host dei media risponde ad alcune regioni e ne rifiuta altre, e header, user agent, cookie, forma
+TLS e persino gli header esatti che il player della sorgente stessa invia non cambiano nulla (la matrice
+è in [`fixtures/primary/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/media-geo-matrix.txt),
+e un rifiuto ha l'aspetto di [`edge-denied.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/edge-denied.txt)). Il
+meccanismo non è il DNS: ogni resolver dà le stesse risposte, quindi la decisione la prende l'host dei
+media, guardando l'indirizzo di chi chiede.
+
+La soluzione è dunque far arrivare la richiesta da un posto cui l'host dei media risponde. Indica al
+servizio un proxy che ci si trova, nomina la corsia, riavvia, e `POST /v1/resolve` comincia a distribuire
+l'indirizzo del servizio invece di quello della sorgente:
+
+```sh
+KRSTREAM_MEDIA_PROXY_URL=http://<proxy-host>:<proxy-port>
+KRSTREAM_MEDIA_PROXY_SOURCES=primary
+```
+
+L'add-on non deve cambiare nulla: il payload gli dice già quali header presentare, e l'indirizzo del
+servizio è quello con cui il player ha sempre parlato volentieri. Qui niente viene servito da una cache:
+se il proxy non è in una regione cui viene risposto, la riproduzione fallisce, e lo dice forte.
+
 ## I titoli coreani appaiono come rettangoli vuoti
 
 Kodi disegna le etichette con il font della skin, e `NotoSans-Regular.ttf` di Estuary non ha i glifi

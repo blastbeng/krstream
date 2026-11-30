@@ -182,6 +182,38 @@ Le conseguenze, enunciate una volta qui e riportate nella documentazione per gli
 3. **Nessun account self-service**: la registrazione sta dietro una challenge interattiva, quindi
    il progetto non deve mai dipendere dalla creazione automatica di account.
 
+## Risposto, da una rete consentita (2026-11-30)
+
+Le tre domande sono state chiuse con il metodo che il rapporto stesso chiedeva: lo stesso indirizzo
+media, richiesto da molte reti contemporaneamente. La tabella sotto è riportata da
+`fixtures/primary/2026-11-29/media-geo-matrix.txt`, che è un registro di osservazioni, non una fonte di
+verità — il servizio interroga il vivo.
+
+| Da dove esce la richiesta | Risposta |
+| --- | --- |
+| questa rete | **403** |
+| gran parte d'Europa (it, de, fr, uk, nl, es, ch, at, se, pl, pt, ro, rs, si, tr, ua, hu, is, md, az, ru, bg) e molta Asia (hk, jp, kr, sg, vn, id, il, kz) | **403** |
+| Nord America (ca, us), Brasile (br), India (in) | **200** con la playlist |
+
+Header, user agent, cookie, il token della pagina, `Range`, HTTP/1.1 contro HTTP/2, le forme TLS e
+l'impronta del browser non cambiano nulla; il DNS è identico per ogni client della nostra LAN, quindi il
+DNS non è il meccanismo. Nota che `kr1` — il paese in cui il contenuto è prodotto — risponde 403 anche
+lui: l'uscita deve essere una delle regioni cui viene risposto, non il paese del contenuto.
+
+- **(a) login:** non serve — nessun account, nessuna challenge interattiva in questo percorso. Come
+  confermato in precedenza.
+- **(b) riproducibile da un client HTTP semplice / ffmpeg:** sì, da una rete cui l'host media risponde — lo
+  stesso indirizzo serve l'intera playlist e i suoi segmenti a un client HTTP semplice su quei nodi, senza
+  browser. Dal nostro indirizzo la risposta resta 403, e anche una nostra richiesta instradata attraverso
+  un'uscita in una regione rifiutata resta 403: a rispondere è la regione da cui la richiesta arriva.
+- **(c) token legati alla sessione / scadenza:** nessuno; l'indirizzo è stabile e non porta firma, quindi
+  non c'è nulla da rinnovare.
+
+Il punto di decisione è quindi chiuso a favore dell'opzione (i): l'host media applica una politica di
+rete, la corsia degli elenchi non è toccata, e la corsia media può essere instradata attraverso un proxy
+`http(s)` che l'operatore piazza in una regione cui viene risposto — implementato come
+[proxy media](configuration.md#proxy-per-i-media), con l'indirizzo servito dal servizio stesso.
+
 ## Stato della sessione
 
 Fixture e questo rapporto sono committati; la release di questo passo è pubblicata da quel commit.

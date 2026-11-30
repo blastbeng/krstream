@@ -29,12 +29,17 @@ sanitized fixtures. The short version:
 - A text query has no browser-free request — the search form posts to a homepage shell that renders
   nothing, and no JSON endpoint is open — so search answers from the stored catalogue, which is what
   the polling fills.
-- The stream host refuses every request under its media path from our network — plain client and
-  real browser alike. The listing lane works; playback from this network does not.
+- The media host answers some regions and refuses others, and our network is one it refuses: the
+  listing lane works from here, the media does not, whatever the client sends. It is a policy of the
+  media host, not of the site — the same address asked from a node in North America, Brazil or India
+  returns the playlist (the matrix is in
+  [`fixtures/primary/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/media-geo-matrix.txt)).
 
-That last point is the reason the resolver is built but not celebrated: the adapter delivers
-categories, series, episodes, search and the novelty feed today, and a `resolve` that fails loudly
-instead of pretending.
+So the adapter delivers categories, series, episodes, search and the novelty feed today, and a
+`resolve` that hands back a playable address — its own, when the operator has set a proxy for media
+traffic, and the source's own when it has not (see
+[Configuration](configuration.md)). What it never does is quietly serve a stored copy when the source
+refuses: a play that cannot happen is reported as a play that cannot happen.
 
 ## Viki adapter
 

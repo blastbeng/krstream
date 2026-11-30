@@ -33,6 +33,8 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_BREAKER_FAILURES` | `3` | Fallimenti consecutivi dopo i quali il breaker per host si apre. |
 | `KRSTREAM_BREAKER_RESET_SECONDS` | `60` | Primo cooldown del breaker; raddoppia a ogni riapertura, massimo 15 minuti. |
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+URL repository)` | User-Agent onesto inviato a ogni sorgente. Non mascherare il client. |
+| `KRSTREAM_MEDIA_PROXY_URL` | *(vuoto)* | Proxy per il traffico media, per le corsie elencate sotto. Un indirizzo proxy `http(s)`, impostato dall'operatore, mai committato. Vuoto significa che ogni richiesta va diretta. |
+| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(vuoto)* | Quali corsie abilitate fanno prendere i loro media attraverso quel proxy. Solo flussi diretti: il DRM resta lato client. |
 | `KRSTREAM_PRIMARY_BASE_URL` | — | Base URL della sorgente primaria, impostato dall'operatore, mai committato. |
 | `KRSTREAM_VIKI_BASE_URL` | — | Base URL dell'API della corsia Viki. Obbligatoria quando `viki_api` è attivo, impostata dall'operatore, mai committata. |
 | `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL della sorgente comunitaria secondaria. Obbligatoria quando `secondary` è attivo, impostata dall'operatore, mai committata. La sorgente risponde a un client anonimo: nessun account, nessun cookie, nessuna chiave. |
@@ -55,6 +57,30 @@ Regole pratiche:
 - Il percorso del database deve restare dentro il volume. Le migrazioni sono additive e partono
   all'avvio (e una volta in più da `deploy.sh`), quindi un riavvio dopo un aggiornamento non perde il
   catalogo.
+
+## Proxy per i media
+
+La parte elenco e i media della sorgente primary rispondono da posti diversi, e l'host dei media
+risponde ad alcune regioni e ne rifiuta altre. Da una rete che rifiuta, una richiesta di playlist viene
+rifiutata qualunque cosa il client invii — header, user agent, cookie, forma TLS (la prova è in
+[`fixtures/primary/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/media-geo-matrix.txt)).
+
+Quando la tua rete è una di quelle, la risposta è un proxy che si trova in una regione cui l'host dei
+media risponde, e solo il traffico media ci passa attraverso:
+
+- `KRSTREAM_MEDIA_PROXY_URL` — il proxy, un indirizzo `http(s)`, sulla macchina, mai committato;
+- `KRSTREAM_MEDIA_PROXY_SOURCES` — le corsie abilitate i cui media vi transitano.
+
+Allora `POST /v1/resolve` consegna al player l'indirizzo del servizio invece di quello della sorgente,
+la richiesta esce dal proxy con lo user agent onesto e gli header che il player della sorgente stesso
+invia, e una playlist torna riscritta perché anche la richiesta successiva del player torni qui. Il
+player deve riportare il token, quindi il payload lo include semplicemente in `headers`: è lo stesso
+token che l'add-on già presenta a ogni chiamata, quindi l'add-on non ha bisogno di nuove impostazioni.
+
+Due cose che deliberatamente non è. Non è un proxy per il DRM: un manifest DRM e la sua licenza restano
+tra l'add-on inputstream di Kodi e la sorgente, e infatti il campo `drm` del payload non viene mai
+riscritto. E non è una cache: ogni riproduzione viene presa dal vivo, e un rifiuto dell'host dei media
+è riportato come un rifiuto, così una riproduzione rotta non diventa mai di nascosto una copia memorizzata.
 
 ## Variabili di deploy
 
@@ -95,6 +121,7 @@ Tutte le risposte sono JSON. Ogni richiesta richiede il token, tranne l'health.
 | `GET` | `/v1/series/{id}/episodes` | Episodi di una serie, dal più recente. |
 | `GET` | `/v1/new?since=<iso>&source=` | Feed novità: gli elementi pubblicati dalla sorgente dopo `since`, dal più recente. |
 | `GET` | `/v1/search?q=` | Ricerca testuale sui titoli, input coreano accettato. |
+| `GET` | `/v1/media/<host>/<path>` | Un indirizzo media di una corsia che l'operatore ha messo dietro il proxy: la richiesta esce di lì, una playlist torna riscritta. GET e HEAD, streaming, range di byte passati. |
 | `POST` | `/v1/resolve` | `{source, id}` → `{url, headers{}, expires_at, is_direct, drm, subtitles[]}`. |
 | `GET` | `/v1/stats` | Conteggi per adapter, dimensione del database, durata degli ultimi polling. |
 

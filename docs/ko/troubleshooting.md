@@ -41,6 +41,26 @@ docker compose run --rm --no-deps backend python -m krstream --poll-once
 마지막 명령은 동기로 폴링하고 어댑터마다 `seen`, `new`, `updated`가 담긴 JSON 한 줄을 출력합니다.
 캐시 구간 안에서 두 번 실행하면 `new: 0`이며 아무것도 삽입하지 않습니다.
 
+## 목록은 되는데 재생만 바로 실패합니다
+
+목록과 재생은 서로 다른 곳에서 응답합니다. 목록 호스트는 이 네트워크에 응답하지만, 미디어 호스트는 어떤
+지역은 응답하고 어떤 지역은 거부하며, 헤더·유저 에이전트·쿠키·TLS 형태나 소스 자기 플레이어가 보내는 그
+헤더들까지 아무것도 바꾸지 못합니다 ([증거 매트릭스](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/media-geo-matrix.txt),
+거부 모습은 [`edge-denied.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/edge-denied.txt)). DNS가 원인이 아닙니다 —
+어떤 resolver로 물어봐도 같은 답이고, 결정은 미디어 호스트가, 묻는 쪽의 주소를 보고 내립니다.
+
+그래서 고장은 요청을 미디어 호스트가 응답하는 곳에서 나오게 하는 것입니다. 프록시를 그곳에 두고
+레인을 지정한 뒤 재시작하면, `POST /v1/resolve`는 원본 주소 대신 서비스 자신의 주소를 주기 시작합니다:
+
+```sh
+KRSTREAM_MEDIA_PROXY_URL=http://<proxy-host>:<proxy-port>
+KRSTREAM_MEDIA_PROXY_SOURCES=primary
+```
+
+애드온은 바꿀 것이 없습니다: 페이가 이미 어떤 헤더를 낼지 알려 주고, 플레이어는 예전부터 서비스 주소와
+대화하는 것을 좋아했습니다. 여기서 캐시에서 내주는 것은 없습니다 — 프록시가 응답받는 지역에 없으면 재생은
+실패하고, 마땅히 그렇게 소리 납니다.
+
 ## 한국어 제목이 빈 네모로 보입니다
 
 Kodi는 목록 글자를 스킨 폰트로 그리는데, Estuary의 `NotoSans-Regular.ttf`에는 한글 글리프가 없습니다.
