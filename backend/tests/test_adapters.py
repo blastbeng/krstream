@@ -7,6 +7,7 @@ import pytest
 import krstream
 from krstream.adapters import ADAPTERS, AdapterError, AdapterUnsupported, build_adapters
 from krstream.adapters.primary import PrimaryAdapter
+from krstream.adapters.secondary import SecondaryAdapter
 from krstream.adapters.viki import VikiAdapter
 
 
@@ -18,7 +19,7 @@ def test_runtime_package_never_reads_the_committed_fixtures() -> None:
 
 
 def test_registry_knows_the_shipped_adapters() -> None:
-    assert set(ADAPTERS) == {"primary", "viki_api"}
+    assert set(ADAPTERS) == {"primary", "viki_api", "secondary"}
 
 
 def test_the_viki_lane_is_buildable_from_the_registry() -> None:
@@ -29,6 +30,17 @@ def test_the_viki_lane_is_buildable_from_the_registry() -> None:
     adapter = built["viki_api"]
     assert isinstance(adapter, VikiAdapter)
     assert adapter.base_url == "https://api.invalid"
+    assert adapter.enabled
+
+
+def test_the_secondary_lane_is_buildable_from_the_registry() -> None:
+    def fetch(url: str) -> str:  # pragma: no cover - never called here
+        return ""
+
+    built = build_adapters({"secondary": "https://source.invalid/"}, fetch, enabled=["secondary"])
+    adapter = built["secondary"]
+    assert isinstance(adapter, SecondaryAdapter)
+    assert adapter.base_url == "https://source.invalid"
     assert adapter.enabled
 
 

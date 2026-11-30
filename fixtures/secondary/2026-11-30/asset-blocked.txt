@@ -1,0 +1,12 @@
+# plain HTTP client, honest User-Agent, no cookies, anonymous
+$ curl -A 'krstream/0.10.0 (+https://github.com/blastbeng/krstream)' 'https://source.invalid/wp-content/themes/dramastream/js/hls_css.js'
+HTTP/2 403 
+date: Mon, 30 Nov 2026 14:03:06 GMT
+content-type: text/html; charset=UTF-8
+x-frame-options: SAMEORIGIN
+server: cloudflare
+cf-ray: a62a64c0000000aa-XXX
+< status: 403 >
+# the same file came back with a browser User-Agent on the first try, and 403 on the next
+# runs, for both User-Agents: asset paths under /wp-content/ are not dependable for us.
+# The adapter needs none of them: pages and the JSON API answer the honest User-Agent.

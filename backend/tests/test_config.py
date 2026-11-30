@@ -73,6 +73,26 @@ def test_enabling_the_viki_lane_without_a_base_url_fails_at_boot() -> None:
         Settings.from_env({**BASE, "KRSTREAM_ADAPTERS": "primary,viki_api"})
 
 
+def test_the_secondary_lane_is_enabled_by_name() -> None:
+    settings = Settings.from_env(
+        {
+            **BASE,
+            "KRSTREAM_ADAPTERS": "primary,secondary",
+            "KRSTREAM_SECONDARY_BASE_URL": "https://source.invalid",
+        }
+    )
+    assert settings.adapters == ("primary", "secondary")
+    assert settings.base_urls == {
+        "primary": "https://source.invalid",
+        "secondary": "https://source.invalid",
+    }
+
+
+def test_enabling_the_secondary_lane_without_a_base_url_fails_at_boot() -> None:
+    with pytest.raises(ConfigError, match="KRSTREAM_SECONDARY_BASE_URL is required"):
+        Settings.from_env({**BASE, "KRSTREAM_ADAPTERS": "primary,secondary"})
+
+
 def test_enabled_adapter_without_a_base_url_fails_at_boot() -> None:
     with pytest.raises(ConfigError, match="KRSTREAM_PRIMARY_BASE_URL is required"):
         Settings.from_env({"KRSTREAM_API_TOKEN": TOKEN})

@@ -69,3 +69,47 @@ def viki_recent() -> str:
 @pytest.fixture(scope="session")
 def viki_episodes() -> str:
     return read_viki_fixture("series-episodes.json")
+
+
+# -- Secondary lane ---------------------------------------------------------
+
+SECONDARY_FIXTURES = REPO_ROOT / "fixtures" / "secondary" / "2026-11-30"
+
+
+def read_secondary_fixture(name: str) -> str:
+    return (SECONDARY_FIXTURES / name).read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="session")
+def secondary_grid() -> str:
+    return read_secondary_fixture("genre-korean-drama.html")
+
+
+@pytest.fixture(scope="session")
+def secondary_latest() -> str:
+    return read_secondary_fixture("latest.json")
+
+
+@pytest.fixture(scope="session")
+def secondary_taxonomy() -> str:
+    return read_secondary_fixture("taxonomy.json")
+
+
+@pytest.fixture(scope="session")
+def secondary_search_latin() -> str:
+    return read_secondary_fixture("search-latin.json")
+
+
+@pytest.fixture(scope="session")
+def secondary_search_korean() -> str:
+    return read_secondary_fixture("search-korean-input.json")
+
+
+@pytest.fixture(scope="session")
+def secondary_series_page() -> str:
+    return read_secondary_fixture("series-page.html")
+
+
+@pytest.fixture(scope="session")
+def secondary_watch_page() -> str:
+    return read_secondary_fixture("watch-page.html")
