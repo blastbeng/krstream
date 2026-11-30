@@ -50,6 +50,26 @@ def test_poll_interval_at_the_floor_is_accepted() -> None:
 
 def test_unknown_adapter_is_rejected_not_ignored() -> None:
     with pytest.raises(ConfigError, match="unknown adapter"):
+        Settings.from_env({**BASE, "KRSTREAM_ADAPTERS": "primary,kiwidisk"})
+
+
+def test_the_viki_lane_is_enabled_by_name() -> None:
+    settings = Settings.from_env(
+        {
+            **BASE,
+            "KRSTREAM_ADAPTERS": "primary,viki_api",
+            "KRSTREAM_VIKI_BASE_URL": "https://api.invalid",
+        }
+    )
+    assert settings.adapters == ("primary", "viki_api")
+    assert settings.base_urls == {
+        "primary": "https://source.invalid",
+        "viki_api": "https://api.invalid",
+    }
+
+
+def test_enabling_the_viki_lane_without_a_base_url_fails_at_boot() -> None:
+    with pytest.raises(ConfigError, match="KRSTREAM_VIKI_BASE_URL is required"):
         Settings.from_env({**BASE, "KRSTREAM_ADAPTERS": "primary,viki_api"})
 
 

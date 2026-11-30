@@ -9,6 +9,59 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+
+Roadmap step 8: the Viki lane is running code, not a plan. The adapter asks the third-party public API
+live — four browse lanes, a search that takes Korean input, and the novelty feed — and refuses playback
+loudly, because playback on that source stays with the community add-on already on the box. What is
+committed this release as captures are test inputs: at runtime the service talks to the API itself.
+
+### Added
+
+- `backend/krstream/adapters/viki.py`: the `viki_api` adapter. Four browse lanes — drama, variety, films
+  and the recent order the API gives by itself — served through the search endpoint, because that is the
+  endpoint which answers an anonymous client; a JSON parser that reads a body already in memory, so it
+  can be exercised offline; and the public client values published in the community add-on's source,
+  treated as what they are: client identifiers, not user credentials, and not secrets.
+- Signing: `HMAC-SHA1(secret, "<path>?<sorted query>&t=<timestamp>")`, with `t` and the signature sent in
+  the query string because the shared HTTP client this adapter is given sends no extra headers. On
+  2026-11-30 the API returned the same payload with a correct signature, with a deliberately broken one
+  and with none at all, so the lane signs because the published scheme says to and does not depend on
+  being checked.
+- `fixtures/viki/2026-11-30/`: six sanitized captures — four browse responses (one of them the same
+  endpoint asked in Korean), the recent order, and one series' episodes — with hosts replaced by names in
+  the reserved `.invalid` zone, titles and descriptions replaced by placeholders, authors and genres
+  renamed, and no session data of any kind. `fixtures/viki/README.md` documents each capture, the
+  sanitization, and how many items the parser is expected to read out of each.
+- `backend/tests/test_viki_adapter.py`: twenty offline tests — signature equality, a Korean query reaching
+  the signed string percent-encoded, the title language preference, full normalization of a capture,
+  blocked rows not offered, episodes named from their parent, the recent order preserved, live requests
+  verified through a recording fetcher, playback refused, and a shape change reported loudly.
+
+### Changed
+
+- The registry now ships two adapters (`primary`, `viki_api`); `config.py` accepts `viki_api` by name and
+  requires `KRSTREAM_VIKI_BASE_URL` when it is enabled, so the real host stays out of the repository, and
+  `.env.example` documents the new variable with a placeholder only.
+- A resolve on this lane answers 501 end to end: the adapter refuses to resolve, the API maps that refusal
+  to 501, and a test asserts the answer instead of a silent empty result.
+- The version is 0.9.0 for the backend, the add-on and the repository, so a release carries one number.
+- Documentation synced in the three languages — sources, configuration, architecture, roadmap tables,
+  troubleshooting and the three READMEs — including the honest note that the public client id lives in the
+  adapter module and not in the secrets file.
+
+### Verified
+
+- Offline: `pytest backend/tests` (100) and `pytest addon/tests` (42) run separately and green;
+  `ruff check` and `ruff format --check` clean; the secret scan (126 files) clean;
+  `mkdocs build --strict` clean.
+- Live from this network on 2026-11-30, outside CI as always: the browse endpoints answer an anonymous
+  client, the signature is not checked on them, `sort=` is ignored on both endpoints, and a query typed in
+  Korean is answered.
+- Not run this session: the stack on the Docker host with the lane enabled, which needs the operator's
+  base URL in the environment file. No add-on change was needed — the thin client already groups by
+  source, so a second adapter is a settings change.
+
 ## [0.8.0] - 2026-11-30
 
 The Pages path `/krstream/repo` is now a Kodi add-on repository, so Kodi can install the add-on from it

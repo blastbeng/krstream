@@ -88,8 +88,9 @@ class SourceAdapter(ABC):
 
 `resolve()`는 `url`, `headers`, `expires_at`, `is_direct`, `drm`(없으면 `null`), `subtitles`를
 반환합니다. 해석할 수 없는 어댑터는 명시적 오류를 반환합니다. 낡은 URL도, 추측도 반환하지 않습니다.
-계약은 `backend/krstream/adapters/base.py`에, 기본 소스는 `backend/krstream/adapters/primary.py`에
-구현되어 있습니다.
+계약은 `backend/krstream/adapters/base.py`에, 기본 소스는 `backend/krstream/adapters/primary.py`에,
+Viki 레인은 `backend/krstream/adapters/viki.py`에 구현되어 있습니다. Viki 어댑터는 JSON을 읽고 해석은
+거부합니다.
 
 ## 데이터베이스
 

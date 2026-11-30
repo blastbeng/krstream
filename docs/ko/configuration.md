@@ -23,7 +23,7 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_PORT` | `8080` | 컨테이너 내부 포트. compose가 호스트로 매핑합니다. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | 볼륨 안의 SQLite 파일 하나. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. 로그는 stdout으로 나가며 민감 정보가 가려집니다. |
-| `KRSTREAM_ADAPTERS` | `primary` | 활성화할 어댑터 이름을 쉼표로 구분. 이번 릴리스는 `primary`만 제공하며, 알 수 없는 이름은 무시하지 않고 기동을 거부합니다. |
+| `KRSTREAM_ADAPTERS` | `primary` | 활성화할 어댑터 이름을 쉼표로 구분. 이번 릴리스는 `primary`와 `viki_api`를 제공하며, 알 수 없는 이름은 무시하지 않고 기동을 거부합니다. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | 어댑터별 폴링 주기. `10` 미만은 거부됩니다. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | 폴링 루프에서 가져온 페이지를 재사용할 수 있는 시간. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | `/v1/resolve`가 해석한 URL을 재사용하는 시간. 의도적으로 짧게 유지합니다. |
@@ -32,12 +32,14 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_BREAKER_RESET_SECONDS` | `60` | 브레이커의 첫 대기 시간. 다시 열릴 때마다 두 배, 최대 15분. |
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+저장소 URL)` | 모든 소스에 보내는 정직한 User-Agent. 클라이언트를 숨기지 않습니다. |
 | `KRSTREAM_PRIMARY_BASE_URL` | — | 기본 소스의 base URL. 운영자가 지정하며 커밋하지 않습니다. |
+| `KRSTREAM_VIKI_BASE_URL` | — | Viki 레인 API의 base URL. `viki_api`를 활성화하면 필수이며, 운영자가 지정하고 커밋하지 않습니다. |
 | `KRSTREAM_SECONDARY_BASE_URL` | — | secondary 커뮤니티 소스의 base URL, 운영자 지정 (9단계). |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | 보류된 kiwidisk 스텁만 읽습니다. 유료 등급이며 구현되어 있지 않습니다. |
 
-커뮤니티 애드온 소스에 공개된 Viki 공개 클라이언트 값(앱 id, 앱 시크릿, 기기 id, 앱 버전)은 이번
-릴리스에서 읽지 않습니다. `viki_api` 어댑터는 8단계에서 나오며, 사용자 자격 증명이 아닌 공개 클라이언트
-자격 증명이므로 기본값으로 내장할 예정입니다.
+커뮤니티 애드온 소스에 공개된 Viki 공개 클라이언트 값(앱 id, 앱 시크릿, 기기 id, 앱 버전)은
+`viki_api` 어댑터에 기본값으로 내장되어 있습니다. 사용자 자격 증명이 아니라 공개 클라이언트 자격
+증명이기 때문입니다: 시크릿이 아니고, 시크릿 파일에 들어가지 않으며, 당신의 것이 아닙니다. 그 API에
+대한 당신의 base URL은 그렇지 않으므로, 그 값은 환경 변수 파일에 남습니다.
 
 원칙:
 

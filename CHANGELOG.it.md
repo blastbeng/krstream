@@ -9,6 +9,60 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+
+Passo 8 della roadmap: la corsia Viki è codice che gira, non un piano. L'adapter chiede in diretta
+all'API pubblica di terze parti — quattro corsie di browse, una ricerca che accetta input in coreano e il
+feed novità — e rifiuta la riproduzione in modo esplicito, perché su quella sorgente la riproduzione resta
+all'add-on comunitario già sul box. Le catture committate in questa release sono input per i test: a
+runtime il servizio parla con l'API vera.
+
+### Aggiunto
+
+- `backend/krstream/adapters/viki.py`: l'adapter `viki_api`. Quattro corsie di browse — drama, varietà, film
+  e l'ordine "recenti" che l'API dà da sola — servite dall'endpoint di ricerca, perché è quello che
+  risponde a un client anonimo; un parser JSON che legge un corpo già in memoria, così si può testare
+  offline; e i valori pubblici del client pubblicati nel sorgente dell'add-on comunitario, trattati per
+  quello che sono: identificatori del client, non credenziali utente, e non segreti.
+- Firma: `HMAC-SHA1(secret, "<path>?<sorted query>&t=<timestamp>")`, con `t` e la firma mandati nella query
+  string, perché l'HTTP client condiviso che riceve questo adapter non aggiunge header. Il 2026-11-30 l'API
+  ha restituito lo stesso payload con la firma giusta, con una firma messa a caso di proposito e senza
+  firma: quindi la corsia firma perché lo schema pubblicato lo dice, ma non dipende dall'essere verificata.
+- `fixtures/viki/2026-11-30/`: sei catture sanificate — quattro risposte di browse (una è lo stesso endpoint
+  chiesto in coreano), l'ordine recenti e gli episodi di una serie — con gli host sostituiti da nomi nella
+  zona riservata `.invalid`, titoli e descrizioni sostituiti da segnaposto, autori e generi rinominati, e
+  nessun dato di sessione di alcun tipo. `fixtures/viki/README.md` documenta ogni cattura, la
+  sanificazione e quanti elementi il parser deve leggere da ciascuna.
+- `backend/tests/test_viki_adapter.py`: venti test offline — uguaglianza della firma, una query in coreano
+  che arriva alla stringa firmata con la codifica percentuale, la preferenza di lingua dei titoli, la
+  normalizzazione completa di una cattura, le righe non servibili che non vengono offerte, gli episodi
+  nominati dal contenitore, l'ordine recenti conservato, le richieste live verificate con un fetcher che
+  registra, la riproduzione rifiutata e un cambio di forma segnalato in modo esplicito.
+
+### Modificato
+
+- Il registro ora pubblica due adapter (`primary`, `viki_api`); `config.py` accetta `viki_api` per nome e
+  richiede `KRSTREAM_VIKI_BASE_URL` quando è attivo, così l'host reale resta fuori dal repository, e
+  `.env.example` documenta la nuova variabile solo con un segnaposto.
+- Un resolve su questa corsia risponde 501 dall'inizio alla fine: l'adapter rifiuta di risolvere, l'API
+  collega quel rifiuto al 501, e un test verifica la risposta invece di un risultato vuoto silenzioso.
+- La versione è 0.9.0 per il backend, l'add-on e il repository: una release porta un solo numero.
+- Documentazione sincronizzata nelle tre lingue — sorgenti, configurazione, architettura, tabelle della
+  roadmap, risoluzione problemi e i tre README — inclusa la nota onesta che l'id client pubblico vive nel
+  modulo dell'adapter e non nel file dei segreti.
+
+### Verificato
+
+- Offline: `pytest backend/tests` (100) e `pytest addon/tests` (42) eseguiti separatamente e verdi;
+  `ruff check` e `ruff format --check` puliti; scansione segreti (126 file) pulita;
+  `mkdocs build --strict` pulito.
+- Dal vivo da questa rete il 2026-11-30, fuori dalla CI come sempre: gli endpoint di browse rispondono a un
+  client anonimo, la firma non viene controllata, `sort=` è ignorato su entrambi gli endpoint e una query
+  scritta in coreano ottiene risposta.
+- Non eseguito in questa sessione: lo stack sul Docker host con la corsia attiva, che richiede il base URL
+  dell'operatore nel file d'ambiente. Nessuna modifica all'add-on era necessaria: il client sottile
+  raggruppa già per sorgente, quindi un secondo adapter è una modifica di configurazione.
+
 ## [0.8.0] - 2026-11-30
 
 Il percorso `/krstream/repo` delle Pages è ora un repository di add-on per Kodi: da lì Kodi può

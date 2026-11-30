@@ -107,9 +107,10 @@ Un passo di roadmap per release; la tabella è lo stato reale di `main`.
 | 3 | Nucleo del backend: interfaccia adapter, database, parser primary sulle fixture | fatto |
 | 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | fatto |
 | 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | fatto |
-| 6 | Riproduzione: prima diretta, poi passthrough DRM | fatto — questa release |
+| 6 | Riproduzione: prima diretta, poi passthrough DRM | fatto |
 | 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | incluso nella 0.5.0; rifinitura pianificata |
-| 8–10 | Adapter Viki browse, adapter community secondario, stub kiwidisk | pianificato |
+| 8 | Adapter Viki browse: browse, ricerca e novità, fixture prima | fatto — questa release |
+| 9–10 | Adapter community secondario, stub kiwidisk | pianificato |
 | 11 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |
 
 Il container del backend, il compose file, lo script di deploy e l'add-on esistono oggi. Lo screenshot
@@ -121,7 +122,7 @@ di terze parti.
 | Adapter | Offre | Stato |
 | --- | --- | --- |
 | `primary` | Categorie, serie, episodi, ricerca, feed novità; caricamenti dello stesso giorno | live dal passo 4: polling, storage, feed novità, resolve |
-| `viki_api` | Solo browse, ricerca e novità — la riproduzione resta nell'add-on comunitario sul box | pianificato (8) |
+| `viki_api` | Solo browse, ricerca e novità — la riproduzione resta nell'add-on comunitario sul box | live dal passo 8 |
 | `secondary` | Sorgenti comunitarie per contenuti coreani ospitati all'estero | pianificato (9) |
 | `kiwidisk` | Interfaccia più stub disabilitato; tier a pagamento, non implementato | parcheggiato (10) |
 

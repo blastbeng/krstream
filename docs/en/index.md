@@ -78,9 +78,10 @@ krstream is built one roadmap step per release. The table below is the honest st
 | 3 | Backend core: adapter interface, database, primary parser tested on fixtures | done |
 | 4 | Poll loop, `/v1` API, token, health, compose file, `deploy.sh` | done |
 | 5 | Kodi add-on skeleton: settings, menus, live list from the API | done |
-| 6 | Playback: direct first, then DRM passthrough | done — this release |
+| 6 | Playback: direct first, then DRM passthrough | done |
 | 7 | Search, new-feed cursor, Korean and Italian strings | shipped inside 0.5.0; refinement planned |
-| 8–10 | Viki browse adapter, secondary community adapter, kiwidisk stub | planned |
+| 8 | Viki browse adapter: browse, search and new releases, fixtures first | done — this release |
+| 9–10 | Secondary community adapter, kiwidisk stub | planned |
 | 11 | Documentation depth, screenshots, troubleshooting | planned |
 
 The backend image, the compose stack and `scripts/deploy.sh` exist as of step 4 and are exercised
@@ -88,8 +89,10 @@ on a real Docker host. As of step 5 the add-on is installed on Kodi 21 from the 
 lists categories, series, episodes, search results and the novelty feed from the live API. As of
 step 6 a click in that list is resolved on the spot and handed to the player: a direct stream with
 the conditions the source asked for, a DRM stream to `inputstream.adaptive`, subtitles attached when
-the source lists them. Everything on this site that is not built yet is marked as planned rather
-than described as working.
+the source lists them. As of step 8 the Viki lane is live as well: four browse lanes, a search that
+takes Korean input and the novelty feed, all answered by its public API, with playback deliberately
+left to the community add-on on the box. Everything on this site that is not built yet is marked as
+planned rather than described as working.
 
 ![The krstream add-on listing Korean drama series in Kodi](../assets/kodi-series-ko.png)
 

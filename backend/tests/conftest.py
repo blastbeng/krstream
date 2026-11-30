@@ -30,3 +30,42 @@ def play_page() -> str:
 @pytest.fixture(scope="session")
 def video_page() -> str:
     return read_fixture("video-page.html")
+
+
+# -- Viki lane --------------------------------------------------------------
+
+VIKI_FIXTURES = REPO_ROOT / "fixtures" / "viki" / "2026-11-30"
+
+
+def read_viki_fixture(name: str) -> str:
+    return (VIKI_FIXTURES / name).read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="session")
+def viki_drama() -> str:
+    return read_viki_fixture("search-drama.json")
+
+
+@pytest.fixture(scope="session")
+def viki_variety() -> str:
+    return read_viki_fixture("search-variety.json")
+
+
+@pytest.fixture(scope="session")
+def viki_movie() -> str:
+    return read_viki_fixture("search-movie.json")
+
+
+@pytest.fixture(scope="session")
+def viki_korean_query() -> str:
+    return read_viki_fixture("search-korean-input.json")
+
+
+@pytest.fixture(scope="session")
+def viki_recent() -> str:
+    return read_viki_fixture("videos.json")
+
+
+@pytest.fixture(scope="session")
+def viki_episodes() -> str:
+    return read_viki_fixture("series-episodes.json")

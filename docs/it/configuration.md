@@ -25,7 +25,7 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_PORT` | `8080` | Porta nel container; compose la mappa sull'host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | L'unico file SQLite, nel volume del container. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Log su stdout, con dati sensibili oscurati. |
-| `KRSTREAM_ADAPTERS` | `primary` | Nomi degli adapter da attivare, separati da virgola. Questa release pubblica solo `primary`; un nome sconosciuto rifiuta l'avvio invece di essere ignorato. |
+| `KRSTREAM_ADAPTERS` | `primary` | Nomi degli adapter da attivare, separati da virgola. Questa release pubblica `primary` e `viki_api`; un nome sconosciuto rifiuta l'avvio invece di essere ignorato. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | Cadenza di polling per adapter. Valori sotto `10` vengono rifiutati. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | Per quanto una pagina scaricata può essere riusata nel ciclo di polling. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | Per quanto un URL risolto può essere riusato da `/v1/resolve`. Volutamente breve. |
@@ -34,12 +34,14 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_BREAKER_RESET_SECONDS` | `60` | Primo cooldown del breaker; raddoppia a ogni riapertura, massimo 15 minuti. |
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+URL repository)` | User-Agent onesto inviato a ogni sorgente. Non mascherare il client. |
 | `KRSTREAM_PRIMARY_BASE_URL` | — | Base URL della sorgente primaria, impostato dall'operatore, mai committato. |
+| `KRSTREAM_VIKI_BASE_URL` | — | Base URL dell'API della corsia Viki. Obbligatoria quando `viki_api` è attivo, impostata dall'operatore, mai committata. |
 | `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL della sorgente comunitaria secondaria, fornita dall'operatore (passo 9). |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Letti solo dallo stub kiwidisk parcheggiato, che resta disabilitato. Tier a pagamento, non implementato. |
 
 I valori pubblici del client Viki diffusi nel sorgente dell'add-on comunitario (app id, app secret,
-device id, versione app) non sono letti da questa release: l'adapter `viki_api` arriva con il passo 8 e
-li porterà come default incorporati, perché sono credenziali client pubbliche e non credenziali utente.
+device id, versione app) sono incorporati come default nell'adapter `viki_api`, perché sono credenziali
+client pubbliche e non credenziali utente: non sono segreti, non appartengono al file dei segreti e non
+sono tuoi. Il tuo base URL per quell'API, invece, lo è, e resta nel file d'ambiente.
 
 Regole pratiche:
 

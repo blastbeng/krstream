@@ -13,7 +13,7 @@ Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 | Adapter | Offre | Riproduzione | Stato |
 | --- | --- | --- | --- |
 | `primary` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, caricamenti dello stesso giorno | Resolver implementato; l'host dello stream rifiuta la nostra rete (vedi sotto) | Live dal passo 4: polling, storage, feed novità, resolve |
-| `viki_api` | Browse, ricerca, novità tramite l'API pubblica | Non nostra: la riproduzione resta nell'add-on di riferimento sul box | Pianificato (8) |
+| `viki_api` | Browse, ricerca, novità tramite l'API pubblica | Non nostra: la riproduzione resta nell'add-on di riferimento sul box | Live dal passo 8 |
 | `secondary` | Sorgenti comunitarie per contenuti coreani ospitati all'estero | Diretta, risolta dal backend | Pianificato (9) |
 | `kiwidisk` | Nulla per ora: interfaccia più stub disabilitato che legge solo credenziali da env | — | Parcheggiato (10) |
 
@@ -41,6 +41,24 @@ ricerca e feed novità, e un `resolve` che fallisce in modo esplicito invece di 
 Viki è una corsia secondaria per scelta. Il catalogo pubblico non porta più la programmazione coreana
 del giorno stesso: il catalogo KOCOWA ha lasciato Viki alla fine del 2025, quindi "novità su Viki" non è
 "nuova TV coreana stasera". L'adapter offre perciò **solo browse, ricerca e novità**.
+
+Cosa fa dal passo 8, tutto dal vivo:
+
+- quattro corsie di browse — drama, varietà, film e l'ordine "recenti" che l'API dà da sola — servite
+  dall'endpoint di ricerca, perché è quello che risponde a un client anonimo;
+- una query scritta in coreano è risposta da quello stesso endpoint, quindi questa è la corsia che
+  risponde alla ricerca dal vivo e non dal catalogo salvato;
+- il feed novità usa i timbri `updated_at` dell'API, non un tempo relativo ipotizzato;
+- le righe che la sorgente marca come non servibili a questo client non vengono offerte nemmeno a Kodi;
+- la firma si calcola su percorso, query ordinata e timestamp, e si manda come `t` più `sign` nella query
+  string, perché l'HTTP client condiviso non aggiunge header. Il 2026-11-30 è tornato lo stesso payload
+  con la firma giusta, con una firma messa a caso di proposito e senza firma: quindi questa corsia firma
+  perché lo schema pubblicato lo dice, ma non dipende dall'essere verificata. `sort=` è ignorato su
+  entrambi gli endpoint, quindi la corsia recenti è "l'ordine che l'API chiama recenti";
+- i titoli si mostrano in coreano quando l'API ha un titolo coreano, e si ripiega sull'inglese.
+
+Nessuna di queste cose legge un file committato a runtime: le catture servono ai test per dare input al
+parser offline, e un parser che non riconosce più la risposta lo dice in modo esplicito.
 
 La riproduzione è fuori ambito per scelta. Gli stream Viki sono protetti da DRM e l'add-on comunitario che
 li gestisce è già installato sul box: krstream non lo reimplementa, non tocca la sua sessione e non fa

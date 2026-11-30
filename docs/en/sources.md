@@ -13,7 +13,7 @@ Users are responsible for the rights to the content they access.
 | Adapter | Provides | Playback | State |
 | --- | --- | --- | --- |
 | `primary` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Resolver implemented; the stream host refuses our network (see below) | Live from step 4: poll, store, novelty feed, resolve |
-| `viki_api` | Browse, search, new releases via the public API | Not ours: playback stays in the reference add-on on the box | Planned (step 8) |
+| `viki_api` | Browse, search, new releases via the public API | Not ours: playback stays in the reference add-on on the box | Live from step 8 |
 | `secondary` | Community sources for Korean content hosted abroad | Direct, resolved by the backend | Planned (step 9) |
 | `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked (step 10) |
 
@@ -41,6 +41,24 @@ instead of pretending.
 Viki is a secondary lane on purpose. Its public catalogue no longer carries the same-day Korean
 lineup: the KOCOWA catalogue left Viki at the end of 2025, so "new on Viki" is not "new Korean TV
 tonight". The adapter therefore provides **browse, search and new releases only**.
+
+What it does from step 8, every bit of it live:
+
+- four browse lanes — drama, variety, films, and the recent order the API itself gives — served through
+  the search endpoint, because that is the endpoint that answers an anonymous client;
+- a query typed in Korean is answered by that same endpoint, so this is the lane that answers search
+  live rather than from the stored catalogue;
+- the novelty feed uses the API's own `updated_at` stamps, not a guessed relative time;
+- rows the source marks as not servable to this client are not offered to Kodi either;
+- the signature is computed over the path, the sorted query and the timestamp, and sent as `t` plus
+  `sign` in the query string, because the shared HTTP client sends no extra headers. On 2026-11-30 the
+  same payload came back with a correct signature, with a deliberately broken one and without any, so
+  this lane signs because the published scheme says to and does not depend on being checked. `sort=` is
+  ignored on both endpoints, so the recent lane is "the order the API calls recent";
+- titles are shown in Korean when the API carries a Korean title, and fall back to English.
+
+None of this reads a committed file at runtime: the captures exist so the tests can feed the parser
+offline, and a parser that no longer recognises the response says so loudly.
 
 Playback is deliberately out of scope. Viki streams are DRM protected, and the community add-on
 that already handles them is installed on the box: krstream does not reimplement it, does not touch

@@ -90,7 +90,8 @@ a una cattura committata di diventare la risposta a runtime.
 `resolve()` restituisce `url`, `headers`, `expires_at`, `is_direct`, `drm` (o `null`) e `subtitles`.
 Un adapter che non sa risolvere restituisce un errore esplicito: mai un URL vecchio, mai una supposizione.
 Il contratto è implementato in `backend/krstream/adapters/base.py`; la sorgente primaria è
-`backend/krstream/adapters/primary.py`.
+`backend/krstream/adapters/primary.py` e la corsia Viki è `backend/krstream/adapters/viki.py`, che legge
+JSON e rifiuta di risolvere.
 
 ## Database
 

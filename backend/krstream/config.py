@@ -15,7 +15,7 @@ from krstream import __version__
 
 # Adapters published by this release. Parked adapters are not listed: enabling one by name would
 # fail loudly instead of silently doing nothing.
-KNOWN_ADAPTERS = ("primary",)
+KNOWN_ADAPTERS = ("primary", "viki_api")
 
 # Values that must never reach the service: an operator who skipped the secrets step gets an error,
 # not a running service guarded by the example token.
@@ -105,6 +105,8 @@ class Settings:
         base_urls: dict[str, str] = {}
         if "primary" in adapters:
             base_urls["primary"] = _text(source, "KRSTREAM_PRIMARY_BASE_URL").rstrip("/")
+        if "viki_api" in adapters:
+            base_urls["viki_api"] = _text(source, "KRSTREAM_VIKI_BASE_URL").rstrip("/")
         return cls(
             api_token=_token(_text(source, "KRSTREAM_API_TOKEN")),
             host=_text(source, "KRSTREAM_HOST", "0.0.0.0"),

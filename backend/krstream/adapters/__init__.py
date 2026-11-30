@@ -17,9 +17,11 @@ from krstream.adapters.base import (
     SourceGone,
 )
 from krstream.adapters.primary import PrimaryAdapter
+from krstream.adapters.viki import VikiAdapter
 
 ADAPTERS: dict[str, type[SourceAdapter]] = {
     PrimaryAdapter.name: PrimaryAdapter,
+    VikiAdapter.name: VikiAdapter,
 }
 
 __all__ = [

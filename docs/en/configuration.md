@@ -24,7 +24,7 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_PORT` | `8080` | Port inside the container; compose maps it to the host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | The one SQLite file, in the container volume. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Logs go to stdout and are redacted. |
-| `KRSTREAM_ADAPTERS` | `primary` | Comma-separated adapter names to enable. This release publishes `primary` only; an unknown name refuses the boot instead of being ignored. |
+| `KRSTREAM_ADAPTERS` | `primary` | Comma-separated adapter names to enable. This release publishes `primary` and `viki_api`; an unknown name refuses the boot instead of being ignored. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | Poll cadence per adapter. Values below `10` are rejected. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | How long a fetched source page may be reused inside the poll loop. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | How long a resolved stream URL may be reused by `/v1/resolve`. Kept short on purpose. |
@@ -33,12 +33,14 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_BREAKER_RESET_SECONDS` | `60` | First cool-down of the breaker; it doubles on each reopening, capped at 15 minutes. |
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+repository URL)` | Honest User-Agent sent to every source. Do not disguise the client. |
 | `KRSTREAM_PRIMARY_BASE_URL` | — | Base URL of the primary source, set by the operator, never committed. |
+| `KRSTREAM_VIKI_BASE_URL` | — | Base URL of the Viki lane API. Required when `viki_api` is enabled, set by the operator, never committed. |
 | `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL of the secondary community source, operator supplied (step 9). |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Read only by the parked kiwidisk stub, which stays disabled. Paid tier, not implemented. |
 
 The Viki public client values published in the community add-on source (app id, app secret, device
-id, app version) are not read by this release: the `viki_api` adapter arrives with step 8 and will
-carry them as built-in defaults, since they are public client credentials and not user credentials.
+id, app version) are built into the `viki_api` adapter as defaults, because they are public client
+credentials and not user credentials: they are not secrets, they do not belong in the secrets file, and
+they are not yours. Your base URL for that API is, and it stays in the environment file.
 
 Rules of thumb:
 

@@ -82,9 +82,11 @@ media rifiuta la nostra rete su ogni percorso sotto il suo prefisso media: è un
 da questa rete, non un bug del resolver. Le prove sono nel [report dello spike](spike-primary-source.md).
 Le opzioni sono un'altra rete, oppure trattare questo adapter come solo elenco.
 
-**Viki.** Solo browse e ricerca; la riproduzione non è implementata per scelta. Se l'API inizia a
-rispondere `invalid app`, le credenziali client pubbliche in [Configurazione](configuration.md) sono state
-ruotate a monte: aggiornale nel file dei segreti.
+**Viki.** Solo browse, ricerca e feed novità; la riproduzione non è implementata per scelta e un resolve
+su questa corsia risponde 501. Se l'API inizia a rispondere `invalid app`, l'id client pubblico
+incorporato nell'adapter è stato ruotato a monte: aggiornalo lì, come spiega
+[Configurazione](configuration.md): è un id client pubblico, non un segreto, e non vive nel file dei
+segreti.
 
 **Kiwidisk.** Parcheggiato. Aspettati `disabled` nell'health finché un operatore non paga un tier e lo stub
 non viene implementato: non è un bug.

@@ -1,0 +1,335 @@
+"""The Viki lane, tested offline on the committed captures.
+
+No test here touches the network: the parser is handed a captured body, and the live path is exercised
+through an injected fetch that records the request the adapter would make.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+from datetime import UTC, datetime
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from fastapi.testclient import TestClient
+
+from krstream.adapters import build_adapters
+from krstream.adapters import viki as lane
+from krstream.adapters.base import AdapterError, AdapterUnsupported, SourceGone
+from krstream.adapters.viki import VikiAdapter, pick_title, sign_string
+from krstream.api import create_app
+from krstream.config import Settings
+from krstream.httpclient import HttpClient
+from krstream.models import ContentItem, series_key
+from krstream.poller import Poller
+from krstream.storage import Storage
+
+BASE_URL = "https://api.invalid"
+TIMESTAMP = "1700000000"
+TOKEN = "x" * 24
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+
+
+@pytest.fixture()
+def adapter() -> VikiAdapter:
+    return VikiAdapter(BASE_URL)
+
+
+def _fetcher(bodies: dict[str, str]) -> tuple[list[str], object]:
+    """A fetch that records the URL and answers with the body registered for it."""
+    calls: list[str] = []
+
+    def fetch(url: str) -> str:
+        calls.append(url)
+        for marker, body in bodies.items():
+            if marker in url:
+                return body
+        raise AssertionError(f"unexpected request: {url}")
+
+    return calls, fetch
+
+
+# -- addressing -------------------------------------------------------------
+
+
+def test_categories_and_browse_paths(adapter: VikiAdapter) -> None:
+    assert [category.key for category in adapter.categories()] == [
+        "drama",
+        "variety",
+        "movie",
+        "recent",
+    ]
+    assert adapter.listing_path("drama") == (
+        f"/v4/search.json?app={lane.APP_ID}&per_page=40&term=drama"
+    )
+    assert adapter.listing_path("movie") == (
+        f"/v4/search.json?app={lane.APP_ID}&per_page=40&term=movie"
+    )
+    assert adapter.listing_path("recent") == f"/v4/videos.json?app={lane.APP_ID}&per_page=40"
+
+
+def test_an_unknown_category_fails_loudly(adapter: VikiAdapter) -> None:
+    with pytest.raises(AdapterError):
+        adapter.listing_path("golf")
+
+
+def test_signature_covers_the_sorted_query_and_the_timestamp(adapter: VikiAdapter) -> None:
+    canonical = sign_string(
+        "/v4/search.json",
+        {"app": lane.APP_ID, "per_page": "40", "term": "drama"},
+        TIMESTAMP,
+    )
+    assert canonical == f"/v4/search.json?app={lane.APP_ID}&per_page=40&term=drama&t={TIMESTAMP}"
+    expected = hmac.new(lane.APP_SECRET.encode(), canonical.encode(), hashlib.sha1).hexdigest()
+    assert adapter.signed_path("drama", timestamp=TIMESTAMP) == f"{canonical}&sign={expected}"
+
+
+def test_korean_input_is_encoded_before_it_is_signed(adapter: VikiAdapter) -> None:
+    canonical = (
+        f"/v4/search.json?app={lane.APP_ID}&per_page=40&term=%ED%85%8C%EC%9D%B4%EB%B8%94"
+        f"&t={TIMESTAMP}"
+    )
+    assert (
+        sign_string(
+            "/v4/search.json",
+            {"app": lane.APP_ID, "per_page": "40", "term": "테이블"},
+            TIMESTAMP,
+        )
+        == canonical
+    )
+    expected = hmac.new(lane.APP_SECRET.encode(), canonical.encode(), hashlib.sha1).hexdigest()
+    assert adapter.signed_path("search", term="테이블", timestamp=TIMESTAMP) == (
+        f"{canonical}&sign={expected}"
+    )
+
+
+# -- the language of a title ------------------------------------------------
+
+
+def test_the_korean_title_is_the_one_shown() -> None:
+    def entry(**titles: str) -> dict[str, object]:
+        return {"titles": dict(titles)}
+
+    assert pick_title(entry(it="Italiano", en="English", ko="한국어")) == "한국어"
+    assert pick_title(entry(it="Italiano", en="English")) == "English"
+    assert pick_title(entry(it="Italiano")) == "Italiano"
+    assert pick_title(entry()) == ""
+    assert pick_title({}) == ""
+
+
+# -- parsing the committed captures -----------------------------------------
+
+
+def test_browse_lane_parses_a_whole_response(adapter: VikiAdapter, viki_drama: str) -> None:
+    items = adapter.parse_listing(viki_drama, "drama")
+    assert len(items) == 8
+    first = items[0]
+    assert first.source == "viki_api"
+    assert first.source_id == "41795c"
+    assert first.title == "Sample title 01"
+    assert first.series_title == "Sample title 01"
+    assert first.category == "drama"
+    assert first.page_path == "/v4/series/41795c.json"
+    assert first.thumb_url == "https://cdn.cdn.invalid/c/41795c/e334811d14.jpg?x=b"
+    assert first.published_at == datetime(2026, 11, 19, 2, 1, 11, tzinfo=UTC)
+    assert first.episode_no is None
+    assert first.episode_label is None
+    assert first.uploader is None
+    assert first.series_key == series_key("viki_api", first.series_title)
+
+
+def test_rows_the_source_will_not_serve_are_not_offered(
+    adapter: VikiAdapter, viki_variety: str, viki_movie: str
+) -> None:
+    variety = {item.source_id for item in adapter.parse_listing(viki_variety, "variety")}
+    assert len(variety) == 7  # eight rows listed, one of them blocked
+    assert "41739c" not in variety
+    films = {item.source_id for item in adapter.parse_listing(viki_movie, "movie")}
+    assert len(films) == 6  # eight rows listed, two of them blocked
+    assert {"41063c", "40374c"}.isdisjoint(films)
+
+
+def test_the_recent_lane_keeps_the_order_the_api_gave(
+    adapter: VikiAdapter, viki_recent: str
+) -> None:
+    ids = [item.source_id for item in adapter.parse_listing(viki_recent, "recent")]
+    assert ids == ["1275484v", "1275483v", "1274953v"]
+
+
+def test_a_film_row_is_a_row_of_its_own(adapter: VikiAdapter, viki_movie: str) -> None:
+    items = adapter.parse_listing(viki_movie, "movie")
+    assert len(items) == 6  # the captures list eight, two of them blocked
+    first = items[0]
+    assert first.source_id == "38973c"
+    assert first.page_path == "/v4/films/38973c.json"
+    assert first.title == first.series_title == "Sample title 02"
+
+
+def test_a_korean_query_answers_from_the_same_endpoint(
+    adapter: VikiAdapter, viki_korean_query: str
+) -> None:
+    items = adapter.parse_listing(viki_korean_query, "search")
+    assert len(items) == 4
+    assert all(item.category == "search" for item in items)
+
+
+def test_an_episode_without_a_name_uses_its_parents(adapter: VikiAdapter, viki_recent: str) -> None:
+    by_id = {item.source_id: item for item in adapter.parse_listing(viki_recent, "recent")}
+    episode = by_id["1275484v"]
+    assert episode.episode_no == 2
+    assert episode.title == "Sample title 04"  # the parent's title, the row has none of its own
+    assert episode.series_title == "Sample title 04"
+    assert episode.episode_label == "Episode 2"  # no name to show, so the number is shown
+    assert episode.data_target == "41503c"  # the source's own parent id
+    assert episode.uploader == "community04"
+    assert episode.published_at == datetime(2026, 11, 29, 7, 51, 52, tzinfo=UTC)
+
+
+def test_a_titled_episode_keeps_its_own_name(adapter: VikiAdapter, viki_recent: str) -> None:
+    by_id = {item.source_id: item for item in adapter.parse_listing(viki_recent, "recent")}
+    trailer = by_id["1274953v"]
+    assert trailer.title == "Sample title 06"
+    assert trailer.series_title == "Sample title 06"
+    assert trailer.episode_no == 0
+    assert trailer.episode_label == "Sample title 06"
+    assert trailer.data_target == "41731c"
+
+
+def test_episodes_of_one_series_share_their_parent(
+    adapter: VikiAdapter, viki_episodes: str
+) -> None:
+    items = adapter.parse_listing(viki_episodes, "recent")
+    assert [item.source_id for item in items] == ["1275484v", "1275483v"]
+    assert {item.data_target for item in items} == {"41503c"}
+    assert all(item.episode_label == f"Episode {item.episode_no}" for item in items)
+    assert all(
+        item.thumb_url and item.thumb_url.startswith("https://cdn.cdn.invalid/") for item in items
+    )
+
+
+# -- the live path, exercised through an injected fetch ---------------------
+
+
+def test_the_live_browse_request_is_signed_as_documented(viki_drama: str) -> None:
+    calls, fetch = _fetcher({"term=drama": viki_drama})
+    adapter = VikiAdapter(BASE_URL, fetch)
+    items = adapter.fetch_listing("drama")
+    assert len(items) == 8
+    query = parse_qs(urlsplit(calls[0]).query)
+    assert urlsplit(calls[0]).scheme == "https"
+    assert urlsplit(calls[0]).netloc == "api.invalid"  # the configured base URL decides the host
+    assert query["app"] == [lane.APP_ID]
+    assert query["per_page"] == ["40"]
+    assert query["term"] == ["drama"]
+    canonical = f"/v4/search.json?app={lane.APP_ID}&per_page=40&term=drama&t={query['t'][0]}"
+    expected = hmac.new(lane.APP_SECRET.encode(), canonical.encode(), hashlib.sha1).hexdigest()
+    assert query["sign"] == [expected]
+
+
+def test_live_search_sends_korean_input_through_the_query(viki_korean_query: str) -> None:
+    calls, fetch = _fetcher({"term=%ED%85%8C": viki_korean_query})
+    adapter = VikiAdapter(BASE_URL, fetch)
+    items = adapter.search("테이블")
+    assert len(items) == 4
+    query = parse_qs(urlsplit(calls[0]).query)
+    assert query["term"] == ["테이블"]
+    assert query["sign"]
+
+
+def test_an_empty_query_is_refused_before_the_request(adapter: VikiAdapter) -> None:
+    with pytest.raises(AdapterError):
+        adapter.search("   ")
+
+
+# -- playback is not this lane's job ----------------------------------------
+
+
+def test_playback_is_refused_loudly(adapter: VikiAdapter, viki_drama: str) -> None:
+    item = adapter.parse_listing(viki_drama, "drama")[0]
+    assert isinstance(item, ContentItem)
+    with pytest.raises(AdapterUnsupported):
+        adapter.play_path(item)
+    with pytest.raises(AdapterUnsupported):
+        adapter.resolve(item)
+    with pytest.raises(AdapterUnsupported):
+        adapter.parse_play_page("{}")
+
+
+# -- a source that changes must fail loudly ---------------------------------
+
+
+def test_a_response_that_changed_shape_fails_loudly(adapter: VikiAdapter) -> None:
+    for body in (
+        "[]",
+        "<html><body>Not found</body></html>",
+        '{"error": "invalid app", "vcode": 8004}',
+        '{"response": []}',
+        '{"response": [{"id": "x1", "type": "series", "blocked": true}]}',
+        '{"response": [{"id": "x2", "type": "channel"}]}',
+    ):
+        with pytest.raises(SourceGone):
+            adapter.parse_listing(body, "drama")
+
+
+# -- the lane as the product sees it ----------------------------------------
+
+
+def test_the_poll_loop_can_drive_this_lane(
+    viki_drama: str, viki_variety: str, viki_movie: str, viki_recent: str
+) -> None:
+    calls, fetch = _fetcher(
+        {
+            "term=drama": viki_drama,
+            "term=variety": viki_variety,
+            "term=movie": viki_movie,
+            "videos.json": viki_recent,
+        }
+    )
+    adapter = build_adapters({lane.SOURCE: BASE_URL}, fetch, enabled=[lane.SOURCE])[lane.SOURCE]
+    storage = Storage(":memory:")
+    storage.ensure_adapter(adapter.name)
+    poller = Poller(storage, {adapter.name: adapter}, HttpClient(user_agent="krstream/test"))
+
+    first = poller.poll(adapter.name)
+    assert first.ok is True
+    assert first.categories_ok == 4
+    assert first.new == first.seen == 24  # 8 + 7 + 6 + 3 rows; the rest the source will not serve
+    assert storage.stats()["items"] == 24
+    assert len(calls) == 4
+
+    second = poller.poll(adapter.name)
+    assert second.new == 0
+    assert second.updated == 0
+    assert storage.stats()["items"] == 24
+
+
+def test_the_api_answers_for_this_lane_end_to_end(viki_drama: str) -> None:
+    calls, fetch = _fetcher({"term=%ED%85%8C": viki_drama})
+    adapter = VikiAdapter(BASE_URL, fetch)
+    storage = Storage(":memory:")
+    storage.ensure_adapter(adapter.name)
+    storage.upsert_items(adapter.parse_listing(viki_drama, "drama"))
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, {adapter.name: adapter}, http)
+    settings = Settings(
+        api_token=TOKEN,
+        adapters=(adapter.name,),
+        base_urls={adapter.name: BASE_URL},
+    )
+    client = TestClient(create_app(settings, storage, {adapter.name: adapter}, http, poller))
+
+    assert client.get("/v1/health").json()["status"] == "ok"
+
+    new = client.get("/v1/new", params={"since": "2000-01-01T00:00:00+00:00"}, headers=AUTH).json()
+    assert len(new["items"]) == 8  # the novelty feed works off the stamps this source carries
+    assert {entry["source"] for entry in new["items"]} == {lane.SOURCE}
+
+    search = client.get("/v1/search", params={"q": "테이블"}, headers=AUTH).json()
+    assert search["items"] == []  # nothing on disk matches, so only the live answer counts
+    assert [entry["source"] for entry in search["live"]] == [lane.SOURCE] * 8
+    assert calls, "a search on this lane asks the source"
+
+    resolve = client.post("/v1/resolve", json={"source": lane.SOURCE, "id": "41795c"}, headers=AUTH)
+    assert resolve.status_code == 501
+    assert "community add-on" in resolve.json()["detail"]

@@ -82,9 +82,10 @@ refuses our network for every path under its media prefix — that is a property
 this network, not a bug in the resolver. The [spike report](spike-primary-source.md) has the
 evidence. Options are a different network, or treating this adapter as listing-only.
 
-**Viki.** Browse and search only; playback is not implemented by design. If the API starts answering
-`invalid app`, the public client credentials in [Configuration](configuration.md) have been rotated
-upstream — update them in the secrets file.
+**Viki.** Browse, search and the novelty feed only; playback is not implemented by design and a resolve
+on this lane answers 501. If the API starts answering `invalid app`, the public client id built into the
+adapter has been rotated upstream — update it there, as [Configuration](configuration.md) explains: it is
+a public client id, not a secret, and it does not live in the secrets file.
 
 **Kiwidisk.** Parked. Expect `disabled` in health until an operator pays for a tier and the stub is
 implemented; it is not a bug.
