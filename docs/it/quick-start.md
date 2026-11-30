@@ -14,7 +14,7 @@ backend si può verificare anche con `curl` e `python3` prima di toccare Kodi.
   systemd `docker-compose@<name>.service`. krstream segue quella convenzione invece di inventarne una.
 - Docker 24 o più recente con il plugin compose, `git` e `curl` oppure `python3` sull'host.
 - Una porta libera sull'host, per esempio `8080`, raggiungibile dal box Kodi.
-- Kodi 21 "Omega" su LibreELEC x86_64 o su Android, dal passo 6 in poi.
+- Kodi 21 "Omega" su LibreELEC x86_64 o su Android, con l'add-on installato dallo zip della release.
 
 ## Passi
 
@@ -94,6 +94,9 @@ backend si può verificare anche con `curl` e `python3` prima di toccare Kodi.
   sia riproducibile dipende dall'host dei media: da alcune reti risponde `403` per ogni percorso sotto
   il suo prefisso, come documenta il [report dello spike](spike-primary-source.md). Un rifiuto è
   onesto e visibile; non viene mai sostituito da un link vecchio.
+- Premendo riproduci, quel clic viene risolto e la risposta passata al player: l'URL con le condizioni
+  che la sorgente richiede, oppure, per una risposta DRM, il manifest e l'indirizzo della licenza
+  passati a `inputstream.adaptive`. I sottotitoli elencati dalla sorgente vengono allegati.
 - Riavviare lo stack conserva i dati; togliere la rete apre il circuit breaker per host e il servizio
   continua a rispondere su `/v1/health` con `status: degraded` invece di entrare in crash loop.
 

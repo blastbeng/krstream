@@ -15,7 +15,7 @@ be verified with `curl` and `python3` before you touch Kodi.
   inventing its own.
 - Docker 24 or newer with the compose plugin, `git`, and either `curl` or `python3` on the host.
 - A free port on the host, for example `8080`, reachable from the Kodi box.
-- Kodi 21 "Omega" on LibreELEC x86_64 or on Android, for step 6 onwards.
+- Kodi 21 "Omega" on LibreELEC x86_64 or on Android, with the add-on installed from the release zip.
 
 ## Steps
 
@@ -94,6 +94,9 @@ be verified with `curl` and `python3` before you touch Kodi.
   plays depends on the media host: from some networks it answers `403` for every path under its
   media prefix, as the [spike report](spike-primary-source.md) documents. A refusal is honest and
   visible; it is never replaced by a stale link.
+- Pressing play resolves that click and hands the answer to the player: the URL with the conditions
+  the source asked for, or, for a DRM answer, the manifest and the licence address passed to
+  `inputstream.adaptive`. Subtitles the source lists are attached.
 - Restarting the stack keeps the data; killing the network opens the per-host circuit breaker and
   the service keeps answering `/v1/health` with `status: degraded` instead of crash-looping.
 

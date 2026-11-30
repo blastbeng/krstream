@@ -9,6 +9,54 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
+Passo 6 della roadmap: la riproduzione. Un clic nell'add-on ora arriva al player. Un flusso diretto viene
+passato con le condizioni che la sorgente richiede; una risposta DRM viene passata a
+`inputstream.adaptive`, che la licenza se la chiede da sé. Nulla viene proxyato e nessun URL è fissato alla
+costruzione.
+
+### Aggiunto
+
+- `resources/lib/krstream/plugin.py`: il ramo DRM. Il clic imposta ciò che serve a `inputstream.adaptive` —
+  il tipo di manifest (lo decide il payload, l'estensione è il ripiego), il key system, la license key nel
+  formato `<url licenza>|<headers>|R{SSM}|`, gli stream header — e spegne il content lookup perché il
+  player prenda l'URL così com'è. Una risposta DRM senza indirizzo di licenza, o senza modo di capire che
+  tipo di manifest sia, viene rifiutata con un messaggio esplicito invece di rompersi dentro il player.
+- `resources/lib/krstream/plugin.py`: i sottotitoli elencati dal backend vengono allegati all'elemento
+  riprodotto.
+- `backend/krstream/adapters/primary.py`: `media_headers()` restituisce le condizioni che il player della
+  sorgente stessa manda con l'URL del media — la pagina del player come `Referer`, il sito come `Origin`.
+  Il codice non sostiene che queste condizioni cambino qualcosa per la nostra rete, dove il bordo media
+  risponde `403`.
+- `addon/tests/`: quattro nuovi test offline (34 in totale) sui rami diretto, DRM, DRM incompleto e
+  sottotitoli; il test che asseriva un rifiuto per il DRM ora asserisce il rifiuto di una risposta DRM senza
+  indirizzo di licenza.
+
+### Modificato
+
+- La stringa 30029 dice ciò che segnala davvero — una risposta DRM senza indirizzo di licenza — in en/ko/it;
+  il testo vecchio diceva che l'add-on non può riprodurre DRM, il che non è più vero.
+- Versione 0.6.0 per backend, add-on e zip, così un rilascio porta un solo numero.
+
+### Verificato
+
+- `ruff check`, `ruff format --check`, la scansione dei segreti e entrambe le suite passano offline: 76 test
+  backend, 34 test add-on, nessun socket aperto. `scripts/build_addon.py` costruisce lo zip 0.6.0.
+- Sul Docker host reale: `scripts/deploy.sh` eseguito due volte lascia lo stesso stato — migrazioni "già
+  allineate", 660 elementi su 296 serie prima e dopo, nessun duplicato, nessun passaggio manuale.
+- `/v1/health` è verde col ciclo di polling attivo, e le righe hanno superato la ricreazione del container.
+- `/v1/new?since=<24 h fa>` risponde: `파이널 테이블` episodio 12, pubblicato 15 ore prima, senza piano a
+  pagamento.
+- Sul box Kodi 21 reale, attraverso l'add-on installato: la navigazione mostra etichette coreane e riproduci
+  risolve il clic e registra nel log il passaggio (`resolve ok … direct`) con le condizioni allegate — il
+  bordo media della sorgente poi risponde `403`, esattamente come documenta il report dello spike; da allora
+  anche il certificato di un nodo del bordo è scaduto.
+- Il player di Kodi su quel box ha riprodotto per oltre 30 s a velocità normale un flusso HTTPS raggiungibile
+  direttamente, con la ricetta `url|Header=value` che questo add-on produce.
+- Il passaggio DRM su questo box è coperto solo dai test offline: non c'è nessun CDM Widevine installato e
+  nessun adapter restituisce ancora una risposta DRM (passo 8 della roadmap).
+
 ## [0.5.1] - 2026-11-30
 
 Seguito del passo 5 della roadmap: icona dell'add-on, descrizione dell'add-on e font della skin.

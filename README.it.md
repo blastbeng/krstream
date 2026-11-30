@@ -100,8 +100,8 @@ Un passo di roadmap per release; la tabella è lo stato reale di `main`.
 | 2 | Scheletro del repository, CI, sito di documentazione, README e changelog in en/ko/it | fatto |
 | 3 | Nucleo del backend: interfaccia adapter, database, parser primary sulle fixture | fatto |
 | 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | fatto |
-| 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | fatto — questa release |
-| 6 | Riproduzione: prima diretta, poi passthrough DRM | pianificato |
+| 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | fatto |
+| 6 | Riproduzione: prima diretta, poi passthrough DRM | fatto — questa release |
 | 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | incluso nella 0.5.0; rifinitura pianificata |
 | 8–10 | Adapter Viki browse, adapter community secondario, stub kiwidisk | pianificato |
 | 11 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |

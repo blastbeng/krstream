@@ -100,8 +100,8 @@ One roadmap step per release; this table is the honest state of `main`.
 | 2 | Repository skeleton, CI, docs site, README and changelog in en/ko/it | done |
 | 3 | Backend core: adapter interface, database, primary parser on fixtures | done |
 | 4 | Poll loop, `/v1` API, token, health, compose file, `deploy.sh` | done |
-| 5 | Kodi add-on skeleton: settings, menus, live list from the API | done — this release |
-| 6 | Playback: direct first, then DRM passthrough | planned |
+| 5 | Kodi add-on skeleton: settings, menus, live list from the API | done |
+| 6 | Playback: direct first, then DRM passthrough | done — this release |
 | 7 | Search, new-feed cursor, Korean and Italian strings | shipped inside 0.5.0; refinement planned |
 | 8–10 | Viki browse adapter, secondary community adapter, kiwidisk stub | planned |
 | 11 | Documentation depth, screenshots, troubleshooting | planned |

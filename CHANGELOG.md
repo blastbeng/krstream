@@ -9,6 +9,50 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
+Roadmap step 6: playback. A click in the add-on now reaches the player. A direct stream is handed over
+with the conditions the source asked for; a DRM answer is handed to `inputstream.adaptive`, which asks
+for the licence itself. Nothing is proxied and no URL is baked at build time.
+
+### Added
+
+- `resources/lib/krstream/plugin.py`: the DRM branch. The click sets what `inputstream.adaptive` needs —
+  the manifest type (the payload decides, the extension is the fallback), the key system, the licence key
+  in the `<licence url>|<headers>|R{SSM}|` form, the stream headers — and turns content lookup off so
+  the player takes the URL as given. A DRM answer without a licence address, or with no way to tell what
+  kind of manifest it is, is refused with an explicit message instead of failing inside the player.
+- `resources/lib/krstream/plugin.py`: the subtitles the backend lists are attached to the played item.
+- `backend/krstream/adapters/primary.py`: `media_headers()` returns the conditions the source's own
+  player sends with a media URL — the player page as `Referer`, the site as `Origin`. The code does not
+  claim these change anything for our network, where the media edge answers `403`.
+- `addon/tests/`: four new offline tests (34 in total) covering the direct, DRM, incomplete-DRM and
+  subtitle branches; the test that used to assert a refusal for DRM now asserts a refusal for a DRM
+  answer without a licence address.
+
+### Changed
+
+- String 30029 says what it actually reports — a DRM answer with no licence address — in en/ko/it; the
+  old text said the add-on cannot play DRM, which is no longer true.
+- Version 0.6.0 for the backend, the add-on and the zip, so a release carries one number.
+
+### Verified
+
+- `ruff check`, `ruff format --check`, the secret scan and both suites pass offline: 76 backend tests,
+  34 add-on tests, no socket opened. `scripts/build_addon.py` builds the 0.6.0 zip.
+- On the real Docker host: `scripts/deploy.sh` run twice leaves the same state — migrations report "already
+  up to date", 660 items across 296 series before and after, no duplicates, no manual step.
+- `/v1/health` is green with the poll loop running, and the rows survived the container recreation.
+- `/v1/new?since=<24 h ago>` answers: `파이널 테이블` episode 12, published 15 hours earlier, no paid plan.
+- On the real Kodi 21 box, through the installed add-on: browse shows Korean labels, and play resolves the
+  click and logs the hand-over (`resolve ok … direct`) with the conditions attached — the source's media
+  edge then answers `403`, exactly as the spike report documents; one edge node's certificate has also
+  expired since the spike.
+- Kodi's player on that box played a directly reachable HTTPS stream for over 30 s at normal speed, using
+  the `url|Header=value` recipe this add-on produces.
+- The DRM hand-over is covered by offline tests on this box: no Widevine CDM is installed here, and no
+  adapter returns a DRM answer yet (roadmap step 8).
+
 ## [0.5.1] - 2026-11-30
 
 Follow-up to roadmap step 5: the add-on icon, the add-on description and the skin font.

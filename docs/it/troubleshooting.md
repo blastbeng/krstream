@@ -21,6 +21,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | `/v1/new` restituisce cose vecchie | Cursore azzerato o database ricreato | Controlla il volume: i dati devono sopravvivere a un riavvio dello stack |
 | `/v1/resolve` restituisce errore | Sorgente che rifiuta, o host media che blocca la nostra rete | Vedi la sezione per adapter qui sotto |
 | La riproduzione parte e si ferma | L'URL risolto è scaduto prima che il player lo usasse | Tieni breve la cache di resolve; l'add-on risolve a ogni riproduzione |
+| La riproduzione si ferma subito su un flusso DRM | `inputstream.adaptive` è disabilitato, o sul box non c'è nessun CDM Widevine | Abilita l'add-on inputstream e lascia che `inputstreamhelper` scarichi il CDM; il backend passa il manifest e l'indirizzo della licenza e non proxya mai il DRM |
 | Quadratini invece del coreano in Kodi | Un font pack ha sostituito il font predefinito | Ripristina il font predefinito di Kodi, o installa Noto con copertura Hangul |
 | `Installa da zip` fallisce: dipendenza mancante | `script.module.requests` non installato | Installa prima quel modulo, poi lo zip dell'add-on |
 | `deploy.sh` si ferma con `configuration error` | Una variabile obbligatoria manca, è troppo corta o è ancora l'esempio | Confronta il file dei segreti con `.env.example`; il messaggio nomina la variabile |

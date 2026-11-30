@@ -21,6 +21,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | `/v1/new`가 오래된 항목을 반환 | 커서 초기화 또는 데이터베이스 재생성 | 볼륨 확인: 스택 재시작 후에도 데이터가 남아야 함 |
 | `/v1/resolve`가 오류 | 소스 거부 또는 미디어 호스트가 우리 네트워크를 차단 | 아래 어댑터별 설명 참고 |
 | 재생이 시작되다 끊김 | 플레이어가 쓰기 전에 해석 URL이 만료 | 해석 캐시를 짧게 유지. 애드온은 재생마다 다시 해석함 |
+| DRM 스트림이 시작하자마자 끊김 | `inputstream.adaptive`가 비활성이거나 기기에 Widevine CDM이 없음 | inputstream 애드온을 켜고 `inputstreamhelper`가 CDM을 받게 하세요. 백엔드는 매니페스트와 라이선스 주소만 넘기며 DRM을 대리하지 않습니다 |
 | Kodi에서 한글이 네모 상자 | 글꼴 팩이 기본 글꼴을 교체 | Kodi 기본 글꼴 복원, 또는 한글 지원 Noto 설치 |
 | `zip으로 설치` 시 의존성 오류 | `script.module.requests` 미설치 | 해당 모듈 패키지를 먼저 설치한 뒤 애드온 zip 설치 |
 | `deploy.sh`가 `configuration error`로 멈춤 | 필수 변수가 없거나, 너무 짧거나, 예시 값 그대로 | 비밀 파일을 `.env.example`과 비교하세요. 메시지에 변수 이름이 나옵니다 |

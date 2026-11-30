@@ -13,7 +13,7 @@ Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Ita
   systemd 유닛으로 구동. krstream은 자체 감독 방식을 만들지 않고 이 관례를 따릅니다.
 - Docker 24 이상과 compose 플러그인, `git`, 그리고 호스트의 `curl` 또는 `python3`.
 - Kodi 박스에서 접근 가능한 호스트의 빈 포트, 예: `8080`.
-- 6단계부터는 LibreELEC x86_64 또는 Android의 Kodi 21 "Omega".
+- LibreELEC x86_64 또는 Android의 Kodi 21 "Omega"에 릴리스 zip으로 애드온을 설치합니다.
 
 ## 단계
 
@@ -92,6 +92,9 @@ Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Ita
   미디어 호스트에 달려 있습니다. 일부 네트워크에서는 미디어 경로 전체에 `403`을 반환하며, 이는
   [스파이크 보고서](spike-primary-source.md)에 기록되어 있습니다. 거부는 숨기지 않고 드러내며, 오래된
   링크로 대체하지 않습니다.
+- 목록에서 재생을 누르면 그 클릭이 해석되어 플레이어로 넘겨집니다: 소스가 요구한 조건과 함께 URL을
+  넘기거나, DRM 응답이라면 매니페스트와 라이선스 주소를 `inputstream.adaptive`로 넘깁니다. 소스가
+  나열한 자막은 그대로 첨부합니다.
 - 스택을 재시작해도 데이터가 남고, 네트워크가 끊기면 호스트별 서킷 브레이커가 열리며 서비스는
   크래시 루프 대신 `status: degraded`로 `/v1/health`에 계속 응답합니다.
 

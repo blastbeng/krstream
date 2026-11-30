@@ -78,17 +78,19 @@ krstream avanza un passo di roadmap per release. La tabella è lo stato reale di
 | 1 | Spike sulla sorgente primaria, fixture sanificate, report scritto | fatto — [report](spike-primary-source.md) |
 | 2 | Scheletro del repository, CI, sito di documentazione, README e changelog in inglese, coreano e italiano | fatto |
 | 3 | Nucleo del backend: interfaccia adapter, database, parser primary testato sulle fixture | fatto |
-| 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | fatto — questa release |
-| 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | fatto — questa release |
-| 6 | Riproduzione: prima diretta, poi passthrough DRM | pianificato |
+| 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | fatto |
+| 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | fatto |
+| 6 | Riproduzione: prima diretta, poi passthrough DRM | fatto — questa release |
 | 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | incluso nella 0.5.0; rifinitura pianificata |
 | 8–10 | Adapter Viki browse, adapter community secondario, stub kiwidisk | pianificato |
 | 11 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |
 
 L'immagine del backend, lo stack compose e `scripts/deploy.sh` esistono dal passo 4 e sono verificati su
 un Docker host reale. Dal passo 5 l'add-on si installa su Kodi 21 dallo zip della release ed elenca
-categorie, serie, episodi, risultati di ricerca e il feed novità dall'API live. Su questo sito tutto
-ciò che non è costruito è marcato come pianificato, non descritto come funzionante.
+categorie, serie, episodi, risultati di ricerca e il feed novità dall'API live. Dal passo 6 un clic in
+quell'elenco viene risolto sul momento e passato al player: un flusso diretto con le condizioni che la
+sorgente richiede, un flusso DRM a `inputstream.adaptive`, e i sottotitoli quando la sorgente li elenca.
+Su questo sito tutto ciò che non è costruito è marcato come pianificato, non descritto come funzionante.
 
 ![L'add-on krstream che elenca serie drama coreane in Kodi](../assets/kodi-series-ko.png)
 

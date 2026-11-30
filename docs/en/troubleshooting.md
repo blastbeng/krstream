@@ -21,6 +21,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | `/v1/new` returns old items | Cursor was reset, or the database was recreated | Check the volume: data must survive a stack restart |
 | `/v1/resolve` returns an error | The source refused, or the media host blocks our network | See the adapter section below |
 | Playback starts and stops | The resolved URL expired before the player used it | Keep the resolve cache short; the add-on re-resolves on every play |
+| Playback stops at once on a DRM stream | `inputstream.adaptive` is disabled, or no Widevine CDM is installed on the box | Enable the inputstream add-on and let `inputstreamhelper` fetch the CDM; the backend hands over the manifest and the licence address and never proxies DRM |
 | Boxes instead of Korean text in Kodi | A font pack replaced the default font | Restore the Kodi default font, or install Noto with Hangul coverage |
 | `Install from zip` fails: missing dependency | `script.module.requests` is not installed | Install that module package first, then the add-on zip |
 | `deploy.sh` stops with `configuration error` | A required variable is missing, too short, or still the example | Compare the secrets file with `.env.example`; the message names the variable |
