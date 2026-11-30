@@ -9,6 +9,64 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-30
+
+Passo 9 della roadmap: la corsia secondaria è un adapter vivo, non un piano. La sorgente scelta è un sito
+comunitario che ospita contenuti coreani all'estero e che risponde a un client HTTP semplice e anonimo:
+nessun account tuo, nessun cookie, nessuna chiave. Quindi browse, ricerca e feed novità sono tutti letti
+dal vivo. Le catture committate in `fixtures/secondary/` sono input per i test: a runtime il servizio
+parla con la sorgente stessa.
+
+### Aggiunto
+
+- `backend/krstream/adapters/secondary.py`: la corsia. La sorgente risponde in due forme, e l'adapter usa
+  ciascuna solo dove è la porta documentata: le pagine per il browser sono HTML renderizzato dal server
+  (lane di generi, pagine serie, pagine episodi), l'API sua è JSON (il suo feed, la sua tassonomia, la sua
+  ricerca). Il nome di una serie viene cercato nella tassonomia della sorgente stessa, una richiesta per i
+  termini che una risposta indica. La griglia di navigazione non porta nessuna data, quindi nessuna riga
+  ne inventa una: le righe che il feed novità può datare in valore assoluto sono quelle che il feed della
+  sorgente timbra. Una risposta la cui forma è cambiata solleva, e `POST /v1/resolve` risponde 501: una
+  pagina episodio non porta un URL media, il contenitore del player è vuoto e il bundle che lo riempie è
+  JavaScript offuscato.
+- `fixtures/secondary/2026-11-30/` e il suo README: sette catture (griglia, feed, tassonomia, una ricerca
+  latina, una in coreano, una pagina serie, una pagina episodio) più l'asset che la sorgente rifiuta,
+  sanificate: host della sorgente, host del CDN, id di tracciamento e il nome del marchio della sorgente
+  sono sostituiti, e nessun byte committato contiene qualcosa di legato a una sessione.
+- `backend/tests/test_secondary_adapter.py`: 21 test, tutti offline: indirizzamento, griglia, feed JSON,
+  ricerca nella tassonomia, blocco episodi, una sola identità attraverso due risposte, ricerca in latino e
+  in coreano, i due rifiuti a gran voce, il ciclo di polling senza duplicati e l'API end to end.
+
+### Modificato
+
+- `backend/krstream/adapters/__init__.py`, `backend/krstream/config.py`, `.env.example`: la corsia è
+  registrata, `KNOWN_ADAPTERS` è `primary`, `viki_api`, `secondary`, e attivarla richiede
+  `KRSTREAM_SECONDARY_BASE_URL`, documentato solo con un segnaposto.
+- `backend/tests/test_adapters.py`, `backend/tests/test_config.py`, `backend/tests/conftest.py`: il
+  registro ora conosce tre corsie, la nuova variabile ha i suoi due casi di configurazione, e le catture
+  hanno fixture proprie.
+- Documentazione: le tre pagine delle sorgenti dicono cosa fa questa corsia, cosa rifiuta e perché; le tre
+  pagine di configurazione documentano la nuova variabile; i tre README e le tre pagine indice segnano il
+  passo 9 come fatto.
+- La versione è 0.11.0 per il backend, l'add-on e il repository: una release porta un numero solo.
+
+### Verificato
+
+- Live, sulla macchina Docker via SSH e sulla box di sviluppo, con le catture committate rinominate
+  così che nulla potesse essere letto da esse: la griglia di navigazione ha interpretato 25 righe dal
+  vivo, il suo feed JSON ne ha interpretate 40 dal vivo, la ricerca nella tassonomia ha nominato la
+  serie indicata da una riga, una query latina è tornata dalla sorgente con 20 risultati e quella in
+  coreano con una lista vuota onesta, e `resolve` ha rifiutato a gran voce: il parser legge la sorgente,
+  non il file.
+- Sulla macchina stessa, `deploy.sh` eseguito tre volte: il primo polling ha riempito SQLite e il secondo
+  e il terzo non hanno aggiunto nulla, `/v1/health` è rimasto verde con entrambe le corsie che
+  segnalano un circuito chiuso, e `/v1/new` e `/v1/search` hanno risposto dal database esattamente come
+  documentato, con `resolve` a 501.
+- Porte offline, eseguite separatamente e verdi: `pytest backend/tests` (124), `pytest addon/tests`
+  (42), `ruff check`, `ruff format --check`, la scansione segreti (138 file),
+  `mkdocs build --strict`, e l'estrattore del changelog su questa sezione.
+- Non esercitato in questa sessione: la riproduzione su Kodi sulle due macchine. Questa corsia non ha
+  riproduzione, e l'add-on lo mostra com'è.
+
 ## [0.10.0] - 2026-11-30
 
 L'immagine si pubblica, non la si costruisce a mano. Un workflow costruisce l'immagine del backend e la

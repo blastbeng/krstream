@@ -9,6 +9,61 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-30
+
+Roadmap step 9: the secondary lane is a live adapter, not a plan. The source chosen for it is a
+community site that hosts Korean content abroad and that answers an anonymous plain HTTP client — no
+account of yours, no cookie, no key — so browse, search and the novelty feed are all read live. The
+captures committed under `fixtures/secondary/` are test inputs: at runtime the service talks to the
+source itself.
+
+### Added
+
+- `backend/krstream/adapters/secondary.py`: the lane. It answers in two shapes and the adapter uses each
+  only where it is the documented door — browser pages are server-rendered HTML (genre lanes, series
+  pages, episode pages), the source's own API is JSON (its feed, its taxonomy, its search endpoint). A
+  series name is looked up in the source's own taxonomy, one request for the terms a response points at.
+  The browse grid carries no date at all, so no row invents one: the rows the novelty feed can date
+  absolutely are the ones the source's own feed stamps. A response whose shape changed raises, and
+  `POST /v1/resolve` answers 501 — an episode page carries no media URL, the player container is empty
+  and the bundle that fills it is obfuscated JavaScript.
+- `fixtures/secondary/2026-11-30/` and its README: seven captures (grid, feed, taxonomy, a Latin search,
+  a Korean search, a series page, an episode page) plus the one asset the source refuses, sanitized —
+  the source host, the CDN host, the tracking id and the source's own brand name are replaced, and
+  nothing session-specific is in a committed byte.
+- `backend/tests/test_secondary_adapter.py`: 21 tests, all offline — addressing, the grid, the JSON feed,
+  the taxonomy lookup, the episode block, one identity across two responses, search in Latin and in
+  Korean, the loud refusals, the poll loop with no duplicates, and the API end to end.
+
+### Changed
+
+- `backend/krstream/adapters/__init__.py`, `backend/krstream/config.py`, `.env.example`: the lane is
+  registered, `KNOWN_ADAPTERS` is `primary`, `viki_api`, `secondary`, and enabling it requires
+  `KRSTREAM_SECONDARY_BASE_URL`, documented with a placeholder only.
+- `backend/tests/test_adapters.py`, `backend/tests/test_config.py`, `backend/tests/conftest.py`: the
+  registry now knows three lanes, the new variable has its two config cases, and the captures have
+  fixtures of their own.
+- Documentation: the three sources pages say what this lane does, what it refuses and why; the three
+  configuration pages document the new variable; the three READMEs and the three index pages mark step 9
+  done.
+- The version is 0.11.0 for the backend, the add-on and the repository, so a release carries one number.
+
+### Verified
+
+- Live, on the Docker host over SSH and on the development box, with the committed captures renamed
+  away so nothing could be read from them: the browse grid parsed 25 rows live, its own JSON feed
+  parsed 40 rows live, the taxonomy lookup named the series a row points at, a Latin query came back
+  from the source with 20 hits and the Korean one with an honest empty list, and `resolve` refused
+  loudly — the parser reads the source, not the file.
+- On the host itself, `deploy.sh` run three times: the first poll landed rows in SQLite and the second
+  and third added none, `/v1/health` stayed green with both lanes reporting a closed breaker, and
+  `/v1/new` and `/v1/search` answered from the database exactly as documented, `resolve` at 501.
+- Offline gates, run separately and green: `pytest backend/tests` (124), `pytest addon/tests` (42),
+  `ruff check`, `ruff format --check`, the secret scan (138 files), `mkdocs build --strict`, and the
+  changelog extractor on this section.
+- Not exercised this session: Kodi playback on the two boxes. This lane has no playback, and the
+  add-on shows it as such.
+
 ## [0.10.0] - 2026-11-30
 
 The image is published, not hand-built. A workflow builds the backend image and pushes it, and the stack
