@@ -32,6 +32,16 @@ def video_page() -> str:
     return read_fixture("video-page.html")
 
 
+@pytest.fixture(scope="session")
+def media_playlist() -> str:
+    return read_fixture("playlist.m3u8")
+
+
+@pytest.fixture(scope="session")
+def geo_matrix() -> str:
+    return read_fixture("media-geo-matrix.txt")
+
+
 # -- Viki lane --------------------------------------------------------------
 
 VIKI_FIXTURES = REPO_ROOT / "fixtures" / "viki" / "2026-11-30"

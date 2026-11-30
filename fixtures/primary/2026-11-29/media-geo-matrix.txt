@@ -1,0 +1,33 @@
+# The same media URL, asked from the network we run on and from elsewhere. Captured 2026-11-30.
+
+`GET https://e8.source.invalid/A/20261129/TELBATLANIFCBTJ_12.mp4/playlist.m3u8` — the address the
+player page of a random title hands out, requested with an honest `User-Agent`, no cookies, no
+`Referer`, by a plain HTTP client. The address is identical in every row; only where the request
+comes from changes.
+
+| Where the request leaves from | Answer |
+| --- | --- |
+| this network (the Docker host and the development box, same exit) | `403` |
+| `it2`, `it3`, `de1`, `de2`, `de4`, `fr2`, `uk1`, `nl1`, `nl2`, `es1`, `es2`, `ch1`, `ch2`, `at1`, `se1`, `se2`, `pl1`, `pl2`, `pt1`, `hu1`, `ro1`, `rs1`, `si1`, `tr1`, `tr2`, `ua1`, `ua3`, `is1`, `md1`, `ru3`, `az1` | `403` |
+| `hk1`, `jp1`, `sg1`, `kr1`, `id1`, `id2`, `vn1`, `kz1`, `il1`, `il2`, `ir1`-`ir8` | `403` |
+| `us1`, `us2`, `us3`, `us4`, `us5`, `ca1` | `200` with the playlist |
+| `br1`, `in1`, `in2` | `200` with the playlist |
+
+Read it as: the media host answers some regions and refuses others, whatever the client sends.
+Headers, user agents, cookies, TLS shape, HTTP/1.1 versus HTTP/2, a browser fingerprint, byte ranges
+and the exact headers the source's own player sends were all tried from this network: every one of
+them is refused. The refusal response carries `server: Nimble/4.0.1-6` and
+`access-control-allow-origin: *` (see `edge-denied.txt`), so it is the media host deciding, not a
+proxy on our side.
+
+DNS is not the explanation: the media host names and the site apex answer the same from this network's
+resolver, from Google and from Cloudflare, and the media host names are *not* the addresses in the
+DNS answers. What a working client on this network does differently is resolve those names locally and
+then connect from somewhere the media host answers — which is what a proxy is for, and what
+`KRSTREAM_MEDIA_PROXY_URL` in `docs/en/configuration.md` is for.
+
+## Sanitization
+
+- the third-party host and brand are replaced with `e8.source.invalid` / `source.invalid`;
+- nothing here is account-specific: anonymous requests, no cookies sent, none received;
+- node names are the public probe names of a free public checker, kept because they are the evidence.

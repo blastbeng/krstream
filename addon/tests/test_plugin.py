@@ -121,6 +121,27 @@ def test_play_hands_a_direct_url_with_headers_to_the_player(kodi, addon):
     assert client.calls[0] == ("resolve", {"source": "primary", "item_id": "a1"})
 
 
+def test_a_proxied_address_is_played_from_the_backend_with_the_token_it_asked_for(kodi, addon):
+    """The backend minted this address: it is the backend's own, and it wants the household token."""
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["resolve"] = {
+        "url": "http://backend.invalid:8080/v1/media/e8.source.invalid/A/20261129/x.mp4/playlist.m3u8",
+        "headers": {
+            "Referer": "http://source.invalid/view/PLAY.php",
+            "Authorization": "Bearer " + "x" * 24,
+        },
+        "is_direct": True,
+        "drm": None,
+    }
+    make_plugin("play", client=client, addon=addon, source="primary", id="a1", title="테이블").run()
+    _, succeeded, item = xbmcplugin.RESOLVED[-1]
+    assert succeeded is True
+    assert item.path.startswith("http://backend.invalid:8080/v1/media/")
+    assert "Authorization=Bearer " in item.path
+    assert "Referer=http://source.invalid/view/PLAY.php" in item.path
+
+
 def test_drm_answer_without_a_license_is_refused_with_an_explanation(kodi, addon):
     _, xbmcgui, xbmcplugin = kodi
     client = FakeClient()

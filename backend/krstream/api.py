@@ -11,17 +11,31 @@ import hmac
 import threading
 import time
 from collections.abc import Mapping
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from krstream import __version__
 from krstream.adapters.base import AdapterError, AdapterUnsupported, SourceAdapter
 from krstream.config import Settings
 from krstream.httpclient import CircuitOpen, FetchError, HttpClient, redact
+from krstream.mediaproxy import (
+    MANIFEST_CONTENT_TYPE,
+    MAX_BUFFERED_BYTES,
+    MOUNT,
+    MediaProxy,
+    MediaProxyError,
+    is_manifest,
+    pick_response_headers,
+    proxy_path,
+    rewrite_manifest,
+    split_proxy_path,
+    stream_from,
+)
 from krstream.models import ContentItem, ResolvedStream
 from krstream.poller import Poller
 from krstream.storage import Storage
@@ -105,6 +119,7 @@ def create_app(
     adapters: Mapping[str, SourceAdapter],
     client: HttpClient,
     poller: Poller,
+    media_proxy: MediaProxy | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="krstream",
@@ -115,6 +130,32 @@ def create_app(
     )
     started = time.monotonic()
     resolve_cache = ResolveCache(settings.resolve_cache_seconds)
+    media_proxy = media_proxy or MediaProxy(
+        settings.media_proxy_url,
+        user_agent=settings.user_agent,
+        timeout_seconds=settings.request_timeout_seconds,
+    )
+
+    def proxied(source: str, stream: ResolvedStream, base_url: str) -> ResolvedStream:
+        """A direct stream the player cannot reach itself becomes an address of this service.
+
+        Only the lanes the operator named go through the proxy, only non-DRM streams are ever
+        proxied, and the player is told which headers to present back — the service's own token, the
+        same one it already uses for every other call.
+        """
+        if not media_proxy.enabled or source not in settings.media_proxy_sources:
+            return stream
+        if stream.drm is not None or not stream.is_direct:
+            return stream
+        local = proxy_path(stream.url)
+        if not local:
+            return stream
+        media_proxy.remember(urlsplit(stream.url).netloc, stream.headers)
+        return replace(
+            stream,
+            url=f"{base_url}{local}",
+            headers=dict(stream.headers, Authorization=f"Bearer {settings.api_token}"),
+        )
 
     def require_token(request: Request) -> None:
         header = request.headers.get("Authorization", "")
@@ -269,17 +310,18 @@ def create_app(
     # -- the click ----------------------------------------------------------
 
     @app.post("/v1/resolve", dependencies=guard)
-    def resolve(request: ResolveRequest) -> dict:
-        adapter = adapters.get(request.source)
+    def resolve(payload: ResolveRequest, http_request: Request) -> dict:
+        adapter = adapters.get(payload.source)
         if adapter is None:
-            raise HTTPException(status_code=404, detail=f"unknown source {request.source!r}")
-        item = storage.find_item(request.source, request.id)
+            raise HTTPException(status_code=404, detail=f"unknown source {payload.source!r}")
+        item = storage.find_item(payload.source, payload.id)
         if item is None:
             raise HTTPException(status_code=404, detail="unknown item")
-        key = (request.source, request.id)
+        base_url = str(http_request.base_url).rstrip("/")
+        key = (payload.source, payload.id)
         cached = resolve_cache.get(key)
         if cached is not None:
-            return _resolve_payload(cached)
+            return _resolve_payload(proxied(payload.source, cached, base_url))
         try:
             stream = adapter.resolve(_content_item(item))
         except AdapterUnsupported as error:
@@ -297,7 +339,73 @@ def create_app(
                 status_code=502, detail=f"{type(error).__name__}: {redact(str(error))}"
             ) from error
         resolve_cache.put(key, stream)
-        return _resolve_payload(stream)
+        return _resolve_payload(proxied(payload.source, stream, base_url))
+
+    # -- the media passthrough ---------------------------------------------
+
+    @app.api_route(
+        f"{MOUNT}/{{full_path:path}}",
+        methods=["GET", "HEAD"],
+        dependencies=guard,
+    )
+    def media(full_path: str, http_request: Request) -> Response:
+        """Stream one media address of a lane the operator put behind the proxy.
+
+        A playlist is rewritten so the player's next request comes back here too; everything else,
+        including a byte range in the middle of a video, is passed through as it arrives. A refusal
+        from the source is reported as a refusal, never smoothed over.
+        """
+        target = split_proxy_path(f"{MOUNT}/{full_path}")
+        if target is None:
+            raise HTTPException(status_code=404, detail="not an address this service minted")
+        if http_request.url.query:
+            target = replace(target, query=http_request.url.query)
+        if not media_proxy.knows(target.host):
+            raise HTTPException(status_code=404, detail="this service never handed out that host")
+        try:
+            response = media_proxy.open(
+                target.url, media_proxy.request_headers(target.host, dict(http_request.headers))
+            )
+        except MediaProxyError as error:
+            raise HTTPException(status_code=502, detail=redact(str(error))) from error
+        except Exception as error:  # noqa: BLE001 - a dead proxy must be a clean 502
+            raise HTTPException(
+                status_code=502, detail=f"{type(error).__name__}: {redact(str(error))}"
+            ) from error
+
+        out = pick_response_headers(response.headers)
+        status = response.status
+        if status >= 400:
+            body = response.read(MAX_BUFFERED_BYTES)
+            response.close()
+            content = body or f"the media host answered HTTP {status}".encode()
+            out.pop("content-length", None)
+            return Response(content=content, status_code=status, headers=out)
+
+        content_type = out.get("content-type")
+        if http_request.method == "HEAD":
+            response.close()
+            return Response(status_code=status, headers=out, media_type=content_type)
+
+        if "range" not in {key.lower() for key in http_request.headers} and is_manifest(
+            target.url, content_type
+        ):
+            text = response.read(MAX_BUFFERED_BYTES).decode("utf-8", errors="replace")
+            response.close()
+            rewritten = rewrite_manifest(text, target.url)
+            out.pop("content-length", None)
+            return Response(
+                content=rewritten.encode("utf-8"),
+                status_code=status,
+                headers=out,
+                media_type=MANIFEST_CONTENT_TYPE,
+            )
+        return StreamingResponse(
+            stream_from(response),
+            status_code=status,
+            headers=out,
+            media_type=content_type,
+        )
 
     # -- stats --------------------------------------------------------------
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 from krstream import __version__
 
@@ -24,6 +25,10 @@ PLACEHOLDER_PREFIXES = ("replace-with", "changeme", "change-me", "your-", "<")
 DEFAULT_USER_AGENT = f"krstream/{__version__} (+https://github.com/blastbeng/krstream)"
 
 MIN_POLL_INTERVAL_MINUTES = 10
+
+# A proxy for media traffic only, when the source's media host refuses our network. Standard proxy
+# URLs are http(s); a SOCKS proxy would need a dependency, so this release speaks http(s) only.
+MEDIA_PROXY_SCHEMES = ("http", "https")
 
 
 class ConfigError(RuntimeError):
@@ -81,6 +86,42 @@ def _token(raw: str) -> str:
     return value
 
 
+def _optional_text(env: Mapping[str, str], key: str) -> str | None:
+    """An optional setting: an empty value means "not set", it is never an error."""
+    raw = env.get(key, "").strip()
+    return raw or None
+
+
+def _proxy_url(raw: str, key: str) -> str:
+    """A proxy is an address, not a path: scheme plus host plus optional port, nothing else."""
+    value = raw.strip().rstrip("/")
+    if value.lower().startswith(PLACEHOLDER_PREFIXES):
+        raise ConfigError(f"{key} still carries the example placeholder")
+    parts = urlsplit(value)
+    if parts.scheme.lower() not in MEDIA_PROXY_SCHEMES:
+        allowed = ", ".join(MEDIA_PROXY_SCHEMES)
+        raise ConfigError(f"{key} must be an {allowed} proxy URL, got the scheme {parts.scheme!r}")
+    if not parts.netloc:
+        raise ConfigError(f"{key} must name a host, got {value!r}")
+    return value
+
+
+def _proxy_sources(raw: str | None, adapters: tuple[str, ...]) -> tuple[str, ...]:
+    """Which lanes' media goes through the proxy. Only lanes that are actually enabled count."""
+    if not raw:
+        return ()
+    names = tuple(part.strip() for part in raw.split(",") if part.strip())
+    if not names:
+        raise ConfigError("KRSTREAM_MEDIA_PROXY_SOURCES is set but names no adapter")
+    unknown = [name for name in names if name not in adapters]
+    if unknown:
+        enabled = ", ".join(adapters)
+        raise ConfigError(
+            f"KRSTREAM_MEDIA_PROXY_SOURCES names {', '.join(unknown)}; enabled: {enabled}"
+        )
+    return names
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     api_token: str
@@ -97,6 +138,8 @@ class Settings:
     breaker_reset_seconds: int = 60
     user_agent: str = DEFAULT_USER_AGENT
     base_urls: dict[str, str] = field(default_factory=dict)
+    media_proxy_url: str | None = None
+    media_proxy_sources: tuple[str, ...] = ()
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -135,4 +178,12 @@ class Settings:
             ),
             user_agent=_text(source, "KRSTREAM_USER_AGENT", DEFAULT_USER_AGENT),
             base_urls=base_urls,
+            media_proxy_url=(
+                _proxy_url(proxy, "KRSTREAM_MEDIA_PROXY_URL")
+                if (proxy := _optional_text(source, "KRSTREAM_MEDIA_PROXY_URL"))
+                else None
+            ),
+            media_proxy_sources=_proxy_sources(
+                _optional_text(source, "KRSTREAM_MEDIA_PROXY_SOURCES"), adapters
+            ),
         )
