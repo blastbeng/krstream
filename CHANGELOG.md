@@ -9,6 +9,47 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-30
+
+Roadmap step 7: search, the "new" feed cursor, and the strings in three languages. The novelty feed now
+follows what the source published, not what the poller happened to notice first.
+
+### Changed
+
+- `backend/krstream/db.py`: `list_new()` checks the cursor against the publish time the parser reads from
+  the source, and sorts by it, so the feed starts with what the source itself calls new. `first_seen_at`
+  stays the discovery record it was. An item whose publish time the parser could not read is stored but
+  stays out of the feed; the menus that can show it — categories, series, search — still do.
+- The version is 0.7.0 for the backend, the add-on and the zip, so a release carries one number; the tests
+  that assert it now read it from the package instead of repeating it.
+
+### Added
+
+- `addon/tests/test_package.py`: two offline guards — the add-on strings exist in en/ko/it with the same
+  `msgctxt` set in all three, English as the source language, Korean and Italian fully translated, most
+  Korean strings carrying Hangul; and every English docs page has Korean and Italian twins with a language
+  switcher.
+- `docs/en/spike-primary-source.md` (+ `docs/ko/`, `docs/it/`): the search probes in a table and the
+  headless-browser evidence — the source answers a text query only to a browser, so `/v1/search` answers
+  from the stored catalogue that live polling fills.
+- The same wording in the READMEs and in the docs (en/ko/it): what the novelty feed compares against, and
+  why search is served from the catalogue.
+
+### Verified
+
+- Offline: `ruff check`, `ruff format --check`, the secret scan (111 files) and both suites — 77 backend
+  tests, 36 add-on tests, no socket opened; `mkdocs build --strict` is clean.
+- On the real Docker host: `scripts/deploy.sh` run twice leaves the same state — 660 items, 296 series,
+  migrations "already up to date", no duplicates, no manual step. `/v1/health` is green, breaker closed,
+  the poll loop running.
+- On the real box, through the API: a cursor 24 h ago answers 44 items, the newest published 17 h ago, no
+  paid plan; the default week cursor answers 200, ordered by publish time; a cursor set to today answers
+  0; Korean input in `/v1/search` (`테이블`) still answers 12 items.
+- On the real Kodi 21 box, through the installed 0.7.0 zip over JSON-RPC: the menu labels are Italian while
+  the UI is Italian and Korean after switching the UI to Korean, both read from the add-on's own strings;
+  the new feed lists items on a first visit and answers empty on the second, because the cursor the add-on
+  wrote is now; Korean titles render through the add-on.
+
 ## [0.6.0] - 2026-11-30
 
 Roadmap step 6: playback. A click in the add-on now reaches the player. A direct stream is handed over

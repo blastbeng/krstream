@@ -9,6 +9,50 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-30
+
+Passo 7 della roadmap: la ricerca, il cursore del feed delle novità e le stringhe in tre lingue. Il feed
+delle novità ora segue ciò che la sorgente ha pubblicato, non ciò che il poller ha notato per primo.
+
+### Modificato
+
+- `backend/krstream/db.py`: `list_new()` confronta il cursore con l'ora di pubblicazione che il parser legge
+  dalla sorgente e ordina per quella, così il feed comincia con ciò che la sorgente stessa chiama nuovo.
+  `first_seen_at` resta il registro della scoperta com'era. Un elemento la cui ora di pubblicazione il
+  parser non riusciva a leggere viene salvato ma resta fuori dal feed; i menu che possono mostrarlo —
+  categorie, serie, ricerca — lo mostrano comunque.
+- La versione è 0.7.0 per backend, add-on e zip, così un rilascio porta un solo numero; i test che la
+  asseriscono ora la leggono dal pacchetto invece di ripeterla.
+
+### Aggiunto
+
+- `addon/tests/test_package.py`: due controlli offline — le stringhe dell'add-on esistono in en/ko/it con lo
+  stesso insieme di `msgctxt` in tutti e tre, l'inglese come lingua sorgente, coreano e italiano tradotti
+  del tutto, la maggior parte delle stringhe coreane con Hangul; e ogni pagina di documentazione inglese
+  ha le gemelle coreana e italiana con il selettore di lingua.
+- `docs/en/spike-primary-source.md` (+ `docs/ko/`, `docs/it/`): le prove sulla ricerca in una tabella e
+  l'evidenza del browser headless — la sorgente risponde a una query di testo solo a un browser, quindi
+  `/v1/search` risponde dal catalogo memorizzato, che è il polling in esecuzione a riempire.
+- La stessa formulazione nei README e nella documentazione (en/ko/it): con cosa confronta il feed delle
+  novità e perché la ricerca risponde dal catalogo.
+
+### Verificato
+
+- Offline: `ruff check`, `ruff format --check`, la scansione dei segreti (111 file) e entrambe le suite —
+  77 test backend, 36 test add-on, nessun socket aperto; `mkdocs build --strict` è pulito.
+- Sul vero host Docker: `scripts/deploy.sh` eseguito due volte lascia lo stesso stato — 660 elementi,
+  296 serie, migrazioni "already up to date", nessun duplicato, nessun passaggio manuale. `/v1/health` è
+  verde, il contatore è chiuso, il ciclo di polling gira.
+- Sulla vera macchina, attraverso l'API: un cursore di 24 h fa risponde 44 elementi, l'ultimo pubblicato
+  17 h fa, senza piano a pagamento; il cursore di default di una settimana risponde 200, ordinati per ora di
+  pubblicazione; un cursore messo a oggi risponde 0; l'input coreano in `/v1/search` (`테이블`) risponde
+  ancora 12 elementi.
+- Sul vero Kodi 21, attraverso lo zip 0.7.0 installato via JSON-RPC: le etichette del menu sono italiane fin
+  che l'interfaccia è italiana e coreane dopo aver portato l'interfaccia in coreano, entrambe lette dalle
+  stringhe dell'add-on stesso; il feed delle novità elenca gli elementi alla prima visita e risponde vuoto
+  alla seconda, perché il cursore che l'add-on ha scritto è adesso; i titoli coreani si vedono attraverso
+  l'add-on.
+
 ## [0.6.0] - 2026-11-30
 
 Passo 6 della roadmap: la riproduzione. Un clic nell'add-on ora arriva al player. Un flusso diretto viene
