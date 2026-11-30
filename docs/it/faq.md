@@ -36,9 +36,13 @@ In un file SQLite dentro il volume del container. Riavviare lo stack li conserva
 Tutto si può ricostruire con un nuovo polling, perché le sorgenti sono la fonte di verità.
 
 **Come funziona "novità dall'ultima visita"?**
-Il backend salva `first_seen_at` la prima volta che vede un elemento e non lo cambia mai. L'add-on invia
-l'istante della visita precedente e `/v1/new?since=` restituisce ciò che è comparso dopo. Anche le date di
-pubblicazione della sorgente vengono salvate, ma non sono ciò su cui si basa il feed.
+L'add-on invia l'istante della visita precedente e `/v1/new?since=` riporta gli elementi la cui ora di
+pubblicazione — il segno della sorgente stessa, letto da "4 시간 전", "ieri", "proprio ora" — è
+successiva, dal più recente. Anche l'istante in cui abbiamo visto un elemento per la prima volta viene
+salvato (`first_seen_at`), come registro di quando il database ne ha avuto notizia, ma non è più il
+cursore: a un primo polling ogni elemento sarebbe "appena visto", e una clip pubblicata sei anni fa
+verrebbe riferita come una novità. Un elemento di cui non si riesce a leggere l'ora di pubblicazione
+viene salvato e resta fuori dal feed, che preferisce non indovinare.
 
 **Perché non usare Sonarr, Radarr o TMDb qui?**
 Sono strumenti di automazione della libreria, e TMDb è debole sui titoli coreani. krstream è un front end

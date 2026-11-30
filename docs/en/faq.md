@@ -36,9 +36,12 @@ In one SQLite file inside the container volume. Restarting the stack keeps it; r
 does not. Everything can be rebuilt by polling again, because the sources are the source of truth.
 
 **How does "new since last visit" work?**
-The backend stores `first_seen_at` the first time it sees an item, and never changes it. The add-on
-sends the timestamp of your previous visit, and `/v1/new?since=` returns what appeared after it.
-Source publication dates are kept too, but they are not what the feed relies on.
+The add-on sends the timestamp of your previous visit, and `/v1/new?since=` reports the items whose
+publication time — the source's own stamp, parsed from "4 시간 전", "yesterday", "just now" — is after
+it, newest first. The time we first saw an item is stored too (`first_seen_at`), as a record of when
+the database learnt about it, but it is no longer the cursor: on a first poll every item is "just
+seen", and a clip the source published six years ago would be reported as news. An item with no
+readable publication time is stored and stays out of the feed, which prefers not to guess.
 
 **Why not use Sonarr, Radarr or TMDb here?**
 Those are library automation tools, and TMDb is weak on Korean titles. krstream is a streaming front

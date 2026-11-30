@@ -76,10 +76,23 @@ def test_first_seen_at_is_written_once(conn, parsed_items) -> None:
 
 
 def test_new_feed_only_reports_what_arrived_after_the_cursor(conn, parsed_items) -> None:
+    """The cursor is checked against the source's publish time, not against the poll time."""
     upsert_items(conn, parsed_items, now=NOW)
-    assert len(list_new(conn, NOW - timedelta(minutes=1))) == 180
-    assert list_new(conn, NOW + timedelta(minutes=1)) == []
+    # the fixture's newest card is stamped "4 시간 전", so a one-minute-old cursor is news to none
+    assert list_new(conn, NOW - timedelta(minutes=1)) == []
+    hours = list_new(conn, NOW - timedelta(hours=5))
+    assert [row["published_hint"] for row in hours] == ["4 시간 전"]
+    week = list_new(conn, NOW - timedelta(days=7))
+    assert len(week) == 39  # the week's worth of cards; a month ago is not news
+    assert [row["published_hint"] for row in week[:3]] == ["4 시간 전", "5 시간 전", "6 시간 전"]
+    assert all(row["published_at"] > (NOW - timedelta(days=7)).isoformat() for row in week)
+    assert week[-1]["published_hint"] == "6 일 전"
+    month = list_new(conn, NOW - timedelta(days=30))
+    assert len(month) == 149  # the month adds the four-week cards, not the month-old ones
+    assert month[-1]["published_hint"] == "4 주 전"
 
+    # a card stamped "right now" at the next poll is what the feed is for — it is news to a
+    # cursor left at the previous visit, and to nothing earlier than that
     fresh = replace(
         parsed_items[0],
         source_id="a999999",
@@ -87,12 +100,33 @@ def test_new_feed_only_reports_what_arrived_after_the_cursor(conn, parsed_items)
         series_title="새 드라마",
         episode_no=1,
         episode_label="1",
+        published_hint="방금",
+        published_at=NOW + timedelta(minutes=12),
     )
     upsert_items(conn, [fresh], now=NOW + timedelta(minutes=12))
     feed = list_new(conn, NOW + timedelta(minutes=1))
     assert [row["source_id"] for row in feed] == ["a999999"]
+    assert feed[0]["published_hint"] == "방금"
     assert feed[0]["series_title"] == "새 드라마"
     assert feed[0]["category"] == "drama"
+    assert list_new(conn, NOW + timedelta(minutes=13)) == []
+
+
+def test_an_item_without_a_publish_time_is_not_news(conn, parsed_items) -> None:
+    """A first poll sees the whole grid at once; a card with no readable time stays out of the feed."""
+    upsert_items(conn, parsed_items, now=NOW)
+    old = replace(
+        parsed_items[0],
+        source_id="a777777",
+        published_at=None,
+        published_hint=None,
+        date_label=None,
+    )
+    upsert_items(conn, [old], now=NOW)
+    feed = list_new(conn, NOW - timedelta(days=30))
+    assert "a777777" not in [row["source_id"] for row in feed]
+    assert len(feed) == 149  # the cards the source stamps within a month; a month old is not news
+    assert find_item(conn, "primary", "a777777") is not None
 
 
 def test_changed_metadata_updates_without_touching_first_seen(conn, parsed_items) -> None:

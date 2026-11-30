@@ -90,7 +90,7 @@ Tutte le risposte sono JSON. Ogni richiesta richiede il token, tranne l'health.
 | `GET` | `/v1/categories` | Categorie raggruppate per adapter. |
 | `GET` | `/v1/series?category=&source=` | Elenco serie, con filtri. |
 | `GET` | `/v1/series/{id}/episodes` | Episodi di una serie, dal più recente. |
-| `GET` | `/v1/new?since=<iso>&source=` | Feed novità: tutto ciò che ha `first_seen_at` dopo `since`. |
+| `GET` | `/v1/new?since=<iso>&source=` | Feed novità: gli elementi pubblicati dalla sorgente dopo `since`, dal più recente. |
 | `GET` | `/v1/search?q=` | Ricerca testuale sui titoli, input coreano accettato. |
 | `POST` | `/v1/resolve` | `{source, id}` → `{url, headers{}, expires_at, is_direct, drm, subtitles[]}`. |
 | `GET` | `/v1/stats` | Conteggi per adapter, dimensione del database, durata degli ultimi polling. |
@@ -101,7 +101,11 @@ riproduzione successiva. Una sorgente che non riesce a rispondere dà `502`; un 
 quell'host dà `503` con `Retry-After`, mai una supposizione e mai un URL vecchio. `/v1/new` senza
 `since` restituisce gli ultimi sette giorni, così la prima esecuzione è utile invece che vuota.
 `/v1/search` interroga il catalogo salvato e, quando un adapter lo supporta, anche la sorgente live;
-in questa release `primary` è solo catalogo.
+in questa release `primary` è solo catalogo. Lo è perché la sorgente, senza un browser, non risponde
+proprio a una query di testo: il modulo di ricerca posta alla homepage, che rende una griglia vuota, e
+nessun endpoint JSON è aperto (il [rapporto dello spike](spike-primary-source.md) documenta i sondaggi).
+Il catalogo salvato è ciò che il polling live riempie, quindi un risultato di ricerca è vecchio al più
+di un ciclo di polling.
 
 `/v1/health` risponde `200` con `status: "ok"` o `status: "degraded"`. Degraded significa che almeno un
 adapter abilitato ha un `last_error` oscurato o un breaker aperto; il processo continua a servire le

@@ -135,6 +135,40 @@ Esistono due token, ed entrambi sono irrilevanti per la riproduzione:
 
 Quindi non c'è capability da rinnovare né scadenza da anticipare.
 
+## La ricerca, verificata allo stesso modo (passo 7 della roadmap)
+
+La domanda a cui un servizio in esecuzione deve rispondere è se una query di testo possa essere
+risolta con una richiesta senza browser. Non può. Il modulo che la pagina pubblica invia
+`search=<query>` alla radice del sito; il server risponde a quella richiesta con una pagina la cui
+griglia è vuota, e la griglia di quella pagina è riempita dal JavaScript, non dalla renderizzazione.
+Ogni indirizzo che avrebbe potuto rispondere è stato sondato:
+
+| Richiesta | Risultato anonimo | Restituisce risultati? |
+| --- | --- | --- |
+| `GET /?search=<query>` (il target del modulo, input coreano) | 200, la pagina scheletro, nessun card nell'HTML | no |
+| `GET /search/<query>` | 404 con lo stile del sito | no |
+| `GET /index.php?op=search&qa=<query>` | 200, la stessa pagina scheletro | no |
+| `GET /opensearch.php` | 404 con lo stile del sito | no |
+| `GET /api.php?op=search&qa=<query>&pn=1` | 404 con lo stile del sito | no |
+| `GET /ajax/plugin_agalleryYouPHPtube.php` | 404 con lo stile del sito | no |
+
+Il confronto con il browser chiude la questione. Un browser headless è stato puntato sull'URL di
+ricerca con una query in coreano: l'evento analitico `view_search_results` parte con il termine, quindi
+il server la query l'ha ricevuta, ma la griglia resta vuota e nessuna richiesta di risultati viene mai
+fatta — le uniche richieste della pagina sono asset, pubblicità e analisi.
+
+Le conseguenze, enunciate una volta qui e riportate nella documentazione per gli utenti:
+
+- una query di testo non ha alcuna richiesta senza browser su questa sorgente, quindi `/v1/search`
+  risponde dal catalogo salvato, che è ciò che il polling live riempie; `Adapter.search` per `primary`
+  resta non implementato;
+- il feed novità è ancorato all'ora di pubblicazione impressa dalla sorgente (in coreano `4 시간 전` =
+  quattro ore fa, `어제` = ieri, `방금` = proprio ora), non a `first_seen_at`: un primo polling vede
+  l'intera griglia in un colpo solo, e
+  una clip di sei anni seduta sulla prima riga di una categoria non è una novità;
+- non serviva un nuovo fixture: le forme che i test analizzano sono già nelle pagine lista, video e
+  player committate, e la CI resta offline.
+
 ## Punti di decisione prima del passo 3
 
 1. **La corsia di riproduzione della sorgente primaria è bloccata al CDN.** L'adapter può

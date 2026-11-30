@@ -27,6 +27,9 @@ fixture sanificate. In breve:
   XHR delle sorgenti e non c'è un passo di login.
 - L'URL del media non porta firma, query string né scadenza, quindi sul backend non c'è nulla da tenere
   in vita.
+- Una query di testo non ha alcuna richiesta senza browser: il modulo di ricerca posta a una homepage
+  che non rende nulla e nessun endpoint JSON è aperto, quindi la ricerca risponde dal catalogo salvato,
+  che è ciò che il polling riempie.
 - L'host dello stream rifiuta ogni richiesta sotto il suo percorso media dalla nostra rete: client
   semplice e browser reale allo stesso modo. La parte elenco funziona, la riproduzione da questa rete no.
 

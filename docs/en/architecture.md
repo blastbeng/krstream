@@ -104,10 +104,13 @@ Three tables, additive migrations only, applied in file-name order from
 | `adapters` | `name`, `enabled`, `last_poll_at`, `last_ok_at`, `last_error`, `breaker_state` |
 
 Uniqueness is `(source, source_id)` on both tables, so a repeated poll is an upsert and cannot
-duplicate rows. `first_seen_at` is written once and never updated: it is what makes
-`/v1/new?since=` meaningful, even when the source itself does not publish a date. The source
-publishes relative times ("4 시간 전"), which are stored next to the absolute value we derived from
-them, so a parsing change is visible instead of silent.
+duplicate rows. `first_seen_at` is written once and never updated: it is the discovery record, and it
+is no longer what the novelty cursor is checked against — the cursor is compared with the derived
+publish time, because a first poll sees a whole grid at once and a six-year-old clip that happens to
+sit on a category's top row is not news. The source publishes relative times ("4 시간 전"), which are
+stored next to the absolute value we derived from them, so a parsing change is visible instead of
+silent. An item whose publish time cannot be read is kept in the database and stays out of the feed:
+the feed would rather say nothing than guess.
 
 ## Politeness
 

@@ -60,8 +60,8 @@ flowchart LR
 - **One container, one SQLite file.** No Redis, no object storage, no web UI.
 - **Sources are adapters.** One module each, live at runtime; a source that changes shape fails
   loudly instead of serving a stale hand-made file.
-- **The novelty feed is the point.** `/v1/new?since=` returns what appeared since your last visit,
-  based on `first_seen_at`, not on what a source happens to publish.
+- **The novelty feed is the point.** `/v1/new?since=` reports what the source published since your
+  last visit, newest first — the source's own stamp, not the moment our poll happened to notice.
 - **Resolve at click time.** A playable URL is produced when you press play, never baked at build.
 - **DRM stays in Kodi.** The backend hands over a manifest and a license URL and nothing else.
 

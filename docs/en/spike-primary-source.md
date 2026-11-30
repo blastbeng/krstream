@@ -129,6 +129,38 @@ Two tokens do exist, and both are red herrings for playback:
 
 So there is no capability to refresh and no expiry to race.
 
+## Search, checked the same way (roadmap step 7)
+
+The question a running service has to answer is whether a text query can be resolved by one
+browser-free request. It cannot. The form the page ships submits `search=<query>` to the site root;
+the server answers that request with a page whose grid is empty, and the grid on that page is filled
+by JavaScript, not by the render. Every address that might answer was probed:
+
+| Request | Anonymous result | Returns results? |
+| --- | --- | --- |
+| `GET /?search=<query>` (the form's own target, Korean input) | 200, the shell page, no cards in the HTML | no |
+| `GET /search/<query>` | styled 404 | no |
+| `GET /index.php?op=search&qa=<query>` | 200, the same shell page | no |
+| `GET /opensearch.php` | styled 404 | no |
+| `GET /api.php?op=search&qa=<query>&pn=1` | styled 404 | no |
+| `GET /ajax/plugin_agalleryYouPHPtube.php` | styled 404 | no |
+
+The browser comparison settles it. A headless browser was pointed at the search URL with a Korean
+query: the analytics event `view_search_results` fires with the term, so the server did take the
+query, but the grid stays empty and no request for results is ever made — the only requests on the
+page are its assets, its ads and its analytics.
+
+Consequences, all three stated once here and mirrored in the user documentation:
+
+- a text query has no browser-free request on this source, so `/v1/search` answers from the stored
+  catalogue, which is what live polling fills; `Adapter.search` stays unimplemented for `primary`;
+- the novelty feed is anchored on the publish time the source stamps (Korean `4 시간 전` = four hours
+  ago, `어제` = yesterday, `방금` = just now), not
+  on `first_seen_at`: a first poll sees a whole grid at once, and a six-year-old clip sitting on a
+  category's top row is not news;
+- no new fixture was needed: the committed grid, video page and player page already carry the shapes
+  the tests parse, and CI stays offline.
+
 ## Decision points before step 3
 
 1. **Playback lane for the primary source is blocked at the CDN.** The adapter can deliver the

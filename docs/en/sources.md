@@ -26,6 +26,9 @@ sanitized fixtures. The short version:
   the player page, which renders the media URL itself. There is no source XHR and no login step.
 - The media URL carries no signature, no query string and no expiry, so nothing needs to be kept
   alive on the backend for it.
+- A text query has no browser-free request — the search form posts to a homepage shell that renders
+  nothing, and no JSON endpoint is open — so search answers from the stored catalogue, which is what
+  the polling fills.
 - The stream host refuses every request under its media path from our network — plain client and
   real browser alike. The listing lane works; playback from this network does not.
 

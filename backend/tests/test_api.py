@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from krstream import __version__
 from krstream.adapters.base import AdapterUnsupported
 from krstream.api import create_app
 from krstream.config import Settings
@@ -45,7 +46,7 @@ class StubAdapter:
                 episode_no=1,
                 episode_label="1",
                 published_hint="1 시간 전",
-                published_at=NOW - timedelta(hours=1),
+                published_at=NOW - timedelta(minutes=3),
             ),
             ContentItem(
                 source=self.name,
@@ -56,7 +57,7 @@ class StubAdapter:
                 page_path="/video/token-2",
                 data_target="token-2",
                 published_hint="어제",
-                published_at=NOW - timedelta(days=1),
+                published_at=NOW - timedelta(days=2),
             ),
         ]
 
@@ -106,7 +107,7 @@ def test_health_is_open_and_reports_adapter_state(client: TestClient) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["version"] == "0.6.0"
+    assert body["version"] == __version__
     assert body["items"] == 2
     assert body["adapters"][0]["name"] == "stub"
     assert body["adapters"][0]["breaker_state"] == "closed"
@@ -148,14 +149,18 @@ def test_unknown_series_is_a_404(client: TestClient) -> None:
 
 
 def test_new_feed_accepts_an_iso_cursor(client: TestClient) -> None:
+    # one item was published an hour ago, the other yesterday: a cursor five minutes ago
+    # keeps only the recent one, and the two order newest first.
     since = (NOW - timedelta(minutes=5)).isoformat()
     body = client.get("/v1/new", params={"since": since}, headers=auth()).json()
-    assert body["count"] == 2
+    assert body["since"] == since
+    assert [row["source_id"] for row in body["items"]] == ["v1"]
+    assert body["count"] == 1
 
     older = client.get(
         "/v1/new", params={"since": "2000-01-01T00:00:00+00:00"}, headers=auth()
     ).json()
-    assert older["count"] == 2
+    assert [row["source_id"] for row in older["items"]] == ["v1", "v2"]
 
 
 def test_new_feed_rejects_a_bad_cursor(client: TestClient) -> None:

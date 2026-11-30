@@ -267,7 +267,7 @@ NEW_FEED_SQL = """
            s.source_id AS series_id, s.title AS series_title, s.category
     FROM items AS i
     JOIN series AS s ON s.id = i.series_id
-    WHERE i.first_seen_at > ?
+    WHERE i.published_at IS NOT NULL AND i.published_at > ?
 """
 
 
@@ -278,13 +278,21 @@ def list_new(
     source: str | None = None,
     limit: int = 200,
 ) -> list[dict]:
-    """Items first seen after ``since``, newest first: the novelty feed."""
+    """Items the source published after ``since``, newest first: the novelty feed.
+
+    The cursor is checked against the source's own publish time, not against
+    ``first_seen_at``: a first poll sees the whole grid at once, and a six-year-old clip
+    that happens to sit on a category's top row is not news. An item whose publish time the
+    parser could not read is not news either — the feed says nothing about it, and the menu
+    that needs one (search, series, categories) still shows it. Timestamps are stored as
+    ISO-8601 UTC, so a lexicographic comparison is the chronological one.
+    """
     sql = NEW_FEED_SQL
     params: list[object] = [iso(since)]
     if source:
         sql += " AND i.source = ?"
         params.append(source)
-    sql += " ORDER BY i.first_seen_at DESC, i.id DESC LIMIT ?"
+    sql += " ORDER BY i.published_at DESC, i.id DESC LIMIT ?"
     params.append(limit)
     return [dict(row) for row in conn.execute(sql, params)]
 

@@ -85,7 +85,7 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `GET` | `/v1/categories` | 어댑터별 카테고리. |
 | `GET` | `/v1/series?category=&source=` | 시리즈 목록, 필터 지원. |
 | `GET` | `/v1/series/{id}/episodes` | 한 시리즈의 에피소드, 최신순. |
-| `GET` | `/v1/new?since=<iso>&source=` | 새 항목 피드: `first_seen_at`이 `since` 이후인 모든 항목. |
+| `GET` | `/v1/new?since=<iso>&source=` | 새 항목 피드: 소스가 `since` 이후에 공개한 항목, 최신순. |
 | `GET` | `/v1/search?q=` | 제목 검색. 한국어 입력 허용. |
 | `POST` | `/v1/resolve` | `{source, id}` → `{url, headers{}, expires_at, is_direct, drm, subtitles[]}`. |
 | `GET` | `/v1/stats` | 어댑터별 개수, 데이터베이스 크기, 마지막 폴링 소요 시간. |
@@ -95,7 +95,10 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 해당 호스트의 브레이커가 열려 있으면 `Retry-After`와 함께 `503`을 반환합니다. 추측도, 오래된 URL도
 내보내지 않습니다. `since` 없는 `/v1/new`는 최근 7일을 반환하므로 첫 실행이 비어 있지 않습니다.
 `/v1/search`는 저장된 카탈로그를 검색하고, 어댑터가 지원하면 실제 소스도 함께 검색합니다. 이번
-릴리스에서 `primary`는 카탈로그 검색만 지원합니다.
+릴리스에서 `primary`는 카탈로그 검색만 지원합니다. 소스는 텍스트 질의에 브라우저 없이는 아무것도
+대답하지 않기 때문입니다(검색창은 메인 페이지로 제출되고, 그 페이지는 빈 목록을 렌더링하며, 열린
+JSON 엔드포인트가 없습니다 — [스파이크 보고서](spike-primary-source.md)에 프로브가 기록되어 있습니다). 저장된 카탈로그는 라이브
+폴링이 채우는 것이므로 검색 결과는 늦어도 폴링 주기만큼 오래됩니다.
 
 `/v1/health`는 `200`과 함께 `status: "ok"` 또는 `status: "degraded"`를 반환합니다. degraded는 활성
 어댑터 중 하나에 가려진 `last_error`가 있거나 브레이커가 열려 있다는 뜻이며, 프로세스는 계속 읽기

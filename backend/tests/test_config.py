@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from krstream import __version__
 from krstream.config import ConfigError, Settings
 
 TOKEN = "x" * 24
@@ -18,7 +19,7 @@ def test_minimal_environment_produces_defaults() -> None:
     assert settings.adapters == ("primary",)
     assert settings.poll_interval_minutes == 12
     assert settings.base_urls == {"primary": "https://source.invalid"}
-    assert settings.user_agent.startswith("krstream/0.6.0 (+")
+    assert settings.user_agent.startswith(f"krstream/{__version__} (+")
 
 
 def test_token_is_required() -> None:

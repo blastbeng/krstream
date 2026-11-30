@@ -104,10 +104,14 @@ registrate in `schema_migrations`:
 | `adapters` | `name`, `enabled`, `last_poll_at`, `last_ok_at`, `last_error`, `breaker_state` |
 
 L'unicità è `(source, source_id)` su entrambe le tabelle, quindi un polling ripetuto è un upsert e non
-può duplicare righe. `first_seen_at` viene scritto una volta e mai aggiornato: è ciò che rende
-significativo `/v1/new?since=`, anche quando la sorgente non pubblica date. La sorgente pubblica orari
+può duplicare righe. `first_seen_at` viene scritto una volta e mai aggiornato: è il record della
+scoperta, e non è più il campo a cui viene confrontato il cursore del feed novità, che ora guarda
+l'ora di pubblicazione derivata. Un primo polling vede l'intera griglia in un colpo solo, e una clip di
+sei anni che si trova sulla prima riga di una categoria non è una novità. La sorgente pubblica orari
 relativi ("4 시간 전"): li salviamo accanto al valore assoluto che ne ricaviamo, così un cambio nel
-parsing si vede invece di passare in silenzio.
+parsing si vede invece di passare in silenzio. Un elemento della cui ora di pubblicazione non si può
+leggere nulla resta nel database e resta fuori dal feed: il feed preferisce tacere piuttosto che
+indovinare.
 
 ## Cortesia verso le sorgenti
 

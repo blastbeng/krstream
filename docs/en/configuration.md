@@ -87,7 +87,7 @@ All responses are JSON. Every request needs the token.
 | `GET` | `/v1/categories` | Categories grouped by adapter. |
 | `GET` | `/v1/series?category=&source=` | Series list, filtered. |
 | `GET` | `/v1/series/{id}/episodes` | Episodes of one series, newest first. |
-| `GET` | `/v1/new?since=<iso>&source=` | The novelty feed: everything with `first_seen_at` after `since`. |
+| `GET` | `/v1/new?since=<iso>&source=` | The novelty feed: items the source published after `since`, newest first. |
 | `GET` | `/v1/search?q=` | Text search over titles, Korean input accepted. |
 | `POST` | `/v1/resolve` | `{source, id}` → `{url, headers{}, expires_at, is_direct, drm, subtitles[]}`. |
 | `GET` | `/v1/stats` | Counts per adapter, database size, last poll durations. |
@@ -98,7 +98,11 @@ next time you press play. A source that cannot answer is reported as `502`; a br
 for that host answers `503` with `Retry-After`, never a guess and never a stale URL.
 `/v1/new` without `since` returns the last seven days, so a first run is useful instead of empty.
 `/v1/search` queries the stored catalogue and, when an adapter supports it, the live source too;
-`primary` is catalogue-only in this release.
+`primary` is catalogue-only in this release. It is catalogue-only because the source answers a text
+query with nothing at all without a browser: its search form posts to the homepage, which renders an
+empty grid, and no JSON endpoint is open (the [spike report](spike-primary-source.md) documents the
+probes). The stored catalogue is what live polling fills, so a search result is one poll old at worst,
+never older than the polling interval you configured.
 
 `/v1/health` answers `200` with `status: "ok"` or `status: "degraded"`. Degraded means at least one
 enabled adapter has a redacted `last_error` or an open breaker; the process is still serving reads.

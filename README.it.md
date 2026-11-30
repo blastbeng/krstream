@@ -60,8 +60,9 @@ flowchart LR
 - **Un container, un file SQLite.** Niente Redis, niente object storage, niente interfaccia web.
 - **Le sorgenti sono adapter.** Un modulo ciascuna, attivi a runtime; una sorgente che cambia forma fallisce
   in modo visibile invece di servire un file fatto a mano e ormai vecchio.
-- **Il feed novità è il punto.** `/v1/new?since=` restituisce ciò che è comparso dopo la tua ultima visita,
-  in base a `first_seen_at`, non alle date che una sorgente pubblica per caso.
+- **Il feed novità è il punto.** `/v1/new?since=` riporta ciò che la sorgente ha pubblicato dopo la tua
+  ultima visita, dal più recente — il segno della sorgente stessa, non il momento in cui il nostro
+  polling lo ha notato.
 - **Resolve al click.** L'URL riproducibile nasce quando premi play, mai fissato alla build.
 - **Il DRM resta in Kodi.** Il backend consegna manifest e license URL e nulla più.
 

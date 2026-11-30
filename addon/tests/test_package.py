@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import re
 import zipfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+ADDON = REPO_ROOT / "addon" / "plugin.video.krstream"
+DOCS = REPO_ROOT / "docs"
 SCRIPT = REPO_ROOT / "scripts" / "build_addon.py"
 ADDON_ID = "plugin.video.krstream"
 
@@ -39,3 +42,44 @@ def test_build_is_deterministic(tmp_path):
     digest_one = hashlib.sha256(first.read_bytes()).hexdigest()
     second = builder.build(tmp_path)
     assert hashlib.sha256(second.read_bytes()).hexdigest() == digest_one
+
+
+def parse_po(path: Path) -> dict[str, tuple[str, str]]:
+    """Return {msgctxt: (msgid, msgstr)} from a Kodi strings.po file."""
+    text = path.read_text(encoding="utf-8")
+    blocks = re.findall(
+        r'msgctxt "(#\d+)"\s*\nmsgid "(.*?)"\s*\nmsgstr "(.*?)"(?=\s*\n\s*\n|\s*\Z)', text, re.S
+    )
+    return {context: (msgid, msgstr) for context, msgid, msgstr in blocks}
+
+
+def test_strings_exist_in_en_ko_it():
+    english = parse_po(ADDON / "resources/language/resource.language.en_gb/strings.po")
+    korean = parse_po(ADDON / "resources/language/resource.language.ko_kr/strings.po")
+    italian = parse_po(ADDON / "resources/language/resource.language.it_it/strings.po")
+    assert len(english) >= 30
+    assert set(english) == set(korean) == set(italian)
+    assert all(context.startswith("#3") for context in english)  # add-on strings, not Kodi's
+    # en_gb is the source language: its msgstr stays empty and the msgid is the label.
+    assert all(msgstr == "" for _, msgstr in english.values())
+    assert all(msgstr for _, msgstr in korean.values())
+    assert all(msgstr for _, msgstr in italian.values())
+    for context in english:
+        assert korean[context][0] == english[context][0]  # translations match their source line
+        assert italian[context][0] == english[context][0]
+    assert (
+        sum(1 for _, msgstr in korean.values() if any("가" <= c <= "힣" for c in msgstr))
+        > len(english) // 2
+    )  # the Korean file really reads in Korean
+
+
+def test_docs_are_trilingual_and_offer_the_switcher():
+    for page in sorted((DOCS / "en").glob("*.md")):
+        for language in ("ko", "it"):
+            twin = (DOCS / language) / page.name
+            assert twin.is_file(), f"{twin} is missing"
+            for path in (page, twin):
+                text = path.read_text(encoding="utf-8")
+                assert "Language:" in text, path
+                for marker in ("[English]", "[한국어]", "[Italiano]"):
+                    assert marker in text, f"{path} lost the {marker} link"
