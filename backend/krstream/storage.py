@@ -107,3 +107,53 @@ class Storage:
     def stats(self) -> dict:
         with self._lock:
             return db.stats(self._conn)
+
+    # -- the proxy pool -----------------------------------------------------
+
+    def list_proxies(self) -> list[dict]:
+        with self._lock:
+            return db.list_proxies(self._conn)
+
+    def list_proxy_hosts(self) -> list[dict]:
+        with self._lock:
+            return db.list_proxy_hosts(self._conn)
+
+    def save_proxies(self, rows) -> None:
+        with self._lock:
+            db.save_proxies(self._conn, rows)
+
+    def save_proxy_host(self, row) -> None:
+        with self._lock:
+            db.save_proxy_host(self._conn, row)
+
+    def delete_proxies(self, addresses) -> None:
+        with self._lock:
+            db.delete_proxies(self._conn, list(addresses))
+
+    def list_blacklist(self) -> list[dict]:
+        with self._lock:
+            return db.list_blacklist(self._conn)
+
+    def save_blacklist(self, rows) -> None:
+        with self._lock:
+            db.save_blacklist(self._conn, rows)
+
+    def delete_blacklist(self, addresses) -> None:
+        with self._lock:
+            db.delete_blacklist(self._conn, list(addresses))
+
+    def record_discovery(
+        self,
+        *,
+        found: int,
+        added: int,
+        ok: bool,
+        error: str | None = None,
+        at: datetime | None = None,
+    ) -> None:
+        with self._lock:
+            db.record_discovery(self._conn, found=found, added=added, ok=ok, error=error, at=at)
+
+    def discovery(self) -> dict | None:
+        with self._lock:
+            return db.discovery(self._conn)

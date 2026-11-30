@@ -210,10 +210,12 @@ class MediaProxy:
         timeout_seconds: int = 20,
         transport: RawTransport | None = None,
         remembered_hosts: int = 32,
+        router: object | None = None,
     ) -> None:
         self.proxy_url = proxy_url
         self.user_agent = user_agent
         self.timeout_seconds = timeout_seconds
+        self.router = router
         self._transport = transport or _default_transport(proxy_url)
         self._limit = max(1, remembered_hosts)
         self._headers: OrderedDict[str, dict[str, str]] = OrderedDict()
@@ -221,8 +223,10 @@ class MediaProxy:
 
     @property
     def enabled(self) -> bool:
-        """Whether media traffic is configured to leave through a proxy."""
-        return bool(self.proxy_url)
+        """Whether media traffic may leave through a proxy: the operator's, or the router's."""
+        if self.proxy_url:
+            return True
+        return bool(self.router is not None and getattr(self.router, "enabled", False))
 
     # -- bookkeeping --------------------------------------------------------
 
@@ -263,7 +267,14 @@ class MediaProxy:
         return headers
 
     def open(self, url: str, headers: Mapping[str, str]) -> MediaResponse:
-        """One media request, answered as an open body so a video can be streamed through."""
+        """One media request, answered as an open body so a video can be streamed through.
+
+        With a router configured the request walks the route ladder (direct, static proxy, sticky
+        route, pool) and the answer comes from whichever route carried it; without one it is the
+        single transport, as before.
+        """
+        if self.router is not None:
+            return self.router.fetch(url, dict(headers))
         return self._transport(url, dict(headers), self.timeout_seconds)
 
 

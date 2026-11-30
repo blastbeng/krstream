@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -423,3 +423,158 @@ def episodes(conn: sqlite3.Connection, source: str, series_source_id: str) -> li
         (series_row["id"],),
     ).fetchall()
     return [dict(row) for row in rows]
+
+
+# -- the proxy pool ---------------------------------------------------------
+
+_PROXY_COLUMNS = (
+    "address",
+    "source",
+    "country",
+    "first_seen_at",
+    "last_seen_at",
+    "last_checked_at",
+    "last_ok_at",
+    "checks",
+    "successes",
+    "failures",
+    "consecutive_failures",
+    "latency_ms",
+    "banned_until",
+    "retired",
+)
+
+
+def list_proxies(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute("SELECT * FROM proxies").fetchall()
+    return [dict(row) for row in rows]
+
+
+def list_proxy_hosts(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute("SELECT * FROM proxy_hosts").fetchall()
+    return [dict(row) for row in rows]
+
+
+def save_proxies(conn: sqlite3.Connection, rows: Iterable[Mapping[str, object]]) -> None:
+    """Upsert whole proxy rows: the pool owns the state, this only writes it down."""
+    payload = [tuple(row.get(column) for column in _PROXY_COLUMNS) for row in rows]
+    if not payload:
+        return
+    columns = ", ".join(_PROXY_COLUMNS)
+    placeholders = ", ".join("?" for _ in _PROXY_COLUMNS)
+    updates = ", ".join(
+        f"{column} = excluded.{column}" for column in _PROXY_COLUMNS if column != "address"
+    )
+    with conn:
+        conn.executemany(
+            f"INSERT INTO proxies ({columns}) VALUES ({placeholders}) "
+            f"ON CONFLICT (address) DO UPDATE SET {updates}",
+            payload,
+        )
+
+
+def save_proxy_host(conn: sqlite3.Connection, row: Mapping[str, object]) -> None:
+    columns = (
+        "address",
+        "host",
+        "successes",
+        "failures",
+        "consecutive_failures",
+        "latency_ms",
+        "last_ok_at",
+        "banned_until",
+    )
+    with conn:
+        conn.execute(
+            f"INSERT INTO proxy_hosts ({', '.join(columns)}) "
+            f"VALUES ({', '.join('?' for _ in columns)}) "
+            "ON CONFLICT (address, host) DO UPDATE SET "
+            + ", ".join(
+                f"{column} = excluded.{column}"
+                for column in columns
+                if column not in ("address", "host")
+            ),
+            tuple(row.get(column) for column in columns),
+        )
+
+
+def delete_proxies(conn: sqlite3.Connection, addresses: Sequence[str]) -> None:
+    if not addresses:
+        return
+    marks = ", ".join("?" for _ in addresses)
+    with conn:
+        conn.execute(f"DELETE FROM proxies WHERE address IN ({marks})", tuple(addresses))
+        conn.execute(f"DELETE FROM proxy_hosts WHERE address IN ({marks})", tuple(addresses))
+
+
+def list_blacklist(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute("SELECT * FROM proxy_blacklist").fetchall()
+    return [dict(row) for row in rows]
+
+
+def save_blacklist(conn: sqlite3.Connection, rows: Iterable[Mapping[str, object]]) -> None:
+    """Write blacklist entries and their expiry.
+
+    An existing row keeps its original ``created_at`` and takes the new reason and expiry: the
+    entry was extended before it lapsed, and the moment the address first earned a blacklist is the
+    interesting one.
+    """
+    payload = [
+        (
+            str(row["address"]),
+            str(row.get("reason") or "blacklisted"),
+            str(row["created_at"]),
+            str(row["expires_at"]) if row.get("expires_at") else None,
+        )
+        for row in rows
+    ]
+    if not payload:
+        return
+    with conn:
+        conn.executemany(
+            "INSERT INTO proxy_blacklist (address, reason, created_at, expires_at) "
+            "VALUES (?, ?, ?, ?) "
+            "ON CONFLICT (address) DO UPDATE SET "
+            "reason = excluded.reason, expires_at = excluded.expires_at",
+            payload,
+        )
+
+
+def delete_blacklist(conn: sqlite3.Connection, addresses: Sequence[str]) -> None:
+    """Lift a blacklist entry. Nothing calls this on a schedule; it is here for an operator who
+    wants a retired address given another chance, by hand, once."""
+    if not addresses:
+        return
+    marks = ", ".join("?" for _ in addresses)
+    with conn:
+        conn.execute(f"DELETE FROM proxy_blacklist WHERE address IN ({marks})", tuple(addresses))
+
+
+def record_discovery(
+    conn: sqlite3.Connection,
+    *,
+    found: int,
+    added: int,
+    ok: bool,
+    error: str | None = None,
+    at: datetime | None = None,
+) -> None:
+    with conn:
+        conn.execute(
+            """
+            INSERT INTO proxy_discovery (id, last_run_at, last_added, last_found, last_ok, last_error)
+            VALUES (1, ?, ?, ?, ?, ?)
+            ON CONFLICT (id) DO UPDATE SET
+                last_run_at = excluded.last_run_at,
+                last_added = excluded.last_added,
+                last_found = excluded.last_found,
+                last_ok = excluded.last_ok,
+                last_error = excluded.last_error
+            """,
+            (iso(at or utcnow()), added, found, 1 if ok else 0, error),
+        )
+
+
+def discovery(conn: sqlite3.Connection) -> dict | None:
+    row = conn.execute("SELECT * FROM proxy_discovery WHERE id = 1").fetchone()
+    return dict(row) if row is not None else None

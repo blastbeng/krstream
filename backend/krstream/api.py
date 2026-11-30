@@ -52,6 +52,12 @@ def _iso(moment: datetime) -> str:
     return moment.astimezone(UTC).replace(microsecond=0).isoformat()
 
 
+def _router_of(media_proxy: MediaProxy):
+    """The route ladder, when this service was booted with one."""
+    router = getattr(media_proxy, "router", None)
+    return router if router is not None else None
+
+
 def _content_item(row: Mapping[str, object]) -> ContentItem:
     """Rebuild the adapter's value object from the stored row, without trusting extra columns."""
     return ContentItem(
@@ -197,18 +203,28 @@ def create_app(
             )
         if not entries:
             degraded = True
-        return JSONResponse(
-            {
-                "status": "degraded" if degraded else "ok",
-                "service": "krstream",
-                "version": __version__,
-                "uptime_seconds": int(time.monotonic() - started),
-                "items": report["items"],
-                "series": report["series"],
-                "newest_first_seen": report["newest_first_seen"],
-                "adapters": entries,
+        payload = {
+            "status": "degraded" if degraded else "ok",
+            "service": "krstream",
+            "version": __version__,
+            "uptime_seconds": int(time.monotonic() - started),
+            "items": report["items"],
+            "series": report["series"],
+            "newest_first_seen": report["newest_first_seen"],
+            "adapters": entries,
+        }
+        router = _router_of(media_proxy)
+        if router is not None:
+            pool = router.stats()["pool"]
+            payload["media_router"] = {
+                "enabled": router.enabled,
+                "pool": pool["usable"],
+                "pool_size": pool["pool"],
+                "banned": pool["banned"],
+                "blacklisted": pool["blacklisted"],
+                "last_discovery_at": pool["last_discovery_at"],
             }
-        )
+        return JSONResponse(payload)
 
     # -- catalogue ----------------------------------------------------------
 
@@ -413,6 +429,10 @@ def create_app(
     def stats() -> dict:
         report = storage.stats()
         report["db_bytes"] = storage.size_bytes()
+        router = _router_of(media_proxy)
+        if router is not None:
+            hosts = tuple(sorted(router.pool.known_hosts()))[:20]
+            report["media_router"] = router.stats(hosts=hosts)
         report["polls"] = {
             name: {
                 "ok": result.ok,

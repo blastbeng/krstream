@@ -8,13 +8,16 @@ import pytest
 from krstream.adapters.primary import PrimaryAdapter
 from krstream.db import (
     connect,
+    delete_blacklist,
     ensure_adapter,
     episodes,
     find_item,
+    list_blacklist,
     list_new,
     list_series,
     migrate,
     record_poll,
+    save_blacklist,
     set_breaker,
     stats,
     upsert_items,
@@ -194,3 +197,39 @@ def test_database_survives_a_restart(tmp_path, parsed_items) -> None:
         assert find_item(second, "primary", parsed_items[0].source_id) is not None
     finally:
         second.close()
+
+
+def test_a_blacklist_entry_keeps_its_created_at_and_takes_a_new_expiry(conn) -> None:
+    created = NOW
+    first = NOW + timedelta(hours=24)
+    save_blacklist(
+        conn,
+        [
+            {
+                "address": "203.0.113.9:8080",
+                "reason": "never answered",
+                "created_at": created.isoformat(),
+                "expires_at": first.isoformat(),
+            }
+        ],
+    )
+    extended = first + timedelta(hours=24)
+    save_blacklist(
+        conn,
+        [
+            {
+                "address": "203.0.113.9:8080",
+                "reason": "no success in a window",
+                "created_at": (NOW + timedelta(hours=1)).isoformat(),
+                "expires_at": extended.isoformat(),
+            }
+        ],
+    )
+    rows = list_blacklist(conn)
+    assert len(rows) == 1
+    assert rows[0]["created_at"] == created.isoformat()
+    assert rows[0]["reason"] == "no success in a window"
+    assert rows[0]["expires_at"] == extended.isoformat()
+
+    delete_blacklist(conn, ["203.0.113.9:8080"])
+    assert list_blacklist(conn) == []

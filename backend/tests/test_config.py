@@ -131,3 +131,28 @@ def test_integer_variables_are_validated() -> None:
 def test_base_url_loses_its_trailing_slash() -> None:
     settings = Settings.from_env({**BASE, "KRSTREAM_PRIMARY_BASE_URL": "https://source.invalid/"})
     assert settings.base_urls["primary"] == "https://source.invalid"
+
+
+def test_the_operator_blacklist_takes_addresses_and_bare_hosts() -> None:
+    settings = Settings.from_env(
+        {
+            **BASE,
+            "KRSTREAM_PROXY_BLACKLIST": "203.0.113.9:8080, 203.0.113.7,203.0.113.9:8080",
+        }
+    )
+    assert settings.proxy_blacklist == ("203.0.113.9:8080", "203.0.113.7")
+    assert settings.proxy_blacklist_minutes == 24 * 60
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["proxy.example", "203.0.113.9:0", "203.0.113.9:99999", "203.0.113.9:port", "2001:db8::1"],
+)
+def test_a_blacklist_entry_that_is_not_an_address_fails_at_boot(value: str) -> None:
+    with pytest.raises(ConfigError, match="KRSTREAM_PROXY_BLACKLIST"):
+        Settings.from_env({**BASE, "KRSTREAM_PROXY_BLACKLIST": value})
+
+
+def test_a_blacklist_ttl_below_the_floor_is_rejected() -> None:
+    with pytest.raises(ConfigError, match="at least 30"):
+        Settings.from_env({**BASE, "KRSTREAM_PROXY_BLACKLIST_MINUTES": "5"})

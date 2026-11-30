@@ -7,6 +7,7 @@ nowhere.
 
 from __future__ import annotations
 
+import ipaddress
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -43,6 +44,35 @@ MIN_POLL_INTERVAL_MINUTES = 10
 # A proxy for media traffic only, when the source's media host refuses our network. Standard proxy
 # URLs are http(s); a SOCKS proxy would need a dependency, so this release speaks http(s) only.
 MEDIA_PROXY_SCHEMES = ("http", "https")
+
+# The media router: direct first, then the proxies, until one answers. "off" leaves every request
+# direct (and the operator's static proxy, when one is set, is still used).
+ROUTER_MODES = ("auto", "off")
+
+# Public, keyless lists the discovery cycle reads. They are the sources of the pool, not secrets:
+# no account, no token, one GET each per cycle. An operator can replace them wholesale.
+DEFAULT_PROXY_LISTS = (
+    "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt",
+    "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt",
+    "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=5000"
+    "&country=us&ssl=yes&anonymity=elite",
+    "https://www.proxy-list.download/api/v1/get?type=http&country=US",
+    "https://proxylist.geonode.com/api/proxy-list?limit=100&page=1&sort_by=lastChecked"
+    "&sort_type=desc&protocols=http&country=US",
+)
+
+# Addresses carry commas of their own (query strings), so the list is separated by semicolons.
+PROXY_LIST_SEPARATOR = ";"
+
+MIN_PROXY_DISCOVERY_MINUTES = 15
+
+# The regions the primary media edge answered during the spike. Only a hint: the router learns the
+# answering set per host from its own successes, and an operator can name a different set.
+DEFAULT_PROXY_COUNTRY_HINTS = ("US", "CA", "BR", "IN")
+
+# A neutral endpoint that answers with the caller's exit country (``loc=XX``). The service uses it to
+# learn where a proxy sits, never to fetch anything about the viewer.
+DEFAULT_PROXY_PROBE_URL = "https://www.cloudflare.com/cdn-cgi/trace"
 
 
 class ConfigError(RuntimeError):
@@ -121,12 +151,18 @@ def _proxy_url(raw: str, key: str) -> str:
 
 
 def _proxy_sources(raw: str | None, adapters: tuple[str, ...]) -> tuple[str, ...]:
-    """Which lanes' media goes through the proxy. Only lanes that are actually enabled count."""
+    """Which lanes' media is routed. Only lanes that are actually enabled count.
+
+    ``all`` means every enabled lane: the operator who wants the router to cover everything this
+    release can fetch says so once, and a lane added later is covered without editing the file.
+    """
     if not raw:
         return ()
     names = tuple(part.strip() for part in raw.split(",") if part.strip())
     if not names:
         raise ConfigError("KRSTREAM_MEDIA_PROXY_SOURCES is set but names no adapter")
+    if names == ("all",):
+        return tuple(adapters)
     unknown = [name for name in names if name not in adapters]
     if unknown:
         enabled = ", ".join(adapters)
@@ -134,6 +170,60 @@ def _proxy_sources(raw: str | None, adapters: tuple[str, ...]) -> tuple[str, ...
             f"KRSTREAM_MEDIA_PROXY_SOURCES names {', '.join(unknown)}; enabled: {enabled}"
         )
     return names
+
+
+def _https_urls(raw: str, key: str) -> tuple[str, ...]:
+    """A list of https addresses. Anything else is refused: a plain-http list is a rewrite waiting
+    to happen, and this service will not take its pool from one."""
+    values = tuple(part.strip() for part in raw.split(PROXY_LIST_SEPARATOR) if part.strip())
+    if not values:
+        raise ConfigError(f"{key} names no list")
+    for value in values:
+        parts = urlsplit(value)
+        if parts.scheme.lower() != "https" or not parts.netloc:
+            raise ConfigError(f"{key} must name https addresses, got {value!r}")
+    return values
+
+
+def _country_codes(raw: str) -> tuple[str, ...]:
+    codes = tuple(part.strip().upper() for part in raw.split(",") if part.strip())
+    for code in codes:
+        if len(code) != 2 or not code.isalpha():
+            raise ConfigError(f"country hints are two-letter codes, got {code!r}")
+    return codes
+
+
+def _proxy_blacklist(raw: str, key: str = "KRSTREAM_PROXY_BLACKLIST") -> tuple[str, ...]:
+    """Addresses the router must never use, written by an operator.
+
+    Two shapes, both IPv4: ``ip:port`` drops one proxy, a bare ``ip`` drops every port on that
+    host — one line instead of a range when a provider turns up with a hundred bad ports. Anything
+    that is not an address is refused here, because a typo in a blacklist is silent and expensive.
+    """
+    values: list[str] = []
+    for part in raw.split(","):
+        value = part.strip()
+        if not value:
+            continue
+        host, _, port = value.partition(":")
+        try:
+            parsed = ipaddress.ip_address(host)
+        except ValueError as error:
+            raise ConfigError(f"{key} takes ip or ip:port entries, got {value!r}") from error
+        if parsed.version != 4:
+            raise ConfigError(f"{key} takes IPv4 addresses, got {value!r}")
+        if port and not (port.isdigit() and 1 <= int(port) <= 65535):
+            raise ConfigError(f"{key} takes a port between 1 and 65535, got {value!r}")
+        if value not in values:
+            values.append(value)
+    return tuple(values)
+
+
+def _router_mode(raw: str) -> str:
+    value = raw.strip().lower()
+    if value not in ROUTER_MODES:
+        raise ConfigError(f"KRSTREAM_MEDIA_ROUTER must be one of {', '.join(ROUTER_MODES)}")
+    return value
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,6 +244,20 @@ class Settings:
     base_urls: dict[str, str] = field(default_factory=dict)
     media_proxy_url: str | None = None
     media_proxy_sources: tuple[str, ...] = ()
+    media_router: str = "auto"
+    proxy_discovery_minutes: int = 60
+    proxy_list_urls: tuple[str, ...] = DEFAULT_PROXY_LISTS
+    proxy_pool_max: int = 240
+    proxy_verify_batch: int = 120
+    proxy_probe_url: str = DEFAULT_PROXY_PROBE_URL
+    proxy_probe_timeout_seconds: int = 6
+    proxy_attempts: int = 8
+    proxy_route_deadline_seconds: int = 20
+    proxy_ban_failures: int = 4
+    proxy_ban_minutes: int = 180
+    proxy_country_hints: tuple[str, ...] = DEFAULT_PROXY_COUNTRY_HINTS
+    proxy_blacklist: tuple[str, ...] = ()
+    proxy_blacklist_minutes: int = 24 * 60
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -201,5 +305,45 @@ class Settings:
             ),
             media_proxy_sources=_proxy_sources(
                 _optional_text(source, "KRSTREAM_MEDIA_PROXY_SOURCES"), adapters
+            ),
+            media_router=_router_mode(_text(source, "KRSTREAM_MEDIA_ROUTER", "auto")),
+            proxy_discovery_minutes=_integer(
+                source,
+                "KRSTREAM_PROXY_DISCOVERY_INTERVAL_MINUTES",
+                60,
+                minimum=MIN_PROXY_DISCOVERY_MINUTES,
+            ),
+            proxy_list_urls=_https_urls(
+                _text(
+                    source,
+                    "KRSTREAM_PROXY_LIST_URLS",
+                    PROXY_LIST_SEPARATOR.join(DEFAULT_PROXY_LISTS),
+                ),
+                "KRSTREAM_PROXY_LIST_URLS",
+            ),
+            proxy_pool_max=_integer(source, "KRSTREAM_PROXY_POOL_MAX", 240, minimum=20),
+            proxy_verify_batch=_integer(
+                source, "KRSTREAM_PROXY_VERIFY_BATCH", 120, minimum=4, maximum=400
+            ),
+            proxy_probe_url=_text(source, "KRSTREAM_PROXY_PROBE_URL", DEFAULT_PROXY_PROBE_URL),
+            proxy_probe_timeout_seconds=_integer(
+                source, "KRSTREAM_PROXY_PROBE_TIMEOUT_SECONDS", 6, minimum=2, maximum=30
+            ),
+            proxy_attempts=_integer(source, "KRSTREAM_PROXY_ATTEMPTS", 8, minimum=1, maximum=20),
+            proxy_route_deadline_seconds=_integer(
+                source, "KRSTREAM_PROXY_ROUTE_DEADLINE_SECONDS", 20, minimum=5, maximum=90
+            ),
+            proxy_ban_failures=_integer(source, "KRSTREAM_PROXY_BAN_FAILURES", 4, minimum=2),
+            proxy_ban_minutes=_integer(source, "KRSTREAM_PROXY_BAN_MINUTES", 180, minimum=5),
+            proxy_country_hints=_country_codes(
+                _text(
+                    source,
+                    "KRSTREAM_PROXY_COUNTRY_HINTS",
+                    ",".join(DEFAULT_PROXY_COUNTRY_HINTS),
+                )
+            ),
+            proxy_blacklist=_proxy_blacklist(_text(source, "KRSTREAM_PROXY_BLACKLIST", "")),
+            proxy_blacklist_minutes=_integer(
+                source, "KRSTREAM_PROXY_BLACKLIST_MINUTES", 24 * 60, minimum=30
             ),
         )

@@ -12,7 +12,7 @@ import json
 import logging
 import re
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import uvicorn
@@ -22,8 +22,12 @@ from krstream import __version__, db
 from krstream.adapters import AdapterError, build_adapters
 from krstream.api import create_app
 from krstream.config import ConfigError, Settings
-from krstream.httpclient import HttpClient, make_fetcher, redact
+from krstream.httpclient import HONEST_HEADERS, HttpClient, make_fetcher, redact
+from krstream.mediaproxy import MediaProxy, _default_transport
 from krstream.poller import Poller, PollResult
+from krstream.proxypool import ProxyPool
+from krstream.proxyrouter import ProxyRouter
+from krstream.proxysources import ProxyDiscovery
 from krstream.storage import Storage
 
 LOGGER = logging.getLogger("krstream")
@@ -77,6 +81,71 @@ def build_runtime(settings: Settings) -> tuple[Storage, HttpClient, dict, Poller
     return storage, client, adapters, poller
 
 
+def _probe_via(proxy_url: str, url: str, timeout: int) -> tuple[int, str]:
+    """One request through one proxy, for the discovery cycle's checks. Raises on a dead proxy."""
+    transport = _default_transport(proxy_url)
+    response = transport(url, dict(HONEST_HEADERS), timeout)
+    try:
+        return response.status, response.read(4096).decode("utf-8", "replace")
+    finally:
+        response.close()
+
+
+def build_media_router(
+    settings: Settings, storage: Storage, client: HttpClient
+) -> tuple[MediaProxy, ProxyDiscovery | None]:
+    """The media passthrough, with the route ladder when an operator asked for it.
+
+    The router exists only when a lane is named in ``KRSTREAM_MEDIA_PROXY_SOURCES`` and the mode is
+    ``auto``: a router with nothing to route is a pool nobody asked for. The static proxy, when set,
+    keeps working as it did — it is simply the first proxy in the ladder.
+    """
+    pool: ProxyPool | None = None
+    router: ProxyRouter | None = None
+    discovery: ProxyDiscovery | None = None
+    if settings.media_router == "auto" and settings.media_proxy_sources:
+        pool = ProxyPool(
+            limit=settings.proxy_pool_max,
+            ban_failures=settings.proxy_ban_failures,
+            ban_minutes=settings.proxy_ban_minutes,
+            country_hints=settings.proxy_country_hints,
+            blacklist=settings.proxy_blacklist,
+            blacklist_minutes=settings.proxy_blacklist_minutes,
+            store=storage,
+        )
+        loaded = pool.load()
+        router = ProxyRouter(
+            pool,
+            static_proxy=settings.media_proxy_url,
+            attempts=settings.proxy_attempts,
+            direct_timeout_seconds=settings.request_timeout_seconds,
+            attempt_timeout_seconds=settings.proxy_probe_timeout_seconds,
+            deadline_seconds=settings.proxy_route_deadline_seconds,
+        )
+        discovery = ProxyDiscovery(
+            pool,
+            lists=settings.proxy_list_urls,
+            probe_url=settings.proxy_probe_url,
+            probe_timeout_seconds=settings.proxy_probe_timeout_seconds,
+            verify_batch=settings.proxy_verify_batch,
+            fetch=lambda url: client.get(url, cache_seconds=0),
+            probe=_probe_via,
+            store=storage,
+        )
+        LOGGER.info(
+            "media router: %s lane(s) routed, %s proxy(ies) remembered",
+            ", ".join(settings.media_proxy_sources),
+            loaded,
+        )
+    media_proxy = MediaProxy(
+        settings.media_proxy_url,
+        user_agent=settings.user_agent,
+        timeout_seconds=settings.request_timeout_seconds,
+        router=router,
+    )
+    return media_proxy, discovery
+
+
 def _report(results: list[PollResult]) -> int:
     for result in results:
         payload = {
@@ -106,6 +175,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="poll every enabled adapter once, print a JSON line per adapter and exit",
     )
+    parser.add_argument(
+        "--discover-once",
+        action="store_true",
+        help="run one proxy discovery cycle, print what it did and exit",
+    )
     parser.add_argument("--version", action="version", version=f"krstream {__version__}")
     args = parser.parse_args(argv)
 
@@ -127,11 +201,30 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     storage, client, adapters, poller = build_runtime(settings)
+    media_proxy, discovery = build_media_router(settings, storage, client)
     try:
         if args.poll_once:
             return _report(poller.poll_all())
+        if args.discover_once:
+            if discovery is None:
+                print("proxy discovery is not configured for this environment")
+                return 0
+            print(json.dumps(discovery.run(), ensure_ascii=False))
+            return 0
 
         scheduler = BackgroundScheduler(timezone="UTC")
+        if discovery is not None:
+            scheduler.add_job(
+                discovery.run,
+                "interval",
+                minutes=settings.proxy_discovery_minutes,
+                jitter=120,
+                next_run_time=datetime.now(UTC) + timedelta(seconds=45),
+                id="proxy-discovery",
+                max_instances=1,
+                coalesce=True,
+                misfire_grace_time=600,
+            )
         for name in sorted(adapters):
             if not adapters[name].enabled:
                 continue  # a parked lane is registered, it is not scheduled
@@ -154,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
             ", ".join(sorted(adapters)),
             settings.poll_interval_minutes,
         )
-        app = create_app(settings, storage, adapters, client, poller)
+        app = create_app(settings, storage, adapters, client, poller, media_proxy)
         try:
             uvicorn.run(
                 app,
