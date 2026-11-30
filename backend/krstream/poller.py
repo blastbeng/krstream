@@ -61,7 +61,8 @@ class Poller:
             return self._poll(adapter)
 
     def poll_all(self) -> list[PollResult]:
-        return [self.poll(name) for name in self.adapters]
+        # A parked adapter is in the registry and may be built on purpose; it is not polled.
+        return [self.poll(name) for name in self.adapters if self.adapters[name].enabled]
 
     # -- one adapter --------------------------------------------------------
 

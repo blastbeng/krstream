@@ -14,9 +14,23 @@ from urllib.parse import urlsplit
 
 from krstream import __version__
 
-# Adapters published by this release. Parked adapters are not listed: enabling one by name would
-# fail loudly instead of silently doing nothing.
-KNOWN_ADAPTERS = ("primary", "viki_api", "secondary")
+# Adapters this release can boot: the three live lanes, plus the parked kiwidisk stub, which is
+# listed because the registry has a module for it and boots it disabled. Naming it is an explicit
+# operator decision; nothing about it is polled by default.
+KNOWN_ADAPTERS = ("primary", "viki_api", "secondary", "kiwidisk")
+
+# The credential variables of the parked kiwidisk lane, named here because this module is the only
+# place that knows variable names. An empty value means "not set"; only the stub uses them, it reads
+# them, and it sends them nowhere.
+KIWIDISK_USERNAME_ENV = "KIWIDISK_USERNAME"
+KIWIDISK_PASSWORD_ENV = "KIWIDISK_PASSWORD"
+
+# Which variables belong to which adapter, so the one module that knows names also says who uses
+# them. The parked lane is the only one with user credentials: the Viki lane's client values are
+# public and built into its adapter.
+CREDENTIAL_ENV_VARS: dict[str, tuple[str, str]] = {
+    "kiwidisk": (KIWIDISK_USERNAME_ENV, KIWIDISK_PASSWORD_ENV)
+}
 
 # Values that must never reach the service: an operator who skipped the secrets step gets an error,
 # not a running service guarded by the example token.
@@ -152,6 +166,8 @@ class Settings:
             base_urls["viki_api"] = _text(source, "KRSTREAM_VIKI_BASE_URL").rstrip("/")
         if "secondary" in adapters:
             base_urls["secondary"] = _text(source, "KRSTREAM_SECONDARY_BASE_URL").rstrip("/")
+        if "kiwidisk" in adapters:
+            base_urls["kiwidisk"] = _text(source, "KRSTREAM_KIWIDISK_BASE_URL").rstrip("/")
         return cls(
             api_token=_token(_text(source, "KRSTREAM_API_TOKEN")),
             host=_text(source, "KRSTREAM_HOST", "0.0.0.0"),

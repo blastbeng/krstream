@@ -70,7 +70,9 @@ def build_runtime(settings: Settings) -> tuple[Storage, HttpClient, dict, Poller
         enabled=settings.adapters,
     )
     for name in adapters:
-        storage.ensure_adapter(name)
+        # A parked adapter is registered disabled: the registry's flag is the truth, so a lane that
+        # was named on purpose still reports itself as not running in /v1/health.
+        storage.ensure_adapter(name, enabled=adapters[name].enabled)
     poller = Poller(storage, adapters, client)
     return storage, client, adapters, poller
 
@@ -130,7 +132,9 @@ def main(argv: list[str] | None = None) -> int:
             return _report(poller.poll_all())
 
         scheduler = BackgroundScheduler(timezone="UTC")
-        for name in adapters:
+        for name in sorted(adapters):
+            if not adapters[name].enabled:
+                continue  # a parked lane is registered, it is not scheduled
             scheduler.add_job(
                 poller.poll,
                 "interval",

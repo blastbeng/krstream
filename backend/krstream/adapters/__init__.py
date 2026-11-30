@@ -16,6 +16,7 @@ from krstream.adapters.base import (
     SourceAdapter,
     SourceGone,
 )
+from krstream.adapters.kiwidisk import KiwidiskAdapter
 from krstream.adapters.primary import PrimaryAdapter
 from krstream.adapters.secondary import SecondaryAdapter
 from krstream.adapters.viki import VikiAdapter
@@ -24,6 +25,7 @@ ADAPTERS: dict[str, type[SourceAdapter]] = {
     PrimaryAdapter.name: PrimaryAdapter,
     SecondaryAdapter.name: SecondaryAdapter,
     VikiAdapter.name: VikiAdapter,
+    KiwidiskAdapter.name: KiwidiskAdapter,
 }
 
 __all__ = [
@@ -47,9 +49,13 @@ def build_adapters(
 
     ``enabled`` is the operator's list; an adapter without a base URL is skipped rather than
     instantiated with an empty address, so a half-filled environment file fails loudly in
-    ``/v1/health`` instead of producing requests to nowhere.
+    ``/v1/health`` instead of producing requests to nowhere. With no list given, the default is the
+    adapters that ship enabled: a parked one is built only when somebody names it.
     """
-    wanted = set(enabled) if enabled is not None else set(ADAPTERS)
+    if enabled is None:
+        wanted = {name for name, factory in ADAPTERS.items() if factory.enabled}
+    else:
+        wanted = set(enabled)
     built: dict[str, SourceAdapter] = {}
     for name in wanted:
         factory = ADAPTERS.get(name)

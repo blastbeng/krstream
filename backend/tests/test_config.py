@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from krstream import __version__
-from krstream.config import ConfigError, Settings
+from krstream.config import CREDENTIAL_ENV_VARS, ConfigError, Settings
 
 TOKEN = "x" * 24
 BASE = {
@@ -50,7 +50,30 @@ def test_poll_interval_at_the_floor_is_accepted() -> None:
 
 def test_unknown_adapter_is_rejected_not_ignored() -> None:
     with pytest.raises(ConfigError, match="unknown adapter"):
+        Settings.from_env({**BASE, "KRSTREAM_ADAPTERS": "primary,nope"})
+
+
+def test_the_parked_lane_is_known_by_name_and_boots_disabled() -> None:
+    settings = Settings.from_env(
+        {
+            **BASE,
+            "KRSTREAM_ADAPTERS": "primary,kiwidisk",
+            "KRSTREAM_KIWIDISK_BASE_URL": "https://lane.invalid",
+            "KIWIDISK_USERNAME": "operator-account",  # secret-check: allow
+            "KIWIDISK_PASSWORD": "operator-password",  # secret-check: allow
+        }
+    )
+    assert settings.adapters == ("primary", "kiwidisk")
+    assert settings.base_urls["kiwidisk"] == "https://lane.invalid"
+
+
+def test_naming_the_parked_lane_without_a_base_url_fails_at_boot() -> None:
+    with pytest.raises(ConfigError, match="KRSTREAM_KIWIDISK_BASE_URL is required"):
         Settings.from_env({**BASE, "KRSTREAM_ADAPTERS": "primary,kiwidisk"})
+
+
+def test_the_credential_variables_are_documented_knowledge() -> None:
+    assert CREDENTIAL_ENV_VARS == {"kiwidisk": ("KIWIDISK_USERNAME", "KIWIDISK_PASSWORD")}
 
 
 def test_the_viki_lane_is_enabled_by_name() -> None:
