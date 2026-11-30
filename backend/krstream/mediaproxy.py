@@ -21,12 +21,13 @@ from __future__ import annotations
 
 import io
 import re
+import ssl
 import threading
 from collections import OrderedDict
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
 
 from krstream.httpclient import HONEST_HEADERS
 
@@ -105,9 +106,49 @@ class MediaResponse:
 RawTransport = Callable[[str, dict[str, str], int], MediaResponse]
 
 
-def _default_transport(proxy_url: str | None) -> RawTransport:
-    """The transport production uses: straight out, or through the operator's proxy."""
-    handlers = [ProxyHandler({} if not proxy_url else {"http": proxy_url, "https": proxy_url})]
+# What the TLS layer says when the certificate, not the route, is the obstacle: expired, self-signed,
+# issued for another name, or signed by a chain this box does not trust.
+TLS_VERIFICATION_MARKERS = (
+    "certificate_verify_failed",
+    "certificate verify failed",
+    "certificate has expired",
+    "self-signed certificate",
+    "self signed certificate",
+    "hostname mismatch",
+    "doesn't match",
+    "unable to get local issuer certificate",
+    "unable to get issuer certificate",
+    "unknown ca",
+)
+
+
+def is_tls_verification_error(message: str) -> bool:
+    """Whether a transport failure is the origin's certificate and nothing else.
+
+    Such a failure says nothing about the route: a proxy that carried the request and handed back a
+    rejected certificate worked exactly as intended. The router uses this to stop counting a broken
+    certificate against a proxy, and to decide whether relaxing verification could help.
+    """
+    lowered = message.lower()
+    return any(marker in lowered for marker in TLS_VERIFICATION_MARKERS)
+
+
+def _default_transport(proxy_url: str | None, verify_tls: bool = True) -> RawTransport:
+    """The transport production uses: straight out, or through the operator's proxy.
+
+    ``verify_tls=False`` speaks to a host whose certificate cannot be validated (typically an expired
+    one): the address was minted by this service from the source's own page, carries public video and
+    no credential, so an operator may accept the media lane without a valid chain — the router does
+    it on its own only when verification is what blocked the stream, and only as a second pass.
+    """
+    handlers: list[object] = [
+        ProxyHandler({} if not proxy_url else {"http": proxy_url, "https": proxy_url})
+    ]
+    if not verify_tls:
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        handlers.append(HTTPSHandler(context=context))
     opener = build_opener(*handlers)
 
     def transport(url: str, headers: dict[str, str], timeout: int) -> MediaResponse:

@@ -9,6 +9,55 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-01
+
+The router from 0.14.0 answered the network, not the media edge's certificate: a run could walk every
+route and come back with `502 no route carried the stream` while the detail line said
+`certificate has expired` on each of them, and the pool paid for failures that were nobody's fault.
+This release makes the ladder cheaper, honest about certificates, and careful with the one route a
+media session is bound to.
+
+### Added
+
+- `KRSTREAM_MEDIA_TLS_VERIFY` (`auto` by default): the media lane gets a certificate policy of its
+  own. `auto` verifies first, and when a route fails *because of the certificate* it records nothing
+  against that proxy, remembers the host as TLS-relaxed for six hours, and restarts the ladder once
+  without verification. `strict` never relaxes and reports the failure; `off` never verifies. The API
+  and the catalogue fetches always verify — this touches media traffic only.
+  (`backend/krstream/mediaproxy.py`, `backend/krstream/proxyrouter.py`, `backend/krstream/config.py`)
+- `KRSTREAM_PROXY_PARALLEL` (default 3, 1–8): the pool is now fetched in hedged windows. Direct, the
+  operator's proxy and the sticky route stay one at a time, in order, so a healthy request still costs
+  exactly one attempt; only pool candidates race, best-ranked first, and the first answer closes the
+  window. The losing attempts are closed, not abandoned, and are not blamed.
+- A **sticky retry**: the route that owns a media session gets a second attempt before it is given up,
+  and that attempt does not count against it.
+
+### Fixed
+
+- A media session bound to one exit address kept failing on every segment after a single stall: the
+  segment was then asked from exits that never opened that session and answered `403`. The sticky
+  retry keeps the session on the route that owns it.
+- A route that failed on the certificate was counted as a dead proxy; the pool could empty itself for
+  a problem no proxy caused.
+- A whole TLS pass could be spent inside the request's deadline, so the relaxed pass never ran. Each
+  pass now has its own budget and a certificate failure restarts the ladder immediately.
+
+### Verified
+
+- Live on the Docker host, deployed with `./scripts/deploy.sh --no-pull --build`: pool of 240 usable
+  proxies, 0 banned; `/v1/resolve` hands back the service's own `/v1/media/...` address; the master
+  and chunk playlists answer `200`; **6/6 segments** and **10/10 repeats** on the same session; and
+  `ffmpeg -t 20` decodes 600 frames through the passthrough (acceptance test 4).
+- Operator blacklist, live: an address named in `KRSTREAM_PROXY_BLACKLIST` was dropped from the pool
+  (`usable` 240 → 239, sticky routes cleared), and the same episode re-resolved through a different
+  route and still played 20 s in ffmpeg.
+- `deploy.sh` run twice on the same host: second run applies no migration, recreates nothing that
+  changed, and lands the same state (acceptance test 1).
+- 224 backend tests and 43 add-on tests green offline, `ruff` clean, secret scan clean, `mkdocs build
+  --strict` clean; the suite now covers certificate retry, remembered relaxed hosts, `strict` and
+  `off`, the hedge (best-ranked answer wins, the unused answer is closed), `parallel=1` order, and the
+  sticky retry.
+
 ## [0.14.0] - 2026-11-30
 
 Roadmap step 12: the media router. A lane that lists but cannot play is not finished work, and the

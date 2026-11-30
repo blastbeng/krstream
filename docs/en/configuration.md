@@ -42,6 +42,8 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_PROXY_PROBE_URL` | Cloudflare trace | Neutral endpoint that answers with the caller's exit country, used to verify a proxy and learn its region. |
 | `KRSTREAM_PROXY_PROBE_TIMEOUT_SECONDS` | `6` | Timeout of one check, and of one proxy attempt during playback. |
 | `KRSTREAM_PROXY_ATTEMPTS` / `KRSTREAM_PROXY_ROUTE_DEADLINE_SECONDS` | `8` / `20` | How many routes one media request may try, and the wall-clock budget for them. |
+| `KRSTREAM_PROXY_PARALLEL` | `3` | How many pool routes are fetched at once in one window (1–8). The cheap routes — direct, static proxy, sticky — always stay one at a time. |
+| `KRSTREAM_MEDIA_TLS_VERIFY` | `auto` | Certificate policy for the media lane. `auto` retries a certificate failure without verification, per host, for six hours; `strict` never relaxes and reports the failure; `off` never verifies. Only media proxies are affected, never the API or the catalogue fetches. |
 | `KRSTREAM_PROXY_BAN_FAILURES` / `KRSTREAM_PROXY_BAN_MINUTES` | `4` / `180` | Failures in a row before a proxy is banned, and how long the ban lasts. Per host the bar is two failures and twenty minutes. |
 | `KRSTREAM_PROXY_BLACKLIST` | *(empty)* | Addresses never to use: `ip:port` or a bare `ip` for every port on that host. Configuration, not evidence; applies while set. |
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | TTL of an automatic blacklist entry (retired or dead). After it the address may be discovered again. Below `30` is refused. |

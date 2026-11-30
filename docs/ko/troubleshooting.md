@@ -29,6 +29,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | 목록은 되는데 재생만 바로 실패합니다 | 미디어 호스트는 어떤 지역에는 응답하고 우리 네트워크에는 무엇을 보내도 거부합니다 | `KRSTREAM_MEDIA_PROXY_URL` + `KRSTREAM_MEDIA_PROXY_SOURCES`를 설정해 미디어가 서비스를 거르게 하세요 |
 | `/v1/health`의 풀이 한동안 비어 있습니다 | 발견 주기가 아직 돌지 않았거나 이 네트워크에서 목록에 못 닿습니다 | 호스트에서 `python -m krstream --discover-once`를 실행하세요. 목록과 규칙은 [미디어 라우팅과 프록시 풀](proxy-routing.md)에 있습니다 |
 | 쓸 줄 알았던 프록시가 선택되지 않습니다 | 차단·은퇴·블랙리스트입니다 — 자동 항목은 TTL이 만료될 때까지, 운영자 항목은 설정된 동안입니다 | `/v1/stats`에서 풀, 차단, 블랙리스트를 보세요. 블랙리스트 자동 항목은 TTL(기본 하루)이 지나면 다시 후보가 됩니다 |
+| 재생이 실패하고 `502` 상세에 `certificate has expired`가 있습니다 | 미디어 엣지가 이 박스가 받아들이지 않는 인증서를 내놓습니다. 출구 노드마다 다릅니다 | 기본값 `KRSTREAM_MEDIA_TLS_VERIFY=auto`가 그런 호스트를 검증 없이 다시 시도하고 여섯 시간 동안 기억합니다. 세 가지 모드는 [미디어 라우팅과 프록시 풀](proxy-routing.md)에 있습니다 |
 | 죽은 주소가 계속 돌아옵니다 | TTL이 만료됐는데 목록이 여전히 그 주소를 싣습니다. 설계대로입니다 | 거슬리면 `KRSTREAM_PROXY_BLACKLIST`에 넣거나 `KRSTREAM_PROXY_BLACKLIST_MINUTES`를 낮추세요 |
 | `deploy.sh`가 항목이 없다고 경고 | 첫 폴링이 실패했거나 소스가 비어 있음 | `/v1/health`와 `/v1/stats`가 이유를 보여 줍니다. 다음 폴링은 설정된 주기로 실행됩니다 |
 

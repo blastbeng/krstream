@@ -29,6 +29,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | Playback fails at once, browsing works | The media host answers some regions and refuses ours, whatever the client sends | Set `KRSTREAM_MEDIA_PROXY_URL` + `KRSTREAM_MEDIA_PROXY_SOURCES` so media comes through the service |
 | The pool is empty in `/v1/health` | The discovery cycle has not run yet, or no list is reachable from this network | `python -m krstream --discover-once` on the host; the [proxy routing page](proxy-routing.md) lists the lists and the rules |
 | A proxy you expected is not being used | It is banned, retired, or in the blacklist — an automatic entry until its TTL lapses, an operator one while it is set | `/v1/stats` shows pool, bans and blacklist; a blacklisted address is a candidate again after the TTL (one day by default) |
+| Playback fails and the `502` detail says `certificate has expired` | The media edge serves a certificate this box will not accept, decided per exit node | `KRSTREAM_MEDIA_TLS_VERIFY=auto` (the default) retries those hosts without verification and remembers them for six hours; the [proxy routing page](proxy-routing.md) explains the three modes |
 | A dead address keeps coming back | Its TTL lapsed and a list still publishes it, which is the design | Blacklist it in `KRSTREAM_PROXY_BLACKLIST` if it is a nuisance, or lower `KRSTREAM_PROXY_BLACKLIST_MINUTES` |
 | `deploy.sh` warns that no items arrived | The first poll failed or the source is empty | `/v1/health` and `/v1/stats` show why; the next poll runs on the configured cadence |
 

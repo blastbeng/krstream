@@ -35,6 +35,40 @@ seconds, not minutes. When nothing answers, the request fails **loudly** with `5
 what was tried — the service never serves a cached page, a stored file or an empty body in place of a
 stream.
 
+### Cheap routes first, the pool in parallel
+
+The three routes that carry a healthy request — direct, the operator's proxy, the sticky route — are
+tried one at a time and in that order, because in the normal case one of them answers and the request
+costs exactly one attempt. Only when those steps aside does the pool run: candidates are fetched in
+hedged **windows** of `KRSTREAM_PROXY_PARALLEL` (default 3), best-ranked first, and the first answer
+closes the window. Two consequences worth knowing:
+
+- the wall clock is bounded by the number of *windows*, not by the number of candidates, so eight
+  attempts with a six-second timeout fit a twenty-second budget instead of overrunning it;
+- an attempt that loses the race is closed, not abandoned: nothing is left half-read, and the losers
+  are not blamed for a race they did not win.
+
+The **sticky route** gets one retry before it is given up, and that retry does not count against it. A
+media session is bound to the exit that fetched the playlist (`nimblesessionid` and friends), so the
+sticky route is frequently the *only* address a segment will accept: a single stall must not ban it
+and send the segments to exits that answer `403` for a session they never opened.
+
+### When the edge's certificate fails
+
+A media edge can be reachable but present a certificate this box will not accept — expired, or issued
+for another name, decided per exit node, so one proxy in the pool may succeed where another fails.
+`KRSTREAM_MEDIA_TLS_VERIFY` decides what to do:
+
+| Mode | Behaviour |
+| --- | --- |
+| `auto` *(default)* | First pass verifies every certificate. If a route fails *because of the certificate*, that failure is recorded against nobody, the route is remembered as TLS-relaxed for that host for six hours, and the ladder restarts once **without** verification. |
+| `strict` | Never relax. Certificate failures are reported as failures, and a host whose edge cannot be verified stays unplayable — the honest choice when you would rather know. |
+| `off` | Skip verification from the first attempt. Fastest, and appropriate only for stream addresses that carry no private data (they carry a short-lived playlist, not credentials). |
+
+Verification is still the default: the relaxed pass exists because an unplayable, certificate-broken
+edge is a worse outcome than a stream this service already knows to be public. What leaves the box is
+still the honest `User-Agent` and the headers the source expects — never your token.
+
 The router covers **direct, non-DRM streams only**, and only for the lanes named in
 `KRSTREAM_MEDIA_PROXY_SOURCES`. DRM (Widevine) is never proxied: the manifest and the licence URL go
 to the player and the player does the rest. The add-on needs no setting for any of this — it is
@@ -130,6 +164,8 @@ other variable, is in [Configuration](configuration.md).
 | `KRSTREAM_PROXY_PROBE_TIMEOUT_SECONDS` | `6` | Timeout of one check, and of one proxy attempt during playback. |
 | `KRSTREAM_PROXY_ATTEMPTS` | `8` | How many routes one media request may try. |
 | `KRSTREAM_PROXY_ROUTE_DEADLINE_SECONDS` | `20` | Wall-clock budget for those attempts. |
+| `KRSTREAM_PROXY_PARALLEL` | `3` | How many pool routes one window fetches at once (1–8). `1` restores strict one-at-a-time order. |
+| `KRSTREAM_MEDIA_TLS_VERIFY` | `auto` | `auto` retries a certificate failure without verification for that host, `strict` never relaxes, `off` never verifies. |
 | `KRSTREAM_PROXY_BAN_FAILURES` / `KRSTREAM_PROXY_BAN_MINUTES` | `4` / `180` | When a proxy is banned, and for how long. |
 | `KRSTREAM_PROXY_BLACKLIST` | *(empty)* | Addresses never to use: `ip:port` or a bare `ip` for every port on that host. Configuration, not evidence; applies while set. |
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | TTL of an automatic blacklist entry (retired or dead). After it, the address may be discovered again. Below 30 is refused at boot. |
@@ -142,7 +178,9 @@ other variable, is in [Configuration](configuration.md).
   service `degraded`.
 - `GET /v1/stats` (token required) carries the full picture: pool, countries, per-host sticky routes,
   blacklist counts (`blacklisted`, `operator_blacklist`), requests routed and failed, attempts,
-  which hosts had direct refused, and how many blacklist entries the last cycle released.
+  parallel windows (`parallel_attempts`), the TLS mode (`tls_verify`), hosts currently read without
+  verification (`tls_relaxed_hosts`) and how many attempts went out that way (`unverified`), which
+  hosts had direct refused, and how many blacklist entries the last cycle released.
 - `python -m krstream --discover-once` runs one cycle and prints what it did, without starting the
   service — the quickest way to see the pool fill up.
 - The container log has one line per cycle: what was found, added, checked and working.
@@ -158,6 +196,8 @@ learned route.
 | `/v1/health` shows `"pool": 0` for a while | discovery has not run or every list failed | check the container log for `proxy-discovery` lines; the list endpoints must be reachable from the host |
 | Every playback is `502` with `no route carried the stream` | the ladder was walked and nothing answered | look at the detail: if it lists only `direct: HTTP 403`, the pool is empty or all banned; raise `KRSTREAM_PROXY_VERIFY_BATCH`, or set `KRSTREAM_MEDIA_PROXY_URL` to a proxy you trust |
 | Playback starts but stalls after a minute | the sticky proxy became slow or died mid-stream | the next request falls back; if it keeps happening, the pool is too small for this host — raise `KRSTREAM_PROXY_POOL_MAX` |
+| `502` whose detail says `certificate has expired` (or `certificate verify failed`) on every route | the media edge serves a certificate this box will not accept, per exit node | `auto` already retries those hosts without verification; if you set `strict`, that is the answer you chose. Check `tls_relaxed_hosts` in `/v1/stats` |
+| The playlist loads, then every segment is `403` | the session was opened by one exit and the segments are being asked from another — the source binds the session to the exit address | this is what the sticky retry exists for; if it persists, the sticky route is dead. Nothing to configure: the next resolve opens a new session through a live route |
 | `media_router.enabled` is `false` | no lane is named in `KRSTREAM_MEDIA_PROXY_SOURCES` | name the lane, or `all` |
 | Lots of `banned` and nothing usable | a run of bad luck, or a network that blocks proxies generally | wait for the next cycle (bans expire), and check `countries` in `/v1/stats` |
 | A proxy you know works never appears | it is in `operator_blacklist`, or its automatic blacklist TTL has not lapsed | check `/v1/stats`; remove the pattern from `KRSTREAM_PROXY_BLACKLIST`, or wait for the TTL (one day by default) |

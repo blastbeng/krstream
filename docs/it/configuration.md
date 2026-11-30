@@ -43,6 +43,8 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_PROXY_PROBE_URL` | Cloudflare trace | Endpoint neutro che risponde con il paese d'uscita del chiamante, usato per verificare un proxy e conoscerne la regione. |
 | `KRSTREAM_PROXY_PROBE_TIMEOUT_SECONDS` | `6` | Timeout di una verifica e di un tentativo proxy durante la riproduzione. |
 | `KRSTREAM_PROXY_ATTEMPTS` / `KRSTREAM_PROXY_ROUTE_DEADLINE_SECONDS` | `8` / `20` | Quante rotte può provare una richiesta media, e il tempo totale concesso. |
+| `KRSTREAM_PROXY_PARALLEL` | `3` | Quante rotte del pool una finestra prende insieme (1–8). Diretto, proxy statico e rotta fissa restano sempre una alla volta. |
+| `KRSTREAM_MEDIA_TLS_VERIFY` | `auto` | Politica dei certificati sulla corsia media. `auto` ritenta senza verifica l'host che fallisce per certificato, per sei ore; `strict` non rilassa mai e riporta il fallimento; `off` non verifica mai. API e richieste di catalogo non sono toccate. |
 | `KRSTREAM_PROXY_BAN_FAILURES` / `KRSTREAM_PROXY_BAN_MINUTES` | `4` / `180` | Fallimenti consecutivi prima del ban di un proxy, e durata del ban. Per host la soglia è due fallimenti e venti minuti. |
 | `KRSTREAM_PROXY_BLACKLIST` | *(vuoto)* | Indirizzi da non usare mai: `ip:port` per un proxy, un `ip` nudo per tutte le porte di quell'host. È configurazione, non evidenza: vale finché è impostata. |
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | TTL di una voce automatica della blacklist (ritirato o morto). Dopo, l'indirizzo può essere scoperto di nuovo. Sotto `30` viene rifiutato. |

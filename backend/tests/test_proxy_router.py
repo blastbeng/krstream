@@ -35,16 +35,27 @@ class Wire:
 
     def __init__(self) -> None:
         self.routes: dict[str | None, object] = {}
+        # An answer for one (route, verification) pair, when the certificate is what decides.
+        self.tls_routes: dict[tuple[str | None, bool], object] = {}
         self.calls: list[str | None] = []
+        self.verified: list[bool] = []
+        # Every body handed to the router, so a test can check which answers were let go.
+        self.served: list[tuple[str | None, io.BytesIO]] = []
 
-    def transport_for(self, proxy: str | None):
+    def transport_for(self, proxy: str | None, verify_tls: bool = True):
         def transport(url: str, headers: dict, timeout: int) -> MediaResponse:
             self.calls.append(proxy)
-            answer = self.routes.get(proxy)
+            self.verified.append(verify_tls)
+            answer = self.tls_routes.get((proxy, verify_tls), self.routes.get(proxy))
+            if isinstance(answer, list):  # a sequence of answers, one per call
+                answer = answer.pop(0) if len(answer) > 1 else answer[0]
             if isinstance(answer, Exception):
                 raise answer
             status, headers_out, body = answer if answer is not None else (403, {}, b"")
-            return MediaResponse(status, headers_out, io.BytesIO(body))
+            buffer = io.BytesIO(body)
+            if status < 400:
+                self.served.append((proxy, buffer))
+            return MediaResponse(status, headers_out, buffer)
 
         return transport
 
@@ -57,7 +68,13 @@ class Clock:
         return self.now
 
 
-def build(*addresses: str, static: str | None = None, attempts: int = 6):
+def build(
+    *addresses: str,
+    static: str | None = None,
+    attempts: int = 6,
+    tls_verify: str = "auto",
+    parallel: int = 3,
+):
     clock = Clock()
     pool = ProxyPool(limit=50, ban_failures=3, clock=clock)
     pool.add_many(ProxyCandidate(address=address, source="list") for address in addresses)
@@ -66,10 +83,19 @@ def build(*addresses: str, static: str | None = None, attempts: int = 6):
         pool,
         static_proxy=static,
         attempts=attempts,
+        tls_verify=tls_verify,
+        parallel=parallel,
         transport_for=wire.transport_for,
         clock=clock,
     )
     return router, pool, wire, clock
+
+
+# What a media edge with an expired certificate says when it is verified, verbatim from the wire.
+CERTIFICATE_REJECTED = MediaProxyError(
+    "media fetch failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: "
+    "certificate has expired (_ssl.c:1011)"
+)
 
 
 # -- the plan ---------------------------------------------------------------
@@ -99,7 +125,8 @@ def test_a_refused_direct_request_is_skipped_for_that_host_afterwards() -> None:
 
 
 def test_the_same_request_moves_to_the_next_route_until_one_answers() -> None:
-    router, pool, wire, _ = build(PROXY_A, PROXY_B)
+    # one at a time, so the ladder is the observed order; hedging has its own tests below
+    router, pool, wire, _ = build(PROXY_A, PROXY_B, parallel=1)
     wire.routes[None] = (403, {}, b"")
     wire.routes[f"http://{PROXY_A}"] = (502, {}, b"")
     wire.routes[f"http://{PROXY_B}"] = (200, {"x": "1"}, b"playlist")
@@ -127,6 +154,21 @@ def test_a_host_that_has_a_working_route_is_served_by_it_without_walking_the_lad
     assert wire.calls == [f"http://{PROXY_B}"]  # the fast path: one attempt, the same route
 
 
+def test_a_sticky_route_that_stalls_is_asked_again_before_the_ladder_moves_on() -> None:
+    router, pool, wire, _ = build(PROXY_A, PROXY_B)
+    wire.routes[f"http://{PROXY_A}"] = (200, {}, b"a")
+    router.fetch(MEDIA_URL, {})  # A answers, and becomes the route this host is bound to
+    wire.calls.clear()
+    wire.routes[f"http://{PROXY_A}"] = [MediaProxyError("timed out"), (200, {}, b"again")]
+
+    assert router.fetch(MEDIA_URL, {}).read() == b"again"
+    # the stall was retried on the same route: a session bound to one exit address is not handed
+    # to a proxy the source will refuse
+    assert wire.calls == [f"http://{PROXY_A}", f"http://{PROXY_A}"]
+    # and the retry that settled the request is the one that counts
+    assert pool.host_memory(PROXY_A, HOST).failures == 0
+
+
 def test_a_sticky_route_that_dies_falls_back_to_the_next_proxy() -> None:
     router, pool, wire, _ = build(PROXY_A, PROXY_B)
     wire.routes[f"http://{PROXY_A}"] = (200, {}, b"a")
@@ -137,6 +179,47 @@ def test_a_sticky_route_that_dies_falls_back_to_the_next_proxy() -> None:
     response = router.fetch(MEDIA_URL, {})
     assert response.read() == b"b"
     assert pool.host_memory(PROXY_A, HOST).failures == 1
+
+
+# -- the hedge: a window of routes, the first answer wins --------------------
+
+
+def test_a_window_of_pool_routes_is_asked_together_and_the_best_ranked_answer_wins() -> None:
+    router, _, wire, _ = build(PROXY_A, PROXY_B, "203.0.113.9:8080", parallel=3)
+    wire.routes[None] = (403, {}, b"")
+    wire.routes[f"http://{PROXY_A}"] = MediaProxyError("connection reset")
+    wire.routes[f"http://{PROXY_B}"] = (200, {}, b"second")
+    wire.routes["http://203.0.113.9:8080"] = (200, {}, b"third")
+
+    assert router.fetch(MEDIA_URL, {}).read() == b"second"
+    # all three were asked in the same window, so a dead route costs one timeout, not three
+    assert sorted(map(str, wire.calls)) == sorted(
+        map(str, [None, f"http://{PROXY_A}", f"http://{PROXY_B}", "http://203.0.113.9:8080"])
+    )
+    # the answer that was not needed was let go, not left open
+    closed = {proxy for proxy, buffer in wire.served if buffer.closed}
+    assert closed == {"http://203.0.113.9:8080"}
+
+
+def test_one_attempt_at_a_time_keeps_the_ladder_strictly_in_rank_order() -> None:
+    router, _, wire, _ = build(PROXY_A, PROXY_B, parallel=1)
+    wire.routes[None] = (403, {}, b"")
+    wire.routes[f"http://{PROXY_A}"] = MediaProxyError("connection reset")
+    wire.routes[f"http://{PROXY_B}"] = (200, {}, b"b")
+
+    assert router.fetch(MEDIA_URL, {}).read() == b"b"
+    assert wire.calls == [None, f"http://{PROXY_A}", f"http://{PROXY_B}"]
+
+
+def test_the_healthy_path_still_pays_one_attempt_per_request() -> None:
+    router, _, wire, _ = build(PROXY_A, PROXY_B, "203.0.113.9:8080", parallel=3)
+    wire.routes[None] = (403, {}, b"")
+    wire.routes[f"http://{PROXY_B}"] = (200, {}, b"served")
+
+    router.fetch(MEDIA_URL, {})
+    wire.calls.clear()
+    assert router.fetch(MEDIA_URL, {}).read() == b"served"
+    assert wire.calls == [f"http://{PROXY_B}"]  # the sticky route alone, no window
 
 
 def test_when_every_route_fails_the_failure_is_loud_and_lists_what_was_tried() -> None:
@@ -297,3 +380,78 @@ def test_a_drm_stream_is_never_routed() -> None:
     assert payload["drm"] is None
     assert wire.calls == []  # resolve itself never fetches media
     assert f"{MOUNT}/" in payload["url"]
+
+
+# -- an origin certificate, which is not the route's fault -------------------
+
+
+def test_a_rejected_certificate_is_retried_without_verification_and_blames_no_proxy() -> None:
+    router, pool, wire, _ = build(PROXY_A)
+    wire.routes[None] = (403, {}, b"")
+    wire.routes[f"http://{PROXY_A}"] = CERTIFICATE_REJECTED
+    wire.tls_routes[(f"http://{PROXY_A}", False)] = (200, {}, b"#EXTM3U")
+
+    response = router.fetch(MEDIA_URL, {})
+    assert response.read() == b"#EXTM3U"
+
+    # the ladder is walked verified, then walked again without verification once the certificate
+    # reveals that the obstacle is not the route
+    assert wire.verified == [True, True, False, False]
+    assert wire.calls == [None, f"http://{PROXY_A}", None, f"http://{PROXY_A}"]
+    # the proxy carried the request: a rejected certificate is not a proxy failure
+    memory = pool.host_memory(PROXY_A, HOST)
+    assert memory is not None
+    assert memory.failures == 0
+    assert memory.successes == 1
+    # and the direct refusal is still a refusal, so direct is skipped for this host
+    assert HOST in router.stats()["direct_refused"]
+
+
+def test_a_host_that_needed_no_verification_starts_there_next_time() -> None:
+    router, _, wire, _ = build(PROXY_A)
+    wire.routes[f"http://{PROXY_A}"] = CERTIFICATE_REJECTED
+    wire.tls_routes[(f"http://{PROXY_A}", False)] = (200, {}, b"first")
+    router.fetch(MEDIA_URL, {})
+    assert router.stats()["tls_relaxed_hosts"][HOST]
+
+    wire.calls.clear()
+    wire.verified.clear()
+    wire.tls_routes[(f"http://{PROXY_A}", False)] = (200, {}, b"segment")
+    assert router.fetch(MEDIA_URL, {}).read() == b"segment"
+    assert wire.verified == [False]  # no failed handshake before the segment is served
+
+
+def test_strict_mode_never_relaxes_and_says_why() -> None:
+    router, _, wire, _ = build(PROXY_A, tls_verify="strict")
+    wire.routes[f"http://{PROXY_A}"] = CERTIFICATE_REJECTED
+    wire.tls_routes[(f"http://{PROXY_A}", False)] = (200, {}, b"never reached")
+
+    with pytest.raises(MediaProxyError) as failure:
+        router.fetch(MEDIA_URL, {})
+    assert "KRSTREAM_MEDIA_TLS_VERIFY=strict" in str(failure.value)
+    assert "origin certificate" in str(failure.value)
+    assert wire.verified == [True, True]
+    assert router.stats()["tls_relaxed_hosts"] == {}
+
+
+def test_off_mode_never_verifies_a_certificate() -> None:
+    router, _, wire, _ = build(PROXY_A, tls_verify="off")
+    wire.routes[None] = (403, {}, b"")
+    wire.tls_routes[(f"http://{PROXY_A}", False)] = (200, {}, b"served")
+
+    assert router.fetch(MEDIA_URL, {}).read() == b"served"
+    assert wire.verified == [False, False]
+    assert router.stats()["unverified"] == 1
+
+
+def test_a_certificate_error_on_a_proxy_does_not_ban_it() -> None:
+    router, pool, wire, _ = build(PROXY_A, tls_verify="strict")
+    wire.routes[f"http://{PROXY_A}"] = CERTIFICATE_REJECTED
+    with pytest.raises(MediaProxyError):
+        router.fetch(MEDIA_URL, {})
+    assert pool.stats()["usable"] == 1  # nowhere near the ban threshold after repeated attempts
+    for _ in range(6):
+        with pytest.raises(MediaProxyError):
+            router.fetch(MEDIA_URL, {})
+    assert pool.stats()["usable"] == 1
+    assert pool.stats()["banned"] == 0

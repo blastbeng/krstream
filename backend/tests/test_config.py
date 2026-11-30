@@ -156,3 +156,15 @@ def test_a_blacklist_entry_that_is_not_an_address_fails_at_boot(value: str) -> N
 def test_a_blacklist_ttl_below_the_floor_is_rejected() -> None:
     with pytest.raises(ConfigError, match="at least 30"):
         Settings.from_env({**BASE, "KRSTREAM_PROXY_BLACKLIST_MINUTES": "5"})
+
+
+def test_the_media_tls_mode_defaults_to_auto() -> None:
+    assert Settings.from_env(BASE).media_tls_verify == "auto"
+    assert Settings.from_env({**BASE, "KRSTREAM_MEDIA_TLS_VERIFY": "STRICT"}).media_tls_verify == (
+        "strict"
+    )
+
+
+def test_a_media_tls_mode_that_is_not_a_mode_fails_at_boot() -> None:
+    with pytest.raises(ConfigError, match="KRSTREAM_MEDIA_TLS_VERIFY"):
+        Settings.from_env({**BASE, "KRSTREAM_MEDIA_TLS_VERIFY": "maybe"})

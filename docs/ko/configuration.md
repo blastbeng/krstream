@@ -41,6 +41,8 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_PROXY_PROBE_URL` | Cloudflare trace | 호출자의 출구 국가를 돌려주는 중립 엔드포인트. 프록시 확인과 지역 파악에 씁니다. |
 | `KRSTREAM_PROXY_PROBE_TIMEOUT_SECONDS` | `6` | 확인 한 번, 그리고 재생 중 프록시 시도 한 번의 타임아웃. |
 | `KRSTREAM_PROXY_ATTEMPTS` / `KRSTREAM_PROXY_ROUTE_DEADLINE_SECONDS` | `8` / `20` | 미디어 요청 하나가 시도할 수 있는 경로 수와, 그 전체에 주어진 시간. |
+| `KRSTREAM_PROXY_PARALLEL` | `3` | 한 윈도에서 동시에 가져오는 풀 경로 수(1–8). 직행·고정 프록시·고정 경로는 언제나 하나씩입니다. |
+| `KRSTREAM_MEDIA_TLS_VERIFY` | `auto` | 미디어 레인의 인증서 정책. `auto`는 인증서 실패 시 그 호스트를 여섯 시간 동안 검증 없이 다시 시도하고, `strict`는 완화하지 않고 실패로 보고하며, `off`는 처음부터 검증하지 않습니다. API와 카탈로그 요청은 영향을 받지 않습니다. |
 | `KRSTREAM_PROXY_BAN_FAILURES` / `KRSTREAM_PROXY_BAN_MINUTES` | `4` / `180` | 프록시가 차단되기까지의 연속 실패 횟수와 차단 시간. 호스트별 기준은 실패 두 번, 이십 분입니다. |
 | `KRSTREAM_PROXY_BLACKLIST` | *(비어 있음)* | 절대 쓰지 않을 주소. `ip:port`는 프록시 하나를, 포트 없는 `ip`는 그 호스트의 모든 포트를 막습니다. 증거가 아니라 설정이므로 지정한 동안 계속 적용됩니다. |
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | 자동 블랙리스트 항목(은퇴 또는 사망)의 TTL. 지나면 그 주소는 다시 발견될 수 있습니다. `30` 미만은 거부됩니다. |

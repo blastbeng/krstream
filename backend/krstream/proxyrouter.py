@@ -18,6 +18,14 @@ Every outcome is fed back: a success makes a proxy the sticky route for that hos
 against it (a few in a row ban it for a while, see :mod:`krstream.proxypool`). The router never
 silently falls back to a cached page or a stored file — when every route fails, the request fails
 loudly, with the list of what was tried.
+
+One obstacle is not about the route at all: an origin whose certificate has expired or is otherwise
+unverifiable. Every route then fails identically, and counting that against the proxy would empty a
+working pool. So a certificate failure is counted against nobody, and — with
+``KRSTREAM_MEDIA_TLS_VERIFY=auto`` — the same ladder is walked a second time without verification,
+because the media lane carries the source's own public video and no credential. Once a host needs
+that, the service remembers it for a while and starts there, so segments do not pay for a failed
+handshake each time.
 """
 
 from __future__ import annotations
@@ -25,15 +33,28 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
-from krstream.mediaproxy import MediaProxyError, MediaResponse, RawTransport, _default_transport
+from krstream.mediaproxy import (
+    MediaProxyError,
+    MediaResponse,
+    RawTransport,
+    _default_transport,
+    is_tls_verification_error,
+)
 from krstream.proxypool import ProxyPool, utcnow
 
 # How long a host stays on the route that worked, without re-walking the ladder from the top.
 STICKY_SECONDS = 90
+
+# How long a host that needed an unverified certificate is remembered as such. Long enough that a
+# media session never starts over, short enough that a repaired certificate is verified again soon.
+TLS_RELAXED_SECONDS = 6 * 3600
+
+TLS_VERIFY_MODES = ("auto", "strict", "off")
 
 # After a refused direct request for a host, how long direct is skipped for that host.
 DIRECT_COOLDOWN_SECONDS = 900
@@ -46,6 +67,11 @@ STATIC_REST_MINUTES = 10
 # An attempt that has not answered in this many seconds is a failed attempt: a proxy that cannot
 # return headers quickly is not going to carry a segment either.
 MIN_ATTEMPT_SECONDS = 4
+
+# How many times the sticky route is asked for one request. A media session is bound to the exit
+# address that fetched its playlist, so a stall there is worth one more try before the ladder gives
+# the segment to an address the source will refuse.
+STICKY_ATTEMPTS = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +89,26 @@ class Route:
         return self.label if self.address is None else f"{self.label} {self.address}"
 
 
+@dataclass(frozen=True, slots=True)
+class _Outcome:
+    """One attempt: an answer, a failure, or a certificate the box will not verify."""
+
+    index: int
+    started: float
+    relaxed: bool
+    response: MediaResponse | None = None
+    detail: str = ""
+
+    @property
+    def certificate(self) -> bool:
+        return self.response is None and is_tls_verification_error(self.detail)
+
+    @property
+    def refused(self) -> bool:
+        """Whether the route answered with a refusal rather than failing to answer at all."""
+        return self.detail.startswith("HTTP ")
+
+
 class ProxyRouter:
     """Routes one media request at a time, learns from the answer, and never gives up quietly."""
 
@@ -75,23 +121,34 @@ class ProxyRouter:
         direct_timeout_seconds: int = 20,
         attempt_timeout_seconds: int = 6,
         deadline_seconds: int = 20,
-        transport_for: Callable[[str | None], RawTransport] = _default_transport,
+        tls_verify: str = "auto",
+        parallel: int = 3,
+        transport_for: Callable[[str | None, bool], RawTransport] = _default_transport,
         clock: Callable[[], datetime] = utcnow,
     ) -> None:
         self.pool = pool
         self.static_proxy = static_proxy
         self.attempts = max(1, attempts)
+        self.parallel = max(1, parallel)
         self.direct_timeout_seconds = direct_timeout_seconds
         self.attempt_timeout_seconds = max(MIN_ATTEMPT_SECONDS, attempt_timeout_seconds)
         self.deadline_seconds = max(5, deadline_seconds)
+        self.tls_verify = tls_verify if tls_verify in TLS_VERIFY_MODES else "auto"
         self._transport_for = transport_for
         self._clock = clock
         self._lock = threading.Lock()
         self._direct_refused: dict[str, datetime] = {}
         self._static_failures = 0
         self._static_rest_until: datetime | None = None
-        self._transports: dict[str | None, RawTransport] = {}
-        self._statistics = {"requests": 0, "routed": 0, "failed": 0, "attempts": 0}
+        self._tls_relaxed: dict[str, datetime] = {}
+        self._transports: dict[tuple[str | None, bool], RawTransport] = {}
+        self._statistics = {
+            "requests": 0,
+            "routed": 0,
+            "failed": 0,
+            "attempts": 0,
+            "unverified": 0,
+        }
 
     @property
     def enabled(self) -> bool:
@@ -134,42 +191,204 @@ class ProxyRouter:
     ) -> MediaResponse:
         """Fetch a media address through the first route that answers, or fail loudly."""
         host = host or urlsplit(url).netloc
-        started = time.monotonic()
-        tried: list[str] = []
-        # A route that failed during this request is not asked twice: one request, one verdict.
-        excluded: set[str | None] = set()
+        plan = self._ladder(host)
+        # A route that failed during this request is not asked twice: one request, one verdict. A
+        # certificate failure is the exception — it is not this route's verdict, so the route stays
+        # pending for the pass that speaks without verification.
+        verdicts: dict[int, str] = {}
+        pending = list(range(len(plan)))
+        certificate_obstacle = False
+        passes = self._tls_passes(host)
+        last_pass = len(passes) - 1
 
-        fresh = self._fresh_route(host)
-        if fresh is not None:
-            try:
-                return self._attempt(fresh, url, headers, self.direct_timeout_seconds, host)
-            except MediaProxyError as error:
-                tried.append(f"{fresh.describe()}: {error}")
-                excluded.add(fresh.address)
+        for index_of_pass, relaxed in enumerate(passes):
+            # Each pass gets the deadline afresh: the second one exists because the first hit an
+            # obstacle that had nothing to do with the routes it tried.
+            started = time.monotonic()
+            postponed: list[int] = []
+            answer: _Outcome | None = None
 
-        for route in self.plan(host)[: self.attempts]:
-            if route.address in excluded:
-                continue
-            if time.monotonic() - started > self.deadline_seconds:
-                tried.append("deadline reached")
+            # Direct first, then the route this host already answered on, each on its own: the cheap
+            # route when it works, and no parallel handshakes for a media session that is healthy.
+            # Only when those are spent is the pool hedged, because that is where dead routes are.
+            prelude = [index for index in pending if _is_solo(plan[index])]
+            for index in prelude:
+                route = plan[index]
+                # A media session is usually bound to the exit address that fetched its playlist, so
+                # when that one route stalls the answer is to ask it again, not to hand the segment
+                # to an address the source will refuse. A refusal, on the other hand, is final.
+                rounds = STICKY_ATTEMPTS if route.label == "sticky" else 1
+                outcome = None
+                for number in range(rounds):
+                    last = number == rounds - 1
+                    outcome = self._run(index, route, url, headers, host, relaxed, note=last)
+                    if outcome.response is not None or (not last and outcome.refused):
+                        break
+                if outcome is not None and outcome.response is not None:
+                    answer = outcome
+                    break
+                certificate_obstacle = (
+                    self._file(plan, verdicts, postponed, outcome) or certificate_obstacle
+                )
+            if answer is None:
+                # The pool is raced in windows of ``parallel``: with free proxies a dead route is
+                # common, and a player should not wait for one failure after another — the first
+                # route in the window that answers wins, and the better-ranked one wins ties.
+                answer, certificate_obstacle = self._race(
+                    [index for index in pending if index not in prelude],
+                    plan,
+                    url,
+                    headers,
+                    host,
+                    relaxed,
+                    started,
+                    verdicts,
+                    postponed,
+                    certificate_obstacle,
+                )
+            if answer is not None:
+                self._note_ok(plan[answer.index], host, answer.started, relaxed=answer.relaxed)
+                return answer.response  # type: ignore[return-value]
+
+            pending = postponed
+            if index_of_pass == last_pass:
                 break
-            timeout = (
-                self.direct_timeout_seconds
-                if route.address is None
-                else self.attempt_timeout_seconds
-            )
-            try:
-                response = self._attempt(route, url, headers, timeout, host)
-            except MediaProxyError as error:
-                tried.append(f"{route.describe()}: {error}")
-                continue
-            self._note_ok(route, host, started)
-            return response
+            if not certificate_obstacle:
+                break
+            # The certificate is the obstacle: nothing more to learn from verified attempts, so the
+            # ladder is walked again without verification instead of spending the budget on it.
+            pending = list(range(len(plan)))
 
         with self._lock:
             self._statistics["failed"] += 1
+        tried = [verdicts[index] for index in sorted(verdicts)]
+        if certificate_obstacle and self.tls_verify == "strict":
+            tried.append(
+                "the origin's certificate cannot be verified (KRSTREAM_MEDIA_TLS_VERIFY=strict)"
+            )
         summary = "; ".join(tried) or "no route available"
         raise MediaProxyError(f"no route carried the stream ({summary})")
+
+    def _race(
+        self,
+        indices: list[int],
+        plan: list[Route],
+        url: str,
+        headers: Mapping[str, str],
+        host: str,
+        relaxed: bool,
+        started: float,
+        verdicts: dict[int, str],
+        postponed: list[int],
+        certificate_obstacle: bool,
+    ) -> tuple[_Outcome | None, bool]:
+        """Walk the pool in windows, one attempt per route: the best-ranked answer of a window wins."""
+        position = 0
+        while position < len(indices):
+            if time.monotonic() - started > self.deadline_seconds:
+                for index in indices[position:]:
+                    verdicts[index] = f"{plan[index].describe()}: not tried: deadline reached"
+                break
+            window = indices[position : position + self.parallel]
+            outcomes = self._gather(window, plan, url, headers, host, relaxed)
+            winner = next((outcome for outcome in outcomes if outcome.response is not None), None)
+            for outcome in outcomes:
+                if outcome.response is not None:
+                    if outcome is not winner:
+                        outcome.response.close()  # a second answer nobody asked for
+                    continue
+                certificate_obstacle = (
+                    self._file(plan, verdicts, postponed, outcome) or certificate_obstacle
+                )
+            if winner is not None:
+                return winner, certificate_obstacle
+            position += len(window)
+        return None, certificate_obstacle
+
+    def _gather(
+        self,
+        window: list[int],
+        plan: list[Route],
+        url: str,
+        headers: Mapping[str, str],
+        host: str,
+        relaxed: bool,
+    ) -> list[_Outcome]:
+        """One window of attempts, in rank order: one at a time, or a few at a time when hedged."""
+        if self.parallel <= 1 or len(window) == 1:
+            return [self._run(index, plan[index], url, headers, host, relaxed) for index in window]
+        with ThreadPoolExecutor(max_workers=len(window)) as pool:
+            futures = [
+                pool.submit(self._run, index, plan[index], url, headers, host, relaxed)
+                for index in window
+            ]
+            return [future.result() for future in futures]
+
+    def _run(
+        self,
+        index: int,
+        route: Route,
+        url: str,
+        headers: Mapping[str, str],
+        host: str,
+        relaxed: bool,
+        *,
+        note: bool = True,
+    ) -> _Outcome:
+        """One attempt, never raised: the caller files the verdict.
+
+        ``note=False`` is for a retry of the same route: only the outcome that settles the request
+        is counted, so one stall cannot take the route a media session is bound to out of this host.
+        """
+        timeout = (
+            self.direct_timeout_seconds if route.address is None else self.attempt_timeout_seconds
+        )
+        started = time.monotonic()
+        try:
+            response = self._attempt(route, url, headers, timeout, host, relaxed=relaxed, note=note)
+        except MediaProxyError as error:
+            return _Outcome(index=index, started=started, relaxed=relaxed, detail=str(error))
+        return _Outcome(index=index, started=started, relaxed=relaxed, response=response)
+
+    def _file(
+        self,
+        plan: list[Route],
+        verdicts: dict[int, str],
+        postponed: list[int],
+        outcome: _Outcome,
+    ) -> bool:
+        """Record a failed attempt. Returns whether the origin's certificate was the obstacle.
+
+        A certificate failure says nothing about the route, so in ``auto`` mode the route is not
+        spent: it is postponed for the pass that speaks without verification.
+        """
+        route = plan[outcome.index]
+        if not outcome.certificate:
+            verdicts[outcome.index] = f"{route.describe()}: {outcome.detail}"
+            return False
+        verdicts[outcome.index] = f"{route.describe()}: {outcome.detail} (origin certificate)"
+        if self.tls_verify == "auto":
+            postponed.append(outcome.index)
+        return True
+
+    def _ladder(self, host: str) -> list[Route]:
+        """The plan for this request: the fresh sticky route first, then the ladder, no repeats."""
+        plan: list[Route] = []
+        fresh = self._fresh_route(host)
+        if fresh is not None:
+            plan.append(fresh)
+        for route in self.plan(host)[: self.attempts]:
+            if all(route.address != seen.address for seen in plan):
+                plan.append(route)
+        return plan
+
+    def _tls_passes(self, host: str) -> list[bool]:
+        """Which TLS settings to try, in order. ``True`` means the certificate is not verified."""
+        if self.tls_verify == "off":
+            return [True]
+        if self.tls_verify == "strict":
+            return [False]
+        return [True] if self._tls_relaxed_now(host) else [False, True]
 
     def _attempt(
         self,
@@ -178,17 +397,20 @@ class ProxyRouter:
         headers: Mapping[str, str],
         timeout: int,
         host: str,
+        *,
+        relaxed: bool = False,
+        note: bool = True,
     ) -> MediaResponse:
         with self._lock:
             self._statistics["attempts"] += 1
-        transport = self._transport(route.proxy)
+        transport = self._transport(route.proxy, verify_tls=not relaxed)
         try:
             response = transport(url, dict(headers), timeout)
         except MediaProxyError as error:
-            self._note_failure(route, host, refused=False)
+            self._note_transport_error(route, host, str(error), note=note)
             raise MediaProxyError(str(error)) from error
         except Exception as error:  # noqa: BLE001 - any transport failure is a failed attempt
-            self._note_failure(route, host, refused=False)
+            self._note_transport_error(route, host, f"{type(error).__name__}: {error}", note=note)
             raise MediaProxyError(f"{type(error).__name__}: {error}") from error
         if response.status < 400:
             return response
@@ -197,30 +419,44 @@ class ProxyRouter:
         detail = f"HTTP {response.status}"
         if body and b"<" not in body[:200]:
             detail += f" {body[:80].decode('utf-8', 'replace')}"
-        self._note_failure(route, host, refused=response.status in (403, 451))
+        if note:
+            self._note_failure(route, host, refused=response.status in (403, 451))
         raise MediaProxyError(detail)
+
+    def _note_transport_error(
+        self, route: Route, host: str | None, detail: str, *, note: bool = True
+    ) -> None:
+        """A rejected certificate is the origin's problem, not the route's: nothing is counted."""
+        if not note or is_tls_verification_error(detail):
+            return
+        self._note_failure(route, host, refused=False)
 
     # -- learning -----------------------------------------------------------
 
-    def _transport(self, proxy: str | None) -> RawTransport:
+    def _transport(self, proxy: str | None, *, verify_tls: bool) -> RawTransport:
+        key = (proxy, verify_tls)
         with self._lock:
-            transport = self._transports.get(proxy)
+            transport = self._transports.get(key)
             if transport is None:
-                transport = self._transport_for(proxy)
-                self._transports[proxy] = transport
+                transport = self._transport_for(proxy, verify_tls)
+                self._transports[key] = transport
             return transport
 
-    def _note_ok(self, route: Route, host: str, started: float) -> None:
+    def _note_ok(self, route: Route, host: str, started: float, *, relaxed: bool = False) -> None:
         latency_ms = int((time.monotonic() - started) * 1000)
         if route.address is not None:
             self.pool.note_success(route.address, host, latency_ms)
         if route.label == "static":
             with self._lock:
                 self._static_failures = 0
+        if relaxed:
+            self._remember_tls_relaxed(host)
         with self._lock:
             self._statistics["requests"] += 1
             if route.address is not None:
                 self._statistics["routed"] += 1
+            if relaxed:
+                self._statistics["unverified"] += 1
 
     def _note_failure(self, route: Route, host: str | None, *, refused: bool) -> None:
         now = self._clock()
@@ -260,6 +496,21 @@ class ProxyRouter:
                 return False
             return True
 
+    def _remember_tls_relaxed(self, host: str) -> None:
+        with self._lock:
+            self._tls_relaxed[host] = self._clock() + timedelta(seconds=TLS_RELAXED_SECONDS)
+
+    def _tls_relaxed_now(self, host: str) -> bool:
+        now = self._clock()
+        with self._lock:
+            until = self._tls_relaxed.get(host)
+            if until is None:
+                return False
+            if until <= now:
+                del self._tls_relaxed[host]
+                return False
+            return True
+
     def _static_resting(self, now: datetime) -> bool:
         with self._lock:
             until = self._static_rest_until
@@ -276,17 +527,32 @@ class ProxyRouter:
         with self._lock:
             statistics = dict(self._statistics)
             direct_refused = {host: _iso(until) for host, until in self._direct_refused.items()}
+            tls_relaxed = {host: _iso(until) for host, until in self._tls_relaxed.items()}
         return {
             "enabled": self.enabled,
             "static_proxy": bool(self.static_proxy),
             "attempts_per_request": self.attempts,
+            "parallel_attempts": self.parallel,
+            "tls_verify": self.tls_verify,
+            "tls_relaxed_hosts": tls_relaxed,
             "requests": statistics["requests"],
             "routed": statistics["routed"],
             "failed": statistics["failed"],
             "attempts": statistics["attempts"],
+            "unverified": statistics["unverified"],
             "direct_refused": direct_refused,
             "pool": self.pool.stats(hosts=hosts),
         }
+
+
+def _is_solo(route: Route) -> bool:
+    """Whether a route is tried on its own, before the pool is hedged.
+
+    The direct fetch is cheap and its refusal is instructive; the sticky route and the operator's
+    proxy are the ones already chosen for this host, so a healthy media session pays one handshake,
+    not three. Everything after them is pool traffic, where dead routes are common.
+    """
+    return route.address is None or route.label in ("sticky", "static")
 
 
 def _address_of(proxy_url: str) -> str:

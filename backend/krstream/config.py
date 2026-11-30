@@ -49,6 +49,12 @@ MEDIA_PROXY_SCHEMES = ("http", "https")
 # direct (and the operator's static proxy, when one is set, is still used).
 ROUTER_MODES = ("auto", "off")
 
+# How the media lane treats an origin certificate it cannot validate. "auto" walks the routes with
+# verification and, when a rejected certificate is all that failed, walks them again without it —
+# always as a second pass, never as the first attempt. "strict" never relaxes (a lane with a broken
+# certificate then fails loudly), "off" never verifies.
+TLS_VERIFY_MODES = ("auto", "strict", "off")
+
 # Public, keyless lists the discovery cycle reads. They are the sources of the pool, not secrets:
 # no account, no token, one GET each per cycle. An operator can replace them wholesale.
 DEFAULT_PROXY_LISTS = (
@@ -226,6 +232,13 @@ def _router_mode(raw: str) -> str:
     return value
 
 
+def _tls_verify_mode(raw: str) -> str:
+    value = raw.strip().lower()
+    if value not in TLS_VERIFY_MODES:
+        raise ConfigError(f"KRSTREAM_MEDIA_TLS_VERIFY must be one of {', '.join(TLS_VERIFY_MODES)}")
+    return value
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     api_token: str
@@ -245,6 +258,7 @@ class Settings:
     media_proxy_url: str | None = None
     media_proxy_sources: tuple[str, ...] = ()
     media_router: str = "auto"
+    media_tls_verify: str = "auto"
     proxy_discovery_minutes: int = 60
     proxy_list_urls: tuple[str, ...] = DEFAULT_PROXY_LISTS
     proxy_pool_max: int = 240
@@ -252,6 +266,7 @@ class Settings:
     proxy_probe_url: str = DEFAULT_PROXY_PROBE_URL
     proxy_probe_timeout_seconds: int = 6
     proxy_attempts: int = 8
+    proxy_parallel: int = 3
     proxy_route_deadline_seconds: int = 20
     proxy_ban_failures: int = 4
     proxy_ban_minutes: int = 180
@@ -307,6 +322,7 @@ class Settings:
                 _optional_text(source, "KRSTREAM_MEDIA_PROXY_SOURCES"), adapters
             ),
             media_router=_router_mode(_text(source, "KRSTREAM_MEDIA_ROUTER", "auto")),
+            media_tls_verify=_tls_verify_mode(_text(source, "KRSTREAM_MEDIA_TLS_VERIFY", "auto")),
             proxy_discovery_minutes=_integer(
                 source,
                 "KRSTREAM_PROXY_DISCOVERY_INTERVAL_MINUTES",
@@ -330,6 +346,7 @@ class Settings:
                 source, "KRSTREAM_PROXY_PROBE_TIMEOUT_SECONDS", 6, minimum=2, maximum=30
             ),
             proxy_attempts=_integer(source, "KRSTREAM_PROXY_ATTEMPTS", 8, minimum=1, maximum=20),
+            proxy_parallel=_integer(source, "KRSTREAM_PROXY_PARALLEL", 3, minimum=1, maximum=8),
             proxy_route_deadline_seconds=_integer(
                 source, "KRSTREAM_PROXY_ROUTE_DEADLINE_SECONDS", 20, minimum=5, maximum=90
             ),

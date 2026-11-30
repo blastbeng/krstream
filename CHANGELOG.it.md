@@ -9,6 +9,56 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-01
+
+Il router di 0.14.0 rispondeva alla rete, non al certificato dell'edge media: una richiesta poteva
+percorrere tutte le rotte e tornare con `502 no route carried the stream` mentre il dettaglio diceva
+`certificate has expired` su ognuna, e il pool pagava fallimenti che nessun proxy aveva causato. Questa
+release rende la scala più economica, onesta sui certificati e attenta all'unica rotta a cui una
+sessione media è legata.
+
+### Aggiunto
+
+- `KRSTREAM_MEDIA_TLS_VERIFY` (`auto` per default): la corsia media ha una politica dei certificati
+  propria. `auto` verifica prima, e quando una rotta fallisce *per il certificato* non addebita nulla a
+  quel proxy, ricorda l'host come TLS-rilassato per sei ore e riavvia la scala una volta senza verifica.
+  `strict` non rilassa mai e riporta il fallimento; `off` non verifica mai. API e richieste di catalogo
+  verificano sempre: qui si parla solo di traffico media.
+  (`backend/krstream/mediaproxy.py`, `backend/krstream/proxyrouter.py`, `backend/krstream/config.py`)
+- `KRSTREAM_PROXY_PARALLEL` (default 3, 1–8): il pool ora si interroga in finestre parallele. Diretto, il
+  proxy dell'operatore e la rotta fissa restano una alla volta, in ordine, così una richiesta sana costa
+  ancora un solo tentativo; solo i candidati del pool corrono, dal meglio classificato, e la prima
+  risposta chiude la finestra. I tentativi perdenti vengono chiusi, non abbandonati, e non pesano.
+- Un **ritentativo della rotta fissa**: la rotta che possiede una sessione media ha un secondo tentativo
+  prima di essere abbandonata, e quel tentativo non pesa su di essa.
+
+### Corretto
+
+- Una sessione media legata a un solo indirizzo d'uscita continuava a fallire su ogni segmento dopo un
+  singolo stallo: il segmento veniva chiesto a uscite che non avevano mai aperto quella sessione e
+  rispondevano `403`. Il ritentativo della rotta fissa tiene la sessione sulla rotta che la possiede.
+- Una rotta fallita per certificato veniva contata come proxy morto: il pool poteva svuotarsi per un
+  problema che nessun proxy aveva causato.
+- Un intero passaggio TLS poteva consumare la scadenza della richiesta, così il passaggio rilassato non
+  girava mai. Ora ogni passaggio ha il proprio budget e un fallimento di certificato riavvia subito la
+  scala.
+
+### Verificato
+
+- Dal vivo sull'host Docker, distribuito con `./scripts/deploy.sh --no-pull --build`: pool di 240 proxy
+  utilizzabili, 0 bannati; `/v1/resolve` restituisce l'indirizzo `/v1/media/...` del servizio; playlist
+  master e chunk a `200`; **6/6 segmenti** e **10/10 ripetizioni** sulla stessa sessione; e `ffmpeg -t
+  20` decodifica 600 frame attraverso il passthrough (test di accettazione 4).
+- Blacklist dell'operatore, dal vivo: un indirizzo in `KRSTREAM_PROXY_BLACKLIST` è stato tolto dal pool
+  (`usable` 240 → 239, rotte fisse azzerate) e lo stesso episodio, risolto di nuovo, ha suonato per 20 s
+  in ffmpeg su un'altra rotta.
+- `deploy.sh` eseguito due volte sullo stesso host: la seconda non applica migrazioni, ricrea solo ciò
+  che è cambiato e arriva allo stesso stato (test di accettazione 1).
+- 224 test backend e 43 test add-on verdi offline, `ruff` pulito, scansione dei segreti pulita, `mkdocs
+  build --strict` pulito; la suite ora copre il ritentativo per certificato, gli host rilassati
+  ricordati, `strict` e `off`, la corsa parallela (vince la risposta meglio classificata, l'altra viene
+  chiusa), l'ordine con `parallel=1` e il ritentativo della rotta fissa.
+
 ## [0.14.0] - 2026-11-30
 
 Passo 12 della roadmap: il router media. Una corsia che elenca ma non riproduce non è lavoro finito,

@@ -36,6 +36,40 @@ costa secondi, non minuti. Quando nulla risponde, la richiesta fallisce **in mod
 `502` e l'elenco di ciò che è stato provato: il servizio non serve mai una pagina in cache, un file
 salvato o un corpo vuoto al posto di un flusso.
 
+### Prima le rotte economiche, il pool in parallelo
+
+Le tre rotte che portano una richiesta sana — diretto, il proxy dell'operatore, la rotta fissa — si
+provano una alla volta e in quest'ordine, perché nel caso normale una di esse risponde e la richiesta
+costa esattamente un tentativo. Solo quando si fanno da parte entra in gioco il pool: i candidati
+vengono presi in **finestre** parallele di `KRSTREAM_PROXY_PARALLEL` (default 3), dal meglio
+classificato, e la prima risposta chiude la finestra. Due conseguenze da sapere:
+
+- il tempo è limitato dal numero di *finestre*, non da quello dei candidati: otto tentativi con sei
+  secondi di timeout stanno in un budget di venti invece di sforarlo;
+- un tentativo che perde la corsa viene chiuso, non abbandonato: non resta nulla a metà lettura, e chi
+  perde non viene incolpato per una corsa che non ha vinto.
+
+La **rotta fissa** ha un tentativo in più prima di essere abbandonata, e quel tentativo non pesa su di
+essa. Una sessione media è legata all'uscita che ha preso la playlist (`nimblesessionid` e simili),
+quindi la rotta fissa è spesso l'*unica* che accetterà un segmento: un singolo stallo non deve
+bandirla e mandare i segmenti a uscite che rispondono `403` per una sessione che non hanno mai aperto.
+
+### Quando il certificato dell'edge fallisce
+
+Un edge media può essere raggiungibile ma presentare un certificato che questa macchina non accetta —
+scaduto, o emesso per un altro nome, deciso per singolo nodo d'uscita: per questo un proxy del pool può
+riuscire dove un altro fallisce. `KRSTREAM_MEDIA_TLS_VERIFY` decide cosa fare:
+
+| Modalità | Comportamento |
+| --- | --- |
+| `auto` *(default)* | Il primo passaggio verifica ogni certificato. Se una rotta fallisce *per il certificato*, quel fallimento non viene addebitato a nessuno, l'host viene ricordato come TLS-rilassato per sei ore e la scala riparte una volta **senza** verifica. |
+| `strict` | Non rilassa mai. I fallimenti di certificato vengono riportati come fallimenti, e un host il cui edge non è verificabile resta non riproducibile — la scelta onesta se preferisci saperlo. |
+| `off` | Nessuna verifica fin dal primo tentativo. Il più veloce, adatto solo a indirizzi di flusso che non portano dati privati (portano una playlist di breve durata, non credenziali). |
+
+La verifica resta il default: il passaggio rilassato esiste perché un edge con certificato rotto e non
+riproducibile è un esito peggiore di un flusso che il servizio sa già pubblico. Ciò che esce dalla
+macchina restano l'`User-Agent` onesto e le intestazioni che la sorgente si aspetta — mai il tuo token.
+
 Il router copre **solo i flussi diretti, non DRM**, e solo per le corsie nominate in
 `KRSTREAM_MEDIA_PROXY_SOURCES`. Il DRM (Widevine) non viene mai proxato: manifest e URL di licenza
 vanno al player e il resto lo fa il player. L'add-on non ha bisogno di alcuna impostazione: riceve
@@ -132,6 +166,8 @@ Tutte opzionali; i default sono quelli descritti sopra. La tabella completa, con
 | `KRSTREAM_PROXY_PROBE_TIMEOUT_SECONDS` | `6` | Timeout di una verifica e di un tentativo proxy durante la riproduzione. |
 | `KRSTREAM_PROXY_ATTEMPTS` | `8` | Quante rotte può provare una richiesta media. |
 | `KRSTREAM_PROXY_ROUTE_DEADLINE_SECONDS` | `20` | Tempo totale concesso a quei tentativi. |
+| `KRSTREAM_PROXY_PARALLEL` | `3` | Quante rotte del pool una finestra prende insieme (1–8). `1` ripristina l'ordine rigoroso una alla volta. |
+| `KRSTREAM_MEDIA_TLS_VERIFY` | `auto` | Politica dei certificati sulla corsia media. `auto` ritenta senza verifica l'host che fallisce per certificato, `strict` non rilassa mai, `off` non verifica mai. |
 | `KRSTREAM_PROXY_BAN_FAILURES` / `KRSTREAM_PROXY_BAN_MINUTES` | `4` / `180` | Quando un proxy viene bannato, e per quanto. |
 | `KRSTREAM_PROXY_BLACKLIST` | *(vuoto)* | Indirizzi da non usare mai: `ip:port`, o un `ip` nudo per tutte le porte di quell'host. Configurazione, non evidenza; vale finché è impostata. |
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | TTL di una voce automatica della blacklist (ritirato o morto). Dopo, l'indirizzo può essere scoperto di nuovo. Sotto 30 viene rifiutato all'avvio. |
@@ -142,8 +178,10 @@ Tutte opzionali; i default sono quelli descritti sopra. La tabella completa, con
 - `GET /v1/health` porta un blocco `media_router`: se è attivo, quanti proxy sono utilizzabili, quanti
   sono bannati o in blacklist, quando è girata l'ultima scoperta. Non rende mai il servizio `degraded`.
 - `GET /v1/stats` (token richiesto) porta il quadro completo: pool, paesi, rotte fisse per host, conteggi
-  della blacklist (`blacklisted`, `operator_blacklist`), richieste instradate e fallite, tentativi, host
-  con diretto rifiutato e quante voci della blacklist ha rilasciato l'ultimo ciclo.
+  della blacklist (`blacklisted`, `operator_blacklist`), richieste instradate e fallite, tentativi,
+  finestre parallele (`parallel_attempts`), la modalità TLS (`tls_verify`), gli host letti ora senza
+  verifica (`tls_relaxed_hosts`) e quanti tentativi sono usciti così (`unverified`), host con diretto
+  rifiutato e quante voci della blacklist ha rilasciato l'ultimo ciclo.
 - `python -m krstream --discover-once` esegue un ciclo e stampa cosa ha fatto, senza avviare il servizio:
   il modo più rapido per vedere il pool riempirsi.
 - Il log del container ha una riga per ciclo: cosa è stato trovato, aggiunto, verificato e funzionante.
@@ -159,6 +197,8 @@ appresa.
 | `/v1/health` mostra `"pool": 0` per un po' | la scoperta non è girata o tutte le liste hanno fallito | cerca le righe `proxy-discovery` nel log del container; gli endpoint delle liste devono essere raggiungibili dall'host |
 | Ogni riproduzione è `502` con `no route carried the stream` | la scala è stata percorsa e nulla ha risposto | guarda il dettaglio: se elenca solo `direct: HTTP 403`, il pool è vuoto o tutto bannato; alza `KRSTREAM_PROXY_VERIFY_BATCH`, o imposta `KRSTREAM_MEDIA_PROXY_URL` su un proxy di cui ti fidi |
 | La riproduzione parte ma si blocca dopo un minuto | il proxy fisso è diventato lento o è morto a metà flusso | la richiesta successiva ripiega; se continua, il pool è troppo piccolo per questo host — alza `KRSTREAM_PROXY_POOL_MAX` |
+| Un `502` che su ogni rotta dice `certificate has expired` (o `certificate verify failed`) | l'edge media presenta un certificato che questa macchina non accetta, per singolo nodo d'uscita | `auto` ritenta già quegli host senza verifica; se hai scelto `strict`, è la risposta che hai voluto. Guarda `tls_relaxed_hosts` in `/v1/stats` |
+| La playlist si apre, poi ogni segmento è `403` | una uscita ha aperto la sessione e i segmenti vengono chiesti da un'altra: la sorgente lega la sessione all'indirizzo d'uscita | è il caso per cui esiste il ritentativo della rotta fissa; se persiste, la rotta fissa è morta. Nulla da configurare: il resolve successivo apre una nuova sessione su una rotta viva |
 | `media_router.enabled` è `false` | nessuna corsia è nominata in `KRSTREAM_MEDIA_PROXY_SOURCES` | nomina la corsia, oppure `all` |
 | Molti `banned` e nulla di utilizzabile | sfortuna, o una rete che blocca i proxy in generale | aspetta il ciclo successivo (i ban scadono) e guarda `countries` in `/v1/stats` |
 | Un proxy che sai funzionante non appare | è in `operator_blacklist`, o il TTL della blacklist automatica non è scaduto | controlla `/v1/stats`; togli il pattern da `KRSTREAM_PROXY_BLACKLIST`, o aspetta il TTL (un giorno per default) |
