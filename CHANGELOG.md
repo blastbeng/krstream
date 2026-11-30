@@ -9,6 +9,47 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-30
+
+The image is published, not hand-built. A workflow builds the backend image and pushes it, and the stack
+on the Docker host runs that published image: what runs is what the pipeline produced, so a source change
+rebuilds everything and a stale hand-made file is never the truth.
+
+### Added
+
+- `.github/workflows/image.yml`: the only workflow that publishes a container image. A push to the default
+  branch publishes the floating tag `latest`; a version tag publishes `v0.10.0`, `0.10.0`, `0.10` and `0`
+  and moves `latest` to it; a manual run can rebuild any commit. A build refuses to publish when the tag
+  does not match the version the code reports, login uses the repository secrets `DOCKERHUB_USERNAME` and
+  `DOCKERHUB_TOKEN`, and no credential is written into a committed file. Both `linux/amd64` and
+  `linux/arm64` are published, with the runner's own layer cache.
+
+### Changed
+
+- `docker-compose.yml`: the service runs the published image `blastbeng/krstream:latest`; `KRSTREAM_IMAGE`
+  pins a version, and the `build:` section stays for a local build on request.
+- `scripts/deploy.sh`: pulls the published image by default, builds locally with `--build`, and with
+  `--skip-build` reuses what the host already has. `KRSTREAM_IMAGE` is validated and, when the operator
+  set one, written to the stack-local `.env`, so the systemd unit sees the same reference the script used.
+- `.github/workflows/ci.yml`: the build job is labelled for what it is — built and smoke-tested, never
+  pushed.
+- Documentation: the three quick starts, the three configuration pages, the three contributing pages, the
+  three READMEs and the three site index pages now say where the image comes from, and `.env.example`
+  documents `KRSTREAM_IMAGE` with a placeholder only.
+- The version is 0.10.0 for the backend, the add-on and the repository, so a release carries one number.
+
+### Verified
+
+- Offline: `pytest backend/tests` (100) and `pytest addon/tests` (42) run separately and green;
+  `ruff check` and `ruff format --check` clean; the secret scan (127 files) clean;
+  `mkdocs build --strict` clean; `sh -n` and `bash -n` on `scripts/deploy.sh` clean;
+  `docker compose config` resolves the service to the published image.
+- Live on GitHub after the push, outside CI as always: the workflow built the image on the pushed commit,
+  the guard step matched the tag against the version in the code, and the floating tag was published.
+- On the Docker host: `deploy.sh` pulled the published image, the container runs the published tag, the
+  health endpoint is green and a second run left the same state.
+- Not exercised this session: Kodi playback on the two boxes. Nothing in the add-on changed but its version.
+
 ## [0.9.0] - 2026-11-30
 
 Roadmap step 8: the Viki lane is running code, not a plan. The adapter asks the third-party public API

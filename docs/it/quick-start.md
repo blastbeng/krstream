@@ -46,13 +46,17 @@ backend si può verificare anche con `curl` e `python3` prima di toccare Kodi.
     Il resto ha default funzionanti; vedi [Configurazione](configuration.md). `deploy.sh` legge il
     file da sé (righe `KEY=VALUE`, nessuna esecuzione di shell) e lo porta a permessi 600 se serve.
 
-3. **Fai il deploy.** Un comando idempotente: pull, build, migrazioni, avvio, attesa dell'health e
-   attesa che il primo polling inserisca righe. Eseguito due volte lascia lo stesso stato e non crea
-   duplicati.
+3. **Fai il deploy.** Un comando idempotente: pull del repository, pull dell'immagine pubblicata,
+   migrazioni, avvio, attesa dell'health e attesa che il primo polling inserisca righe. Eseguito due
+   volte lascia lo stesso stato e non crea duplicati.
 
     ```sh
     KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
     ```
+
+    Il container esegue l'immagine che la pipeline pubblica — `blastbeng/krstream`, tag mobile
+    `latest` — a meno che `KRSTREAM_IMAGE` non ne fissi una versione. `--build` la costruisce su
+    questo host invece di scaricarla.
 
     Se lo stack è governato da un'unità `docker-compose@<name>.service`, aggiungi
     `KRSTREAM_STACK_NAME=<name>`: `deploy.sh` riavvia quell'unità invece di chiamare

@@ -57,11 +57,14 @@ against committed fixtures only.
 | `scripts/` | Deployment, release and repository hygiene scripts |
 | `fixtures/` | Sanitized captures used by tests |
 | `docs/` | Documentation site, English / Korean / Italian |
-| `.github/workflows/` | Lint, tests, image build, add-on packaging, Pages, release draft |
+| `.github/workflows/` | Lint, tests, image build, image publish, add-on packaging, Pages, release draft |
 
 ## Commits and releases
 
 - Small, focused commits; one roadmap step per release.
+- The container image is built and published by the pipeline, never from a workstation: the floating
+  tag follows the default branch and a version tag moves it. The pipeline logs in with repository
+  secrets, which are never written into a committed file.
 - Release notes come from `CHANGELOG.md` (Keep a Changelog format) and are published from a
   `workflow_dispatch` run, not by hand.
 - English is the default; Korean and Italian translations are updated in the same change as the

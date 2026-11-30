@@ -103,8 +103,10 @@ jobs:
       - name: build site in strict mode
         run: mkdocs build --strict
 
+  # This job proves the image builds and starts offline. Publishing it is
+  # workflows/image.yml, the only workflow that pushes.
   image:
-    name: backend image
+    name: backend image (built, never pushed)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -1,0 +1,218 @@
+name: image
+
+# The only workflow that publishes a container image. It runs on a push to the
+# default branch (the floating tag), on a version tag, from a manual dispatch and
+# when the release workflow calls it. ci.yml still builds the image, but only to
+# test it: nothing there pushes.
+#
+# Tags published for version X.Y.Z: v{X.Y.Z}, {X.Y.Z}, {X.Y}, {X} and, for a
+# release that is not a prerelease, the floating tag latest. A push to the default
+# branch publishes only latest, from the version the code itself reports.
+# Credentials live in the repository secrets DOCKERHUB_USERNAME and
+# DOCKERHUB_TOKEN; they are never written into a committed file.
+
+on:
+  push:
+    branches:
+      - 'main'
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish (X.Y.Z). Empty derives it from the ref.'
+        type: string
+        required: false
+        default: ''
+      prerelease:
+        description: 'Prerelease: never moves the latest tag'
+        type: boolean
+        default: false
+      push:
+        description: 'Push the built image'
+        type: boolean
+        default: true
+      ref:
+        description: 'Commit sha to build (default: the triggering commit)'
+        type: string
+        required: false
+        default: ''
+  workflow_call:
+    inputs:
+      version:
+        description: 'Release version (X.Y.Z or X.Y.Z-rc.N)'
+        type: string
+        required: true
+      prerelease:
+        description: 'Prerelease: never moves the latest tag'
+        type: boolean
+        default: false
+      push:
+        description: 'Push the built image'
+        type: boolean
+        default: true
+      ref:
+        description: 'Commit sha to build'
+        type: string
+        required: false
+        default: ''
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: true
+      DOCKERHUB_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  # A versioned build carries its version, so it never shares a group with the
+  # floating build it was triggered alongside. Only superseded branch builds are
+  # cancelled; a versioned build is never interrupted.
+  group: image-${{ github.ref }}-${{ inputs.version }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+
+env:
+  # Where the image is published: the Docker Hub account and the repository name
+  # the documentation points at. Login itself uses the secrets, never this value.
+  IMAGE_NAME: blastbeng/krstream
+  VERSION_FILE: backend/krstream/__init__.py
+
+jobs:
+  docker:
+    name: build and push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - name: Resolve version, tags and platforms
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          IN_VERSION: ${{ inputs.version }}
+          IN_PRERELEASE: ${{ inputs.prerelease }}
+          IN_PUSH: ${{ inputs.push }}
+        run: |
+          set -euo pipefail
+          version="${IN_VERSION}"
+          prerelease="${IN_PRERELEASE}"
+          if [ "${EVENT_NAME}" = "push" ]; then
+            push="true"
+            prerelease="false"
+            if [ "${REF_TYPE}" = "tag" ]; then
+              version="${REF_NAME#v}"
+            fi
+          else
+            push="${IN_PUSH:-true}"
+            prerelease="${prerelease:-false}"
+          fi
+
+          if [ -n "${version}" ]; then
+            case "${version}" in
+              *-*) pre=1 ;;
+              *)   pre=0 ;;
+            esac
+            major="${version%%.*}"
+            rest="${version#*.}"
+            minor="${rest%%.*}"
+            minor="${minor%%-*}"
+            tags=""
+            add_tag() { tags="${tags}type=raw,value=$1"$'\n'; }
+            add_tag "v${version}"
+            add_tag "${version}"
+            if [ "${pre}" = "0" ]; then
+              add_tag "${major}.${minor}"
+              add_tag "${major}"
+              if [ "${prerelease}" != "true" ]; then add_tag "latest"; fi
+            fi
+          else
+            # A branch build publishes only the floating tag, and its version is
+            # whatever the code reports, so the guard below reads it from the file.
+            version="$(sed -n 's/^__version__ = "\([^"]*\)"/\1/p' "${VERSION_FILE}" | head -1)"
+            [ -n "${version}" ] || { echo "::error::no version in ${VERSION_FILE}"; exit 1; }
+            prerelease="false"
+            tags="type=raw,value=latest"$'\n'
+          fi
+
+          if [ "${push}" != "true" ]; then
+            platforms="linux/amd64"
+          else
+            platforms="linux/amd64,linux/arm64"
+          fi
+
+          {
+            echo "version=${version}"
+            echo "push=${push}"
+            echo "prerelease=${prerelease}"
+            echo "platforms=${platforms}"
+            echo "tags<<EOF"
+            printf '%s' "${tags}"
+            echo "EOF"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Guard tag against the version in the code
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          code_version="$(sed -n 's/^__version__ = "\([^"]*\)"/\1/p' "${VERSION_FILE}" | head -1)"
+          if [ "${VERSION}" != "${code_version}" ]; then
+            echo "::error::publishing ${VERSION} but ${VERSION_FILE} reports"
+            echo "::error::__version__ = ${code_version}. Refusing to publish."
+            exit 1
+          fi
+          echo "publishing ${VERSION}, which is what ${VERSION_FILE} reports"
+
+      - name: Set up QEMU
+        if: steps.resolve.outputs.platforms != 'linux/amd64'
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Hub
+        if: steps.resolve.outputs.push == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: ${{ steps.resolve.outputs.tags }}
+          labels: |
+            org.opencontainers.image.title=krstream
+            org.opencontainers.image.description=Korean content catalogue and resolver service for Kodi
+            org.opencontainers.image.version=${{ steps.resolve.outputs.version }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          platforms: ${{ steps.resolve.outputs.platforms }}
+          push: ${{ steps.resolve.outputs.push == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Summarise
+        run: |
+          {
+            echo "## Image build"
+            echo ""
+            echo "- image: \`${{ env.IMAGE_NAME }}\`"
+            echo "- version: \`${{ steps.resolve.outputs.version }}\`"
+            echo "- platforms: \`${{ steps.resolve.outputs.platforms }}\`"
+            echo "- pushed: \`${{ steps.resolve.outputs.push }}\`"
+            echo "- digest: \`${{ steps.build.outputs.digest }}\`"
+          } >> "${GITHUB_STEP_SUMMARY}"

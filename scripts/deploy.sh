@@ -1,9 +1,9 @@
 #!/bin/sh
 # Idempotent deploy for the krstream backend stack.
 #
-# Runs on the Docker host, from the stack directory. Re-running it is safe: the image build is
-# cached, migrations are additive, and `up -d` converges. It never deletes data and never touches
-# another stack.
+# Runs on the Docker host, from the stack directory. Re-running it is safe: the published image is
+# pulled (or built locally with --build), migrations are additive, and `up -d` converges. It never
+# deletes data and never touches another stack.
 #
 #   KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
 #
@@ -12,7 +12,8 @@
 #   --pull             force git pull
 #   --compose          always use docker compose, even when a systemd unit exists
 #   --systemd          require the docker-compose@<name>.service unit
-#   --skip-build       reuse the image already built
+#   --build            build the image locally instead of pulling the published one
+#   --skip-build       neither pull nor build: use the image already on the host
 #   --timeout=<secs>   health wait budget (default 120)
 #   -h, --help         this text
 #
@@ -24,7 +25,8 @@ cd "$ROOT"
 
 PULL="auto"
 MODE="auto"
-BUILD=1
+PULL_IMAGE=1
+BUILD_IMAGE=0
 TIMEOUT=120
 
 log() { printf '%s\n' "deploy: $*"; }
@@ -37,7 +39,8 @@ for argument in "$@"; do
         --pull) PULL=1 ;;
         --compose) MODE=compose ;;
         --systemd) MODE=systemd ;;
-        --skip-build) BUILD=0 ;;
+        --build) BUILD_IMAGE=1 PULL_IMAGE=0 ;;
+        --skip-build) PULL_IMAGE=0 ;;
         --timeout=*) TIMEOUT="${argument#*=}" ;;
         -h|--help) usage; exit 0 ;;
         *) die "unknown argument: $argument" ;;
@@ -112,9 +115,27 @@ export KRSTREAM_PORT="$PORT"
 # The systemd unit starts compose with this directory as WorkingDirectory, so the variables used by
 # the compose file must also be reachable there. Generate the stack-local .env (gitignored, 600)
 # instead of asking the operator to duplicate them.
+IMAGE="${KRSTREAM_IMAGE:-}"
+if [ -n "$IMAGE" ]; then
+    # An image reference with a tag; nothing else can reach compose.
+    case "$IMAGE" in
+        *[!A-Za-z0-9._/-:]*) die "KRSTREAM_IMAGE must be an image name and a tag" ;;
+    esac
+    case "$IMAGE" in
+        *:*) ;;
+        *) die "KRSTREAM_IMAGE must carry a tag, for example <image>:latest" ;;
+    esac
+fi
+
 old_umask="$(umask)"
 umask 077
-printf 'KRSTREAM_ENV_FILE=%s\nKRSTREAM_PORT=%s\n' "$ENV_FILE" "$PORT" > "$ROOT/.env"
+{
+    printf 'KRSTREAM_ENV_FILE=%s\nKRSTREAM_PORT=%s\n' "$ENV_FILE" "$PORT"
+    # Only when the operator pinned one: the compose file carries the published default.
+    if [ -n "$IMAGE" ]; then
+        printf 'KRSTREAM_IMAGE=%s\n' "$IMAGE"
+    fi
+} > "$ROOT/.env"
 chmod 600 "$ROOT/.env"
 umask "$old_umask"
 
@@ -194,9 +215,16 @@ fi
 
 # --- build, migrate, start ------------------------------------------------
 
-if [ "$BUILD" = 1 ]; then
-    log "building the backend image"
+# The image the compose file points at is the published one: pull it. A local build is opt-in with
+# --build, and --skip-build keeps whatever the host already has.
+if [ "$BUILD_IMAGE" = 1 ]; then
+    log "building the backend image locally"
     compose build --pull backend
+elif [ "$PULL_IMAGE" = 1 ]; then
+    log "pulling the published backend image"
+    compose pull -q backend
+else
+    log "reusing the image the host already has"
 fi
 
 log "applying migrations"

@@ -87,7 +87,8 @@ krstream avanza un passo di roadmap per release. La tabella è lo stato reale di
 | 11 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |
 
 L'immagine del backend, lo stack compose e `scripts/deploy.sh` esistono dal passo 4 e sono verificati su
-un Docker host reale. Dal passo 5 l'add-on si installa su Kodi 21 dallo zip della release ed elenca
+un Docker host reale. Da questa release l'immagine che lo stack esegue è quella pubblicata dalla pipeline:
+il tag mobile segue il branch predefinito e un tag di versione lo sposta. Dal passo 5 l'add-on si installa su Kodi 21 dallo zip della release ed elenca
 categorie, serie, episodi, risultati di ricerca e il feed novità dall'API live. Dal passo 6 un clic in
 quell'elenco viene risolto sul momento e passato al player: un flusso diretto con le condizioni che la
 sorgente richiede, un flusso DRM a `inputstream.adaptive`, e i sottotitoli quando la sorgente li elenca.

@@ -59,6 +59,7 @@ Rules of thumb:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `KRSTREAM_IMAGE` | the published image, floating `latest` tag | What the container runs. Set it to pin a version; `deploy.sh` validates it and writes it to the stack-local `.env`, which is also what the systemd unit reads. |
 | `KRSTREAM_ENV_FILE` | `./.env` when present | Path to the secrets file described above. Required when neither exists. |
 | `KRSTREAM_STACK_NAME` | unset | When the host drives this stack with `docker-compose@<name>.service`, `deploy.sh` restarts that unit instead of calling `docker compose up`. |
 | `KRSTREAM_PORT` | `8080` | Read from the secrets file, exported for the compose port mapping and the health check. |

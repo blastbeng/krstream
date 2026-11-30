@@ -85,7 +85,9 @@ krstream is built one roadmap step per release. The table below is the honest st
 | 11 | Documentation depth, screenshots, troubleshooting | planned |
 
 The backend image, the compose stack and `scripts/deploy.sh` exist as of step 4 and are exercised
-on a real Docker host. As of step 5 the add-on is installed on Kodi 21 from the release zip and
+on a real Docker host. As of this release the image the stack runs is the one the pipeline publishes:
+the floating tag follows the default branch, a version tag moves it, and the stack runs that published
+tag rather than one built on a workstation. As of step 5 the add-on is installed on Kodi 21 from the release zip and
 lists categories, series, episodes, search results and the novelty feed from the live API. As of
 step 6 a click in that list is resolved on the spot and handed to the player: a direct stream with
 the conditions the source asked for, a DRM stream to `inputstream.adaptive`, subtitles attached when

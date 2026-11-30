@@ -58,11 +58,14 @@ girano solo sulle fixture committate.
 | `scripts/` | Script di deploy, release e igiene del repository |
 | `fixtures/` | Catture sanificate usate dai test |
 | `docs/` | Sito di documentazione, inglese / coreano / italiano |
-| `.github/workflows/` | Lint, test, build immagine, packaging add-on, Pages, bozza di release |
+| `.github/workflows/` | Lint, test, build dell'immagine, pubblicazione dell'immagine, packaging add-on, Pages, bozza di release |
 
 ## Commit e release
 
 - Commit piccoli e mirati; un passo di roadmap per release.
+- L'immagine container è costruita e pubblicata dalla pipeline, mai da una workstation: il tag
+  mobile segue il branch predefinito e un tag di versione lo sposta. La pipeline fa login con i
+  secret del repository, che non finiscono mai in un file committato.
 - Le note di release vengono da `CHANGELOG.md` (formato Keep a Changelog) e sono pubblicate da un'esecuzione
   `workflow_dispatch`, non a mano.
 - L'inglese è la lingua predefinita; le traduzioni coreana e italiana si aggiornano nella stessa modifica.

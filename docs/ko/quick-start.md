@@ -45,12 +45,16 @@ Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Ita
     나머지는 기본값으로 동작합니다. [설정](configuration.md)을 참고하세요. `deploy.sh`가 이 파일을
     직접 읽고(`KEY=VALUE` 줄만, 셸 실행 없음) 필요하면 권한을 600으로 조정합니다.
 
-3. **배포.** 멱등 명령 하나: pull, 빌드, 마이그레이션, 기동, 헬스 대기, 첫 폴링이 행을 넣을 때까지
-   대기. 두 번 실행해도 같은 상태가 되고 중복이 생기지 않습니다.
+3. **배포.** 멱등 명령 하나: 저장소 pull, 게시된 이미지 pull, 마이그레이션, 기동, 헬스 대기, 첫
+   폴링이 행을 넣을 때까지 대기. 두 번 실행해도 같은 상태가 되고 중복이 생기지 않습니다.
 
     ```sh
     KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
     ```
+
+    컨테이너가 실행하는 이미지는 파이프라인이 게시하는 것입니다 — `blastbeng/krstream`, 떠 있는
+    `latest` 태그 — `KRSTREAM_IMAGE`로 버전을 고정하지 않는 한 그렇습니다. `--build`는 pull 대신 이
+    호스트에서 빌드합니다.
 
     스택이 `docker-compose@<name>.service` 유닛으로 구동된다면 `KRSTREAM_STACK_NAME=<name>`을
     추가하세요. 그러면 `deploy.sh`가 `docker compose up` 대신 그 유닛을 재시작합니다. 다른 플래그는

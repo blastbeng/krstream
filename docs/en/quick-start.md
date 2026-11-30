@@ -47,12 +47,17 @@ be verified with `curl` and `python3` before you touch Kodi.
     The rest has working defaults; see [Configuration](configuration.md). `deploy.sh` reads the
     file itself (`KEY=VALUE` lines, no shell evaluation) and tightens it to mode 600 if needed.
 
-3. **Deploy.** One idempotent command: pull, build, migrate, start, wait for health, and wait for
-   the first poll to land rows. Running it twice leaves the same state and creates no duplicates.
+3. **Deploy.** One idempotent command: pull the repository, pull the published image, migrate,
+   start, wait for health, and wait for the first poll to land rows. Running it twice leaves the
+   same state and creates no duplicates.
 
     ```sh
     KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
     ```
+
+    The container runs the image the pipeline publishes — `blastbeng/krstream`, floating tag
+    `latest` — unless `KRSTREAM_IMAGE` pins a version. `--build` builds it on this host instead of
+    pulling it.
 
     If the stack is driven by a `docker-compose@<name>.service` unit, add
     `KRSTREAM_STACK_NAME=<name>` so `deploy.sh` restarts that unit instead of calling

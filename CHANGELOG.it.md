@@ -9,6 +9,49 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-30
+
+L'immagine si pubblica, non la si costruisce a mano. Un workflow costruisce l'immagine del backend e la
+spinge, e lo stack sul Docker host esegue quell'immagine pubblicata: ciò che gira è ciò che la pipeline ha
+prodotto, quindi una modifica alla sorgente ricostruisce tutto e un file fatto a mano non è mai la verità.
+
+### Aggiunto
+
+- `.github/workflows/image.yml`: l'unico workflow che pubblica un'immagine container. Un push sul branch
+  predefinito pubblica il tag mobile `latest`; un tag di versione pubblica `v0.10.0`, `0.10.0`, `0.10` e
+  `0` e sposta lì anche `latest`; una esecuzione manuale può ricostruire qualunque commit. Una build
+  rifiuta di pubblicare quando il tag non corrisponde alla versione che il codice dichiara; il login usa i
+  secret del repository `DOCKERHUB_USERNAME` e `DOCKERHUB_TOKEN`, e nessuna credenziale finisce in un file
+  committato. Sono pubblicati sia `linux/amd64` sia `linux/arm64`, con la cache dei layer del runner.
+
+### Modificato
+
+- `docker-compose.yml`: il servizio esegue l'immagine pubblicata `blastbeng/krstream:latest`;
+  `KRSTREAM_IMAGE` fissa una versione, e la sezione `build:` resta per una build locale su richiesta.
+- `scripts/deploy.sh`: di default fa pull dell'immagine pubblicata, con `--build` la costruisce in locale e
+  con `--skip-build` usa quella che l'host ha già. `KRSTREAM_IMAGE` viene validata e, se l'operatore l'ha
+  impostata, scritta nel `.env` locale dello stack, così l'unità systemd legge lo stesso riferimento dello
+  script.
+- `.github/workflows/ci.yml`: il job di build ha un nome che dice cosa fa: costruisce e prova offline, non
+  pubblica.
+- Documentazione: i tre avvio rapido, le tre pagine di configurazione, le tre di contributing, i tre README
+  e i tre indici del sito dicono da dove arriva l'immagine, e `.env.example` documenta `KRSTREAM_IMAGE` con
+  un segnaposto soltanto.
+- La versione è 0.10.0 per backend, add-on e repository: una release porta un numero solo.
+
+### Verificato
+
+- Offline: `pytest backend/tests` (100) e `pytest addon/tests` (42) eseguiti separatamente e verdi;
+  `ruff check` e `ruff format --check` puliti; la scansione dei secret (127 file) pulita;
+  `mkdocs build --strict` pulito; `sh -n` e `bash -n` su `scripts/deploy.sh` puliti;
+  `docker compose config` risolve il servizio sull'immagine pubblicata.
+- Live su GitHub dopo il push, fuori dalla CI come sempre: il workflow ha costruito l'immagine sul commit
+  spinto, il guard ha confrontato il tag con la versione nel codice e il tag mobile è stato pubblicato.
+- Sul Docker host: `deploy.sh` ha scaricato l'immagine pubblicata, il container esegue il tag pubblicato,
+  l'health endpoint è verde e una seconda esecuzione ha lasciato lo stesso stato.
+- Non provato in questa sessione: la riproduzione su Kodi sulle due macchine. Nell'add-on non è cambiato
+  niente se non il numero di versione.
+
 ## [0.9.0] - 2026-11-30
 
 Passo 8 della roadmap: la corsia Viki è codice che gira, non un piano. L'adapter chiede in diretta

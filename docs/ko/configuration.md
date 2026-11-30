@@ -58,6 +58,7 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
+| `KRSTREAM_IMAGE` | 게시된 이미지, 떠 있는 `latest` 태그 | 컨테이너가 실행할 이미지입니다. 값을 설정하면 특정 버전으로 고정할 수 있습니다. `deploy.sh`가 값을 검증한 뒤 스택 로컬 `.env`에 씁니다. systemd 유닛도 이 파일을 읽습니다. |
 | `KRSTREAM_ENV_FILE` | 있으면 `./.env` | 위에서 설명한 비밀 파일 경로. 둘 다 없으면 필수입니다. |
 | `KRSTREAM_STACK_NAME` | 없음 | 호스트가 이 스택을 `docker-compose@<name>.service`로 구동할 때, `deploy.sh`가 `docker compose up` 대신 그 유닛을 재시작합니다. |
 | `KRSTREAM_PORT` | `8080` | 비밀 파일에서 읽어 compose 포트 매핑과 헬스 확인에 사용합니다. |
