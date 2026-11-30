@@ -9,6 +9,63 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-11-30
+
+Roadmap step 12: the media router. A lane that lists but cannot play is not finished work, and the
+primary media edge answers some regions and refuses others. This release adds the mechanism that
+makes every direct stream reachable from this network: a route ladder in front of the passthrough and
+a pool of public proxies the service discovers, verifies, ranks, bans, blacklists and deletes on its
+own. Nothing is baked at build time; a proxy is a runtime candidate, not a configuration constant.
+
+### Added
+
+- `backend/krstream/proxypool.py`: candidates and their reputation — per proxy and per (proxy, host).
+  Ranking prefers a proxy that already worked for the host, then an exit in an answering region, then
+  record and latency. Removal is graduated: a short ban while it fails, a retirement when it never
+  answers, a blacklist entry with a TTL (24 hours by default) so a list cannot re-admit it every
+  cycle, and deletion only on evidence — a retired entry older than six hours, or six checks with a
+  success rate at or below 10 % and no answer for two days. A proxy that worked this morning and
+  fails this afternoon is banned, not deleted.
+- `backend/krstream/proxysources.py`: the discovery cycle. Five public keyless lists by default,
+  both plain and JSON shapes, an SSRF guard that admits only routable IPv4 and real ports, and
+  concurrent verification through a neutral endpoint that reports the proxy's exit country. A list
+  that is down lowers the cycle's tally; it never stops the poll loop or the API.
+- `backend/krstream/proxyrouter.py`: the ladder — direct, the operator's static proxy, the sticky
+  route for the host, then the ranked pool — with a deadline per request, an attempt cap, a
+  per-request exclusion set so no route is tried twice, and a loud `502` listing what was tried when
+  nothing answers.
+- `backend/krstream/migrations/0002_proxies.sql`, `0003_proxy_blacklist.sql`: the pool, the per-host
+  memory, the discovery state and the blacklist, additive and idempotent like every other migration.
+- `backend/tests/test_proxy_pool.py`, `test_proxy_sources.py`, `test_proxy_router.py`: 38 offline
+  tests on injected transports and documentation addresses, including the TTL, the operator
+  blacklist, the deadness judgement, the ladder fallback and the loud failure.
+- `docs/en/proxy-routing.md` and its Korean and Italian translations: which proxies are usable
+  (measured, not assumed), where they come from, how they are removed, every variable, and a
+  troubleshooting table. The page is in the site navigation in all three languages.
+- `fixtures/media/2026-11-30/proxy-answer.txt`: sanitized evidence — the direct `403`, the same URL
+  through a proxy `200`, the five lists, and the checks that followed (no cookie, no account).
+
+### Changed
+
+- `backend/krstream/config.py`: `KRSTREAM_MEDIA_ROUTER`, the discovery cadence, list URLs, pool size,
+  verify batch, probe URL and timeout, attempt and deadline budgets, ban thresholds, the blacklist
+  TTL and `KRSTREAM_PROXY_BLACKLIST` — all optional, all validated at boot.
+- `backend/krstream/mediaproxy.py`, `api.py`, `__main__.py`: the passthrough delegates to the router
+  when one exists, `/v1/health` and `/v1/stats` report the pool (usable, banned, blacklisted,
+  discovery state), and a scheduled `proxy-discovery` job runs the cycle; `--discover-once` runs one
+  by hand.
+- `backend/krstream/db.py`, `storage.py`: proxy, host-memory, discovery and blacklist persistence
+  behind the same single connection and lock.
+
+### Verified
+
+- 213 backend tests pass offline; `ruff check` and `ruff format --check` are clean.
+- On the development box, a live cycle read the five lists (~1 700 distinct candidates), verified a
+  batch and kept the pool at its 240 cap; a real media request returned `HTTP 200` with an
+  `#EXTM3U` body through the pool after the direct attempt was refused with `403`.
+- The pass-through still never handles DRM, never caches, and never serves a stored file in place of
+  a stream.
+
 ## [0.13.0] - 2026-11-30
 
 Roadmap step 10: kiwidisk. The lane stays parked — that is what it was always meant to be, and this

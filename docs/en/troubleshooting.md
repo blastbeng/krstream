@@ -27,6 +27,9 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | `deploy.sh` stops with `configuration error` | A required variable is missing, too short, or still the example | Compare the secrets file with `.env.example`; the message names the variable |
 | `deploy.sh` cannot reach the stack unit | No rights for `systemctl`, or the unit name is not the one in `KRSTREAM_STACK_NAME` | Run it with the rights the host uses for that unit, or pass `--compose` |
 | Playback fails at once, browsing works | The media host answers some regions and refuses ours, whatever the client sends | Set `KRSTREAM_MEDIA_PROXY_URL` + `KRSTREAM_MEDIA_PROXY_SOURCES` so media comes through the service |
+| The pool is empty in `/v1/health` | The discovery cycle has not run yet, or no list is reachable from this network | `python -m krstream --discover-once` on the host; the [proxy routing page](proxy-routing.md) lists the lists and the rules |
+| A proxy you expected is not being used | It is banned, retired, or in the blacklist — an automatic entry until its TTL lapses, an operator one while it is set | `/v1/stats` shows pool, bans and blacklist; a blacklisted address is a candidate again after the TTL (one day by default) |
+| A dead address keeps coming back | Its TTL lapsed and a list still publishes it, which is the design | Blacklist it in `KRSTREAM_PROXY_BLACKLIST` if it is a nuisance, or lower `KRSTREAM_PROXY_BLACKLIST_MINUTES` |
 | `deploy.sh` warns that no items arrived | The first poll failed or the source is empty | `/v1/health` and `/v1/stats` show why; the next poll runs on the configured cadence |
 
 ## Checking a deploy

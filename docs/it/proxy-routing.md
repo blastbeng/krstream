@@ -1,0 +1,181 @@
+# Routing dei media e pool di proxy
+
+Language: [English](../en/proxy-routing.md) · [한국어](../ko/proxy-routing.md) · [Italiano](proxy-routing.md)
+
+Sfogliare una corsia e riprodurre da quella corsia sono due reti diverse. Il catalogo e la pagina del
+player rispondono a questa rete; un edge media può decidere, in base alla regione da cui arriva la
+richiesta, di non servirla. Quel rifiuto non è un bug dell'add-on e non è un problema di login: lo
+stesso indirizzo, chiesto tramite un proxy con uscita in una regione che risponde, restituisce la
+playlist (la prova è in `docs/en/spike-primary-source.md` e
+`fixtures/media/2026-11-30/proxy-answer.txt`).
+
+Questa pagina descrive cosa fa il servizio: una **scala di rotte** davanti a ogni flusso diretto e un
+**pool di proxy** che il servizio continua a trovare, verificare, usare, bannare, mettere in blacklist
+e cancellare da solo.
+
+## Cosa fa il router
+
+Ogni richiesta media del player viene presa dal servizio (`/v1/media/...`), e il servizio prova le
+rotte in quest'ordine, fermandosi alla prima risposta:
+
+1. **Diretto.** Il più economico, nessuna terza parte. Dopo che un host ha rifiutato una richiesta
+   diretta, il diretto viene saltato per quell'host per 15 minuti, così una corsia irraggiungibile
+   direttamente non paga lo stesso rifiuto su ogni segmento.
+2. **Il proxy dell'operatore** — `KRSTREAM_MEDIA_PROXY_URL`, quando è impostato. Una decisione
+   esplicita viene prima; se fallisce ripetutamente si fa da parte per dieci minuti e torna da solo.
+3. **La rotta fissa (sticky)** — il proxy che ha funzionato per ultimo su quell'host, finché continua a
+   funzionare. Una sessione media è di solito legata all'indirizzo d'uscita che l'ha presa, quindi si
+   tiene la stessa rotta per l'host invece di rilanciare i dadi a ogni segmento.
+4. **Il pool** — candidati ordinati per ciò che il servizio già sa: proxy che hanno funzionato per
+   quell'host, poi proxy in una regione che risponde, poi il miglior record e la latenza più bassa.
+
+Ogni esito torna indietro. Un successo rende quel proxy la rotta fissa per quell'host e ne alza il
+punteggio; un fallimento pesa per host e globalmente. Una richiesta prova al massimo
+`KRSTREAM_PROXY_ATTEMPTS` rotte entro `KRSTREAM_PROXY_ROUTE_DEADLINE_SECONDS`, così un pool scadente
+costa secondi, non minuti. Quando nulla risponde, la richiesta fallisce **in modo esplicito** con
+`502` e l'elenco di ciò che è stato provato: il servizio non serve mai una pagina in cache, un file
+salvato o un corpo vuoto al posto di un flusso.
+
+Il router copre **solo i flussi diretti, non DRM**, e solo per le corsie nominate in
+`KRSTREAM_MEDIA_PROXY_SOURCES`. Il DRM (Widevine) non viene mai proxato: manifest e URL di licenza
+vanno al player e il resto lo fa il player. L'add-on non ha bisogno di alcuna impostazione: riceve
+l'indirizzo del servizio, esattamente come prima.
+
+## Quali proxy sono utilizzabili
+
+Misurato, non assunto (spike del 2026-11-30, cinque liste pubbliche, un ciclo):
+
+| Domanda | Risposta |
+| --- | --- |
+| I proxy pubblici gratuiti trasportano i media di questa corsia? | **Sì.** 10 candidati su 14 con uscita in una regione che risponde hanno restituito la playlist; ffmpeg ha riprodotto cinque secondi attraverso 4 dei 6 provati. |
+| Quali uscite rispondono? | Quelle della matrice geografica: `US`, `CA`, `BR`, `IN` hanno risposto; le uscite europee, asiatiche e mediorientali sono state rifiutate (`403`), come il diretto. |
+| Quanto è grande il pool in pratica? | Un ciclo ha letto cinque liste e trovato circa 1 700 indirizzi distinti; il pool tiene i migliori 240 (`KRSTREAM_PROXY_POOL_MAX`). |
+| Quanto sono stabili? | Poco: in un campione, 35 su 80 hanno risposto, e due su sei sono morti nello stesso minuto. La latenza era 0,7–2,7 s per quelli funzionanti, con picchi a 12 s. |
+| Cosa significa per la riproduzione? | Un singolo proxy fisso è un singolo punto di guasto. Un pool ordinato con fallback no: la scala va avanti e la richiesta successiva ricorda. |
+
+Ciò che **non** è utilizzabile viene filtrato automaticamente: proxy morti all'arrivo, voci SOCKS
+(questa release parla solo proxy HTTP) e qualsiasi cosa che risolva dentro questa rete (privata,
+loopback, link-local, spazio condiviso) — una lista pubblica non deve mai poter puntare il servizio
+sulla LAN.
+
+## Da dove arriva il pool
+
+Cinque endpoint pubblici e senza chiave sono i default. Ognuno è una `GET` per ciclo di scoperta;
+nessuno richiede un account, un token o un cookie, e nulla del telespettatore viene inviato.
+
+| Lista | Forma | Cosa aggiunge |
+| --- | --- | --- |
+| `raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt` | un `ip:port` per riga | volume, nessuna geografia |
+| `raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt` | un `http://ip:port` per riga | volume, nessuna geografia |
+| `api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=5000&country=us&ssl=yes&anonymity=elite` | `ip:port` per riga, solo USA | piccolo, già regionale |
+| `www.proxy-list.download/api/v1/get?type=http&country=US` | `ip:port` per riga, solo USA | piccolo, già regionale |
+| `proxylist.geonode.com/api/proxy-list?limit=100&...&country=US` | righe JSON con `ip`, `port`, `country`, `protocols` | l'unico default che dice dove si trova un proxy prima di interrogarlo |
+
+Il ciclo gira ogni `KRSTREAM_PROXY_DISCOVERY_INTERVAL_MINUTES` (default 60, minimo 15), con jitter, e
+una volta 45 secondi dopo l'avvio. Ammette ciò che è nuovo, verifica un lotto di candidati e fa pulizia.
+Una verifica è una richiesta attraverso il proxy verso un endpoint neutro che risponde con il paese
+d'uscita del chiamante (`https://www.cloudflare.com/cdn-cgi/trace` per default): è così che un proxy
+impara la propria regione, ed è perché il pool può preferire un'uscita che l'edge media accetta.
+
+Un operatore può sostituire l'intero elenco con `KRSTREAM_PROXY_LIST_URLS` (separate da punto e
+virgola, **solo https**), spostare la verifica con `KRSTREAM_PROXY_PROBE_URL` e cambiare le regioni che
+rispondono con `KRSTREAM_PROXY_COUNTRY_HINTS`. Dopo, vince la cronologia appresa per host: un proxy che
+ha funzionato per un host è preferito a qualsiasi ipotesi statica sul suo paese.
+
+## Rimuovere un proxy: ban, blacklist, cancellazione
+
+Quattro rimozioni diverse, di proposito, in ordine crescente di evidenza:
+
+- un **ban** è breve e locale. Quattro fallimenti di fila (default, `KRSTREAM_PROXY_BAN_FAILURES`) e il
+  proxy non viene interrogato per `KRSTREAM_PROXY_BAN_MINUTES` (default 180). Per host la soglia è più
+  bassa: due fallimenti di fila e quel proxy viene saltato per quell'host per venti minuti — un proxy
+  può essere buono per un edge e rifiutato da un altro. I ban scadono da soli; un successo li cancella
+  subito.
+- un **ritiro** è per l'indirizzo che non ha mai risposto una volta: tre verifiche (default) senza
+  successi e non è più un candidato. La sua storia resta nel pool, perché è l'evidenza per il passo
+  successivo.
+- la **blacklist** tiene un indirizzo fuori da scoperta e routing per un **TTL**, non per sempre. Un
+  indirizzo ritirato, e ogni indirizzo poi cancellato, va in blacklist per
+  `KRSTREAM_PROXY_BLACKLIST_MINUTES` (default 1440, un giorno). Finché la voce vive, una lista che
+  continua a pubblicare quell'indirizzo non può farlo riammettere né riprovare; quando il TTL scade, il
+  ciclo di scoperta successivo toglie la voce e l'indirizzo ha una nuova possibilità. Morto oggi non
+  significa morto per sempre: i proxy pubblici cambiano proprietario e uno riparato torna.
+- la **cancellazione** è l'unico passo irreversibile e chiede evidenza, non una giornata storta. Una
+  voce viene cancellata quando è ritirata da più di sei ore (abbastanza per essere stata vista da più di
+  un ciclo), oppure quando è stata verificata almeno sei volte, il tasso di successo è al massimo del
+  10 % e nulla ha funzionato per due giorni. Un proxy che ha trasportato un flusso stamattina e fallisce
+  nel pomeriggio viene bannato, non cancellato. La cancellazione toglie la riga `proxies` e la memoria
+  per host; la riga della blacklist resta fino alla scadenza del TTL.
+
+Un operatore può mettere indirizzi in blacklist direttamente con `KRSTREAM_PROXY_BLACKLIST`: `ip:port`
+toglie un proxy, un `ip` nudo toglie ogni porta di quell'host. Quelle voci sono configurazione, non
+evidenza, quindi valgono finché sono configurate e non sono soggette al TTL.
+
+Il pool ha un tetto. Quando un ciclo di scoperta trova più di `KRSTREAM_PROXY_POOL_MAX` candidati, le
+voci meno utili vengono espulse: prima le ritirate, poi le bannate, poi il record peggiore e le più lente.
+
+## Configurazione
+
+Tutte opzionali; i default sono quelli descritti sopra. La tabella completa, con ogni altra variabile,
+è in [Configurazione](configuration.md).
+
+| Variabile | Default | Scopo |
+| --- | --- | --- |
+| `KRSTREAM_MEDIA_ROUTER` | `auto` | `auto` attiva il router per le corsie nominate sotto; `off` lascia ogni richiesta diretta (un `KRSTREAM_MEDIA_PROXY_URL`, se impostato, resta in uso). |
+| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(vuoto)* | Corsie i cui media possono essere instradati. `all` copre ogni corsia abilitata. Vuoto significa router costruito ma mai usato. |
+| `KRSTREAM_MEDIA_PROXY_URL` | *(vuoto)* | Il proxy dell'operatore: il primo proxy della scala. |
+| `KRSTREAM_PROXY_DISCOVERY_INTERVAL_MINUTES` | `60` | Cadenza del ciclo di scoperta; sotto 15 viene rifiutata all'avvio. |
+| `KRSTREAM_PROXY_LIST_URLS` | le cinque liste default | Quali liste vengono lette. Separate da punto e virgola, solo https. |
+| `KRSTREAM_PROXY_POOL_MAX` | `240` | Quanti candidati conserva il pool. |
+| `KRSTREAM_PROXY_VERIFY_BATCH` | `120` | Quanti candidati verifica un ciclo (otto alla volta). |
+| `KRSTREAM_PROXY_PROBE_URL` | Cloudflare trace | L'endpoint neutro usato per conoscere paese d'uscita e latenza di un proxy. |
+| `KRSTREAM_PROXY_PROBE_TIMEOUT_SECONDS` | `6` | Timeout di una verifica e di un tentativo proxy durante la riproduzione. |
+| `KRSTREAM_PROXY_ATTEMPTS` | `8` | Quante rotte può provare una richiesta media. |
+| `KRSTREAM_PROXY_ROUTE_DEADLINE_SECONDS` | `20` | Tempo totale concesso a quei tentativi. |
+| `KRSTREAM_PROXY_BAN_FAILURES` / `KRSTREAM_PROXY_BAN_MINUTES` | `4` / `180` | Quando un proxy viene bannato, e per quanto. |
+| `KRSTREAM_PROXY_BLACKLIST` | *(vuoto)* | Indirizzi da non usare mai: `ip:port`, o un `ip` nudo per tutte le porte di quell'host. Configurazione, non evidenza; vale finché è impostata. |
+| `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | TTL di una voce automatica della blacklist (ritirato o morto). Dopo, l'indirizzo può essere scoperto di nuovo. Sotto 30 viene rifiutato all'avvio. |
+| `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | Regioni note per essere accettate dall'edge media primario. Un suggerimento, non una regola. |
+
+## Vederlo funzionare
+
+- `GET /v1/health` porta un blocco `media_router`: se è attivo, quanti proxy sono utilizzabili, quanti
+  sono bannati o in blacklist, quando è girata l'ultima scoperta. Non rende mai il servizio `degraded`.
+- `GET /v1/stats` (token richiesto) porta il quadro completo: pool, paesi, rotte fisse per host, conteggi
+  della blacklist (`blacklisted`, `operator_blacklist`), richieste instradate e fallite, tentativi, host
+  con diretto rifiutato e quante voci della blacklist ha rilasciato l'ultimo ciclo.
+- `python -m krstream --discover-once` esegue un ciclo e stampa cosa ha fatto, senza avviare il servizio:
+  il modo più rapido per vedere il pool riempirsi.
+- Il log del container ha una riga per ciclo: cosa è stato trovato, aggiunto, verificato e funzionante.
+
+Un primo avvio ha il pool vuoto: la scoperta gira 45 secondi dopo, e la prima riproduzione può ancora
+percorrere diverse rotte prima che una risponda. È previsto; la richiesta successiva parte dalla rotta
+appresa.
+
+## Risoluzione dei problemi
+
+| Sintomo | Cosa significa | Cosa fare |
+| --- | --- | --- |
+| `/v1/health` mostra `"pool": 0` per un po' | la scoperta non è girata o tutte le liste hanno fallito | cerca le righe `proxy-discovery` nel log del container; gli endpoint delle liste devono essere raggiungibili dall'host |
+| Ogni riproduzione è `502` con `no route carried the stream` | la scala è stata percorsa e nulla ha risposto | guarda il dettaglio: se elenca solo `direct: HTTP 403`, il pool è vuoto o tutto bannato; alza `KRSTREAM_PROXY_VERIFY_BATCH`, o imposta `KRSTREAM_MEDIA_PROXY_URL` su un proxy di cui ti fidi |
+| La riproduzione parte ma si blocca dopo un minuto | il proxy fisso è diventato lento o è morto a metà flusso | la richiesta successiva ripiega; se continua, il pool è troppo piccolo per questo host — alza `KRSTREAM_PROXY_POOL_MAX` |
+| `media_router.enabled` è `false` | nessuna corsia è nominata in `KRSTREAM_MEDIA_PROXY_SOURCES` | nomina la corsia, oppure `all` |
+| Molti `banned` e nulla di utilizzabile | sfortuna, o una rete che blocca i proxy in generale | aspetta il ciclo successivo (i ban scadono) e guarda `countries` in `/v1/stats` |
+| Un proxy che sai funzionante non appare | è in `operator_blacklist`, o il TTL della blacklist automatica non è scaduto | controlla `/v1/stats`; togli il pattern da `KRSTREAM_PROXY_BLACKLIST`, o aspetta il TTL (un giorno per default) |
+| Un indirizzo morto continua a tornare | il TTL è scaduto e la lista lo pubblica ancora, come previsto | mettilo in `KRSTREAM_PROXY_BLACKLIST` se è fastidioso, o abbassa `KRSTREAM_PROXY_BLACKLIST_MINUTES` |
+| Un indirizzo che avevi messo in blacklist è tornato | era in blacklist automatica (TTL), non dell'operatore | le voci dell'operatore non scadono; quelle automatiche sì |
+
+## Sicurezza e cortesia
+
+- Una lista pubblica è input non fidato: si ammettono solo indirizzi IPv4 instradabili e porte reali, e
+  nulla che punti dentro questa rete.
+- Il servizio invia uno `User-Agent` onesto e nulla di personale. Nessun account, cookie o token va a una
+  lista o a un proxy.
+- I proxy vedono la richiesta media e gli header che la sorgente si aspetta (la pagina del player come
+  `Referer`), non il tuo token: il token protegge le chiamate del player a questo servizio, che poi
+  scarica a monte.
+- Il carico è limitato: una `GET` per lista per ciclo, verifiche otto alla volta, al massimo
+  `KRSTREAM_PROXY_ATTEMPTS` tentativi e una scadenza per richiesta.
+- Il DRM non viene mai proxato. Nulla viene memorizzato: un recupero fallito è un recupero fallito.
+
+Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.

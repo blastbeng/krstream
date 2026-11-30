@@ -65,6 +65,12 @@ Imposta le due righe del proxy media sull'host del backend, come spiega la
 [guida alla configurazione](configuration.md#proxy-per-i-media). La navigazione parla con la sorgente e funziona;
 la riproduzione è una decisione dell'host media, e il proxy ti dà un indirizzo cui quello risponde.
 
+**Devo trovarmi i proxy da solo?**
+No. Il servizio legge alcuni elenchi pubblici a ciclo, verifica cosa trova e tiene ciò che risponde; se
+una rotta non porta un flusso, passa alla successiva. Per far funzionare questo non imposti nulla.
+Imposti qualcosa quando hai un motivo: un elenco tuo, o un indirizzo da non usare mai. Il pool e le sue
+regole sono descritti nella pagina [Routing dei media e pool di proxy](proxy-routing.md).
+
 **E il DRM?**
 Resta in Kodi, in `inputstream.adaptive`. Il backend restituisce manifest e license URL e non decifra
 nulla né fa proxy del traffico di licenza.

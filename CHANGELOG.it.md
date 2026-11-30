@@ -9,6 +9,66 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-11-30
+
+Passo 12 della roadmap: il router media. Una corsia che elenca ma non riproduce non è lavoro finito,
+e l'edge media primario risponde ad alcune regioni e ne rifiuta altre. Questa release aggiunge il
+meccanismo che rende raggiungibile da questa rete ogni flusso diretto: una scala di rotte davanti al
+passthrough e un pool di proxy pubblici che il servizio scopre, verifica, ordina, banna, mette in
+blacklist e cancella da solo. Nulla è fissato al momento della build; un proxy è un candidato a
+runtime, non una costante di configurazione.
+
+### Aggiunto
+
+- `backend/krstream/proxypool.py`: candidati e reputazione — per proxy e per (proxy, host). Il ranking
+  preferisce un proxy che ha già funzionato per l'host, poi un'uscita in una regione che risponde, poi
+  record e latenza. La rimozione è graduata: un ban breve finché fallisce, un ritiro quando non risponde
+  mai, una voce di blacklist con TTL (24 ore di default) così una lista non può riammetterlo a ogni
+  ciclo, e cancellazione solo su evidenza — una voce ritirata da più di sei ore, oppure sei verifiche
+  con tasso di successo pari o sotto il 10 % e nessuna risposta per due giorni. Un proxy che ha
+  funzionato stamattina e fallisce nel pomeriggio viene bannato, non cancellato.
+- `backend/krstream/proxysources.py`: il ciclo di scoperta. Cinque liste pubbliche senza chiave per
+  default, forme plain e JSON, una guardia SSRF che ammette solo IPv4 instradabili e porte reali, e
+  verifica concorrente tramite un endpoint neutro che riporta il paese d'uscita del proxy. Una lista
+  che è giù abbassa il bilancio del ciclo; non ferma mai il polling né l'API.
+- `backend/krstream/proxyrouter.py`: la scala — diretto, il proxy statico dell'operatore, la rotta
+  fissa per l'host, poi il pool ordinato — con una scadenza per richiesta, un tetto ai tentativi, un
+  insieme di esclusione per richiesta così nessuna rotta è provata due volte, e un `502` esplicito con
+  l'elenco dei tentativi quando nulla risponde.
+- `backend/krstream/migrations/0002_proxies.sql`, `0003_proxy_blacklist.sql`: il pool, la memoria per
+  host, lo stato della scoperta e la blacklist, additive e idempotenti come ogni altra migrazione.
+- `backend/tests/test_proxy_pool.py`, `test_proxy_sources.py`, `test_proxy_router.py`: 38 test offline
+  su trasporti iniettati e indirizzi di documentazione, compresi TTL, blacklist dell'operatore,
+  giudizio di morte, fallback della scala e fallimento esplicito.
+- `docs/en/proxy-routing.md` e le traduzioni coreana e italiana: quali proxy sono utilizzabili
+  (misurato, non assunto), da dove arrivano, come vengono rimossi, ogni variabile e una tabella di
+  risoluzione dei problemi. La pagina è nella navigazione del sito in tutte e tre le lingue.
+- `fixtures/media/2026-11-30/proxy-answer.txt`: evidenza sanificata — il `403` diretto, lo stesso URL
+  via proxy `200`, le cinque liste e le verifiche seguite (nessun cookie, nessun account).
+
+### Cambiato
+
+- `backend/krstream/config.py`: `KRSTREAM_MEDIA_ROUTER`, cadenza di scoperta, URL delle liste,
+  dimensione del pool, lotto di verifica, URL e timeout della sonda, budget di tentativi e scadenza,
+  soglie di ban, TTL della blacklist e `KRSTREAM_PROXY_BLACKLIST` — tutti opzionali, tutti validati
+  all'avvio.
+- `backend/krstream/mediaproxy.py`, `api.py`, `__main__.py`: il passthrough delega al router quando
+  esiste, `/v1/health` e `/v1/stats` riportano il pool (utilizzabili, bannati, in blacklist, stato
+  della scoperta), e un job `proxy-discovery` pianificato esegue il ciclo; `--discover-once` ne esegue
+  uno a mano.
+- `backend/krstream/db.py`, `storage.py`: persistenza di proxy, memoria per host, scoperta e blacklist
+  dietro la stessa singola connessione e lo stesso lock.
+
+### Verificato
+
+- 213 test backend passano offline; `ruff check` e `ruff format --check` sono puliti.
+- Sulla macchina di sviluppo un ciclo reale ha letto le cinque liste (circa 1 700 candidati distinti),
+  verificato un lotto e tenuto il pool al tetto di 240; una richiesta media reale ha restituito
+  `HTTP 200` con corpo `#EXTM3U` attraverso il pool dopo che il tentativo diretto era stato rifiutato
+  con `403`.
+- Il passthrough continua a non gestire DRM, a non fare cache e a non servire un file salvato al posto
+  di un flusso.
+
 ## [0.13.0] - 2026-11-30
 
 Passo 10 della roadmap: kiwidisk. La corsia resta parcheggiata, ed è quello che doveva essere; questa

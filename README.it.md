@@ -69,6 +69,11 @@ flowchart LR
   polling lo ha notato.
 - **Resolve al click.** L'URL riproducibile nasce quando premi play, mai fissato alla build.
 - **Il DRM resta in Kodi.** Il backend consegna manifest e license URL e nulla più.
+- **Una corsia non raggiungibile direttamente resta riproducibile.** Quando un edge media rifiuta
+  questa rete, una scala di rotte percorre diretto → proxy dell'operatore → la rotta che ha funzionato
+  per ultima → un pool di proxy pubblici scoperti e verificati a intervalli; i proxy che falliscono
+  vengono bannati, messi in blacklist per un TTL e cancellati solo su evidenza. Vedi
+  [routing dei media e pool di proxy](https://blastbeng.github.io/krstream/it/proxy-routing/).
 
 ## Screenshot
 

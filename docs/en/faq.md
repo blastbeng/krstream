@@ -64,6 +64,12 @@ Set the two media-proxy lines on the backend host, as the
 [configuration guide](configuration.md#media-proxy) explains. Browsing talks to the source and works;
 playback is the media host's decision, and the proxy gives you an address it answers.
 
+**Do I have to find proxies for it myself?**
+No. The service reads a handful of public lists on a schedule, checks what it finds, and keeps what
+answers; if one route fails for a stream it moves to the next one. You set nothing to make that work.
+You add your own list URLs, or name an address never to use, when you have a reason to — the pool and
+its rules are described in [Media routing and the proxy pool](proxy-routing.md).
+
 **What about DRM?**
 It stays in Kodi, in `inputstream.adaptive`. The backend returns a manifest and a license URL and
 never decrypts anything or proxies license traffic.

@@ -68,6 +68,11 @@ flowchart LR
   last visit, newest first — the source's own stamp, not the moment our poll happened to notice.
 - **Resolve at click time.** A playable URL is produced when you press play, never baked at build.
 - **DRM stays in Kodi.** The backend hands over a manifest and a license URL and nothing else.
+- **A lane that cannot be reached directly is still playable.** When a media edge refuses this
+  network, a route ladder walks direct → operator proxy → the route that last worked → a pool of
+  public proxies the service discovers and verifies on a schedule; failing proxies are banned,
+  blacklisted for a TTL and deleted only on evidence. See
+  [media routing and the proxy pool](https://blastbeng.github.io/krstream/proxy-routing/).
 
 ## Screenshot
 

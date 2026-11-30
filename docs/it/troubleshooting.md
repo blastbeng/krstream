@@ -26,6 +26,10 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | `Installa da zip` fallisce: dipendenza mancante | `script.module.requests` non installato | Installa prima quel modulo, poi lo zip dell'add-on |
 | `deploy.sh` si ferma con `configuration error` | Una variabile obbligatoria manca, è troppo corta o è ancora l'esempio | Confronta il file dei segreti con `.env.example`; il messaggio nomina la variabile |
 | `deploy.sh` non raggiunge l'unità dello stack | Mancano i diritti per `systemctl`, o il nome non è quello in `KRSTREAM_STACK_NAME` | Eseguilo con i diritti che l'host usa per quell'unità, o passa `--compose` |
+| La riproduzione fallisce subito, la navigazione funziona | L'host dei media risponde ad alcune regioni e rifiuta la nostra, qualunque cosa il client invii | Imposta `KRSTREAM_MEDIA_PROXY_URL` + `KRSTREAM_MEDIA_PROXY_SOURCES` così i media passano dal servizio |
+| Il pool in `/v1/health` è vuoto per un po' | Il ciclo di scoperta non è ancora partito, o nessun elenco è raggiungibile da questa rete | `python -m krstream --discover-once` sull'host; gli elenchi e le regole sono nella pagina [Routing dei media e pool di proxy](proxy-routing.md) |
+| Un proxy che sai funzionare non viene usato | È bannato, ritirato o in blacklist — una voce automatica fino alla scadenza del TTL, una dell'operatore finché è impostata | `/v1/stats` mostra pool, ban e blacklist; un indirizzo in blacklist torna candidato dopo il TTL (un giorno per default) |
+| Un indirizzo morto continua a tornare | il TTL è scaduto e la lista lo pubblica ancora, esattamente come progettato | Se dà fastidio mettilo in `KRSTREAM_PROXY_BLACKLIST`, o abbassa `KRSTREAM_PROXY_BLACKLIST_MINUTES` |
 | `deploy.sh` avvisa che non sono arrivati elementi | Il primo polling è fallito o la sorgente è vuota | `/v1/health` e `/v1/stats` spiegano perché; il polling successivo segue la cadenza configurata |
 
 ## Verificare un deploy

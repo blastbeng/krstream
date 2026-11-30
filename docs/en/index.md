@@ -84,6 +84,7 @@ krstream is built one roadmap step per release. The table below is the honest st
 | 9 | Secondary community adapter: browse, search and the novelty feed, one live source | done |
 | 10 | kiwidisk stub: interface plus a disabled stub | done — this release |
 | 11 | Documentation depth, screenshots, troubleshooting | planned |
+| 12 | Media router: discovered proxy pool, per-host fallback, bans, TTL blacklist, evidence-based deletion | done — this release |
 
 The backend image, the compose stack and `scripts/deploy.sh` exist as of step 4 and are exercised
 on a real Docker host. As of this release the image the stack runs is the one the pipeline publishes:

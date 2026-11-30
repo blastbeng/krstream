@@ -32,7 +32,19 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_BREAKER_RESET_SECONDS` | `60` | 브레이커의 첫 대기 시간. 다시 열릴 때마다 두 배, 최대 15분. |
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+저장소 URL)` | 모든 소스에 보내는 정직한 User-Agent. 클라이언트를 숨기지 않습니다. |
 | `KRSTREAM_MEDIA_PROXY_URL` | *(비어 있음)* | 아래에 지정한 레인의 미디어 트래픽용 프록시. `http(s)` 프록시 주소이며 운영자가 정하고 커밋하지 않습니다. 비어 있으면 모든 요청이 바로 나갑니다. |
-| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(비어 있음)* | 그 프록시를 쓸, 활성화된 레인들. 직행 스트림만 해당하며 DRM은 클라이언트 쪽에 남습니다. |
+| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(비어 있음)* | 그 프록시를 쓸, 활성화된 레인들. 직행 스트림만 해당하며 DRM은 클라이언트 쪽에 남습니다. `all`은 활성화된 모든 레인을 뜻합니다. |
+| `KRSTREAM_MEDIA_ROUTER` | `auto` | 위에 레인을 적었을 때, `auto`는 경로 사다리와 발견된 프록시 풀을 켭니다. `off`는 모든 요청을 직행으로 두되, 위의 고정 프록시가 있으면 그것은 계속 씁니다. [미디어 라우팅과 프록시 풀](proxy-routing.md) 참고. |
+| `KRSTREAM_PROXY_DISCOVERY_INTERVAL_MINUTES` | `60` | 공개 목록을 읽고 후보를 확인하는 발견 주기의 간격. `15` 미만은 거부됩니다. |
+| `KRSTREAM_PROXY_LIST_URLS` | 공개 목록 다섯 개 | 후보를 가져올 주소. 세미콜론으로 구분하며 **https만** 허용합니다. |
+| `KRSTREAM_PROXY_POOL_MAX` | `240` | 풀이 보관하는 후보 수. |
+| `KRSTREAM_PROXY_VERIFY_BATCH` | `120` | 한 주기가 확인하는 후보 수(여덟 개씩 동시에). |
+| `KRSTREAM_PROXY_PROBE_URL` | Cloudflare trace | 호출자의 출구 국가를 돌려주는 중립 엔드포인트. 프록시 확인과 지역 파악에 씁니다. |
+| `KRSTREAM_PROXY_PROBE_TIMEOUT_SECONDS` | `6` | 확인 한 번, 그리고 재생 중 프록시 시도 한 번의 타임아웃. |
+| `KRSTREAM_PROXY_ATTEMPTS` / `KRSTREAM_PROXY_ROUTE_DEADLINE_SECONDS` | `8` / `20` | 미디어 요청 하나가 시도할 수 있는 경로 수와, 그 전체에 주어진 시간. |
+| `KRSTREAM_PROXY_BAN_FAILURES` / `KRSTREAM_PROXY_BAN_MINUTES` | `4` / `180` | 프록시가 차단되기까지의 연속 실패 횟수와 차단 시간. 호스트별 기준은 실패 두 번, 이십 분입니다. |
+| `KRSTREAM_PROXY_BLACKLIST` | *(비어 있음)* | 절대 쓰지 않을 주소. `ip:port`는 프록시 하나를, 포트 없는 `ip`는 그 호스트의 모든 포트를 막습니다. 증거가 아니라 설정이므로 지정한 동안 계속 적용됩니다. |
+| `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | 자동 블랙리스트 항목(은퇴 또는 사망)의 TTL. 지나면 그 주소는 다시 발견될 수 있습니다. `30` 미만은 거부됩니다. |
+| `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | primary 미디어 엣지가 응답하는 출구 지역. 순위 힌트일 뿐 규칙은 아닙니다. |
 | `KRSTREAM_PRIMARY_BASE_URL` | — | 기본 소스의 base URL. 운영자가 지정하며 커밋하지 않습니다. |
 | `KRSTREAM_VIKI_BASE_URL` | — | Viki 레인 API의 base URL. `viki_api`를 활성화하면 필수이며, 운영자가 지정하고 커밋하지 않습니다. |
 | `KRSTREAM_SECONDARY_BASE_URL` | — | secondary 커뮤니티 소스의 base URL. `secondary`를 활성화하면 필수이며, 운영자가 지정하고 커밋하지 않습니다. 소스는 익명 클라이언트에 응답합니다(계정·쿠키·키 없음). |
@@ -71,6 +83,14 @@ primary 소스의 목록과 미디어는 서로 다른 곳에서 응답하며, �
 유저 에이전트와 소스 자기 플레이어가 보내는 헤더를 싣고 프록시 너머로 나가며, 재생 목록은 다음 요청이
 다시 여기로 오도록 다시 쓰입니다. 플레이어가 토큰을 다시 가져와야 하므로, 페이는 `headers`에 그것을
 그냥 넣습니다 — 애드온이 모든 호출에 이미 제시하는 바로 그 토큰이라, 애드온에 새 설정은 필요 없습니다.
+
+고정 프록시 하나는 단일 장애점입니다. 그래서 서비스는 자체 풀도 운영할 수 있습니다:
+`KRSTREAM_MEDIA_ROUTER=auto`와 `KRSTREAM_MEDIA_PROXY_SOURCES`에 적은 레인으로, 모든 미디어 요청이
+사다리를 오릅니다 — 직행, 위의 고정 프록시, 그 호스트에서 마지막으로 성공한 경로, 그리고 일정에 따라
+발견·검증한 공개 프록시의 순위 풀. 실패하는 프록시는 실패하는 동안 차단되고, 한 번도 응답하지 않으면
+TTL(기본 하루)만큼 블랙리스트에 오르며, 증거가 죽었다고 말할 때만 삭제됩니다. 어떤 경로도 응답하지
+않으면 미디어 요청은 크게 실패합니다. `KRSTREAM_PROXY_BLACKLIST`를 포함한 전체 구조는
+[미디어 라우팅과 프록시 풀](proxy-routing.md)에 있습니다.
 
 의도적으로 아닌 것 두 가지. DRM 프록시가 아닙니다 — DRM manifest와 라이선스는 Kodi의 inputstream
 애드온과 소스 사이에 남으므로, 페이의 `drm` 필드는 다시 쓰이지 않습니다. 캐시가 아닙니다 — 모든 재생은

@@ -55,6 +55,7 @@ sequenceDiagram
 | `krstream/config.py` | Reads and validates the environment once; a missing or placeholder value stops the boot instead of producing requests to nowhere. |
 | `krstream/httpclient.py` | Conditional GET, per-URL single-flight, a TTL cache, one retry with backoff, a per-host circuit breaker and an honest User-Agent. Adapters receive it as a plain `fetch` callable. |
 | `krstream/mediaproxy.py` | Media traffic for the lanes the operator names, sent through an `http(s)` proxy it configures: the outbound request, the manifest rewriting, the byte-range passthrough. It only serves media addresses this service minted itself. |
+| `krstream/proxypool.py`, `proxysources.py`, `proxyrouter.py` | The media router: a pool of public proxies discovered from keyless lists on a schedule, verified through a neutral endpoint that reveals their exit country, ranked per host, and removed by ban, TTL blacklist and evidence-based deletion. The router walks direct → operator proxy → sticky route → pool and feeds every outcome back. |
 | `krstream/poller.py` | One job per adapter: every category is fetched, parsed and upserted. A failed category is recorded and the good pages are kept; an adapter with no successful category is not marked successful. |
 | `krstream/storage.py` | One SQLite connection behind a lock: the scheduler thread writes, API workers read, migrations run at start-up. |
 | `krstream/api.py` | The `/v1` routes, the bearer-token dependency, the short resolve cache and the health report. |

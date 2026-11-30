@@ -26,6 +26,10 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | `zip으로 설치` 시 의존성 오류 | `script.module.requests` 미설치 | 해당 모듈 패키지를 먼저 설치한 뒤 애드온 zip 설치 |
 | `deploy.sh`가 `configuration error`로 멈춤 | 필수 변수가 없거나, 너무 짧거나, 예시 값 그대로 | 비밀 파일을 `.env.example`과 비교하세요. 메시지에 변수 이름이 나옵니다 |
 | `deploy.sh`가 스택 유닛에 접근하지 못함 | `systemctl` 권한 부족 또는 `KRSTREAM_STACK_NAME`과 실제 유닛 이름 불일치 | 호스트가 그 유닛에 쓰는 권한으로 실행하거나 `--compose`를 넘기세요 |
+| 목록은 되는데 재생만 바로 실패합니다 | 미디어 호스트는 어떤 지역에는 응답하고 우리 네트워크에는 무엇을 보내도 거부합니다 | `KRSTREAM_MEDIA_PROXY_URL` + `KRSTREAM_MEDIA_PROXY_SOURCES`를 설정해 미디어가 서비스를 거르게 하세요 |
+| `/v1/health`의 풀이 한동안 비어 있습니다 | 발견 주기가 아직 돌지 않았거나 이 네트워크에서 목록에 못 닿습니다 | 호스트에서 `python -m krstream --discover-once`를 실행하세요. 목록과 규칙은 [미디어 라우팅과 프록시 풀](proxy-routing.md)에 있습니다 |
+| 쓸 줄 알았던 프록시가 선택되지 않습니다 | 차단·은퇴·블랙리스트입니다 — 자동 항목은 TTL이 만료될 때까지, 운영자 항목은 설정된 동안입니다 | `/v1/stats`에서 풀, 차단, 블랙리스트를 보세요. 블랙리스트 자동 항목은 TTL(기본 하루)이 지나면 다시 후보가 됩니다 |
+| 죽은 주소가 계속 돌아옵니다 | TTL이 만료됐는데 목록이 여전히 그 주소를 싣습니다. 설계대로입니다 | 거슬리면 `KRSTREAM_PROXY_BLACKLIST`에 넣거나 `KRSTREAM_PROXY_BLACKLIST_MINUTES`를 낮추세요 |
 | `deploy.sh`가 항목이 없다고 경고 | 첫 폴링이 실패했거나 소스가 비어 있음 | `/v1/health`와 `/v1/stats`가 이유를 보여 줍니다. 다음 폴링은 설정된 주기로 실행됩니다 |
 
 ## 배포 확인

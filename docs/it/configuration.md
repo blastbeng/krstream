@@ -34,7 +34,19 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_BREAKER_RESET_SECONDS` | `60` | Primo cooldown del breaker; raddoppia a ogni riapertura, massimo 15 minuti. |
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+URL repository)` | User-Agent onesto inviato a ogni sorgente. Non mascherare il client. |
 | `KRSTREAM_MEDIA_PROXY_URL` | *(vuoto)* | Proxy per il traffico media, per le corsie elencate sotto. Un indirizzo proxy `http(s)`, impostato dall'operatore, mai committato. Vuoto significa che ogni richiesta va diretta. |
-| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(vuoto)* | Quali corsie abilitate fanno prendere i loro media attraverso quel proxy. Solo flussi diretti: il DRM resta lato client. |
+| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(vuoto)* | Quali corsie abilitate fanno prendere i loro media attraverso quel proxy. Solo flussi diretti: il DRM resta lato client. `all` copre ogni corsia abilitata. |
+| `KRSTREAM_MEDIA_ROUTER` | `auto` | Con una corsia nominata sopra, `auto` attiva la scala di rotte e il pool di proxy scoperto; `off` lascia ogni richiesta diretta (il proxy statico sopra, se impostato, resta in uso). Vedi [Routing dei media e pool di proxy](proxy-routing.md). |
+| `KRSTREAM_PROXY_DISCOVERY_INTERVAL_MINUTES` | `60` | Cadenza del ciclo di scoperta che legge le liste pubbliche e verifica i candidati. Sotto `15` viene rifiutata. |
+| `KRSTREAM_PROXY_LIST_URLS` | cinque liste pubbliche | Da dove arrivano i candidati, separate da punto e virgola, **solo https**. |
+| `KRSTREAM_PROXY_POOL_MAX` | `240` | Quanti candidati conserva il pool. |
+| `KRSTREAM_PROXY_VERIFY_BATCH` | `120` | Quanti candidati verifica un ciclo (otto alla volta). |
+| `KRSTREAM_PROXY_PROBE_URL` | Cloudflare trace | Endpoint neutro che risponde con il paese d'uscita del chiamante, usato per verificare un proxy e conoscerne la regione. |
+| `KRSTREAM_PROXY_PROBE_TIMEOUT_SECONDS` | `6` | Timeout di una verifica e di un tentativo proxy durante la riproduzione. |
+| `KRSTREAM_PROXY_ATTEMPTS` / `KRSTREAM_PROXY_ROUTE_DEADLINE_SECONDS` | `8` / `20` | Quante rotte può provare una richiesta media, e il tempo totale concesso. |
+| `KRSTREAM_PROXY_BAN_FAILURES` / `KRSTREAM_PROXY_BAN_MINUTES` | `4` / `180` | Fallimenti consecutivi prima del ban di un proxy, e durata del ban. Per host la soglia è due fallimenti e venti minuti. |
+| `KRSTREAM_PROXY_BLACKLIST` | *(vuoto)* | Indirizzi da non usare mai: `ip:port` per un proxy, un `ip` nudo per tutte le porte di quell'host. È configurazione, non evidenza: vale finché è impostata. |
+| `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | TTL di una voce automatica della blacklist (ritirato o morto). Dopo, l'indirizzo può essere scoperto di nuovo. Sotto `30` viene rifiutato. |
+| `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | Regioni le cui uscite l'edge media primario accetta. Un suggerimento di ranking, non una regola. |
 | `KRSTREAM_PRIMARY_BASE_URL` | — | Base URL della sorgente primaria, impostato dall'operatore, mai committato. |
 | `KRSTREAM_VIKI_BASE_URL` | — | Base URL dell'API della corsia Viki. Obbligatoria quando `viki_api` è attivo, impostata dall'operatore, mai committata. |
 | `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL della sorgente comunitaria secondaria. Obbligatoria quando `secondary` è attivo, impostata dall'operatore, mai committata. La sorgente risponde a un client anonimo: nessun account, nessun cookie, nessuna chiave. |
@@ -77,6 +89,15 @@ la richiesta esce dal proxy con lo user agent onesto e gli header che il player 
 invia, e una playlist torna riscritta perché anche la richiesta successiva del player torni qui. Il
 player deve riportare il token, quindi il payload lo include semplicemente in `headers`: è lo stesso
 token che l'add-on già presenta a ogni chiamata, quindi l'add-on non ha bisogno di nuove impostazioni.
+
+Un singolo proxy fisso è un singolo punto di guasto, quindi il servizio può anche gestire un pool
+proprio: con `KRSTREAM_MEDIA_ROUTER=auto` e una corsia nominata in `KRSTREAM_MEDIA_PROXY_SOURCES`, ogni
+richiesta media percorre una scala — diretto, il proxy statico sopra, la rotta che ha funzionato per
+ultima su quell'host, poi un pool ordinato di proxy pubblici scoperti e verificati a intervalli. I proxy
+che falliscono vengono bannati finché falliscono, messi in blacklist per un TTL (un giorno di default)
+quando non rispondono mai, e cancellati solo quando l'evidenza dice che sono morti; una richiesta media
+fallisce in modo esplicito quando nessuna rotta risponde. L'intero meccanismo, compreso
+`KRSTREAM_PROXY_BLACKLIST`, è descritto in [Routing dei media e pool di proxy](proxy-routing.md).
 
 Due cose che deliberatamente non è. Non è un proxy per il DRM: un manifest DRM e la sua licenza restano
 tra l'add-on inputstream di Kodi e la sorgente, e infatti il campo `drm` del payload non viene mai
