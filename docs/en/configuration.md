@@ -37,7 +37,8 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_PRIMARY_BASE_URL` | — | Base URL of the primary source, set by the operator, never committed. |
 | `KRSTREAM_VIKI_BASE_URL` | — | Base URL of the Viki lane API. Required when `viki_api` is enabled, set by the operator, never committed. |
 | `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL of the secondary community source. Required when `secondary` is enabled, set by the operator, never committed. The source answers an anonymous client: no account, no cookie, no key. |
-| `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Read only by the parked kiwidisk stub, which stays disabled. Paid tier, not implemented. |
+| `KRSTREAM_KIWIDISK_BASE_URL` | — | The address the parked kiwidisk stub is addressed by. Required when `kiwidisk` is named in `KRSTREAM_ADAPTERS`, set by the operator, never committed. The stub sends nothing: this is what a future implementation would use. |
+| `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Read only by the parked kiwidisk stub, which stays disabled, and read only to report that they are set: nothing is ever sent anywhere with them. Paid tier, not implemented. |
 
 The Viki public client values published in the community add-on source (app id, app secret, device
 id, app version) are built into the `viki_api` adapter as defaults, because they are public client

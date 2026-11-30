@@ -83,8 +83,8 @@ krstream avanza un passo di roadmap per release. La tabella è lo stato reale di
 | 6 | Riproduzione: prima diretta, poi passthrough DRM | fatto |
 | 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | incluso nella 0.5.0; rifinitura pianificata |
 | 8 | Adapter Viki browse: browse, ricerca e novità, fixture prima | fatto |
-| 9 | Adapter community secondario: browse, ricerca e feed novità, una sorgente live | fatto — questa release |
-| 10 | Stub kiwidisk: interfaccia più uno stub disabilitato | pianificato |
+| 9 | Adapter community secondario: browse, ricerca e feed novità, una sorgente live | fatto |
+| 10 | Stub kiwidisk: interfaccia più uno stub disabilitato | fatto — questa release |
 | 11 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |
 
 L'immagine del backend, lo stack compose e `scripts/deploy.sh` esistono dal passo 4 e sono verificati su

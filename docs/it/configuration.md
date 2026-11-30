@@ -38,7 +38,8 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_PRIMARY_BASE_URL` | — | Base URL della sorgente primaria, impostato dall'operatore, mai committato. |
 | `KRSTREAM_VIKI_BASE_URL` | — | Base URL dell'API della corsia Viki. Obbligatoria quando `viki_api` è attivo, impostata dall'operatore, mai committata. |
 | `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL della sorgente comunitaria secondaria. Obbligatoria quando `secondary` è attivo, impostata dall'operatore, mai committata. La sorgente risponde a un client anonimo: nessun account, nessun cookie, nessuna chiave. |
-| `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Letti solo dallo stub kiwidisk parcheggiato, che resta disabilitato. Tier a pagamento, non implementato. |
+| `KRSTREAM_KIWIDISK_BASE_URL` | — | L'indirizzo a cui è indirizzato lo stub kiwidisk parcheggiato. Richiesto quando `kiwidisk` è nominato in `KRSTREAM_ADAPTERS`, impostato dall'operatore, mai committato. Lo stub non invia nulla: è quello che userebbe un'implementazione futura. |
+| `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Letti solo dallo stub kiwidisk parcheggiato, che resta disabilitato, e letti solo per dire se sono impostati: nulla parte mai verso l'esterno con loro. Tier a pagamento, non implementato. |
 
 I valori pubblici del client Viki diffusi nel sorgente dell'add-on comunitario (app id, app secret,
 device id, versione app) sono incorporati come default nell'adapter `viki_api`, perché sono credenziali

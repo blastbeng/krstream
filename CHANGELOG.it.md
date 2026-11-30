@@ -9,6 +9,55 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-11-30
+
+Passo 10 della roadmap: kiwidisk. La corsia resta parcheggiata, ed è quello che doveva essere; questa
+release non cambia nulla per chi non la nomina. Anche qui non è stato aggiunto un file statico, ma
+codice. Ciò che arriva è l'interfaccia adapter implementata da un modulo, uno stub che legge le due
+variabili di credenziali nominate dalla configurazione, e un rifiuto detto ad alta voce invece di una
+lista vuota che sembra un risultato. Non è venduto come funzionante, e non lo sarà senza un account
+dell'operatore.
+
+### Aggiunto
+
+- `backend/krstream/adapters/kiwidisk.py`: la corsia. Non fa alcuna richiesta — il fetch iniettato è
+  memorizzato e mai chiamato — si avvia disabilitata, e ogni funzionalità che l'API può chiedere dà la
+  stessa risposta semplice. L'unico metodo che risponde è il lettore di credenziali, e risponde *a
+  proposito* delle credenziali: quali variabili sono impostate, mai cosa contengono.
+- `backend/tests/test_kiwidisk_adapter.py`: 9 test, tutti offline — completezza dell'interfaccia,
+  appartenenza al registro, l'insieme predefinito senza di essa, tutti i rifiuti, un polling che non
+  chiede nulla alla rete, credenziali lette dall'ambiente e riferite senza i loro valori.
+
+### Cambiato
+
+- `backend/krstream/adapters/__init__.py`, `backend/krstream/config.py`: la corsia è nel registro e in
+  `KNOWN_ADAPTERS`, quindi si può nominare; l'insieme di build predefinito ora sono gli adapter che
+  partono abilitati, quindi quella parcheggiata viene costruita solo se qualcuno la chiede; avviarla
+  chiedendo `KRSTREAM_KIWIDISK_BASE_URL`, come ogni altra corsia chiede il proprio indirizzo.
+- `backend/krstream/__main__.py`, `backend/krstream/poller.py`: l'avvio registra ogni adapter con il
+  proprio flag `enabled`, programma solo quelli abilitati, e il ciclo di polling salta un adapter
+  disabilitato — così una corsia nominata di proposito è registrata disabilitata, non è programmata, e
+  si riporta in `/v1/health` come non in esecuzione.
+- `backend/tests/test_adapters.py`, `backend/tests/test_config.py`: il registro ora conosce quattro
+  corsie e tiene quella parcheggiata fuori dall'insieme predefinito; il test dell'adapter sconosciuto è
+  passato a un nome che è davvero sconosciuto; le variabili di credenziali hanno un test loro.
+- Documentazione in inglese, coreano e italiano: le pagine delle sorgenti dicono in un paragrafo cosa
+  lo stub fa e cosa non fa, le pagine di configurazione dicono che le variabili di credenziali sono
+  lette e che nulla esce dalla macchina con loro, e i tre README segnano il passo 10 come fatto.
+- Versione a 0.13.0 in backend, add-on, add-on del repository e modello d'ambiente.
+
+### Verificato
+
+- 167 test del backend e 43 test dell'add-on passano, tutti offline; i nuovi coprono il registro,
+  l'insieme predefinito, i rifiuti, un polling che non tocca la rete, la lettura delle credenziali
+  dall'ambiente e una password che non arriva mai a una riga di log.
+- `ruff check` e `ruff format --check` sono puliti; la scansione dei secret copre 144 file;
+  `mkdocs build --strict` costruisce; `scripts/build_addon.py` impacchetta lo zip 0.13.0.
+- Nulla dello stack in esecuzione è cambiato per una configurazione che non nomina la corsia: lo stub è
+  costruito solo quando un operatore lo chiede, e il suo comportamento è stato verificato offline.
+- Non eseguito in questa sessione: la riproduzione Kodi sulle due macchine. La corsia non ha
+  riproduzione, e l'add-on lo dice.
+
 ## [0.12.0] - 2026-11-30
 
 Tutti gli stream dell'add-on avevano lo stesso sintomo su questa rete: la navigazione funzionava, la

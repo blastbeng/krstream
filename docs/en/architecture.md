@@ -91,8 +91,10 @@ capture can never become the answer at runtime.
 `resolve()` returns `url`, `headers`, `expires_at`, `is_direct`, `drm` (or `null`) and `subtitles`.
 An adapter that cannot resolve returns an explicit error, never a stale URL and never a guess. The
 contract is implemented in `backend/krstream/adapters/base.py`; the primary source is
-`backend/krstream/adapters/primary.py` and the Viki lane is `backend/krstream/adapters/viki.py`, which
-reads JSON and refuses to resolve.
+`backend/krstream/adapters/primary.py`, the Viki lane is `backend/krstream/adapters/viki.py`, which
+reads JSON and refuses to resolve, and the parked kiwidisk lane is
+`backend/krstream/adapters/kiwidisk.py`: the interface, implemented by a module that boots disabled,
+asks the network nothing and answers only about the credentials in its environment.
 
 ## Database
 

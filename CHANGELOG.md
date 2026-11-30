@@ -9,6 +9,54 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-11-30
+
+Roadmap step 10: kiwidisk. The lane stays parked — that is what it was always meant to be, and this
+release changes nothing about how it behaves for anybody who does not name it. What arrives is the
+adapter interface implemented by a module, a stub that reads the two credential variables named by
+the configuration, and a refusal that is said out loud instead of an empty list that looks like a
+result. It is not sold as working, and it will not be, without an account the operator owns.
+
+### Added
+
+- `backend/krstream/adapters/kiwidisk.py`: the lane. It makes no request — an injected fetch is
+  stored and never called — it boots disabled, and every capability the API can ask for answers the
+  same plain reason. The one method that answers is the credential reader, and it answers *about*
+  credentials: which variables are set, never what they hold.
+- `backend/tests/test_kiwidisk_adapter.py`: 9 tests, all offline — interface completeness, registry
+  membership, the default set without it, every refusal, a poll that asks the network nothing,
+  credentials read from the environment and reported without their values.
+
+### Changed
+
+- `backend/krstream/adapters/__init__.py`, `backend/krstream/config.py`: the lane is in the registry
+  and in `KNOWN_ADAPTERS`, so naming it is possible; the default build list is now the adapters that
+  ship enabled, so the parked one is only ever built when somebody asks for it; naming it at boot
+  asks for `KRSTREAM_KIWIDISK_BASE_URL`, like every other lane asks for its address.
+- `backend/krstream/__main__.py`, `backend/krstream/poller.py`: boot registers every adapter with its
+  own `enabled` flag, schedules only the enabled ones, and the poll loop skips a disabled adapter —
+  so a lane named on purpose is registered disabled, is not scheduled, and reports itself as not
+  running in `/v1/health`.
+- `backend/tests/test_adapters.py`, `backend/tests/test_config.py`: the registry now knows four lanes
+  and keeps the parked one out of the default set; the unknown-adapter test moved to a name that is
+  genuinely unknown; the credential variables have a test of their own.
+- Documentation in English, Korean and Italian: the sources pages say in one paragraph what the stub
+  does and what it does not do, the configuration pages say that the credential variables are read
+  and that nothing leaves the machine with them, and the three READMEs mark step 10 done.
+- Version to 0.13.0 across backend, add-on, repository add-on and the environment template.
+
+### Verified
+
+- 167 backend tests and 43 add-on tests pass, all offline; the new ones cover the registry, the
+  default set, the refusals, a poll that touches no network, the credential read from the
+  environment, and a password that never reaches a log line.
+- `ruff check` and `ruff format --check` are clean; the secret scan covers 144 files;
+  `mkdocs build --strict` builds; `scripts/build_addon.py` packages the 0.13.0 zip.
+- Nothing about the running stack changed for a configuration that does not name the lane: the stub is
+  built only when an operator asks for it, and its behaviour was verified offline.
+- Not run in this session: Kodi playback on the two boxes. The lane has no playback, and the add-on
+  says so.
+
 ## [0.12.0] - 2026-11-30
 
 Every stream of the add-on had the same symptom on this network: browsing worked, playback was

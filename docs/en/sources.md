@@ -15,7 +15,7 @@ Users are responsible for the rights to the content they access.
 | `primary` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Resolver implemented; the stream host refuses our network (see below) | Live from step 4: poll, store, novelty feed, resolve |
 | `viki_api` | Browse, search, new releases via the public API | Not ours: playback stays in the reference add-on on the box | Live from step 8 |
 | `secondary` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours: an episode page carries no media URL (`resolve` answers 501) | Live from step 9 |
-| `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked (step 10) |
+| `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked stub shipped at step 10 |
 
 ## Primary adapter
 
@@ -110,6 +110,11 @@ KIWI+ (the kiwidisk / Broad & Media service) targets non-Korean viewers and its 
 needs a paid monthly subscription; the free tier covers already-downloaded content. krstream ships
 an interface and a disabled stub that reads credentials from the environment and nothing else. It
 is not sold as working, and it will not be, without an account the operator owns.
+
+The stub is `backend/krstream/adapters/kiwidisk.py`, registered in the adapter registry and booted
+disabled: it makes no request, and every capability the API can ask for is an explicit refusal. Only
+the two credential variables are read, and only to report that they are set — no value of either is
+ever printed.
 
 ## What krstream will not do
 

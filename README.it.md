@@ -111,8 +111,8 @@ Un passo di roadmap per release; la tabella è lo stato reale di `main`.
 | 6 | Riproduzione: prima diretta, poi passthrough DRM | fatto |
 | 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | incluso nella 0.5.0; rifinitura pianificata |
 | 8 | Adapter Viki browse: browse, ricerca e novità, fixture prima | fatto |
-| 9 | Adapter community secondario: browse, ricerca e feed novità, una sorgente live | fatto — questa release |
-| 10 | Stub kiwidisk: interfaccia più uno stub disabilitato | pianificato |
+| 9 | Adapter community secondario: browse, ricerca e feed novità, una sorgente live | fatto |
+| 10 | Stub kiwidisk: interfaccia più uno stub disabilitato | fatto — questa release |
 | 11 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |
 
 Il container del backend, il compose file, lo script di deploy e l'add-on esistono oggi. Lo screenshot
@@ -126,7 +126,7 @@ di terze parti.
 | `primary` | Categorie, serie, episodi, ricerca, feed novità; caricamenti dello stesso giorno | live dal passo 4: polling, storage, feed novità, resolve |
 | `viki_api` | Solo browse, ricerca e novità — la riproduzione resta nell'add-on comunitario sul box | live dal passo 8 |
 | `secondary` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Live dal passo 9 |
-| `kiwidisk` | Interfaccia più stub disabilitato; tier a pagamento, non implementato | parcheggiato (10) |
+| `kiwidisk` | Interfaccia più stub disabilitato; tier a pagamento, non implementato | stub parcheggiato dal passo 10: registrato, avviato disabilitato, nessuna rete |
 
 Il [report dello spike](docs/it/spike-primary-source.md) documenta la catena di richieste della sorgente
 primaria con le prove: l'URL del media è reso dal server, non c'è login, e l'host dello stream rifiuta la

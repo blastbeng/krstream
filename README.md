@@ -110,8 +110,8 @@ One roadmap step per release; this table is the honest state of `main`.
 | 6 | Playback: direct first, then DRM passthrough | done |
 | 7 | Search, new-feed cursor, Korean and Italian strings | shipped inside 0.5.0; refinement planned |
 | 8 | Viki browse adapter: browse, search and new releases, fixtures first | done |
-| 9 | Secondary community adapter: browse, search and the novelty feed, one live source | done — this release |
-| 10 | kiwidisk stub: interface plus a disabled stub | planned |
+| 9 | Secondary community adapter: browse, search and the novelty feed, one live source | done |
+| 10 | kiwidisk stub: interface plus a disabled stub | done — this release |
 | 11 | Documentation depth, screenshots, troubleshooting | planned |
 
 The backend container, the compose file, the deploy script and the add-on exist today. The
@@ -125,7 +125,7 @@ published.
 | `primary` | Categories, series, episodes, search, novelty feed; same-day uploads | live from step 4: poll, store, novelty feed, resolve |
 | `viki_api` | Browse, search, new releases only — playback stays in the community add-on on the box | live from step 8 |
 | `secondary` | Community sources for Korean content hosted abroad: browse, search, novelty feed | live from step 9 |
-| `kiwidisk` | Interface plus a disabled stub; paid tier, not implemented | parked (step 10) |
+| `kiwidisk` | Interface plus a disabled stub; paid tier, not implemented | parked stub from step 10: registered, boots disabled, no network |
 
 The [spike report](docs/en/spike-primary-source.md) documents the primary source request chain with
 evidence: the media URL is rendered by the server, no login is involved, and the stream host refuses
