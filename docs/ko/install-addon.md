@@ -4,7 +4,8 @@ Language: [English](../en/install-addon.md) · [한국어](install-addon.md) · 
 
 !!! note "zip은 어디서 오나요"
     0.5.0부터 모든 릴리스에 `plugin.video.krstream-<version>.zip`이 첨부됩니다. CI가 테스트를
-    통과한 커밋에서 그대로 빌드한 파일입니다.
+    통과한 커밋에서 그대로 빌드한 파일입니다. Kodi가 알아서 업데이트하게 하려면
+    [저장소에서 설치](install-from-repository.md)를 쓰세요.
 
 애드온은 얇은 클라이언트입니다. 카탈로그도 데이터베이스도 저장하지 않으며, 표시하는 모든 것은
 HTTP로 백엔드에서 가져옵니다.

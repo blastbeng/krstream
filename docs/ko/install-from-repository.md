@@ -1,0 +1,60 @@
+# 저장소에서 설치
+
+Language: [English](../en/install-from-repository.md) · [한국어](install-from-repository.md) · [Italiano](../it/install-from-repository.md)
+
+`https://blastbeng.github.io/krstream/repo`는 Kodi 애드온 저장소입니다. 여기서 설치하면 Kodi가 새
+버전을 알아서 확인합니다. zip을 직접 설치해도 되지만, 그러면 업데이트마다 내려받고 설치하는 일을
+직접 해야 합니다.
+
+이 경로는 손으로 떠 둔 페이지 사본이 아닙니다. 문서 워크플로가 최신 릴리스에서 다시 만드는 결과이고,
+게시되는 내용은 테스트를 통과한 그대로입니다.
+
+## 무엇이 들어 있나
+
+| 경로 | Kodi가 쓰는 용도 |
+| --- | --- |
+| `addons.xml` | 목록: 각 애드온의 `addon.xml`을 모은 파일, id 순으로 정렬 |
+| `addons.xml.md5` | Kodi가 목록을 믿기 전에 확인하는 체크섬 |
+| `plugin.video.krstream/plugin.video.krstream-<version>.zip` | 애드온 |
+| `repository.krstream/repository.krstream-<version>.zip` | 저장소 진입점, 먼저 이것을 설치하세요 |
+| `index.html` | 링크 목록: GitHub Pages는 디렉터리 목록을 만들어 주지 않아 Kodi는 이 페이지를 따라갑니다 |
+
+두 zip은 같은 릴리스를 따르며, 목록·체크섬·파일 이름이 어긋나면 테스트가 실패합니다.
+
+## 소스 추가
+
+1. Kodi에서 **파일 관리자 → 소스 추가**를 엽니다.
+2. **네트워크 위치 추가**를 고르고 사이트 주소 `https://blastbeng.github.io/krstream`를 입력한 뒤
+   경로를 `/krstream/repo`로 잡으세요. Kodi는 주소 전체가 필요하고, 그 주소에서 받아 온 페이지의 링크를
+   따라갑니다.
+3. 이름을 정하고(예: `krstream`) 확인합니다.
+4. Kodi가 아직 물어보지 않았다면 **설정 → 시스템 → 애드온**에서 **알 수 없는 출처**를 켭니다.
+
+## 설치
+
+1. **애드온 → zip 파일로 설치**에서 방금 추가한 소스를 고르고
+   `repository.krstream-<version>.zip`을 선택하세요. 이것이 진입점입니다. 설치하면 krstream이
+   **저장소에서 설치**에 나타납니다.
+2. **애드온 → 저장소에서 설치 → krstream repository → krstream**.
+3. **설정 → 애드온 → 자동으로 업데이트**에서 **항상**을 고르면 업데이트가 저절로 도착합니다. Kodi는
+   목록의 버전과 설치된 버전을 비교합니다.
+
+애드온은 `script.module.requests`가 필요합니다. Kodi는 도달할 수 있는 의존성만 설치하니, 그 모듈이
+활성화된 저장소에 없으면 먼저 설치하고 krstream을 다시 설치하세요.
+
+## zip을 쓰겠다고 선택한다면
+
+백엔드 쪽은 그대로입니다. [Releases](https://github.com/blastbeng/krstream/releases)나 방금 추가한
+소스에서 `plugin.video.krstream-<version>.zip`을 내려받아 설치하고, 새 릴리스마다 같은 일을
+하면 됩니다. 이렇게 설치해도 설정은 남습니다.
+
+## 저장소에 아무것도 안 보인다면
+
+- Kodi는 먼저 체크섬을 확인합니다. `addons.xml.md5`가 목록과 맞지 않으면 그 저장소는 무시되고 로그에
+  남습니다.
+- Kodi는 노트북이 아니라 그 박스에서 GitHub에 HTTPS로 도달해야 합니다. TLS를 종료하는 프록시가
+  본문을 바꾸면 체크섬이 깨집니다.
+- 목록은 워크플로가 다시 만드니, 페이지가 비어 있다는 것은 배포가 아직 안 돌았다는 뜻입니다.
+
+그 외에는 [문제 해결](troubleshooting.md)과 [자주 묻는 질문](faq.md)을 보세요. 접근하는 콘텐츠의
+저작권 책임은 사용자 본인에게 있습니다.

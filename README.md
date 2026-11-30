@@ -2,6 +2,10 @@
 
 English · [한국어](README.ko.md) · [Italiano](README.it.md)
 
+**Guides and tutorials live on the documentation site: <https://blastbeng.github.io/krstream/>** —
+quick start, configuration, installing the add-on, [installing from the repository](https://blastbeng.github.io/krstream/repo/),
+troubleshooting and FAQ.
+
 [![CI](https://github.com/blastbeng/krstream/actions/workflows/ci.yml/badge.svg)](https://github.com/blastbeng/krstream/actions/workflows/ci.yml)
 [![Docs](https://github.com/blastbeng/krstream/actions/workflows/pages.yml/badge.svg)](https://blastbeng.github.io/krstream/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -89,6 +93,7 @@ every [release](https://github.com/blastbeng/krstream/releases).
 - [Quick start](https://blastbeng.github.io/krstream/en/quick-start/) · [Install the add-on](https://blastbeng.github.io/krstream/en/install-addon/)
 - [Configuration](https://blastbeng.github.io/krstream/en/configuration/) · [Architecture](https://blastbeng.github.io/krstream/en/architecture/)
 - [Sources and adapters](https://blastbeng.github.io/krstream/en/sources/) · [Troubleshooting](https://blastbeng.github.io/krstream/en/troubleshooting/)
+- [Install from the repository](https://blastbeng.github.io/krstream/repo/) — that path always points at the latest release, so Kodi can update the add-on on its own
 
 ## Status
 

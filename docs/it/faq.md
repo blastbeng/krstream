@@ -75,3 +75,8 @@ non è una configurazione multi-tenant supportata.
 Pull sull'host e `scripts/deploy.sh`. Le migrazioni sono additive, quindi un riavvio dopo l'aggiornamento
 conserva il catalogo. Ogni release viene pubblicata con una voce di changelog per ogni passo della
 roadmap.
+
+**Kodi può aggiornare l'add-on da solo?**
+Sì, a patto di installarlo tramite il [repository](install-from-repository.md): Kodi confronta la versione
+scritta nel catalogo con quella installata e aggiorna quando consenti gli aggiornamenti automatici.
+Dallo zip, ogni aggiornamento resta a carico tuo.

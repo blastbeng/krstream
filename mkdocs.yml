@@ -58,6 +58,7 @@ nav:
       - Overview: en/index.md
       - Quick start: en/quick-start.md
       - Install the Kodi add-on: en/install-addon.md
+      - Install from the repository: en/install-from-repository.md
       - Configuration: en/configuration.md
       - Architecture: en/architecture.md
       - Sources and adapters: en/sources.md
@@ -70,6 +71,7 @@ nav:
       - 개요: ko/index.md
       - 빠른 시작: ko/quick-start.md
       - Kodi 애드온 설치: ko/install-addon.md
+      - 저장소에서 설치: ko/install-from-repository.md
       - 설정: ko/configuration.md
       - 아키텍처: ko/architecture.md
       - 소스와 어댑터: ko/sources.md
@@ -82,6 +84,7 @@ nav:
       - Panoramica: it/index.md
       - Avvio rapido: it/quick-start.md
       - Installare l'add-on Kodi: it/install-addon.md
+      - Installare dal repository: it/install-from-repository.md
       - Configurazione: it/configuration.md
       - Architettura: it/architecture.md
       - Sorgenti e adapter: it/sources.md
