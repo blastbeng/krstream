@@ -121,13 +121,84 @@ def test_play_hands_a_direct_url_with_headers_to_the_player(kodi, addon):
     assert client.calls[0] == ("resolve", {"source": "primary", "item_id": "a1"})
 
 
-def test_drm_streams_are_refused_for_now_with_an_explanation(kodi, addon):
+def test_drm_answer_without_a_license_is_refused_with_an_explanation(kodi, addon):
     _, xbmcgui, xbmcplugin = kodi
     client = FakeClient()
-    client.payloads["resolve"] = {"url": "", "drm": {"keysystem": "com.widevine.alpha"}}
+    client.payloads["resolve"] = {
+        "url": "https://manifest.invalid/x.m3u8",
+        "drm": {"keysystem": "com.widevine.alpha"},
+    }
     make_plugin("play", client=client, addon=addon, source="viki", id="9").run()
     assert xbmcplugin.RESOLVED[-1][1] is False
     assert xbmcgui.NOTIFICATIONS[-1][1] == "<30029>"
+
+
+def test_drm_is_handed_to_inputstream_with_manifest_and_license(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["resolve"] = {
+        "url": "https://manifest.invalid/x.m3u8",
+        "headers": {"Referer": "http://source.invalid/"},
+        "drm": {
+            "keysystem": "com.widevine.alpha",
+            "license_url": "https://license.invalid/collect",
+            "manifest_type": "hls",
+        },
+    }
+    make_plugin("play", client=client, addon=addon, source="viki", id="9", title="테이블").run()
+    _, succeeded, item = xbmcplugin.RESOLVED[-1]
+    assert succeeded is True
+    assert item.path == "https://manifest.invalid/x.m3u8"
+    assert item.content_lookup is False
+    assert item.properties["inputstream"] == "inputstream.adaptive"
+    assert item.properties["inputstream.adaptive.manifest_type"] == "hls"
+    assert item.properties["inputstream.adaptive.license_type"] == "com.widevine.alpha"
+    assert item.properties["inputstream.adaptive.license_key"] == (
+        "https://license.invalid/collect||R{SSM}|"
+    )
+    assert item.properties["inputstream.adaptive.stream_headers"] == (
+        "Referer=http%3A%2F%2Fsource.invalid%2F"
+    )
+
+
+def test_drm_without_a_manifest_type_and_without_a_hint_is_refused(kodi, addon):
+    _, xbmcgui, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["resolve"] = {
+        "url": "https://manifest.invalid/stream",
+        "drm": {"license_url": "https://license.invalid/collect"},
+    }
+    make_plugin("play", client=client, addon=addon, source="viki", id="9").run()
+    assert xbmcplugin.RESOLVED[-1][1] is False
+    assert xbmcgui.NOTIFICATIONS[-1][1] == "<30024>"
+
+
+def test_drm_manifest_type_is_inferred_from_the_extension(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["resolve"] = {
+        "url": "https://manifest.invalid/stream.mpd",
+        "drm": {"license_url": "https://license.invalid/collect"},
+    }
+    make_plugin("play", client=client, addon=addon, source="viki", id="9").run()
+    _, succeeded, item = xbmcplugin.RESOLVED[-1]
+    assert succeeded is True
+    assert item.properties["inputstream.adaptive.manifest_type"] == "mpd"
+
+
+def test_subtitles_the_backend_offered_are_attached(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["resolve"] = {
+        "url": "http://media.invalid/a.m3u8",
+        "headers": {},
+        "drm": None,
+        "subtitles": [{"lang": "it", "url": "https://subs.invalid/it.srt"}],
+    }
+    make_plugin("play", client=client, addon=addon, source="primary", id="a1").run()
+    _, succeeded, item = xbmcplugin.RESOLVED[-1]
+    assert succeeded is True
+    assert item.subtitles == ["https://subs.invalid/it.srt"]
 
 
 def test_unauthorized_play_reports_the_token(kodi, addon):

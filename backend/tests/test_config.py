@@ -18,7 +18,7 @@ def test_minimal_environment_produces_defaults() -> None:
     assert settings.adapters == ("primary",)
     assert settings.poll_interval_minutes == 12
     assert settings.base_urls == {"primary": "https://source.invalid"}
-    assert settings.user_agent.startswith("krstream/0.5.1 (+")
+    assert settings.user_agent.startswith("krstream/0.6.0 (+")
 
 
 def test_token_is_required() -> None:

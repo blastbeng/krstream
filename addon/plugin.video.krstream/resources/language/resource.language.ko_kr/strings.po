@@ -121,8 +121,8 @@ msgid "Last error: %s"
 msgstr "마지막 오류: %s"
 
 msgctxt "#30029"
-msgid "This stream is DRM protected: playback arrives with roadmap step 6"
-msgstr "DRM 보호 스트림입니다. 재생은 로드맵 6단계에서 제공됩니다"
+msgid "The DRM answer has no license address"
+msgstr "DRM 응답에 라이선스 주소가 없습니다"
 
 msgctxt "#30030"
 msgid "Playback failed"

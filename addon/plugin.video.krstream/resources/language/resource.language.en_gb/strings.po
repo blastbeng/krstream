@@ -121,7 +121,7 @@ msgid "Last error: %s"
 msgstr ""
 
 msgctxt "#30029"
-msgid "This stream is DRM protected: playback arrives with roadmap step 6"
+msgid "The DRM answer has no license address"
 msgstr ""
 
 msgctxt "#30030"

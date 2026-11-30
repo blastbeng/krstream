@@ -9,7 +9,7 @@ from __future__ import annotations
 import sys
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
-from urllib.parse import parse_qsl, urlencode
+from urllib.parse import parse_qsl, quote_plus, urlencode, urlsplit
 
 import xbmc
 import xbmcaddon
@@ -24,6 +24,14 @@ from krstream.state import Cursor
 ADDON_ID = "plugin.video.krstream"
 NEW_WINDOW_DAYS = 7
 
+# Kodi's own interface for a DRM stream, so the names below are not ours to invent: the manifest is
+# handed to inputstream.adaptive, which asks for the licence itself. The backend never proxies DRM.
+INPUTSTREAM = "inputstream.adaptive"
+# ``license_key`` is "<license url>|<headers for the licence request>|<challenge>|<response type>",
+# and the challenge placeholder is what inputstream.adaptive fills in with the CDM's own data.
+LICENSE_KEY_FORMAT = "{}|{}|R{{SSM}}|"
+MANIFEST_TYPES = {".m3u8": "hls", ".mpd": "mpd", ".ism": "smooth"}
+
 
 def _now_iso() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat()
@@ -34,14 +42,54 @@ def _default_since() -> str:
     return moment.replace(microsecond=0).isoformat()
 
 
-def _with_headers(url: str, headers: dict) -> str:
-    """Kodi's ffmpeg input accepts ``url|Header=value&Header=value`` for a direct stream."""
+def _header_pairs(headers: dict, *, encode: bool = False) -> str:
+    """The ``Key=value&Key2=value2`` form, in a stable order so a cached answer looks the same."""
     pairs = [
-        f"{key}={value}"
+        f"{key}={quote_plus(value) if encode else value}"
         for key, value in sorted((headers or {}).items())
         if isinstance(key, str) and isinstance(value, str) and value
     ]
-    return url if not pairs else url + "|" + "&".join(pairs)
+    return "&".join(pairs)
+
+
+def _with_headers(url: str, headers: dict) -> str:
+    """Kodi's ffmpeg input accepts ``url|Header=value&Header=value`` for a direct stream."""
+    pairs = _header_pairs(headers)
+    return url if not pairs else url + "|" + pairs
+
+
+def _manifest_type(url: str, declared: str | None) -> str | None:
+    """Which manifest Kodi is being handed: the payload decides, the extension is the fallback."""
+    if declared:
+        return declared
+    path = urlsplit(url).path.lower()
+    for suffix, kind in MANIFEST_TYPES.items():
+        if path.endswith(suffix):
+            return kind
+    return None
+
+
+def _drm_fields(drm: dict) -> tuple[str, str, dict, str | None]:
+    """Licence address, key system, extra licence headers and manifest type, as the payload gives them."""
+    license_url = drm.get("license_url") if isinstance(drm.get("license_url"), str) else ""
+    keysystem = drm.get("keysystem") if isinstance(drm.get("keysystem"), str) else ""
+    license_headers = (
+        drm.get("license_headers") if isinstance(drm.get("license_headers"), dict) else {}
+    )
+    declared = drm.get("manifest_type") if isinstance(drm.get("manifest_type"), str) else None
+    return license_url, keysystem, license_headers, declared
+
+
+def _subtitle_paths(subtitles) -> list[str]:
+    """Subtitle addresses the backend handed over, in the order it listed them."""
+    paths: list[str] = []
+    for subtitle in subtitles or []:
+        if not isinstance(subtitle, dict):
+            continue
+        url = subtitle.get("url")
+        if isinstance(url, str) and url:
+            paths.append(url)
+    return paths
 
 
 def _profile_path(addon) -> str:
@@ -209,22 +257,56 @@ class Plugin:
             self._api_error(error)
             xbmcplugin.setResolvedUrl(self.handle, False, xbmcgui.ListItem())
             return
-        if payload.get("drm"):
-            self._notify(30029)
-            xbmcplugin.setResolvedUrl(self.handle, False, xbmcgui.ListItem())
-            return
         url = payload.get("url") if isinstance(payload.get("url"), str) else ""
         if not url:
             self._notify(30031)
             xbmcplugin.setResolvedUrl(self.handle, False, xbmcgui.ListItem())
             return
-        item = xbmcgui.ListItem(path=_with_headers(url, payload.get("headers") or {}))
+        headers = payload.get("headers") if isinstance(payload.get("headers"), dict) else {}
+        drm = payload.get("drm") if isinstance(payload.get("drm"), dict) else None
+        item = xbmcgui.ListItem(path=url if drm else _with_headers(url, headers))
         item.setProperty("IsPlayable", "true")
+        if drm:
+            reason = self._apply_drm(item, url, drm, headers)
+            if reason is not None:
+                self._notify(reason)
+                xbmcplugin.setResolvedUrl(self.handle, False, xbmcgui.ListItem())
+                return
+        subtitles = _subtitle_paths(payload.get("subtitles"))
+        if subtitles:
+            item.setSubtitles(subtitles)
         title = self.params.get("title")
         if title:
             item.setInfo("video", {"title": title})
-        self._log(f"resolve ok for {source} ({item_id})")
+        kind = "drm" if drm else "direct"
+        self._log(f"resolve ok for {source} ({item_id}) {kind} subs={len(subtitles)}")
         xbmcplugin.setResolvedUrl(self.handle, True, item)
+
+    @staticmethod
+    def _apply_drm(item, url: str, drm: dict, headers: dict) -> int | None:
+        """Set the properties that let the player open a DRM manifest and fetch its own licence.
+
+        Returns the id of the message explaining why the hand-over cannot happen, or ``None``.
+        """
+        license_url, keysystem, license_headers, declared = _drm_fields(drm)
+        if not license_url:
+            return 30029
+        manifest = _manifest_type(url, declared)
+        if manifest is None:
+            return 30024
+        item.setContentLookup(False)
+        item.setProperty("inputstream", INPUTSTREAM)
+        item.setProperty(f"{INPUTSTREAM}.manifest_type", manifest)
+        if keysystem:
+            item.setProperty(f"{INPUTSTREAM}.license_type", keysystem)
+        item.setProperty(
+            f"{INPUTSTREAM}.license_key",
+            LICENSE_KEY_FORMAT.format(license_url, _header_pairs(license_headers, encode=True)),
+        )
+        stream_headers = _header_pairs(headers, encode=True)
+        if stream_headers:
+            item.setProperty(f"{INPUTSTREAM}.stream_headers", stream_headers)
+        return None
 
     # -- rendering ---------------------------------------------------------
 

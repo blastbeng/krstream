@@ -104,7 +104,10 @@ def test_play_page_yields_the_media_url(play_page: str, adapter: PrimaryAdapter)
     assert stream.is_direct is True
     assert stream.drm is None
     assert stream.expires_at is None
-    assert stream.headers == {}
+    assert stream.headers == {
+        "Referer": "https://source.invalid/",
+        "Origin": "https://source.invalid",
+    }
 
 
 def test_a_player_page_without_media_fails_loudly(adapter: PrimaryAdapter) -> None:
@@ -131,6 +134,8 @@ def test_resolve_uses_the_injected_fetcher(items) -> None:
         f"&data={items[0].data_target}"
     ]
     assert stream.url.endswith("/X_1.mp4/playlist.m3u8")
+    assert stream.headers["Origin"] == BASE_URL
+    assert stream.headers["Referer"].startswith("https://source.invalid/view/PLAY.php?v=a497548")
 
 
 def test_fetch_listing_without_a_client_is_an_error(adapter: PrimaryAdapter) -> None:

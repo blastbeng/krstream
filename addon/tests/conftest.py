@@ -102,6 +102,8 @@ def _build_xbmcgui() -> types.ModuleType:
             self.art = {}
             self.info = {}
             self.properties = {}
+            self.subtitles = []
+            self.content_lookup = None
             self.tag = VideoInfoTag()
 
         def setArt(self, art):
@@ -109,6 +111,12 @@ def _build_xbmcgui() -> types.ModuleType:
 
         def setProperty(self, key, value):
             self.properties[key] = value
+
+        def setSubtitles(self, subtitles):
+            self.subtitles = list(subtitles)
+
+        def setContentLookup(self, enable):
+            self.content_lookup = bool(enable)
 
         def setInfo(self, kind, info):
             self.info.update(info)

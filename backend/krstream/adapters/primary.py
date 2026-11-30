@@ -217,8 +217,20 @@ class PrimaryAdapter(SourceAdapter):
         url = match.group("url")
         return ResolvedStream(
             url=url,
-            headers={},
+            headers=self.media_headers(item),
             expires_at=None,
             is_direct=True,
             drm=None,
         )
+
+    def media_headers(self, item: ContentItem | None = None) -> dict[str, str]:
+        """What the site's own player sends along with the media URL, so our client sends it too.
+
+        This is not a fix for the media edge refusing our network (the spike report shows it answers
+        403 whatever we send): a browser arrives with the player page as Referer and the site as
+        Origin, and Kodi's ffmpeg input sends neither unless it is told.
+        """
+        referer = f"{self.base_url}/"
+        if item is not None and item.data_target:
+            referer = self.absolute_url(self.play_path(item))
+        return {"Referer": referer, "Origin": self.base_url}
