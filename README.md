@@ -109,8 +109,9 @@ One roadmap step per release; this table is the honest state of `main`.
 | 5 | Kodi add-on skeleton: settings, menus, live list from the API | done |
 | 6 | Playback: direct first, then DRM passthrough | done |
 | 7 | Search, new-feed cursor, Korean and Italian strings | shipped inside 0.5.0; refinement planned |
-| 8 | Viki browse adapter: browse, search and new releases, fixtures first | done — this release |
-| 9–10 | Secondary community adapter, kiwidisk stub | planned |
+| 8 | Viki browse adapter: browse, search and new releases, fixtures first | done |
+| 9 | Secondary community adapter: browse, search and the novelty feed, one live source | done — this release |
+| 10 | kiwidisk stub: interface plus a disabled stub | planned |
 | 11 | Documentation depth, screenshots, troubleshooting | planned |
 
 The backend container, the compose file, the deploy script and the add-on exist today. The
@@ -123,7 +124,7 @@ published.
 | --- | --- | --- |
 | `primary` | Categories, series, episodes, search, novelty feed; same-day uploads | live from step 4: poll, store, novelty feed, resolve |
 | `viki_api` | Browse, search, new releases only — playback stays in the community add-on on the box | live from step 8 |
-| `secondary` | Community sources for Korean content hosted abroad | planned (step 9) |
+| `secondary` | Community sources for Korean content hosted abroad: browse, search, novelty feed | live from step 9 |
 | `kiwidisk` | Interface plus a disabled stub; paid tier, not implemented | parked (step 10) |
 
 The [spike report](docs/en/spike-primary-source.md) documents the primary source request chain with

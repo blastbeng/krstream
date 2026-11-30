@@ -14,7 +14,7 @@ Users are responsible for the rights to the content they access.
 | --- | --- | --- | --- |
 | `primary` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Resolver implemented; the stream host refuses our network (see below) | Live from step 4: poll, store, novelty feed, resolve |
 | `viki_api` | Browse, search, new releases via the public API | Not ours: playback stays in the reference add-on on the box | Live from step 8 |
-| `secondary` | Community sources for Korean content hosted abroad | Direct, resolved by the backend | Planned (step 9) |
+| `secondary` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours: an episode page carries no media URL (`resolve` answers 501) | Live from step 9 |
 | `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked (step 10) |
 
 ## Primary adapter
@@ -75,9 +75,29 @@ the licence of the copied part comes with it.
 
 ## Secondary adapter
 
-Community sources that host Korean content abroad, chosen per roadmap step 9. The adapter is
-ordinary: live fetch, parse, upsert, resolve. A source that starts requiring an account the
-operator does not have is disabled, not worked around.
+A community source that hosts Korean content abroad, chosen per roadmap step 9 — and it answers an
+anonymous plain HTTP client: no account of yours, no cookie, no key. What it does today, every bit of
+it fetched live:
+
+- it answers in two shapes, and the adapter uses each only where it is the documented door: browser
+  pages are server-rendered HTML (genre lanes, series pages, episode pages), its own API is JSON (the
+  feed and the search endpoint);
+- the browse grid carries no date at all, so nothing on it can be claimed as published today, and the
+  adapter invents none; the rows it can date absolutely are the ones its own API stamps, and those are
+  the ones `/v1/new` returns;
+- one term per series is how it groups, so a series name is looked up in the source's own taxonomy —
+  one request, and a deterministic slug when that lookup has not happened yet;
+- Korean input gets an honest empty list back, because this source stores English titles, so Korean
+  search answers from the stored catalogue, which is what the polling fills;
+- playback is refused loudly. An episode page carries no media URL: the player container is empty and
+  the bundle that fills it is obfuscated JavaScript, so `POST /v1/resolve` answers 501 with that reason
+  instead of guessing. Browse, search and "what is new" are this lane's job; the player stays the
+  source's own.
+
+Nothing here reads a committed file at runtime: the captures under `fixtures/secondary/` exist so the
+tests can feed the parsers offline, and a parser that no longer recognises a response says so loudly.
+The newest thing this source had on 2026-11-30 was published on 2026-11-13, so it is not the same-day
+lane — the primary adapter is. This lane is for the catalogue.
 
 ## kiwidisk
 

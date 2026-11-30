@@ -34,7 +34,7 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+repository URL)` | Honest User-Agent sent to every source. Do not disguise the client. |
 | `KRSTREAM_PRIMARY_BASE_URL` | — | Base URL of the primary source, set by the operator, never committed. |
 | `KRSTREAM_VIKI_BASE_URL` | — | Base URL of the Viki lane API. Required when `viki_api` is enabled, set by the operator, never committed. |
-| `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL of the secondary community source, operator supplied (step 9). |
+| `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL of the secondary community source. Required when `secondary` is enabled, set by the operator, never committed. The source answers an anonymous client: no account, no cookie, no key. |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Read only by the parked kiwidisk stub, which stays disabled. Paid tier, not implemented. |
 
 The Viki public client values published in the community add-on source (app id, app secret, device

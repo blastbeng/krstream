@@ -14,7 +14,7 @@ Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 | --- | --- | --- | --- |
 | `primary` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, caricamenti dello stesso giorno | Resolver implementato; l'host dello stream rifiuta la nostra rete (vedi sotto) | Live dal passo 4: polling, storage, feed novità, resolve |
 | `viki_api` | Browse, ricerca, novità tramite l'API pubblica | Non nostra: la riproduzione resta nell'add-on di riferimento sul box | Live dal passo 8 |
-| `secondary` | Sorgenti comunitarie per contenuti coreani ospitati all'estero | Diretta, risolta dal backend | Pianificato (9) |
+| `secondary` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Non nostra: una pagina episodio non porta un URL media (`resolve` risponde 501) | Live dal passo 9 |
 | `kiwidisk` | Nulla per ora: interfaccia più stub disabilitato che legge solo credenziali da env | — | Parcheggiato (10) |
 
 ## Adapter primary
@@ -75,9 +75,30 @@ licenza della parte copiata viaggia con essa.
 
 ## Adapter secondario
 
-Sorgenti comunitarie che ospitano contenuti coreani all'estero, scelte al passo 9. L'adapter è ordinario:
-fetch dal vivo, parsing, upsert, resolve. Una sorgente che inizia a richiedere un account che l'operatore
-non ha viene disabilitata, non aggirata.
+Una sorgente comunitaria che ospita contenuti coreani all'estero, scelta al passo 9 — e risponde a un
+client HTTP semplice e anonimo: nessun account tuo, nessun cookie, nessuna chiave. Cosa fa oggi, tutto
+letto dal vivo:
+
+- risponde in due forme, e l'adapter ne usa ciascuna solo dove è la porta documentata: le pagine per il
+  browser sono HTML renderizzato dal server (lane di generi, pagine serie, pagine episodi), la sua API è
+  JSON (il feed e la ricerca);
+- la griglia di navigazione non porta nessuna data, quindi nulla lì si può dichiarare pubblicato oggi, e
+  l'adapter non ne inventa; le righe che si possono datare in valore assoluto sono quelle che la sua API
+  timbra, e sono quelle che `/v1/new` restituisce;
+- raggruppa con un termine per serie, quindi il nome della serie viene cercato nella tassonomia della
+  sorgente stessa: una richiesta, e uno slug deterministico quando la ricerca non è ancora avvenuta;
+- a una digitazione in coreano risponde onestamente con una lista vuota, perché questa sorgente conserva
+  titoli in inglese, quindi la ricerca in coreano risponde dal catalogo memorizzato, che è il polling a
+  riempire;
+- la riproduzione è rifiutata a gran voce. Una pagina episodio non porta un URL media: il contenitore del
+  player è vuoto e il bundle che lo riempie è JavaScript offuscato, quindi `POST /v1/resolve` risponde
+  501 con quel motivo invece di indovinare. Navigazione, ricerca e "cosa c'è di nuovo" sono compiti di
+  questa corsia; il player resta della sorgente.
+
+Nulla qui legge a runtime un file committato: le catture in `fixtures/secondary/` esistono perché i test
+possano dare da mangiare ai parser offline, e un parser che non riconosce più una risposta lo dice a gran
+voce. Il contenuto più recente di questa sorgente il 2026-11-30 era stato pubblicato il 2026-11-13,
+quindi questa non è la corsia del giorno stesso: lo è l'adapter primary. Questa è la corsia del catalogo.
 
 ## kiwidisk
 

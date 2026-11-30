@@ -33,7 +33,7 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+저장소 URL)` | 모든 소스에 보내는 정직한 User-Agent. 클라이언트를 숨기지 않습니다. |
 | `KRSTREAM_PRIMARY_BASE_URL` | — | 기본 소스의 base URL. 운영자가 지정하며 커밋하지 않습니다. |
 | `KRSTREAM_VIKI_BASE_URL` | — | Viki 레인 API의 base URL. `viki_api`를 활성화하면 필수이며, 운영자가 지정하고 커밋하지 않습니다. |
-| `KRSTREAM_SECONDARY_BASE_URL` | — | secondary 커뮤니티 소스의 base URL, 운영자 지정 (9단계). |
+| `KRSTREAM_SECONDARY_BASE_URL` | — | secondary 커뮤니티 소스의 base URL. `secondary`를 활성화하면 필수이며, 운영자가 지정하고 커밋하지 않습니다. 소스는 익명 클라이언트에 응답합니다(계정·쿠키·키 없음). |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | 보류된 kiwidisk 스텁만 읽습니다. 유료 등급이며 구현되어 있지 않습니다. |
 
 커뮤니티 애드온 소스에 공개된 Viki 공개 클라이언트 값(앱 id, 앱 시크릿, 기기 id, 앱 버전)은

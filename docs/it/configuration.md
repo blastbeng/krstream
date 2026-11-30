@@ -35,7 +35,7 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+URL repository)` | User-Agent onesto inviato a ogni sorgente. Non mascherare il client. |
 | `KRSTREAM_PRIMARY_BASE_URL` | — | Base URL della sorgente primaria, impostato dall'operatore, mai committato. |
 | `KRSTREAM_VIKI_BASE_URL` | — | Base URL dell'API della corsia Viki. Obbligatoria quando `viki_api` è attivo, impostata dall'operatore, mai committata. |
-| `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL della sorgente comunitaria secondaria, fornita dall'operatore (passo 9). |
+| `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL della sorgente comunitaria secondaria. Obbligatoria quando `secondary` è attivo, impostata dall'operatore, mai committata. La sorgente risponde a un client anonimo: nessun account, nessun cookie, nessuna chiave. |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Letti solo dallo stub kiwidisk parcheggiato, che resta disabilitato. Tier a pagamento, non implementato. |
 
 I valori pubblici del client Viki diffusi nel sorgente dell'add-on comunitario (app id, app secret,

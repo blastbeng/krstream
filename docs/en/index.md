@@ -80,8 +80,9 @@ krstream is built one roadmap step per release. The table below is the honest st
 | 5 | Kodi add-on skeleton: settings, menus, live list from the API | done |
 | 6 | Playback: direct first, then DRM passthrough | done |
 | 7 | Search, new-feed cursor, Korean and Italian strings | shipped inside 0.5.0; refinement planned |
-| 8 | Viki browse adapter: browse, search and new releases, fixtures first | done — this release |
-| 9–10 | Secondary community adapter, kiwidisk stub | planned |
+| 8 | Viki browse adapter: browse, search and new releases, fixtures first | done |
+| 9 | Secondary community adapter: browse, search and the novelty feed, one live source | done — this release |
+| 10 | kiwidisk stub: interface plus a disabled stub | planned |
 | 11 | Documentation depth, screenshots, troubleshooting | planned |
 
 The backend image, the compose stack and `scripts/deploy.sh` exist as of step 4 and are exercised
