@@ -27,6 +27,7 @@ from krstream.discovery import (
 from krstream.storage import Storage
 
 DISCOVERY_FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "discovery" / "2026-12-02"
+DRAMACOOL_CAPTURES = Path(__file__).resolve().parents[2] / "fixtures" / "dramacool" / "2026-12-01"
 
 MARKED = "<html><body>YouPHPTube v7.8 footer</body></html>"
 MARKED_GRID = "<html><body><div class='movie-list'></div></body></html>"
@@ -135,6 +136,39 @@ def test_an_impersonator_is_skipped_and_the_next_candidate_is_proved() -> None:
         clock=Clock(),
     )
     assert resolver.host_for("dotoritv") == "https://a-different-instance.invalid"
+
+
+# -- a marker is markup the adapter can parse --------------------------------
+
+
+def read_dramacool_capture(name: str) -> str:
+    return (DRAMACOOL_CAPTURES / name).read_text(encoding="utf-8")
+
+
+def test_a_page_that_only_names_the_lane_is_not_the_source() -> None:
+    """A front that answers every path with one shell names its own lane and parses to nothing."""
+    assert not RULES["dramacool"].accepts(read_dramacool_capture("lane-name-only.html"))
+
+
+def test_the_parseable_lane_is_accepted() -> None:
+    assert RULES["dramacool"].accepts(read_dramacool_capture("lane-cards.html"))
+
+
+def test_a_shell_front_is_refused_and_the_next_candidate_is_proved() -> None:
+    resolver = HostResolver(
+        {"dramacool": RULES["dramacool"]},
+        fetch=pages_by_host(
+            {
+                "name-only-lane.invalid": read_dramacool_capture("lane-name-only.html"),
+                "cards-lane.invalid": read_dramacool_capture("lane-cards.html"),
+            },
+            [],
+        ),
+        search_fetch=searcher({"dramacool": read_capture("search-dramacool.html")}, []),
+        endpoints=("https://engine.invalid/search?q={query}",),
+        clock=Clock(),
+    )
+    assert resolver.discover("dramacool") == "https://cards-lane.invalid"
 
 
 def test_http_is_the_second_attempt_for_a_candidate() -> None:

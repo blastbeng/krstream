@@ -73,7 +73,11 @@ spettatore:
    ciò che non può mai essere una sorgente (motori di ricerca, piattaforme social, aggregatori che non
    servono media) e ordina il resto in base alla presenza nelle query della corsia stessa.
 3. Ogni candidato viene **provato scaricandolo**: prima HTTPS, poi HTTP, con percorso e marcatore
-   verificati. Un host che risponde al marcatore è l'indirizzo della corsia, oggi.
+   verificati. Un host che risponde al marcatore è l'indirizzo della corsia, oggi. Un marcatore deve
+   essere markup che il parser della corsia legge, non una parola che una pagina può semplicemente
+   menzionare: un front che risponde a ogni percorso con la stessa shell — il proprio nome in un
+   link, e nulla di parsabile — viene rifiutato, perché un nome che una porta nel proprio URL non è
+   la prova che serva quella corsia.
 4. L'indirizzo è messo in cache in memoria e nella tabella `source_hosts` dello stesso file SQLite,
    così un riavvio riusa ciò che era già stato provato, e viene riprovato dopo
    `KRSTREAM_SOURCE_HOST_TTL_MINUTES`.

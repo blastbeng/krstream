@@ -17,6 +17,8 @@ no cookie, no session id — so these captures carry no user data of any kind.
 | `series-page.html` | `GET /series/<slug>/` — one series page, with the server-rendered episode block (`eplister` → `epl-num` / `epl-title` / `epl-date`) |
 | `watch-page.html` | `GET /<episode-post-slug>/` — an episode page: the player container `<div id="cs-player" data-post-id="…">` and nothing else |
 | `asset-blocked.txt` | `GET /wp-content/themes/<theme>/js/<player bundle>.js` — request and response of the edge refusal on asset paths |
+| `2026-12-01/lane-cards.html` | `GET /genres/korean-drama/` on the front this lane answers today, captured 2026-12-01: the same route, cards and all — what the parser needs, proved current |
+| `2026-12-01/lane-name-only.html` | the same route on a second front of the family, captured 2026-12-01: one shell page answering every path, the lane's name in its own links and nothing parseable — the discovery rule is expected to refuse it |
 
 ## Sanitization
 

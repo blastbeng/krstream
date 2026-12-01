@@ -70,7 +70,10 @@ from its own name and finds its current address on the web, the same way a viewe
    discards everything that can never be a source (search engines, social platforms, aggregators
    that do not serve media), and ranks the rest by whether they appear in the lane's own queries.
 3. Each candidate is **proved by fetching it**: HTTPS first, then HTTP, path and marker checked. A
-   host that answers the marker is the lane's address today.
+   host that answers the marker is the lane's address today. A marker is markup the lane's parser
+   reads, never a word a page could merely mention: a front that answers every path with the same
+   shell — its own name in a link, and nothing parseable — is refused, because a name a page carries
+   in its own URL is not proof that it serves the lane.
 4. The address is cached in memory and in the `source_hosts` table of the same SQLite file, so a
    restart reuses what was already proved, and is re-proved after
    `KRSTREAM_SOURCE_HOST_TTL_MINUTES`.

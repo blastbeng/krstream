@@ -8,6 +8,8 @@ offline, in CI, with no network call.
 | --- | --- |
 | `search-dotoritv.html` | A search answer for the `dotoritv` query: the source's own links, an unrelated instance, and the engine/platform links that must never be taken for a source |
 | `search-nunoo.html` | A search answer for the rotating family's Korean query: two fronts of the family, plus a wiki page and a messenger link |
+| `search-dramacool.html` | A search answer for the community lane's query: a front that answers every path with one shell first, then the front whose lane page carries the markup the adapter parses — only the second may be accepted |
+| `tracker-address-list.html` | A community address list: a page *about* the family that names its fronts, the kind of answer the one allowed hop reads |
 
 ## Sanitization
 

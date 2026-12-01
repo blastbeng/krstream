@@ -5,7 +5,10 @@ changes its address when the old one is blocked; a single-site platform moves to
 its host is taken down. So no environment variable names a source's host and no constant in this
 repository carries one: the service asks a public web search for the source's own name, keeps the
 hosts the answer points at, and accepts the first one that proves it is the platform the adapter
-knows — the page must carry the marker the adapter was built against.
+knows — the page must carry the marker the adapter was built against. A marker is the markup that
+adapter parses, never a word the page could merely mention: a front that answers every path with the
+same shell — its own name in a link, and nothing parseable — is not the source, and a marker made of
+the probe's own slug cannot tell them apart.
 
 An answer does not always name the front. For a family that rotates, the search returns pages *about*
 the family — the address lists its audience keeps — so one hop is allowed: the top answers are read
@@ -155,8 +158,9 @@ RULES: dict[str, DiscoveryRule] = {
         name="dramacool",
         queries=("dramacool", "dramacool korean drama"),
         probe="/genres/korean-drama/",
-        # The source's own lane for Korean content, plus the markup its cards use.
-        markers=("korean-drama",),
+        # The source's own lane for Korean content, and the card markup the adapter parses there: a
+        # page that only names the lane — a shell answering every path the same way — is refused.
+        markers=("korean-drama", 'class="bs"'),
         token="drama",
     ),
 }
