@@ -9,6 +9,45 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-01
+
+La seconda sorgente primaria entra nel servizio come corsia di prima classe. È stata sondata da zero
+— elenco, lista episodi, ricerca, player, riproduzione dalla nostra rete — prima che qualsiasi codice
+ne dipendesse, e le risposte sono nel suo report dello spike; anche il ciclo di ricerca che l'ha
+inquadrata è scritto da qualche parte.
+
+### Aggiunto
+
+- Adapter `primary_b` (`backend/krstream/adapters/primary_b.py`): pagine di navigazione e categorie,
+  liste di episodi, ricerca — incluso l'input coreano — e feed novità, interpretati dal vivo da HTML
+  renderizzato dal server. Il dominio frontend appartiene a una famiglia che lo ruota spesso, quindi
+  il base URL è configurazione a runtime (`KRSTREAM_PRIMARY_B_BASE_URL`) e l'host di backend della
+  piattaforma si impara dalle pagine stesse. La sorgente risponde a un client anonimo: nessun
+  account, nessun cookie, nessuna chiave.
+- Un percorso di riproduzione provato dalla nostra rete attraverso il media router: il CDN della
+  piattaforma rifiuta la nostra uscita e risponde alle regioni del pool, quindi i flussi diretti di
+  questa corsia viaggiano sul pool esattamente come quelli della prima primaria. Il resolver risponde
+  al click; nulla è cotto alla build.
+- Timbri a granularità di giorno: la sorgente scrive date complete nei titoli e l'adapter le legge
+  come mezzanotte UTC — il feed novità le tratta con questa onestà.
+- Fixture sanificate committate (`fixtures/primary_b/2026-12-01/`) e tredici test di parser che
+  girano offline in CI su di esse.
+- Il report dello spike sulla seconda sorgente primaria in inglese, coreano e italiano
+  (`docs/{en,ko,it}/spike-provider-b.md`), e le prime voci del registro di ricerca dei provider
+  (`docs/{en,ko,it}/providers.md`): i candidati controllati in questa sessione, le prove per ognuno e
+  i verdetti — l'host di backend della piattaforma e il frontend sorella della famiglia sono coperti
+  da questo stesso adapter, mentre il gemello di istanza della prima primaria e gli indici
+  comunitari sono parcheggiati con un motivo.
+
+### Cambiato
+
+- Il registro degli adapter pubblica cinque corsie: `primary`, `primary_b`, `viki_api`, `secondary` e
+  lo stub `kiwidisk` disabilitato. Accendere `primary_b` su un host è una riga di env — il suo
+  base URL — e la voce `KRSTREAM_MEDIA_PROXY_SOURCES` esistente copre già i suoi media.
+- README e sito di documentazione nelle tre lingue disegnano la seconda sorgente nello schema e la
+  elencano nelle tabelle; la numerazione della roadmap ora segue la realtà (9 è questa release,
+  secondary → 10, kiwidisk → 11, documentazione → 12, il media router → 13).
+
 ## [0.14.1] - 2026-12-01
 
 Il router di 0.14.0 rispondeva alla rete, non al certificato dell'edge media: una richiesta poteva

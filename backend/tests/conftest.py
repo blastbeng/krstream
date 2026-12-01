@@ -123,3 +123,32 @@ def secondary_series_page() -> str:
 @pytest.fixture(scope="session")
 def secondary_watch_page() -> str:
     return read_secondary_fixture("watch-page.html")
+
+
+# -- Primary B lane ---------------------------------------------------------
+
+PRIMARY_B_FIXTURES = REPO_ROOT / "fixtures" / "primary_b" / "2026-12-01"
+
+
+def read_primary_b_fixture(name: str) -> str:
+    return (PRIMARY_B_FIXTURES / name).read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="session")
+def primary_b_listing() -> str:
+    return read_primary_b_fixture("listing-latest.html")
+
+
+@pytest.fixture(scope="session")
+def primary_b_program_page() -> str:
+    return read_primary_b_fixture("program-page.html")
+
+
+@pytest.fixture(scope="session")
+def primary_b_embed_page() -> str:
+    return read_primary_b_fixture("embed-page.html")
+
+
+@pytest.fixture(scope="session")
+def primary_b_search_korean() -> str:
+    return read_primary_b_fixture("search-korean-input.html")

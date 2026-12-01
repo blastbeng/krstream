@@ -13,9 +13,10 @@ Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 | Adapter | Offre | Riproduzione | Stato |
 | --- | --- | --- | --- |
 | `primary` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, caricamenti dello stesso giorno | Resolver implementato; l'host dello stream rifiuta la nostra rete (vedi sotto) | Live dal passo 4: polling, storage, feed novità, resolve |
+| `primary_b` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, date al giorno dalle titolazioni della sorgente stessa. | Diretta, attraverso il proxy media: il CDN della piattaforma rifiuta la nostra uscita e risponde alle regioni del pool | Live dal passo 9: polling, storage, feed novità, ricerca, resolve |
 | `viki_api` | Browse, ricerca, novità tramite l'API pubblica | Non nostra: la riproduzione resta nell'add-on di riferimento sul box | Live dal passo 8 |
-| `secondary` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Non nostra: una pagina episodio non porta un URL media (`resolve` risponde 501) | Live dal passo 9 |
-| `kiwidisk` | Nulla per ora: interfaccia più stub disabilitato che legge solo credenziali da env | — | Stub parcheggiato consegnato al passo 10 |
+| `secondary` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Non nostra: una pagina episodio non porta un URL media (`resolve` risponde 501) | Live dal passo 10 |
+| `kiwidisk` | Nulla per ora: interfaccia più stub disabilitato che legge solo credenziali da env | — | Stub parcheggiato consegnato al passo 11 |
 
 ## Adapter primary
 
@@ -41,6 +42,36 @@ un indirizzo riproducibile: il proprio, se l'operatore ha impostato un proxy per
 quello della sorgente (vedi [Configurazione](configuration.md)). Quello che non fa mai è servire di
 soppiatto una copia memorizzata quando la sorgente rifiuta: una riproduzione che non può avvenire viene
 riportata come tale.
+
+## Adapter primary_b
+
+Il [rapporto di spike di questa corsia](spike-provider-b.md) documenta l'intera catena con prove e
+fixture ripulite. La versione breve — e la ragione per cui questa corsia è una primaria di prima
+classe, non una secondaria: risponde a un servizio in esecuzione dall'inizio alla fine, senza
+browser, da un unico client anonimo.
+
+- il frontend ruota il dominio, quindi il base URL è configurazione a runtime e l'host di backend
+  della piattaforma non è configurato affatto — l'adapter lo impara dalla pagina del programma,
+  dall'iframe che la sorgente stessa serve;
+- corsie di navigazione, pagine programma e ricerca sono tutte HTML renderizzato dal server;
+  l'indirizzo media è stampato nel corpo della pagina embed della piattaforma stessa, quindi il
+  resolver sono due fetch di pagine e nessun browser;
+- nessun login, in nessun punto; gratuito, perché non c'è nulla a cui registrarsi;
+- a differenza della prima sorgente primaria, questa corsia risponde da sé a una query di testo —
+  la sua rotta di ricerca risponde al coreano in modo nativo — quindi `/v1/search` può rispondere
+  per lei in live;
+- le date sono i giorni assoluti della sorgente (la griglia porta un badge, non una data), letti
+  come mezzanotte UTC; un numero limitato di consultazioni della pagina programma per polling
+  timbra le card sulla corsia che la sorgente stessa segna come nuova, e una riga che la
+  consultazione non ha raggiunto resta senza data;
+- la riproduzione è diretta: il CDN media della piattaforma rifiuta questa rete allo stesso modo in
+  cui fa quella della prima sorgente primaria, quindi l'operatore nomina questa corsia in
+  `KRSTREAM_MEDIA_PROXY_SOURCES` e la richiesta esce da una rotta in una regione che risponde;
+  l'indirizzo media in sé non porta token e non ha scadenza, quindi nulla va tenuto in vita.
+
+Niente qui legge a runtime un file committato: le catture sotto `fixtures/primary_b/` esistono perché
+i test possano alimentare i parser offline, e un parser che non riconosce più una risposta lo dice
+a gran voce.
 
 ## Adapter Viki
 
@@ -81,7 +112,7 @@ licenza della parte copiata viaggia con essa.
 
 ## Adapter secondario
 
-Una sorgente comunitaria che ospita contenuti coreani all'estero, scelta al passo 9 — e risponde a un
+Una sorgente comunitaria che ospita contenuti coreani all'estero, scelta al passo 10 — e risponde a un
 client HTTP semplice e anonimo: nessun account tuo, nessun cookie, nessuna chiave. Cosa fa oggi, tutto
 letto dal vivo:
 

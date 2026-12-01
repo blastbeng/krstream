@@ -1,0 +1,309 @@
+"""Primary B lane: the rotating front of a Korean community platform, read live over plain HTTP.
+
+The full request chain was proven by the spike (see ``docs/en/spike-provider-b.md``): the front
+serves server-rendered HTML to an anonymous plain HTTP client — listing, program pages, search —
+and each program page embeds the platform's player over one ``iframe`` on the platform's backend
+host. That embed page, too, is server-rendered: it carries the media URL in its body, so no
+browser is needed anywhere in the chain and nothing needs to be kept alive: the media address
+carries no signature, no query string and no expiry, and the same request answered the same
+address every time it was asked.
+
+Both hosts are runtime configuration. The front rotates its domain often and the backend host
+sits behind that front, so this module takes the front base URL from the environment and learns
+the backend host from the pages themselves — never from a constant.
+
+What the request budget looks like per poll: one request per browse lane, plus up to
+``STAMP_BUDGET`` lookups on the lane the source itself marks as new, because only the program
+page carries a date — the grid carries a badge and nothing else. A card is stamped with the date
+the source itself puts on its newest episode entry, and only that date; a row the lookup did not
+reach stays undated. The repeats answer ``304`` through the shared client's conditional GET.
+
+Playback is direct. The media edge refuses this network the same way the primary source's does —
+it answers some regions and not ours — so the operator names this lane in
+``KRSTREAM_MEDIA_PROXY_SOURCES`` and the media proxy carries it; the adapter itself asks for no
+headers, no cookie and no session.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from dataclasses import replace
+from datetime import UTC, datetime
+from urllib.parse import quote
+
+from krstream.adapters.base import AdapterError, SourceAdapter, SourceGone
+from krstream.htmltree import Node, parse_html
+from krstream.models import Category, ContentItem, ResolvedStream
+
+SOURCE = "primary_b"
+
+CATEGORIES: tuple[Category, ...] = (
+    Category("latest", "최신"),
+    Category("drama", "드라마"),
+)
+
+# The lanes the poll walks, in display order. Both answers are the source's own server-rendered
+# HTML; the genre value on the second lane is the source's own Korean word for drama, URL-encoded
+# the way its own links spell it. The default order on the first lane is what the source shows on
+# its own front page; nothing here claims to know what that order sorts by.
+_LISTINGS: dict[str, str] = {
+    "latest": "/all/program_list.php",
+    "drama": "/all/program_list.php?genre=%EB%93%9C%EB%9D%BC%EB%A7%88",
+}
+
+SEARCH_CATEGORY = "search"
+
+# The source's own search route, asked with a GET and the parameter its form uses.
+SEARCH_PATH = "/nnnn/search.php"
+SEARCH_PARAM = "stx"
+
+PROGRAM_ROUTE = "/all/program_view.php"
+
+# Cards per lane that get a program-page lookup per poll. The lookup is what turns a grid card
+# into a row the novelty feed can answer for; the grid itself carries no date.
+STAMP_BUDGET = 3
+
+_DATE_IN_TITLE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b")
+_EMBED_SRC = re.compile(r'<iframe[^>]+src="(?P<url>[^"]+)"', re.IGNORECASE)
+_MEDIA_URL = re.compile(r'var\s+hls_url\s*=\s*"(?P<url>[^"]+)"')
+_NEW_BADGE = "new-badge"
+_GRID = "movie-list"
+_RESULT_BLOCK = "info"
+
+
+def parse_stamp(value: str) -> datetime | None:
+    """An absolute date the source itself printed, taken as that day at midnight UTC."""
+    match = _DATE_IN_TITLE.search(value)
+    if match is None:
+        return None
+    try:
+        return datetime.strptime(match.group(1), "%Y-%m-%d").replace(tzinfo=UTC)
+    except ValueError:
+        return None
+
+
+def _first(node: Node, tag: str, cls: str | None = None) -> Node | None:
+    for child in node.iter():
+        if child.tag == tag and (cls is None or cls in child.classes):
+            return child
+    return None
+
+
+def _program_id(href: str) -> str:
+    match = re.search(r"program_view\.php\?id=(\d+)", href)
+    return match.group(1) if match else ""
+
+
+def parse_cards(html: str, category: str) -> list[ContentItem]:
+    """Parse one server-rendered browse grid: cards, in the order the source lists them.
+
+    The grid carries no date — it carries a badge the source puts on recent uploads — so nothing
+    here is dated; the adapter stamps a bounded number of them through a program-page lookup.
+    """
+    tree = parse_html(html)
+    grids = [node for node in tree.iter() if node.tag == "ul" and _GRID in node.classes]
+    if not grids:
+        raise SourceGone(f"{SOURCE}: no {_GRID} grid in a browse response")
+    items: list[ContentItem] = []
+    for grid in grids:
+        for li in grid.find_all("li"):
+            link = li.find("a")
+            if link is None or not _program_id(link.attr("href")):
+                continue
+            strong = _first(li, "strong")
+            title = strong.clean_text() if strong is not None else ""
+            if not title:
+                continue
+            img = li.find("img")
+            items.append(
+                ContentItem(
+                    source=SOURCE,
+                    source_id=_program_id(link.attr("href")),
+                    title=title,
+                    series_title=title,
+                    category=category,
+                    page_path=link.attr("href"),
+                    data_target="new" if any(_NEW_BADGE in n.classes for n in li.iter()) else "",
+                    thumb_url=img.attr("src") if img is not None else "",
+                )
+            )
+    return items
+
+
+def parse_episodes(html: str, category: str = "latest") -> list[ContentItem]:
+    """Parse the episode list a program page renders server-side.
+
+    Each entry is one ``li`` the source itself filters on, titled with the series name plus an
+    absolute date, and linked with its own ``epi_id``. Only entries the source dated are returned;
+    the date is the source's own, read from the title it printed.
+    """
+    tree = parse_html(html)
+    items: list[ContentItem] = []
+    for li in tree.iter():
+        if li.tag != "li" or not li.attr("data-filter"):
+            continue
+        h2 = li.find("h2")
+        link = h2.find("a") if h2 is not None else None
+        if link is None or "epi_id=" not in link.attr("href"):
+            continue
+        title = link.clean_text()
+        stamp = parse_stamp(title)
+        if stamp is None:
+            continue
+        series = _DATE_IN_TITLE.sub("", title).strip()
+        img = li.find("img")
+        epi = re.search(r"epi_id=(\d+)", link.attr("href"))
+        items.append(
+            ContentItem(
+                source=SOURCE,
+                source_id=epi.group(1) if epi else "",
+                title=title,
+                series_title=series,
+                category=category,
+                page_path=link.attr("href"),
+                date_label=stamp.date().isoformat(),
+                published_at=stamp,
+                thumb_url=img.attr("src") if img is not None else "",
+            )
+        )
+    return items
+
+
+def parse_search(html: str) -> list[ContentItem]:
+    """Parse one server-rendered search answer. The source answers Korean input natively.
+
+    Its result blocks name the series, the source's own genre label and a synopsis; none of them
+    carries a date, so search rows are listed undated, like the browse grid.
+    """
+    tree = parse_html(html)
+    blocks = [
+        node
+        for node in tree.iter()
+        if node.tag == "div" and _RESULT_BLOCK in node.classes and _first(node, "img") is not None
+    ]
+    items: list[ContentItem] = []
+    for block in blocks:
+        link = None
+        for heading in block.iter():
+            if heading.tag != "h2":
+                continue
+            anchor = heading.find("a")
+            if anchor is not None and "program_view" in anchor.attr("href"):
+                link = anchor
+                break
+        if link is None:
+            continue
+        title = link.clean_text()
+        if not title:
+            continue
+        img = block.find("img")
+        items.append(
+            ContentItem(
+                source=SOURCE,
+                source_id=_program_id(link.attr("href")),
+                title=title,
+                series_title=title,
+                category=SEARCH_CATEGORY,
+                page_path=link.attr("href"),
+                thumb_url=img.attr("src") if img is not None else "",
+            )
+        )
+    return items
+
+
+def parse_embed_page(html: str) -> ResolvedStream:
+    """Read the media URL out of the platform's embed page — server-rendered, no browser needed.
+
+    The page prints the address the player is built around, majority plain ``.mp4`` on the
+    platform's CDN, sometimes a plain playlist; either way it is not DRM and it carries no
+    signature, no query and no expiry.
+    """
+    match = _MEDIA_URL.search(html)
+    if match is None:
+        raise SourceGone(f"{SOURCE}: embed page carries no media URL")
+    return ResolvedStream(url=match.group("url"), is_direct=True)
+
+
+class PrimaryBAdapter(SourceAdapter):
+    name = SOURCE
+    enabled = True
+    categories_order = CATEGORIES
+
+    def categories(self) -> Sequence[Category]:
+        return CATEGORIES
+
+    # -- addressing ---------------------------------------------------------
+
+    def listing_path(self, category: str) -> str:
+        if category not in _LISTINGS:
+            raise AdapterError(f"{SOURCE}: unknown category {category!r}")
+        return _LISTINGS[category]
+
+    def search_path(self, query: str) -> str:
+        return f"{SEARCH_PATH}?{SEARCH_PARAM}={quote(query, safe='')}"
+
+    def play_path(self, item: ContentItem) -> str:
+        """The page that carries this item's player: its own entry, or its program's default."""
+        if not item.page_path:
+            raise AdapterError(f"{SOURCE}: item {item.source_id} has no page path")
+        return item.page_path
+
+    # -- pure parsing (the committed captures are test inputs, never a fallback) -----
+
+    def parse_listing(
+        self,
+        html: str,
+        category: str,
+        *,
+        now: datetime | None = None,
+    ) -> list[ContentItem]:
+        _ = now
+        return parse_cards(html, category)
+
+    def parse_episodes(self, html: str, category: str = "latest") -> list[ContentItem]:
+        return parse_episodes(html, category)
+
+    def parse_search(self, html: str) -> list[ContentItem]:
+        return parse_search(html)
+
+    def parse_play_page(self, html: str, item: ContentItem | None = None) -> ResolvedStream:
+        return parse_embed_page(html)
+
+    # -- live work ----------------------------------------------------------
+
+    def fetch_listing(self, category: str) -> list[ContentItem]:
+        items = self.parse_listing(self.get(self.listing_path(category)), category)
+        stamped = 0
+        for item in items:
+            if stamped >= STAMP_BUDGET:
+                break
+            if item.data_target != "new":
+                continue
+            entries = self.parse_episodes(self.get(self.play_path(item)), category)
+            stamped += 1
+            if entries:
+                # The source stamps its newest episode; that is the card's publish time. The
+                # stamped entries join the lane's rows, so the episode list the API serves is the
+                # source's own, not a reconstruction.
+                items[items.index(item)] = replace(
+                    item, published_at=entries[0].published_at, date_label=entries[0].date_label
+                )
+                items.extend(entries)
+        return items
+
+    def search(self, query: str) -> list[ContentItem]:
+        if not query.strip():
+            raise AdapterError(f"{SOURCE}: empty search query")
+        return parse_search(self.get(self.search_path(query.strip())))
+
+    def resolve(self, item: ContentItem) -> ResolvedStream:
+        """Two live hops per click: the page that carries the embed, then the embed itself."""
+        page = self.get(self.play_path(item))
+        match = _EMBED_SRC.search(page)
+        if match is None:
+            raise SourceGone(f"{SOURCE}: page for {item.source_id} carries no player embed")
+        return parse_embed_page(self.get(match.group("url")))
+
+
+__all__ = ["PrimaryBAdapter", "parse_cards", "parse_embed_page", "parse_episodes", "parse_search"]

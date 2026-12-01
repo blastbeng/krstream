@@ -41,6 +41,8 @@ backend si può verificare anche con `curl` e `python3` prima di toccare Kodi.
     - `KRSTREAM_API_TOKEN` — una stringa casuale lunga, per esempio `openssl rand -hex 32`. Un token
       condiviso per nucleo familiare.
     - `KRSTREAM_PRIMARY_BASE_URL` — il base URL della sorgente primaria che usi.
+    - `KRSTREAM_PRIMARY_B_BASE_URL` — il base URL della seconda sorgente primaria; il suo dominio
+      frontend ruota, quindi non viene mai cotto nella build e viene solo dalla configurazione.
     - `KRSTREAM_PORT` — la porta sulla LAN, `8080` se non ne serve un'altra.
 
     Il resto ha default funzionanti; vedi [Configurazione](configuration.md). `deploy.sh` legge il

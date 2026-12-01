@@ -9,6 +9,42 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-01
+
+The second primary source joins the service as a first-class lane. It was probed from scratch —
+listing, episode list, search, player, playback from our network — before any code depended on it,
+and the answers are in its own spike report; the research loop that framed it is written down too.
+
+### Added
+
+- `primary_b` adapter (`backend/krstream/adapters/primary_b.py`): browse and category pages, episode
+  lists, search — Korean input included — and the novelty feed, parsed live from server-rendered
+  HTML. The front domain belongs to a family that rotates it, so the base URL is runtime
+  configuration (`KRSTREAM_PRIMARY_B_BASE_URL`) and the platform's backend host is learned from the
+  pages themselves. The source answers an anonymous client: no account, no cookie, no key.
+- A playback path proven from our network through the media router: the platform's CDN refuses our
+  exit and answers the pool's regions, so this lane's direct streams ride the pool exactly like the
+  first primary's do. The resolver answers at click time; nothing is baked at build.
+- Day-granular stamps: the source writes full dates in its titles, and the adapter parses them as
+  midnight UTC — the novelty feed treats them with that honesty.
+- Committed sanitized fixtures (`fixtures/primary_b/2026-12-01/`) and thirteen parser tests that run
+  offline in CI against them.
+- The spike report for the second primary source in English, Korean and Italian
+  (`docs/{en,ko,it}/spike-provider-b.md`), and the first entries of the provider research log
+  (`docs/{en,ko,it}/providers.md`): the candidates checked this session, the evidence for each and
+  the verdicts — the platform's backend host and the family's sibling front are covered by this one
+  adapter, while the first primary's instance-family twin and the community indexers are parked with
+  reasons.
+
+### Changed
+
+- The adapter registry publishes five lanes: `primary`, `primary_b`, `viki_api`, `secondary` and the
+  disabled `kiwidisk` stub. Enabling `primary_b` on a host is one env line — its base URL — and the
+  existing `KRSTREAM_MEDIA_PROXY_SOURCES` entry covers its media.
+- The READMEs and the docs site in all three languages draw the second source in the diagram and
+  list it in the sources tables; the roadmap numbering follows reality now (9 is this release,
+  secondary → 10, kiwidisk → 11, documentation → 12, the media router → 13).
+
 ## [0.14.1] - 2026-12-01
 
 The router from 0.14.0 answered the network, not the media edge's certificate: a run could walk every

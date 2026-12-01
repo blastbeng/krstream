@@ -19,7 +19,7 @@ def test_runtime_package_never_reads_the_committed_fixtures() -> None:
 
 
 def test_registry_knows_the_shipped_adapters() -> None:
-    assert set(ADAPTERS) == {"primary", "viki_api", "secondary", "kiwidisk"}
+    assert set(ADAPTERS) == {"primary", "primary_b", "viki_api", "secondary", "kiwidisk"}
 
 
 def test_the_parked_lane_is_in_the_registry_without_joining_the_default_set() -> None:
@@ -31,13 +31,14 @@ def test_the_parked_lane_is_in_the_registry_without_joining_the_default_set() ->
     built = build_adapters(
         {
             "primary": "https://source.invalid",
+            "primary_b": "https://source.invalid",
             "viki_api": "https://api.invalid",
             "secondary": "https://source.invalid",
             "kiwidisk": "https://lane.invalid",
         },
         fetch,
     )
-    assert set(built) == {"primary", "viki_api", "secondary"}
+    assert set(built) == {"primary", "primary_b", "viki_api", "secondary"}
 
     named = build_adapters({"kiwidisk": "https://lane.invalid"}, fetch, enabled=["kiwidisk"])
     assert named["kiwidisk"].enabled is False

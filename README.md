@@ -33,6 +33,7 @@ LibreELEC and Android with the Python standard library and `requests` only.
 flowchart LR
   subgraph src["Third-party sources (live)"]
     S1["primary<br/>server-rendered HTML"]
+    S5["primary_b<br/>server-rendered HTML"]
     S2["Viki public API"]
     S3["secondary community"]
     S4["kiwidisk<br/>parked stub"]
@@ -53,6 +54,7 @@ flowchart LR
   end
 
   S1 --> P
+  S5 --> P
   S2 --> P
   S3 --> P
   S4 -.-> P
@@ -115,9 +117,10 @@ One roadmap step per release; this table is the honest state of `main`.
 | 6 | Playback: direct first, then DRM passthrough | done |
 | 7 | Search, new-feed cursor, Korean and Italian strings | shipped inside 0.5.0; refinement planned |
 | 8 | Viki browse adapter: browse, search and new releases, fixtures first | done |
-| 9 | Secondary community adapter: browse, search and the novelty feed, one live source | done |
-| 10 | kiwidisk stub: interface plus a disabled stub | done — this release |
-| 11 | Documentation depth, screenshots, troubleshooting | planned |
+| 9 | primary_b adapter (the second primary source): parser, episode list and playback path verified from our network | done — this release |
+| 10 | Secondary community adapter: browse, search and the novelty feed, one live source | done |
+| 11 | kiwidisk stub: interface plus a disabled stub | done |
+| 12 | Documentation depth, screenshots, troubleshooting | planned |
 
 The backend container, the compose file, the deploy script and the add-on exist today. The
 screenshot above is our own UI on a Kodi 21 box; no capture of a third-party site or app is ever
@@ -128,13 +131,16 @@ published.
 | Adapter | Provides | State |
 | --- | --- | --- |
 | `primary` | Categories, series, episodes, search, novelty feed; same-day uploads | live from step 4: poll, store, novelty feed, resolve |
+| `primary_b` | Categories, series, episodes, search, novelty feed; search answered live; day-granular stamps | live from step 9: poll, store, novelty feed, search, resolve |
 | `viki_api` | Browse, search, new releases only — playback stays in the community add-on on the box | live from step 8 |
-| `secondary` | Community sources for Korean content hosted abroad: browse, search, novelty feed | live from step 9 |
-| `kiwidisk` | Interface plus a disabled stub; paid tier, not implemented | parked stub from step 10: registered, boots disabled, no network |
+| `secondary` | Community sources for Korean content hosted abroad: browse, search, novelty feed | live from step 10 |
+| `kiwidisk` | Interface plus a disabled stub; paid tier, not implemented | parked stub from step 11: registered, boots disabled, no network |
 
-The [spike report](docs/en/spike-primary-source.md) documents the primary source request chain with
-evidence: the media URL is rendered by the server, no login is involved, and the stream host refuses
-our network for playback — which is why the listing and novelty lanes are what ship first.
+The [spike report on the first primary](docs/en/spike-primary-source.md) and the [spike report on the
+second](docs/en/spike-provider-b.md) document each source's request chain with evidence: media URLs
+are rendered by the server, no login is involved, and the stream hosts refuse our network for direct
+playback — which is why playback runs through the media proxy. The [provider research
+log](docs/en/providers.md) records every candidate checked and its verdict.
 
 ## Repository layout
 

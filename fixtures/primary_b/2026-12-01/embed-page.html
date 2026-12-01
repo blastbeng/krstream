@@ -1,0 +1,798 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+	<title></title>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width,initial-scale=1.0,minimum-scale=1,maximum-scale=10,user-scalable=yes">
+	<meta name="csrf-token" content="5XM9umpwYnnIS0ebmO0Ko1r1D5wbfwSQyO4PndFZ">
+	<script src="/js/vendor/jquery/jquery-3.6.0.min.js"></script>
+	<script src="/js/vendor/jquery/jquery.datepicker.min.js"></script>
+	<script src="/js/vendor/jquery/jquery.datepicker.ko.js"></script>
+			<link rel="stylesheet" href="/css/vendor/jquery/jquery.datepicker.min.css">
+	<link rel="stylesheet/less" href="/css/default.less" />
+</head>
+<body>
+    <main id="main">
+        
+
+<style>
+    /* 레이아웃의 #main 에 높이 규칙이 없어서, 그냥 height:100% 를 주면
+       퍼센트 기준이 auto 라 컨테이너가 0px 로 접힌다. 체인을 직접 이어준다. */
+    html, body, #main {
+        height: 100%;
+    }
+    #artplayer {
+        width: 100%;
+        height: 100%;
+        background: #000;
+    }
+    .vs-skip-btn {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 10px 18px;
+        border: 1px solid rgba(255, 255, 255, .35);
+        border-radius: 4px;
+        background: rgba(0, 0, 0, .6);
+        color: #fff;
+        font-size: 14px;
+        line-height: 1;
+        white-space: nowrap;
+        cursor: pointer;
+        -webkit-backdrop-filter: blur(4px);
+        backdrop-filter: blur(4px);
+    }
+    .vs-skip-btn:hover {
+        background: rgba(255, 255, 255, .92);
+        border-color: transparent;
+        color: #000;
+    }
+    /* 소리 있는 자동재생이 차단돼 음소거로 재생 중일 때 뜨는 복구 버튼 */
+    .vs-unmute {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 16px;
+        border: 0;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, .92);
+        color: #000;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+    .vs-unmute:hover {
+        background: #fff;
+    }
+    .vs-seek {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .art-control-backward,
+    .art-control-forward {
+        cursor: pointer;
+        opacity: .85;
+        transition: opacity .2s ease;
+    }
+    .art-control-backward:hover,
+    .art-control-forward:hover {
+        opacity: 1;
+    }
+
+    /* 화면 중앙 큰 버튼 — 기본은 숨김, 마우스 있는 기기(PC)에서만 노출 */
+    .vs-center {
+        position: absolute;
+        left: 0;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        gap: 36px;
+        opacity: 0;
+        transition: opacity .18s ease;
+    }
+    .art-video-player.art-hover .vs-center {
+        opacity: 1;
+    }
+    .vs-center-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 58px;
+        height: 58px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: rgba(0, 0, 0, .45);
+        color: #fff;
+        cursor: pointer;
+        pointer-events: none;
+        -webkit-backdrop-filter: blur(3px);
+        backdrop-filter: blur(3px);
+        transition: background .15s ease, transform .15s ease;
+    }
+    .art-video-player.art-hover .vs-center-btn {
+        pointer-events: auto;
+    }
+    .vs-center-btn:hover {
+        background: rgba(0, 0, 0, .75);
+        transform: scale(1.08);
+    }
+    .vs-center-btn:active {
+        transform: scale(.95);
+    }
+    .vs-center-play {
+        width: 72px;
+        height: 72px;
+    }
+
+    /* 다음 회차 카드 */
+    .vs-next {
+        display: flex;
+        gap: 14px;
+        width: 340px;
+        max-width: calc(100vw - 48px);
+        padding: 12px;
+        border: 1px solid rgba(255, 255, 255, .14);
+        border-radius: 8px;
+        background: rgba(20, 20, 22, .86);
+        color: #fff;
+        text-align: left;
+        cursor: pointer;
+        -webkit-backdrop-filter: blur(8px);
+        backdrop-filter: blur(8px);
+        transition: background .15s ease, border-color .15s ease;
+    }
+    .vs-next:hover {
+        background: rgba(32, 32, 36, .94);
+        border-color: rgba(255, 255, 255, .3);
+    }
+    .vs-next-media {
+        position: relative;
+        flex: 0 0 128px;
+        height: 72px;
+        border-radius: 4px;
+        overflow: hidden;
+        background: #000;
+    }
+    .vs-next-thumb,
+    .vs-next-video {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    .vs-next-video {
+        opacity: 0;
+        transition: opacity .35s ease;
+    }
+    /* 프리뷰가 실제로 재생되기 시작할 때만 썸네일 위로 올린다 (검은 화면 방지) */
+    .vs-next-media.is-playing .vs-next-video {
+        opacity: 1;
+    }
+    .vs-next-body {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 4px;
+        min-width: 0;
+    }
+    .vs-next-label {
+        font-size: 11px;
+        letter-spacing: .08em;
+        color: #9a9aa4;
+    }
+    .vs-next-title {
+        font-size: 14.5px;
+        font-weight: 600;
+        line-height: 1.35;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .vs-next-count {
+        font-size: 12px;
+        color: #b9b9c2;
+    }
+    .vs-next-count b {
+        color: #fff;
+    }
+
+
+    /* 마우스 쓰는 기기에서만: 중앙 버튼 노출 + 컨트롤 바 seek 버튼 숨김 (중복 방지) */
+    @media (hover: hover) and (pointer: fine) {
+        .vs-center {
+            display: flex;
+        }
+        .art-control-backward,
+        .art-control-forward {
+            display: none;
+        }
+    }
+</style>
+
+<div id="artplayer"></div>
+
+<script src="//cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+<script src="//cdn.jsdelivr.net/npm/artplayer@5/dist/artplayer.js"></script>
+<script src="//cdn.jsdelivr.net/npm/artplayer-plugin-hls-quality@1/dist/artplayer-plugin-hls-quality.js"></script>
+<script src="/js/stream-resume.js"></script>
+
+<script>
+// 컬럼명은 play_hls_url이지만 실제로는 80%가 MP4다(운영 기준 mp4 46,230 / m3u8 11,555 /
+// 확장자 없음 237). 확장자로 판별해서 m3u8일 때만 hls.js를 태우고, 나머지는 브라우저 네이티브로 넘긴다.
+var hls_url = "https://cdn.invalid/260107/0bd02506048cc39180b32a45ab3b422c90dd57af765c9f62f6e3bc1a9be1be7b.mp4";
+var isHls = /\.m3u8(\?|$)/i.test(hls_url);
+
+var plugins = [];
+if (isHls && Hls.isSupported() && typeof artplayerPluginHlsQuality !== 'undefined') {
+    plugins.push(artplayerPluginHlsQuality({
+        control: false,
+        setting: true,
+        auto: '자동',
+        getResolution: function (level) {
+            return level.height + 'P';
+        },
+    }));
+}
+
+// 앞뒤 이동 폭. 버튼(아래)과 키보드 ←/→ 가 같이 쓴다.
+// ArtPlayer 방향키 기본값은 5초(Artplayer.SEEK_STEP)라 버튼의 "10초" 와 어긋났다.
+// 방향키는 생성 시점에 이 값을 읽어 등록하므로 new Artplayer 보다 먼저 바꿔야 한다.
+var SEEK_STEP = 10;
+Artplayer.SEEK_STEP = SEEK_STEP;
+
+var art = new Artplayer({
+    container: '#artplayer',
+    url: hls_url,
+    poster: '',
+    type: isHls ? 'm3u8' : '', // '' 이면 ArtPlayer 기본 경로 = video 태그가 직접 재생(mp4 등)
+    // 다음 회차로 넘어온 경우에만 자동재생. ArtPlayer 는 이 옵션을 video 태그의
+    // autoplay 속성으로 넘긴다(직접 play() 를 부르지 않는다).
+    autoplay: false,
+    // iOS 인라인 재생. ArtPlayer 5 기본값이 이미 true 라 사실상 중복이지만,
+    // 기존 Clappr 뷰에도 playInline: true 로 명시돼 있던 항목이라 의도를 남겨둔다.
+    // (적용 경로: e.playsInline && ($video.playsInline = true))
+    playsInline: true,
+    volume: 0.7,
+    pip: true,
+    setting: true,
+    fullscreen: true,
+    fullscreenWeb: true,
+    playbackRate: true,
+    aspectRatio: true,
+    screenshot: true,
+    hotkey: true,
+    plugins: plugins,
+    customType: {
+        m3u8: function (video, url, art) {
+            if (Hls.isSupported()) {
+                if (art.hls) art.hls.destroy();
+                var hls = new Hls({
+                    maxBufferSize: 0,
+                    maxBufferLength: 10,
+                    liveSyncDurationCount: 10,
+                });
+                hls.loadSource(url);
+                hls.attachMedia(video);
+                art.hls = hls;
+                art.on('destroy', function () {
+                    hls.destroy();
+                });
+            } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                // Safari / iOS 네이티브 HLS
+                video.src = url;
+            } else {
+                art.notice.show = 'HLS 재생을 지원하지 않는 브라우저입니다';
+            }
+        },
+    },
+});
+
+// 자막 크기·위치 — 톱니 설정 메뉴에서 고르고, localStorage 에 기억해 다른 영상에도 이어진다.
+// (iframe 이 모두 이 도메인이라 저장소가 공유된다. 사생활 모드 등에서 막히면 기본값으로 동작)
+
+// 저장된 위치에서 이어보거나, 다음 회차로 넘어오면 자동 재생한다.
+//
+// 소리 있는 자동재생은 브라우저 정책상 차단될 수 있다. 특히 크로스 오리진 iframe 은
+// 부모가 allow="autoplay" 로 권한을 위임해야 하고, 그래도 사용자 제스처가 없으면 막힌다.
+// 막히면 음소거로라도 재생을 이어가고, 한 번 눌러 소리를 켤 수 있는 버튼을 띄운다.
+(function () {
+    // ?debug=1 이면 어느 단계에서 막혔는지 화면에 표시한다(운영 기본은 꺼짐).
+    var DEBUG = false;
+    var lines = [];
+    var panel = null;
+
+    var report = function (k, v) {
+        lines.push(k + ' : ' + v);
+        if (!DEBUG) return;
+        if (!panel) {
+            panel = document.createElement('div');
+            panel.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99999;max-width:92%;' +
+                'padding:8px 10px;background:rgba(0,0,0,.82);color:#7ee0a6;border-radius:4px;' +
+                'font:11px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap;pointer-events:none';
+            document.body.appendChild(panel);
+        }
+        panel.textContent = lines.join('\n');
+    };
+
+    var showUnmute = function () {
+        art.layers.add({
+            name: 'unmute',
+            html: '<button type="button" class="vs-unmute">&#128266; 소리 켜기</button>',
+            style: {
+                position: 'absolute',
+                left: '50%',
+                top: '18px',
+                transform: 'translateX(-50%)',
+            },
+        });
+
+        var el = art.layers.unmute;
+        if (!el) return;
+
+        el.addEventListener('click', function (e) {
+            e.stopPropagation();
+            // art.muted 세터는 번들에서 확인하지 못해, 확실한 raw 엘리먼트를 쓴다.
+            // ArtPlayer 는 volumechange 를 듣고 있어 볼륨 UI 도 따라 갱신된다.
+            art.video.muted = false;
+            art.layers.remove('unmute');
+        });
+
+        // 사용자가 어떤 식으로든 소리를 켜면 버튼은 치운다.
+        art.on('video:volumechange', function () {
+            if (!art.video.muted && art.layers.unmute) art.layers.remove('unmute');
+        });
+    };
+
+    // play()의 결과에 따라 음소거 자동 재생을 시도한다.
+    var attempt = function (tag, done) {
+        var p;
+        try {
+            p = art.video.play();
+        } catch (err) {
+            report(tag + ' 예외', err.name + ': ' + err.message);
+            done(false);
+            return;
+        }
+
+        if (p && p.then) {
+            p.then(function () {
+                report(tag, '성공 (paused=' + art.video.paused + ')');
+                done(!art.video.paused);
+            }, function (err) {
+                report(tag + ' 차단', err.name + ': ' + err.message);
+                done(false);
+            });
+        } else {
+            // 구형 브라우저는 프로미스를 반환하지 않는다
+            setTimeout(function () {
+                report(tag, '프로미스 없음 (paused=' + art.video.paused + ')');
+                done(!art.video.paused);
+            }, 300);
+        }
+    };
+
+    var autoplayStarted = false;
+    var startAutoplay = function () {
+        if (autoplayStarted) return;
+        autoplayStarted = true;
+
+        report('iframe 안', window.parent !== window);
+        report('자동 재생', 'paused=' + art.video.paused +
+            ' muted=' + art.video.muted + ' readyState=' + art.video.readyState);
+
+        if (!art.video.paused) {
+            report('결과', '소리 있는 자동재생 성공');
+            return;
+        }
+
+        attempt('소리 재생', function (ok) {
+            if (ok) {
+                report('결과', '소리 있는 재생 성공');
+                return;
+            }
+
+            art.video.muted = true;
+            report('폴백', '음소거로 재시도');
+
+            attempt('음소거 재생', function (ok2) {
+                if (ok2) {
+                    showUnmute();
+                    report('결과', '음소거 재생 + 소리켜기 버튼');
+                } else {
+                    report('결과', '음소거로도 실패 — 사용자가 직접 재생해야 함');
+                }
+            });
+        });
+    };
+
+    var stopResume = attachStreamResume(art.video, "32462", startAutoplay);
+    art.on('destroy', stopResume);
+
+})();
+
+// 컨트롤 바 재생 버튼 양옆에 10초 이전 / 10초 이후
+// (컨트롤 바 자체가 마우스 호버 시 노출되므로 별도 hover 처리 불필요)
+// SEEK_STEP 은 플레이어 생성 전에 선언한다(방향키 이동 폭과 맞추기 위해).
+
+// Google Material Symbols (outlined, wght200) replay_10 / forward_10.
+//
+// 굵기 비교 — 링 두께(24 좌표계 환산): wght400 2.00 / wght300 1.50 / wght200 1.00.
+// 더 두껍게/얇게 하려면 아래 path 를 해당 weight 파일 것으로 바꾸면 된다.
+//
+// Material "Icons"(구버전) 대신 "Symbols"(신버전)를 쓰는 이유:
+//   - 링+화살표+숫자가 path 하나에 들어 있어 요소를 빠뜨릴 위험이 없다
+//     (구버전 forward_10 은 "1"이 <polygon> 이라 <path> 만 뽑으면 숫자가 사라졌다)
+//   - 숫자가 처음부터 크게 그려져 있어 별도 확대 변환이 필요 없다
+//
+// viewBox 가 0 0 24 24 가 아니라 0 -960 960 960 인 점에 주의. 좌표를 변환하지 않고
+// viewBox 를 그대로 쓴다. 렌더 크기는 width/height 로만 조절한다.
+// 주의: 아이콘에 "10" 이 고정이라 SEEK_STEP 을 바꾸면 아이콘도 교체해야 한다.
+var SEEK_ICON_VIEWBOX = '0 -960 960 960';
+var SEEK_ICON_PATH = {
+    back: 'M480-120q-66.54 0-124.73-25.04t-101.69-68.54q-43.5-43.5-68.54-101.69Q160-373.46 160-440h40q0 117 81.5 198.5T480-160q117 0 198.5-81.5T760-440q0-117-81.5-198.5T480-720h-15.23l65.08 65.08-28.31 28.77-113.85-114.62 115.39-114.62 28.3 28.77L464.77-760H480q66.54 0 124.73 25.04t101.69 68.54q43.5 43.5 68.54 101.69Q800-506.54 800-440t-25.04 124.73q-25.04 58.19-68.54 101.69-43.5 43.5-101.69 68.54Q546.54-120 480-120ZM376.92-332.31v-180h-55.38v-35.38h90.77v215.38h-35.39Zm130.77 0q-17 0-28.5-11.5t-11.5-28.5v-135.38q0-17 11.5-28.5t28.5-11.5h70.77q17 0 28.5 11.5t11.5 28.5v135.38q0 17-11.5 28.5t-28.5 11.5h-70.77Zm4.62-35.38h61.54q4.61 0 6.92-2.31 2.31-2.31 2.31-6.92v-126.16q0-4.61-2.31-6.92-2.31-2.31-6.92-2.31h-61.54q-4.62 0-6.93 2.31-2.3 2.31-2.3 6.92v126.16q0 4.61 2.3 6.92 2.31 2.31 6.93 2.31Z',
+    forward: 'M376.92-332.31v-180h-55.38v-35.38h90.77v215.38h-35.39Zm130.77 0q-17 0-28.5-11.5t-11.5-28.5v-135.38q0-17 11.5-28.5t28.5-11.5h70.77q17 0 28.5 11.5t11.5 28.5v135.38q0 17-11.5 28.5t-28.5 11.5h-70.77Zm4.62-35.38h61.54q4.61 0 6.92-2.31 2.31-2.31 2.31-6.92v-126.16q0-4.61-2.31-6.92-2.31-2.31-6.92-2.31h-61.54q-4.62 0-6.93 2.31-2.3 2.31-2.3 6.92v126.16q0 4.61 2.3 6.92 2.31 2.31 6.93 2.31ZM480-120q-66.54 0-124.73-25.04t-101.69-68.54q-43.5-43.5-68.54-101.69Q160-373.46 160-440t25.04-124.73q25.04-58.19 68.54-101.69 43.5-43.5 101.69-68.54Q413.46-760 480-760h15.23l-66.61-66.62 28.3-28.77 115.39 114.62-113.85 114.62-28.31-28.77L495.23-720H480q-117 0-198.5 81.5T200-440q0 117 81.5 198.5T480-160q117 0 198.5-81.5T760-440h40q0 66.54-25.04 124.73t-68.54 101.69q-43.5 43.5-101.69 68.54Q546.54-120 480-120Z'
+};
+
+var seekIcon = function (dir, size) {
+    return '<svg viewBox="' + SEEK_ICON_VIEWBOX + '" width="' + size + '" height="' + size + '" fill="currentColor">' +
+        '<path d="' + SEEK_ICON_PATH[dir === 'back' ? 'back' : 'forward'] + '"></path>' +
+        '</svg>';
+};
+
+art.controls.add({
+    name: 'backward',
+    position: 'left',
+    index: 5, // playAndPause(index:10) 앞
+    html: '<i class="art-icon vs-seek">' + seekIcon('back', 24) + '</i>',
+    tooltip: SEEK_STEP + '초 이전',
+    click: function () {
+        art.seek = Math.max(art.currentTime - SEEK_STEP, 0);
+    },
+});
+
+art.controls.add({
+    name: 'forward',
+    position: 'left',
+    index: 15, // playAndPause(index:10) 뒤, volume(index:20) 앞
+    html: '<i class="art-icon vs-seek">' + seekIcon('forward', 24) + '</i>',
+    tooltip: SEEK_STEP + '초 이후',
+    click: function () {
+        if (!art.duration) return; // 메타데이터 로드 전엔 무시
+        art.seek = Math.min(art.currentTime + SEEK_STEP, art.duration);
+    },
+});
+
+// PC 화면 중앙 큰 버튼 (◀10 / 재생·정지 / 10▶)
+// 노출 여부는 CSS가 전담 — 미디어쿼리로 기기 구분, .art-hover 클래스로 호버 감지.
+// ArtPlayer가 컨트롤 바를 .art-hover 기준으로 띄우므로 타이밍이 자동으로 일치한다.
+var ICON_PLAY = '<svg viewBox="0 0 24 24" width="34" height="34" fill="currentColor"><path d="M8 5v14l11-7z"></path></svg>';
+var ICON_PAUSE = '<svg viewBox="0 0 24 24" width="34" height="34" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"></path></svg>';
+
+var centerSeekIcon = function (dir) {
+    return seekIcon(dir, 38);
+};
+
+art.layers.add({
+    name: 'centerSeek',
+    html:
+        '<div class="vs-center">' +
+            '<button type="button" class="vs-center-btn" data-act="back" aria-label="' + SEEK_STEP + '초 이전">' + centerSeekIcon('back') + '</button>' +
+            '<button type="button" class="vs-center-btn vs-center-play" data-act="toggle" aria-label="재생/정지">' + ICON_PLAY + '</button>' +
+            '<button type="button" class="vs-center-btn" data-act="forward" aria-label="' + SEEK_STEP + '초 이후">' + centerSeekIcon('forward') + '</button>' +
+        '</div>',
+    style: {
+        position: 'absolute',
+        left: '0',
+        top: '0',
+        right: '0',
+        bottom: '0',
+        pointerEvents: 'none', // 레이어 자체는 클릭 통과, 버튼만 CSS에서 되살림
+    },
+});
+
+var centerLayer = art.layers.centerSeek;
+if (centerLayer) {
+    centerLayer.addEventListener('click', function (e) {
+        var btn = e.target.closest('.vs-center-btn');
+        if (!btn) return;
+        e.stopPropagation(); // 영상 클릭(재생/정지 토글)로 새는 것 방지
+
+        var act = btn.getAttribute('data-act');
+        if (act === 'back') {
+            art.seek = Math.max(art.currentTime - SEEK_STEP, 0);
+        } else if (act === 'forward') {
+            if (!art.duration) return;
+            art.seek = Math.min(art.currentTime + SEEK_STEP, art.duration);
+        } else {
+            art.toggle();
+        }
+    });
+
+    var centerPlayBtn = centerLayer.querySelector('.vs-center-play');
+    art.on('video:play', function () { centerPlayBtn.innerHTML = ICON_PAUSE; });
+    art.on('video:pause', function () { centerPlayBtn.innerHTML = ICON_PLAY; });
+}
+
+// 재생 시작 시 "30초 이동" 버튼 노출, 10초간 미클릭 시 자동 사라짐
+var SKIP_SECONDS = 30;
+var SKIP_VISIBLE_MS = 10000;
+var SKIP_FADE_MS = 300;
+var skip_timer = null;
+
+var hideSkipButton = function () {
+    clearTimeout(skip_timer);
+    var el = art.layers.skip;
+    if (!el) return;
+    el.style.opacity = '0';
+    setTimeout(function () {
+        if (art.layers.skip) art.layers.remove('skip');
+    }, SKIP_FADE_MS);
+};
+
+var showSkipButton = function () {
+    art.layers.add({
+        name: 'skip',
+        html: '<button type="button" class="vs-skip-btn">' + SKIP_SECONDS + '초 이동 &#9654;&#9654;</button>',
+        style: {
+            position: 'absolute',
+            right: '24px',
+            // 컨트롤 바 높이가 기기별로 다름(모바일 38px / 데스크톱 46~60px).
+            // 하드코딩하면 모바일에서 과하게 떠서, ArtPlayer 변수에 맞춰 계산한다.
+            bottom: 'calc(var(--art-control-height) + 20px)',
+            opacity: '0',
+            transition: 'opacity ' + SKIP_FADE_MS + 'ms ease',
+        },
+    });
+
+    var el = art.layers.skip;
+    if (!el) return;
+
+    // 삽입 직후 opacity를 바꾸면 transition이 안 걸리므로 한 프레임 뒤에
+    requestAnimationFrame(function () {
+        if (art.layers.skip) art.layers.skip.style.opacity = '1';
+    });
+
+    el.addEventListener('click', function (e) {
+        e.stopPropagation(); // 레이어 클릭이 재생/정지 토글로 새는 것 방지
+        art.seek = Math.min(art.currentTime + SKIP_SECONDS, art.duration);
+        hideSkipButton();
+    });
+
+    skip_timer = setTimeout(hideSkipButton, SKIP_VISIBLE_MS);
+};
+
+art.once('play', showSkipButton);
+
+// 다음 회차 카드 — 종료 1분 전 노출, 클릭 시 즉시 이동, 미클릭 시 영상 종료와 함께 자동 이동
+var nextEpisode = null;
+var NEXT_LEAD_SECONDS = 60;
+
+if (nextEpisode && nextEpisode.player_url) {
+    art.layers.add({
+        name: 'nextEpisode',
+        html:
+            '<div class="vs-next" role="button" tabindex="0">' +
+                '<div class="vs-next-media">' +
+                    '<img class="vs-next-thumb" src="" alt="">' +
+                    '<video class="vs-next-video" muted playsinline preload="none"></video>' +
+                '</div>' +
+                '<div class="vs-next-body">' +
+                    '<div class="vs-next-label">다음 회차</div>' +
+                    '<div class="vs-next-title"></div>' +
+                    '<div class="vs-next-count"><b>0</b>초 후 자동 재생</div>' +
+                '</div>' +
+            '</div>',
+        style: {
+            position: 'absolute',
+            right: '24px',
+            bottom: 'calc(var(--art-control-height) + 20px)',
+            opacity: '0',
+            pointerEvents: 'none',
+            transition: 'opacity .3s ease',
+        },
+    });
+
+    var nextEl = art.layers.nextEpisode;
+
+    if (nextEl) {
+        var nextMedia = nextEl.querySelector('.vs-next-media');
+        var nextVideo = nextEl.querySelector('.vs-next-video');
+        var nextThumb = nextEl.querySelector('.vs-next-thumb');
+        var nextCount = nextEl.querySelector('.vs-next-count b');
+
+        // 제목은 textContent로 넣는다 — HTML 문자열로 조립하면 제목에 태그가 섞였을 때 그대로 실행된다
+        nextEl.querySelector('.vs-next-title').textContent = nextEpisode.title || '';
+
+        if (nextEpisode.thumbnail_url) {
+            nextThumb.src = nextEpisode.thumbnail_url;
+        } else {
+            nextThumb.style.display = 'none';
+        }
+
+        var nextShown = false;
+        var nextNavigating = false;
+        var previewHls = null;
+
+        // 부모 페이지(회차 페이지)의 원본. 최초 진입 도메인이라 iframe 을 띄운 쪽과 같다.
+        var PARENT_ORIGIN = "https:\/\/source.invalid";
+        var NEXT_ACK_TIMEOUT = 700;
+        var navTimer = null;
+
+        // 부모가 platf 계열(= 다음회차 브리지를 갖춘 페이지)인지 여부.
+        // 도메인 목록을 여기 박아두면 계열 도메인이 늘 때마다 플레이어까지 고쳐야 하므로,
+        // 부모가 직접 "브리지 있음"이라고 응답하게 하고 그때만 메시지 방식을 쓴다.
+        var bridgeReady = false;
+
+        var navigateSelf = function () {
+            window.location.href = nextEpisode.player_url;
+        };
+
+        var sayHello = function () {
+            if (!PARENT_ORIGIN || window.parent === window) return;
+            window.parent.postMessage({ source: 'nvideostream-player', type: 'hello' }, PARENT_ORIGIN);
+        };
+
+        // 브리지가 있는 페이지(platf 계열)에서만 동작한다.
+        // 브리지가 없으면 iframe 만 이동하게 되는데, 그러면 부모 페이지의 제목·회차목록·
+        // 주소가 이전 회차인 채로 남아 오히려 어긋난다. 그래서 그런 곳에서는 아예 하지 않는다.
+        var goNextEpisode = function (e) {
+            if (e) e.stopPropagation();
+            if (!bridgeReady || nextNavigating) return;
+            nextNavigating = true;
+
+            window.parent.postMessage({
+                source: 'nvideostream-player',
+                type: 'nextEpisode',
+                progId: nextEpisode.prog_id,
+                epiId: nextEpisode.epi_id,
+                playerUrl: nextEpisode.player_url
+            }, PARENT_ORIGIN);
+
+            // 브리지가 응답만 하고 이동하지 못한 경우의 안전장치
+            navTimer = setTimeout(navigateSelf, NEXT_ACK_TIMEOUT);
+        };
+
+        window.addEventListener('message', function (e) {
+            if (!PARENT_ORIGIN || e.origin !== PARENT_ORIGIN) return;
+
+            var d = e.data;
+            if (!d || d.source !== 'platf-page') return;
+
+            if (d.type === 'bridgeReady') {
+                bridgeReady = true;
+                return;
+            }
+
+            // 부모가 페이지를 넘기므로 iframe 자체 이동은 취소한다.
+            if (d.type === 'nextEpisodeAck') {
+                clearTimeout(navTimer);
+            }
+        });
+
+        sayHello();
+        setTimeout(sayHello, 300); // 부모 리스너가 늦게 붙는 경우 대비
+
+        var startPreview = function () {
+            if (!nextEpisode.play_hls_url) return;
+
+            // 본편과 같은 이유로 다음 회차도 대부분 mp4다. m3u8일 때만 hls.js를 쓴다.
+            if (!/\.m3u8(\?|$)/i.test(nextEpisode.play_hls_url)) {
+                nextVideo.src = nextEpisode.play_hls_url;
+            } else if (Hls.isSupported()) {
+                previewHls = new Hls({
+                    capLevelToPlayerSize: true, // 128px 박스에 1080p를 디코딩할 이유가 없다
+                });
+                previewHls.loadSource(nextEpisode.play_hls_url);
+                previewHls.attachMedia(nextVideo);
+            } else if (nextVideo.canPlayType('application/vnd.apple.mpegurl')) {
+                nextVideo.src = nextEpisode.play_hls_url;
+            } else {
+                return; // 재생 불가 브라우저는 썸네일만
+            }
+
+            nextVideo.muted = true;
+            nextVideo.addEventListener('playing', function () {
+                nextMedia.classList.add('is-playing');
+            }, { once: true });
+
+            var p = nextVideo.play();
+            if (p && p.catch) {
+                p.catch(function () { /* 자동재생 차단 시 썸네일 유지 */ });
+            }
+        };
+
+        var stopPreview = function () {
+            nextMedia.classList.remove('is-playing');
+            nextVideo.pause();
+            if (previewHls) {
+                previewHls.destroy();
+                previewHls = null;
+            }
+            nextVideo.removeAttribute('src');
+            nextVideo.load();
+        };
+
+        var showNextCard = function () {
+            // 브리지가 없는 사이트에서는 카드를 띄우지 않는다(눌러도 넘길 수단이 없다)
+            if (nextShown || !bridgeReady) return;
+            nextShown = true;
+            nextEl.style.opacity = '1';
+            nextEl.style.pointerEvents = 'auto';
+            startPreview();
+        };
+
+        var hideNextCard = function () {
+            if (!nextShown) return;
+            nextShown = false;
+            nextEl.style.opacity = '0';
+            nextEl.style.pointerEvents = 'none';
+            stopPreview();
+        };
+
+        // 되감으면 다시 숨겨야 하므로 매 tick마다 남은 시간으로 판단한다
+        art.on('video:timeupdate', function () {
+            if (!art.duration || nextNavigating) return;
+
+            var remain = art.duration - art.currentTime;
+            if (remain > 0 && remain <= NEXT_LEAD_SECONDS) {
+                showNextCard();
+                nextCount.textContent = Math.max(0, Math.ceil(remain));
+            } else {
+                hideNextCard();
+            }
+        });
+
+        art.on('video:ended', goNextEpisode);
+        art.on('destroy', stopPreview);
+
+        nextEl.addEventListener('click', goNextEpisode);
+        nextEl.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') goNextEpisode(e);
+        });
+    }
+}
+
+// 시청 시간 집계 (기존 ClapprStats runEach:30000 + delta 리포트와 동일 동작)
+var watched_seconds = 0;
+var reported_seconds = 0;
+
+var reportToServer = function (seconds) {
+    $.ajax({
+        url: '/bear/v1/streamVisit/addTotalWatchSeconds',
+        type: 'POST',
+        dataType: 'json',
+        data: {
+            seconds: seconds
+        }
+    }).done(function (res) {
+    });
+};
+
+setInterval(function () {
+    if (art.playing) watched_seconds++;
+}, 1000);
+
+setInterval(function () {
+    var diff = watched_seconds - reported_seconds;
+    if (diff > 0) {
+        reported_seconds = watched_seconds;
+        reportToServer(diff);
+    }
+}, 30000);
+</script>
+
+    </main>
+    <script src="https://cdn.jsdelivr.net/npm/less@4.1.1"></script>
+</body>
+</html>

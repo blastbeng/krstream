@@ -13,9 +13,10 @@ Users are responsible for the rights to the content they access.
 | Adapter | Provides | Playback | State |
 | --- | --- | --- | --- |
 | `primary` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Resolver implemented; the stream host refuses our network (see below) | Live from step 4: poll, store, novelty feed, resolve |
+| `primary_b` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, day-granular stamps from the source's own titles. | Direct, through the media proxy: the platform's CDN refuses our exit and answers the pool's regions | Live from step 9: poll, store, novelty feed, search, resolve |
 | `viki_api` | Browse, search, new releases via the public API | Not ours: playback stays in the reference add-on on the box | Live from step 8 |
-| `secondary` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours: an episode page carries no media URL (`resolve` answers 501) | Live from step 9 |
-| `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked stub shipped at step 10 |
+| `secondary` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours: an episode page carries no media URL (`resolve` answers 501) | Live from step 10 |
+| `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked stub shipped at step 11 |
 
 ## Primary adapter
 
@@ -40,6 +41,31 @@ So the adapter delivers categories, series, episodes, search and the novelty fee
 traffic, and the source's own when it has not (see
 [Configuration](configuration.md)). What it never does is quietly serve a stored copy when the source
 refuses: a play that cannot happen is reported as a play that cannot happen.
+
+## Primary B adapter
+
+The [spike report for this lane](spike-provider-b.md) documents the whole chain with evidence and
+sanitized fixtures. The short version — and the reason this lane is a first-class primary, not a
+secondary: it answers a running service end to end, browser-free, from one anonymous client.
+
+- the front rotates its domain, so the base URL is runtime configuration and the platform's backend
+  host is not configured at all — the adapter learns it from the program page, from the iframe the
+  source itself serves;
+- browse lanes, program pages and search are all server-rendered HTML; the media address is printed
+  in the body of the platform's own embed page, so the resolver is two page fetches and no browser;
+- no login, anywhere; free, because there is nothing to sign up for;
+- unlike the first primary source, this lane answers a text query itself — its own search route
+  answers Korean natively — so `/v1/search` can answer for it live;
+- dates are the source's own absolute days (the grid carries a badge, not a date), read as midnight
+  UTC; a bounded number of program-page lookups per poll stamps the cards on the lane the source
+  itself marks as new, and a row the lookup did not reach stays undated;
+- playback is direct: the platform's media CDN refuses this network the same way the first primary
+  source's does, so the operator names this lane in `KRSTREAM_MEDIA_PROXY_SOURCES` and the fetch
+  leaves through a route in an answered region; the media address itself carries no token and no
+  expiry, so nothing is kept alive.
+
+Nothing here reads a committed file at runtime: the captures under `fixtures/primary_b/` exist so the
+tests can feed the parsers offline, and a parser that no longer recognises a response says so loudly.
 
 ## Viki adapter
 
@@ -80,7 +106,7 @@ the licence of the copied part comes with it.
 
 ## Secondary adapter
 
-A community source that hosts Korean content abroad, chosen per roadmap step 9 — and it answers an
+A community source that hosts Korean content abroad, chosen per roadmap step 10 — and it answers an
 anonymous plain HTTP client: no account of yours, no cookie, no key. What it does today, every bit of
 it fetched live:
 

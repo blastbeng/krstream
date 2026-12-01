@@ -18,7 +18,7 @@ from krstream import __version__
 # Adapters this release can boot: the three live lanes, plus the parked kiwidisk stub, which is
 # listed because the registry has a module for it and boots it disabled. Naming it is an explicit
 # operator decision; nothing about it is polled by default.
-KNOWN_ADAPTERS = ("primary", "viki_api", "secondary", "kiwidisk")
+KNOWN_ADAPTERS = ("primary", "primary_b", "viki_api", "secondary", "kiwidisk")
 
 # The credential variables of the parked kiwidisk lane, named here because this module is the only
 # place that knows variable names. An empty value means "not set"; only the stub uses them, it reads
@@ -281,6 +281,8 @@ class Settings:
         base_urls: dict[str, str] = {}
         if "primary" in adapters:
             base_urls["primary"] = _text(source, "KRSTREAM_PRIMARY_BASE_URL").rstrip("/")
+        if "primary_b" in adapters:
+            base_urls["primary_b"] = _text(source, "KRSTREAM_PRIMARY_B_BASE_URL").rstrip("/")
         if "viki_api" in adapters:
             base_urls["viki_api"] = _text(source, "KRSTREAM_VIKI_BASE_URL").rstrip("/")
         if "secondary" in adapters:

@@ -24,7 +24,7 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_PORT` | `8080` | Port inside the container; compose maps it to the host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | The one SQLite file, in the container volume. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Logs go to stdout and are redacted. |
-| `KRSTREAM_ADAPTERS` | `primary` | Comma-separated adapter names to enable. This release publishes `primary` and `viki_api`; an unknown name refuses the boot instead of being ignored. |
+| `KRSTREAM_ADAPTERS` | `primary` | Comma-separated adapter names to enable. The build publishes `primary`, `primary_b`, `viki_api` and `secondary`, plus the disabled `kiwidisk` stub; an unknown name refuses the boot instead of being ignored. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | Poll cadence per adapter. Values below `10` are rejected. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | How long a fetched source page may be reused inside the poll loop. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | How long a resolved stream URL may be reused by `/v1/resolve`. Kept short on purpose. |
@@ -49,6 +49,7 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | TTL of an automatic blacklist entry (retired or dead). After it the address may be discovered again. Below `30` is refused. |
 | `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | Regions whose exits the primary media edge answers. A ranking hint, not a rule. |
 | `KRSTREAM_PRIMARY_BASE_URL` | — | Base URL of the primary source, set by the operator, never committed. |
+| `KRSTREAM_PRIMARY_B_BASE_URL` | — | Base URL of the second primary source — a rotating front, so this is the one place allowed to hold it. Required when `primary_b` is enabled, set by the operator, never committed. The platform's backend host is learned from the pages themselves. The source answers an anonymous client: no account, no cookie, no key. |
 | `KRSTREAM_VIKI_BASE_URL` | — | Base URL of the Viki lane API. Required when `viki_api` is enabled, set by the operator, never committed. |
 | `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL of the secondary community source. Required when `secondary` is enabled, set by the operator, never committed. The source answers an anonymous client: no account, no cookie, no key. |
 | `KRSTREAM_KIWIDISK_BASE_URL` | — | The address the parked kiwidisk stub is addressed by. Required when `kiwidisk` is named in `KRSTREAM_ADAPTERS`, set by the operator, never committed. The stub sends nothing: this is what a future implementation would use. |

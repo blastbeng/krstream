@@ -33,6 +33,7 @@ su LibreELEC e Android con la sola libreria standard di Python e `requests`.
 flowchart LR
   subgraph src["Sorgenti terze (dal vivo)"]
     S1["primary<br/>HTML renderizzato dal server"]
+    S5["primary_b<br/>HTML renderizzato dal server"]
     S2["API pubblica Viki"]
     S3["secondary community"]
     S4["kiwidisk<br/>stub parcheggiato"]
@@ -53,6 +54,7 @@ flowchart LR
   end
 
   S1 --> P
+  S5 --> P
   S2 --> P
   S3 --> P
   S4 -.-> P
@@ -116,9 +118,10 @@ Un passo di roadmap per release; la tabella è lo stato reale di `main`.
 | 6 | Riproduzione: prima diretta, poi passthrough DRM | fatto |
 | 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | incluso nella 0.5.0; rifinitura pianificata |
 | 8 | Adapter Viki browse: browse, ricerca e novità, fixture prima | fatto |
-| 9 | Adapter community secondario: browse, ricerca e feed novità, una sorgente live | fatto |
-| 10 | Stub kiwidisk: interfaccia più uno stub disabilitato | fatto — questa release |
-| 11 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |
+| 9 | Adapter primary_b (la seconda sorgente primaria): parser, lista episodi e percorso di riproduzione verificati dalla nostra rete | fatto — questa release |
+| 10 | Adapter community secondario: browse, ricerca e feed novità, una sorgente live | fatto |
+| 11 | Stub kiwidisk: interfaccia più uno stub disabilitato | fatto |
+| 12 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |
 
 Il container del backend, il compose file, lo script di deploy e l'add-on esistono oggi. Lo screenshot
 qui sopra è la nostra UI su un box Kodi 21; non viene mai pubblicata una cattura di un sito o di un'app
@@ -129,13 +132,16 @@ di terze parti.
 | Adapter | Offre | Stato |
 | --- | --- | --- |
 | `primary` | Categorie, serie, episodi, ricerca, feed novità; caricamenti dello stesso giorno | live dal passo 4: polling, storage, feed novità, resolve |
+| `primary_b` | Categorie, serie, episodi, ricerca, feed novità; ricerca servita dal vivo; timestamp a granularità di giorno | live dal passo 9: polling, storage, feed novità, ricerca, resolve |
 | `viki_api` | Solo browse, ricerca e novità — la riproduzione resta nell'add-on comunitario sul box | live dal passo 8 |
-| `secondary` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Live dal passo 9 |
-| `kiwidisk` | Interfaccia più stub disabilitato; tier a pagamento, non implementato | stub parcheggiato dal passo 10: registrato, avviato disabilitato, nessuna rete |
+| `secondary` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Live dal passo 10 |
+| `kiwidisk` | Interfaccia più stub disabilitato; tier a pagamento, non implementato | stub parcheggiato dal passo 11: registrato, avviato disabilitato, nessuna rete |
 
-Il [report dello spike](docs/it/spike-primary-source.md) documenta la catena di richieste della sorgente
-primaria con le prove: l'URL del media è reso dal server, non c'è login, e l'host dello stream rifiuta la
-nostra rete per la riproduzione. Per questo le corsie elenco e novità sono le prime a uscire.
+Il [report dello spike sulla prima sorgente primaria](docs/it/spike-primary-source.md) e lo [spike sulla
+seconda](docs/it/spike-provider-b.md) documentano la catena di richieste di ogni sorgente con le prove:
+gli URL dei media sono resi dal server, non c'è login, e gli host dello stream rifiutano la nostra rete per
+la riproduzione diretta — per questo la riproduzione passa dal media proxy. Il [registro di ricerca dei
+provider](docs/it/providers.md) registra ogni candidato controllato e il suo verdetto.
 
 ## Struttura del repository
 

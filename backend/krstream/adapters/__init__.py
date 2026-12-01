@@ -18,11 +18,13 @@ from krstream.adapters.base import (
 )
 from krstream.adapters.kiwidisk import KiwidiskAdapter
 from krstream.adapters.primary import PrimaryAdapter
+from krstream.adapters.primary_b import PrimaryBAdapter
 from krstream.adapters.secondary import SecondaryAdapter
 from krstream.adapters.viki import VikiAdapter
 
 ADAPTERS: dict[str, type[SourceAdapter]] = {
     PrimaryAdapter.name: PrimaryAdapter,
+    PrimaryBAdapter.name: PrimaryBAdapter,
     SecondaryAdapter.name: SecondaryAdapter,
     VikiAdapter.name: VikiAdapter,
     KiwidiskAdapter.name: KiwidiskAdapter,

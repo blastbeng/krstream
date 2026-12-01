@@ -27,6 +27,7 @@ libreria standard di Python e `requests`.
 flowchart LR
   subgraph src["Sorgenti terze (dal vivo)"]
     S1["primary<br/>HTML renderizzato dal server"]
+    S5["primary_b<br/>HTML renderizzato dal server"]
     S2["API pubblica Viki"]
     S3["secondary community"]
     S4["kiwidisk<br/>stub parcheggiato"]
@@ -47,6 +48,7 @@ flowchart LR
   end
 
   S1 --> P
+  S5 --> P
   S2 --> P
   S3 --> P
   S4 -.-> P
@@ -62,7 +64,7 @@ un client separato e sottile: il backend non può spingere nulla dentro Kodi.
 
 | Componente | Cosa fa |
 | --- | --- |
-| Adapter di sorgente | Un modulo per sorgente, attivi a runtime: primary, Viki browse/search, secondary community, uno stub kiwidisk parcheggiato |
+| Adapter di sorgente | Un modulo per sorgente, attivi a runtime: primary, primary_b, Viki browse/search, secondary community, uno stub kiwidisk parcheggiato |
 | Ciclo di polling | APScheduler, 10–15 minuti per adapter, GET condizionale, cache aggressiva, single-flight, backoff esponenziale, circuit breaker per host |
 | Storage | SQLite: `series`, `items` (con `first_seen_at`), registro `adapters`. Solo migrazioni additive |
 | API HTTP | `/v1/health`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. Un token condiviso |
@@ -83,9 +85,11 @@ krstream avanza un passo di roadmap per release. La tabella è lo stato reale di
 | 6 | Riproduzione: prima diretta, poi passthrough DRM | fatto |
 | 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | incluso nella 0.5.0; rifinitura pianificata |
 | 8 | Adapter Viki browse: browse, ricerca e novità, fixture prima | fatto |
-| 9 | Adapter community secondario: browse, ricerca e feed novità, una sorgente live | fatto |
-| 10 | Stub kiwidisk: interfaccia più uno stub disabilitato | fatto — questa release |
-| 11 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |
+| 9 | Adapter primary_b (la seconda sorgente primaria): parser, lista episodi e percorso di riproduzione verificati dalla nostra rete | fatto — questa release, [report](spike-provider-b.md) |
+| 10 | Adapter community secondario: browse, ricerca e feed novità, una sorgente live | fatto |
+| 11 | Stub kiwidisk: interfaccia più uno stub disabilitato | fatto |
+| 12 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |
+| 13 | Media router: pool di proxy scoperti, fallback per host, ban, blacklist TTL, cancellazione basata sulle prove | fatto |
 
 L'immagine del backend, lo stack compose e `scripts/deploy.sh` esistono dal passo 4 e sono verificati su
 un Docker host reale. Da questa release l'immagine che lo stack esegue è quella pubblicata dalla pipeline:

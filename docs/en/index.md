@@ -25,6 +25,7 @@ run on LibreELEC and Android with the Python standard library and `requests` onl
 flowchart LR
   subgraph src["Third-party sources (live)"]
     S1["primary<br/>server-rendered HTML"]
+    S5["primary_b<br/>server-rendered HTML"]
     S2["Viki public API"]
     S3["secondary community"]
     S4["kiwidisk<br/>parked stub"]
@@ -45,6 +46,7 @@ flowchart LR
   end
 
   S1 --> P
+  S5 --> P
   S2 --> P
   S3 --> P
   S4 -.-> P
@@ -60,7 +62,7 @@ thin client: the backend cannot push anything into Kodi.
 
 | Piece | What it does |
 | --- | --- |
-| Source adapters | One module per source, live at runtime: primary, Viki browse/search, secondary community, a parked kiwidisk stub. |
+| Source adapters | One module per source, live at runtime: primary, primary_b, Viki browse/search, secondary community, a parked kiwidisk stub. |
 | Poll loop | APScheduler, 10–15 minutes per adapter, conditional GET, aggressive cache, single-flight, exponential backoff, per-host circuit breaker. |
 | Storage | SQLite: `series`, `items` (with `first_seen_at`), `adapters` registry. Additive migrations only. |
 | HTTP API | `/v1/health`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. One shared token. |
@@ -81,10 +83,11 @@ krstream is built one roadmap step per release. The table below is the honest st
 | 6 | Playback: direct first, then DRM passthrough | done |
 | 7 | Search, new-feed cursor, Korean and Italian strings | shipped inside 0.5.0; refinement planned |
 | 8 | Viki browse adapter: browse, search and new releases, fixtures first | done |
-| 9 | Secondary community adapter: browse, search and the novelty feed, one live source | done |
-| 10 | kiwidisk stub: interface plus a disabled stub | done — this release |
-| 11 | Documentation depth, screenshots, troubleshooting | planned |
-| 12 | Media router: discovered proxy pool, per-host fallback, bans, TTL blacklist, evidence-based deletion | done — this release |
+| 9 | primary_b adapter (the second primary source): parser, episode list and playback path verified from our network | done — this release, [report](spike-provider-b.md) |
+| 10 | Secondary community adapter: browse, search and the novelty feed, one live source | done |
+| 11 | kiwidisk stub: interface plus a disabled stub | done |
+| 12 | Documentation depth, screenshots, troubleshooting | planned |
+| 13 | Media router: discovered proxy pool, per-host fallback, bans, TTL blacklist, evidence-based deletion | done |
 
 The backend image, the compose stack and `scripts/deploy.sh` exist as of step 4 and are exercised
 on a real Docker host. As of this release the image the stack runs is the one the pipeline publishes:

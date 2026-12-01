@@ -1,0 +1,107 @@
+# Rapporto di spike — resolver della seconda sorgente primaria
+
+Language: [English](../en/spike-provider-b.md) · [한국어](../ko/spike-provider-b.md) · [Italiano](spike-provider-b.md)
+
+Passo 9 della roadmap. Obiettivo: risolvere da zero la seconda sorgente primaria — il frontend
+rotante di una piattaforma comunitaria coreana — e rispondere con prove alle tre domande di
+riferimento: (a) serve un login, ed è gratuito; (b) una sorgente è riproducibile direttamente da un
+client HTTP semplice / ffmpeg, senza browser; (c) l'URL porta token legati alla sessione o una
+scadenza. Nulla è trasferito dalla prima sorgente primaria: gira su un'altra piattaforma. Gli utenti
+sono responsabili dei diritti sui contenuti a cui accedono.
+
+## Metodo
+
+Le prove sono state eseguite con un client HTTP semplice (`curl`) e uno `User-Agent` onesto, dalla
+macchina di sviluppo e dall'host Docker — le due macchine condividono la stessa uscita di rete,
+quindi la conclusione sulla raggiungibilità è unica e non per macchina. Nessun browser è stato
+coinvolto, e non ne serve nessuno: ogni salto della catena è renderizzato dal server. Le risposte
+sono archiviate come fixture ripulite in
+[`fixtures/primary_b/2026-12-01/`](https://github.com/blastbeng/krstream/tree/main/fixtures/primary_b/2026-12-01);
+il README di quella directory dice cosa è stato catturato e come è stato ripulito. Il base URL reale
+è configurazione a runtime — il dominio del frontend appartiene a una famiglia che lo ruota, ed è
+esattamente per questo che il repository contiene solo segnaposto.
+
+## La catena di richieste
+
+| Passo | Richiesta | Risultato anonimo |
+| --- | --- | --- |
+| 1 | `GET <front>/all/program_list.php` (la rotta di navigazione della sorgente; il suo frontend redirige qui) | 200, renderizzato dal server: card con link `program_view.php?id=<n>`, manifestazioni sul backend della piattaforma, le card recenti portano il badge *nuovo* della sorgente; la griglia di per sé non porta date |
+| 2 | `GET <front>/all/program_view.php?id=<n>` | 200, renderizzato dal server: titolo e sinossi in coreano, la lista episodi come voci con link `epi_id=<n>`, ogni titolo timbrato dalla sorgente con una data assoluta (`YYYY-MM-DD`), e un `iframe` — l'embed del player della piattaforma |
+| 3 | `GET https://<backend-host>/stream/getPlayer/<id>` (l'indirizzo dell'iframe) | 200, e **questa pagina stampa l'indirizzo media nel corpo** (`var hls_url = "https://<cdn>/<yyyymmdd>/<sha>.mp4`; alcune voci rispondono `.m3u8`) |
+| 4 | `GET <indirizzo media>` diretto dalla nostra uscita | **403** — il CDN pull rifiuta l'indirizzo della nostra rete (`cdn-requestcountrycode: IT` nel rifiuto), mentre risponde alle regioni in cui il pool di proxy ha uscite |
+
+Il passo 3 è il resolver. È una normale renderizzazione del server, non una XHR: l'indirizzo arriva
+nell'HTML della pagina embed, quindi tutta la catena sono due `GET` sulle pagine più uno sul media,
+senza browser, senza sessione, nulla da tenere in vita. La catena è stata rieseguita in live il
+2026-12-01 e ha risposto come le fixture committate: griglia 200, pagina programma 200, pagina
+embed che stampa l'indirizzo, edge media 403 dalla nostra uscita. Il salto embed risponde per intero
+senza portachiavi di cookie; i cookie di sessione che imposta (`XSRF-TOKEN`, `laravel_session`) non
+servono a nulla.
+
+Due rotte valeva verificarle, e entrambe funzionano senza browser, cosa che la prima sorgente
+primaria non può fare:
+
+- **lista**: l'ordine di default è quello che il frontend della sorgente mostra da sé, e le card
+  recenti la sorgente le marca da sé; `?genre=<parola coreana>` restringe e `?page=<n>` paginata,
+  tutto renderizzato dal server;
+- **ricerca**: `GET <front>/family/search.php?stx=<testo>` (la rotta che la famiglia della
+  piattaforma usa; la cattura committata ne mostra la forma) risponde in modo nativo a una query in
+  coreano — risultati con titoli, etichette di genere della sorgente e sinossi — in HTML
+  renderizzato dal server, senza JavaScript.
+
+## (a) Serve un login, ed è gratuito?
+
+Nessun login, in nessun punto della catena, ed è gratuito perché non c'è nulla a cui registrarsi:
+lista, pagina programma, pagina embed e indirizzo media hanno tutti risposto a un client HTTP
+anonimo. La cattura è stata fatta senza portachiavi di cookie e ogni salto ha risposto per intero.
+
+## (b) Una sorgente è riproducibile da un client HTTP semplice / ffmpeg?
+
+La risoluzione lo è — nessun hop richiede un browser, ed è esattamente la parte che su altre corsie
+avrebbe richiesto un browser. La riproduzione dal nostro indirizzo no: l'edge media rifiuta la
+nostra uscita con 403, esattamente la modalità di guasto per cui esiste il proxy media. Lo stesso
+edge risponde alle regioni del pool, quindi su questa rete la corsia riproduce attraverso il proxy
+media — l'operatore la nomina in `KRSTREAM_MEDIA_PROXY_SOURCES` e la richiesta esce da una rotta in
+una regione che risponde; verificato in live per la corsia prima di dichiarare finito l'adapter.
+
+## (c) Token legati alla sessione / scadenza
+
+Nell'indirizzo media non scade nulla e nulla è legato a una sessione: nessuna query string, nessuna
+firma, nessun timestamp. La directory con la data nel percorso è il giorno di caricamento sotto cui
+la piattaforma ha archiviato il file, non una finestra di validità, e l'indirizzo che l'embed stampa
+per un episodio è stato chiesto due volte ed è tornato identico byte per byte. Non c'è una
+capacità da rinfrescare né una scadenza da inseguire; l'id per-richiesta del 403 è contabilità del
+CDN, non un token.
+
+## Di cosa ha quindi bisogno l'adapter
+
+- il base URL del frontend dall'ambiente — l'unico posto in cui il dominio rotante è autorizzato a
+  stare; l'host di backend non è configurato affatto, perché l'adapter lo impara dalla pagina del
+  programma, dall'iframe che la sorgente stessa serve;
+- nessun header oltre allo user agent onesto, nessun cookie, nessuna sessione; GET condizionale
+  attraverso il client condiviso, così i polling ripetuti rispondono `304`;
+- un budget di polling di una richiesta per corsia di navigazione, più un numero limitato di
+  consultazioni della pagina programma sulla corsia che la sorgente segna come nuova — la griglia
+  porta solo il badge, e solo la pagina programma porta una data; una riga che la consultazione non
+  ha raggiunto resta senza data;
+- la ricerca è la rotta della sorgente stessa, chiesta con un GET, perché risponde al coreano in
+  modo nativo — questa corsia risponde alla ricerca in live, a differenza della prima sorgente
+  primaria;
+- le date si prendono solo come la sorgente le stampa: giorni assoluti, letti come mezzanotte UTC,
+  mai inventati.
+
+## Punti decisionali che questo chiude
+
+1. **Corsia di riproduzione:** diretta, attraverso il proxy media, come per la prima sorgente
+   primaria. Il rifiuto è una politica di rete dell'edge, non un problema di sessione; il backend
+   non tiene alcuna sessione per questa corsia.
+2. **Mai un nuovo account per questa corsia:** l'anonimato funziona dall'inizio alla fine.
+3. **Nulla è cotto a tempo di build:** l'indirizzo media si legge dalla pagina embed al click; le
+   fixture esistono per testare i parser offline, e il servizio non le legge mai.
+
+## Stato della sessione
+
+Fixture e questo rapporto sono committati insieme all'adapter che giustificano
+(`backend/krstream/adapters/primary_b.py`, test in `backend/tests/test_primary_b_adapter.py`):
+parser testati solo sulle fixture committate, catena rieseguita in live il 2026-12-01, e percorso di
+riproduzione verificato attraverso il proxy media sulla rete su cui gira il servizio.

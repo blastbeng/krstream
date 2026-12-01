@@ -40,6 +40,8 @@ Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Ita
     - `KRSTREAM_API_TOKEN` — 길이가 긴 임의 문자열, 예: `openssl rand -hex 32`. 가구당 공유 토큰
       하나입니다.
     - `KRSTREAM_PRIMARY_BASE_URL` — 사용하는 주 소스의 base URL.
+    - `KRSTREAM_PRIMARY_B_BASE_URL` — 두 번째 기본 소스의 base URL. 프론트 도메인이 회전하므로
+      설정으로만 지정됩니다.
     - `KRSTREAM_PORT` — LAN 포트. 다른 포트가 필요하지 않으면 `8080`.
 
     나머지는 기본값으로 동작합니다. [설정](configuration.md)을 참고하세요. `deploy.sh`가 이 파일을

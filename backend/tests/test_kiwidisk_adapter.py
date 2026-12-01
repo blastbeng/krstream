@@ -59,18 +59,19 @@ def test_the_registry_builds_the_parked_lane_only_when_it_is_named() -> None:
     # The address is carried, never used: this module sends nothing anywhere.
     assert built["kiwidisk"].base_url == "https://lane.invalid"
 
-    # The default set is what an operator gets when KRSTREAM_ADAPTERS is untouched: the three live
+    # The default set is what an operator gets when KRSTREAM_ADAPTERS is untouched: the live
     # lanes, and this one stays out of it.
     default = build_adapters(
         {
             "primary": "https://source.invalid",
+            "primary_b": "https://source.invalid",
             "viki_api": "https://api.invalid",
             "secondary": "https://source.invalid",
             "kiwidisk": "https://lane.invalid",
         },
         None,
     )
-    assert set(default) == {"primary", "viki_api", "secondary"}
+    assert set(default) == {"primary", "primary_b", "viki_api", "secondary"}
 
 
 # -- refusals: nothing is sold as working -----------------------------------

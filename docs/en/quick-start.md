@@ -42,6 +42,8 @@ be verified with `curl` and `python3` before you touch Kodi.
     - `KRSTREAM_API_TOKEN` — any long random string, for example `openssl rand -hex 32`. One shared
       token per household.
     - `KRSTREAM_PRIMARY_BASE_URL` — the base URL of the primary source you use.
+    - `KRSTREAM_PRIMARY_B_BASE_URL` — the base URL of the second primary source; its front domain
+      rotates, so it is never baked in and comes only from configuration.
     - `KRSTREAM_PORT` — the port on the LAN, `8080` unless you need another one.
 
     The rest has working defaults; see [Configuration](configuration.md). `deploy.sh` reads the

@@ -25,7 +25,7 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_PORT` | `8080` | Porta nel container; compose la mappa sull'host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | L'unico file SQLite, nel volume del container. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Log su stdout, con dati sensibili oscurati. |
-| `KRSTREAM_ADAPTERS` | `primary` | Nomi degli adapter da attivare, separati da virgola. Questa release pubblica `primary` e `viki_api`; un nome sconosciuto rifiuta l'avvio invece di essere ignorato. |
+| `KRSTREAM_ADAPTERS` | `primary` | Nomi degli adapter da attivare, separati da virgola. La build pubblica `primary`, `primary_b`, `viki_api` e `secondary`, più lo stub `kiwidisk` disabilitato; un nome sconosciuto rifiuta l'avvio invece di essere ignorato. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | Cadenza di polling per adapter. Valori sotto `10` vengono rifiutati. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | Per quanto una pagina scaricata può essere riusata nel ciclo di polling. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | Per quanto un URL risolto può essere riusato da `/v1/resolve`. Volutamente breve. |
@@ -50,6 +50,7 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | TTL di una voce automatica della blacklist (ritirato o morto). Dopo, l'indirizzo può essere scoperto di nuovo. Sotto `30` viene rifiutato. |
 | `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | Regioni le cui uscite l'edge media primario accetta. Un suggerimento di ranking, non una regola. |
 | `KRSTREAM_PRIMARY_BASE_URL` | — | Base URL della sorgente primaria, impostato dall'operatore, mai committato. |
+| `KRSTREAM_PRIMARY_B_BASE_URL` | — | Base URL della seconda sorgente primaria — un frontend rotante, quindi questo è l'unico posto autorizzato a contenerlo. Obbligatorio quando `primary_b` è attivo, impostato dall'operatore, mai committato. L'host di backend della piattaforma viene imparato dalle pagine stesse. La sorgente risponde a un client anonimo: nessun account, nessun cookie, nessuna chiave. |
 | `KRSTREAM_VIKI_BASE_URL` | — | Base URL dell'API della corsia Viki. Obbligatoria quando `viki_api` è attivo, impostata dall'operatore, mai committata. |
 | `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL della sorgente comunitaria secondaria. Obbligatoria quando `secondary` è attivo, impostata dall'operatore, mai committata. La sorgente risponde a un client anonimo: nessun account, nessun cookie, nessuna chiave. |
 | `KRSTREAM_KIWIDISK_BASE_URL` | — | L'indirizzo a cui è indirizzato lo stub kiwidisk parcheggiato. Richiesto quando `kiwidisk` è nominato in `KRSTREAM_ADAPTERS`, impostato dall'operatore, mai committato. Lo stub non invia nulla: è quello che userebbe un'implementazione futura. |

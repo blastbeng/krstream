@@ -70,7 +70,7 @@ sequenceDiagram
 
 ```python
 class SourceAdapter(ABC):
-    name: str                     # "primary", "viki_api", "secondary", "kiwidisk"
+    name: str                     # "primary", "primary_b", "viki_api", "secondary", "kiwidisk"
     enabled: bool                 # 보류 어댑터는 비활성으로 배포
 
     def categories(self) -> Sequence[Category]: ...
@@ -91,6 +91,7 @@ class SourceAdapter(ABC):
 `resolve()`는 `url`, `headers`, `expires_at`, `is_direct`, `drm`(없으면 `null`), `subtitles`를
 반환합니다. 해석할 수 없는 어댑터는 명시적 오류를 반환합니다. 낡은 URL도, 추측도 반환하지 않습니다.
 계약은 `backend/krstream/adapters/base.py`에, 기본 소스는 `backend/krstream/adapters/primary.py`에,
+두 번째 기본 소스는 `backend/krstream/adapters/primary_b.py`에,
 Viki 레인은 `backend/krstream/adapters/viki.py`에 구현되어 있습니다. Viki 어댑터는 JSON을 읽고 해석은
 거부합니다. 보류된 kiwidisk 레인은 `backend/krstream/adapters/kiwidisk.py`입니다 — 비활성으로 시작하고,
 네트워크에 아무것도 물지 않고, 자기 환경의 자격 증명에 대해서만 답하는 모듈이 인터페이스를 구현한
