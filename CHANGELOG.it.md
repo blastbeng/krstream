@@ -17,10 +17,15 @@ impostazioni come `section` → `category` → `group` → `setting`, conosce so
 `string`/`integer`/`number`/`ip`/`md5`/`urlencoded` come formato di modifica e prende il default da un
 elemento `<default>`; un'impostazione che non riesce a leggere viene scartata senza fermarsi, quindi
 l'add-on non caricava nessuna impostazione: niente schermata Impostazioni e ogni lettura registrava
-`requested setting (backend_url) was not found`. Con la sezione e impostazioni leggibili, Kodi 21.3 del
-box di destinazione apre la finestra delle impostazioni su quel campo, il valore scritto lì resta in
-`userdata/addon_data/plugin.video.krstream/settings.xml` e l'add-on elenca il menu senza avvisi di
-lettura nel log.
+`requested setting (backend_url) was not found`. Con la sezione e impostazioni leggibili, un'installazione
+nuova dello zip pubblicato, su Kodi 21.3 del box di destinazione — nessun file di impostazioni in
+`userdata/addon_data/plugin.video.krstream/` — apre la finestra delle impostazioni: quattro schede, il
+campo del backend, il campo del token mascherato, i due contatori ai loro default e l'elenco delle lingue
+con le sue quattro opzioni. Senza nulla configurato l'add-on elenca il menu e segnala che l'indirizzo non è
+impostato, e un file di impostazioni scritto nel formato di Kodi viene riletto come categorie reali e una
+ricerca in coreano, senza avvisi di lettura nel log. Scrivere nella finestra delle impostazioni è un
+percorso interno di Kodi, che JSON-RPC non raggiunge (il suo testo arriva a una tastiera che l'add-on apre
+da sé, dove l'input coreano è arrivato), quindi è la forma del file che il nuovo test garantisce.
 
 Il percorso del repository pubblicato torna navigabile. GitHub Pages risponde `405` a `PROPFIND`,
 quindi Kodi leggeva `/repo/index.html` come un indice di directory in stile Apache e teneva solo i link
@@ -56,6 +61,10 @@ cartella elenca il proprio zip.
   compaiono le stesse quattro voci ma nessuna si apre; la sezione problemi nomina i sintomi (niente
   elencato, nessuna cartella di add-on, cartelle che non si aprono, box che mostra ancora la pagina
   vecchia) e la soluzione.
+- `addon/tests/conftest.py`: la risposta al controllo di aggiornamento dell'avvio viene ora
+  dall'harness, quindi un test che percorre un menu non chiede al repository pubblicato qual è la
+  versione corrente e non la scompatta nell'albero di lavoro. La suite dà gli stessi 79 risultati sia
+  con la rete aperta sia chiusa.
 
 ## [0.18.0] - 2026-12-01
 

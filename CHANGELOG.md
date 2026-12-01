@@ -16,10 +16,15 @@ hanging directly under `<settings version="2">`, with `type="text"`, `default` a
 `string`/`integer`/`number`/`ip`/`md5`/`urlencoded` as an edit format, and takes the default from a
 `<default>` element; a setting it cannot read is dropped without stopping, so the add-on loaded no
 settings at all — no Configure screen, and every lookup logged
-`requested setting (backend_url) was not found`. With sections and readable settings, Kodi 21.3 on the
-target box opens the settings window on that field, a value typed there persists to
-`userdata/addon_data/plugin.video.krstream/settings.xml`, and the add-on lists its menu with no lookup
-warning in the log.
+`requested setting (backend_url) was not found`. With the section and readable settings, a fresh install of
+the published zip on Kodi 21.3 on the target box — no settings file in
+`userdata/addon_data/plugin.video.krstream/` — opens the settings window: four tabs, the backend field, the
+masked token field, both spinners at their defaults and the language list with its four options. With
+nothing configured the add-on lists its menu and says the endpoint is unset, and a settings file written in
+Kodi's own format is read back as live categories and a Korean search, with no lookup warning in the log.
+Typing into the settings dialog is Kodi's own path and JSON-RPC does not reach it (its text lands in a
+keyboard the add-on opens itself, where Korean input did arrive), so the shape of the file is what the new
+test holds.
 
 The published repository path is browsable again. GitHub Pages answers `PROPFIND` with `405`, so Kodi
 read `/repo/index.html` as an Apache-style directory index and kept only anchors whose text equals
@@ -51,6 +56,9 @@ and `addons.xml.md5`, and each folder lists its zip.
   full address ending in `/`, which is what Kodi glues each link to — without the slash the same four
   entries appear but cannot be opened; the troubleshooting section names the symptoms (nothing listed,
   no add-on folder, folders that do not open, a box still showing the old page) and the fix.
+- `addon/tests/conftest.py`: the answer to the launch update check now comes from the harness, so a
+  test that walks a menu does not ask the published repository what is current and does not unpack an
+  answer into the working tree. The suite reports the same 79 results with the network open and shut.
 
 ## [0.18.0] - 2026-12-01
 
