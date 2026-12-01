@@ -99,6 +99,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 - [설정](https://blastbeng.github.io/krstream/ko/configuration/) · [아키텍처](https://blastbeng.github.io/krstream/ko/architecture/)
 - [소스와 어댑터](https://blastbeng.github.io/krstream/ko/sources/) · [문제 해결](https://blastbeng.github.io/krstream/ko/troubleshooting/)
 - [저장소에서 설치](https://blastbeng.github.io/krstream/repo/) — `/krstream/repo/`는 항상 최신 릴리스를 가리키므로 자동 업데이트도 가능
+- 여기서 시작: [zip에서 애드온 설치](https://blastbeng.github.io/krstream/ko/tutorials-install-from-zip/), [한국어 제목 화면에 표시](https://blastbeng.github.io/krstream/ko/tutorials-korean-title-rendering/), [서비스를 통해 재생](https://blastbeng.github.io/krstream/ko/tutorials-playback-through-the-service/)
 
 ## 상태
 
@@ -117,7 +118,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | 9 | primary_b 어댑터(두 번째 기본 소스): 파서, 에피소드 목록, 검색; 재생은 차단으로 보고 — 엣지가 우리가 닿는 모든 라우트를 거부 | 완료 — 이번 릴리스 |
 | 10 | secondary 커뮤니티 어댑터: 탐색, 검색, 새 항목 피드, 실시간 소스 하나 | 완료 |
 | 11 | kiwidisk 스텁: 인터페이스와 비활성 스텁 | 완료 |
-| 12 | 문서 심화, 스크린샷, 문제 해결 | 예정 |
+| 12 | 문서 심화, 스크린샷, 문제 해결 | 완료 — 이번 릴리스 |
 
 백엔드 컨테이너, compose 파일, 배포 스크립트, 애드온은 오늘 존재합니다. 위 스크린샷은 Kodi 21 기기에서
 찍은 우리 UI이며, 제3자 사이트나 앱의 화면 캡처는 게시하지 않습니다.

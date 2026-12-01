@@ -10,6 +10,37 @@ not by brand; hostnames here are the configured placeholders, never the real one
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-01 — the session of documentation depth
+
+Roadmap step 12: tutorials in English, Korean and Italian — install from the zip, Korean titles on
+screen, playback through the service — plus a troubleshooting row about the service's own media address.
+No candidate was promoted this session, so no adapter was built; this entry records what the research
+slice checked from the Docker host, and says which verdicts are carried and which evidence is new.
+
+Candidates checked this session:
+
+| Candidate (platform and role) | Evidence | Verdict |
+| --- | --- | --- |
+| A second public instance of the first primary's platform (instance-family twin) | The twin search ran live from the Docker host today and surfaced no second public instance: the instance lists that answer at all throttle or empty-answer a plain client | **Parked** — carried; there is nothing to probe until an instance surfaces, and last session's reason stands (a second live base URL on the `primary` module is more than a session's slice) |
+| Official broadcaster/studio channels that publish episodes themselves | Probed live today: every route of the distribution lane answers `302` — the signup region-gate, from our exit | **Parked** — carried; a plain HTTP client never gets past the gate, so the browser-free-resolver test still fails for the backend |
+| A community-maintained catalogue of Korean content, new to this log | Probed live today: `HTTP 500` to a plain client from the Docker host — not reachable for the backend as it stands | **Parked** — fails "reachable live from the Docker host without a browser" today, and remains metadata-only: no resolver of its own, no poll slot |
+| The second primary's family front and its chain (re-check) | Re-probed live today: front root `302` → the browse lane `200` (41 KB served), program page `200`; the platform's backend host answers an anonymous client and prints the media address server-side — the field names an hls address, and the embed's own comment says most entries are in fact MP4 — while the pull CDN answers `403` from our exit and ffmpeg refuses | **Covered** — one platform, one adapter; the blocked playback status is unchanged, as its spike report reports |
+
+The box was re-checked as far as healthiness goes — shared code was not touched. `/v1/health` is green
+with three enabled adapters on staggered poll slots. `/v1/new` over the last 24 hours answers 35 rows
+for the first primary and 2 for the second (both stamped today under the day-granular rule);
+`secondary` answers 0, its newest row ~17 hours old, consistent with the lag committed for that lane,
+so no action. Resolve on the newest rows: the first primary hands back the service's own media address,
+which answers `200` to a plain client when it is sent the token (the proxy covers that lane); the second
+primary hands back a click-time address whose byte pull `502`s — no route reaches the edge, blocked as
+reported; `secondary` answers `501` with its recorded reason. The container carries no fixtures
+directory — only its named volume — so everything above was parsed live, which is acceptance test 8's
+whole point.
+
+Screenshots: the existing OUR-UI asset stays, verified clean this session. A fresh capture of our UI
+needs a hand at the box's front panel — JSON-RPC can take the screenshot but cannot walk the GUI to the
+add-on — and a synthetic capture would be worse than none.
+
 ## 2026-12-01 — the session of the second primary source
 
 Roadmap step 9: the second primary source — the rotating front of a Korean community platform —

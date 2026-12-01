@@ -11,6 +11,39 @@ configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-01 — la sessione della documentazione approfondita
+
+Passo 12 della roadmap: tutorial in inglese, coreano e italiano — installare dallo zip, i titoli coreani
+sullo schermo, la riproduzione attraverso il servizio — più una riga di risoluzione dei problemi
+sull'indirizzo media del servizio stesso. Nessun candidato è stato promosso in questa sessione, quindi
+nessun adapter è stato costruito; questa voce registra cosa il slice di ricerca ha controllato dall'host
+Docker, e distingue i verdetti portati avanti dalle prove raccolte oggi.
+
+Candidati controllati in questa sessione:
+
+| Candidato (piattaforma e ruolo) | Prove | Verdetto |
+| --- | --- | --- |
+| Una seconda istanza pubblica della piattaforma della prima primaria (candidato istanza-famiglia) | La ricerca del gemello è corsa in live dall'host Docker oggi e non ha trovato nessuna seconda istanza pubblica: le liste di istanze che rispondono, a un client semplice rispondono vuote o non rispondono | **Parcheggiato** — portato avanti; non c'è nulla da sondare finché un'istanza non si presenta, e la ragione della sessione precedente resta (un secondo base URL live sul modulo `primary` è più della fetta di una sessione) |
+| Canali ufficiali di emittenti/studi che pubblicano gli episodi da sé | Sondato in live oggi: ogni rotta della corsia di distribuzione risponde `302` — il cancello regionale di registrazione, dalla nostra uscita | **Parcheggiato** — portato avanti; un client HTTP semplice non supera il cancello, quindi il test «risolvibile in codice, senza browser» fallisce ancora per il backend |
+| Un catalogo di contenuti coreani mantenuto dalla comunità, nuovo per questo registro | Sondato in live oggi: `HTTP 500` a un client semplice dall'host Docker — non raggiungibile per il backend, così com'è | **Parcheggiato** — oggi fallisce «risolvibile in codice, senza browser» e resta di soli metadati: nessun resolver proprio, nessuno slot di polling |
+| Il frontend della famiglia della seconda primaria e la sua catena (riverifica) | Riverificato in live oggi: root del frontend `302` → corsia di navigazione `200` (41 KB serviti), pagina programma `200`; l'host di backend della piattaforma risponde a un client anonimo e stampa l'indirizzo media lato server — il campo nomina un indirizzo hls, e il commento dell'embed stesso dice che in realtà l'ottanta per cento è MP4 — mentre il CDN pull risponde `403` dalla nostra uscita e ffmpeg rifiuta | **Coperto** — una piattaforma, un adapter; lo stato di riproduzione bloccata è invariato, come riporta il suo report di spike |
+
+La macchina è stata ricontrollata per quanto riguarda la salute — il codice condiviso non è stato
+toccato. `/v1/health` è verde con tre adapter abilitati su slot di polling scaglionati. `/v1/new`
+sulle ultime 24 ore risponde 35 righe per la prima primaria e 2 per la seconda (timbrate entrambe oggi
+secondo la regola a granularità di giorno); `secondary` risponde 0, la sua riga più nuova è di ~17 ore
+fa, coerente con il ritardo committato per quella corsia, quindi nessuna azione. Resolve sulle righe
+più nuove: la prima primaria restituisce l'indirizzo media del servizio stesso, che risponde `200` a un
+client semplice quando gli mandi il token (il proxy copre quella corsia); la seconda primaria restituisce
+un indirizzo al click la cui lettura di byte `502` — nessuna rotta raggiunge l'edge, bloccata come
+rapportato; `secondary` risponde `501` con la sua ragione registrata. Il container non porta nessuna
+directory di fixture — solo il suo volume nome — quindi tutto quanto sopra è stato parsato in live,
+ed è tutto il senso del test di accettazione 8.
+
+Screenshot: l'asset nostro esistente resta, verificato pulito in questa sessione. Un capture nuovo della
+nostra UI vuole una mano al pannello frontale del box — JSON-RPC sa fare lo screenshot ma non sa
+camminare per la GUI fino all'add-on — e un capture sintetico sarebbe peggio di niente.
+
 ## 2026-12-01 — la sessione della seconda sorgente primaria
 
 Passo 9 della roadmap: la seconda sorgente primaria — il frontend rotante di una piattaforma

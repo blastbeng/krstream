@@ -9,6 +9,51 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-01
+
+Roadmap step 12: documentation depth — the tutorials the setup guides promised, in three languages, and
+the research log's second entry. The code is untouched, so the acceptance checks re-run today are
+re-readings of the live machine, reported as measured.
+
+### Added
+
+- Tutorials in English, Korean and Italian (`docs/{en,ko,it}/`), one page each per language and a nav
+  group for each language on the documentation site: install the add-on from the zip and point it at
+  the service, Korean titles on screen, playback through the service.
+- `scripts/kodi-skin-font.sh` has a prose home at last: the font page explains what the script does,
+  why the skin's full-Unicode fontset is the fix, and why a Hangul-only font or an OpenType file is not.
+- The provider research log's second entry (`docs/{en,ko,it}/providers.md`): the instance-family twin
+  search that surfaced nothing today, the official-channel candidate re-probed live (every route answers
+  `302` — the signup region-gate from our exit), the community catalogue candidate re-probed live
+  (`HTTP 500` to a plain client), and the second primary's family chain re-measured (browse `200`,
+  program page `200`, the embed prints the media address server-side, the pull CDN `403` from our exit).
+  Nothing promoted, so nothing built, per the loop's rules.
+
+### Changed
+
+- One troubleshooting row in each language, for the nuance measured on the live machine: when a lane
+  runs through the service, the address `/v1/resolve` hands back is the service's own `/v1` address,
+  behind the same shared token as the rest of the API — the add-on sends it; a hand-typed `curl` has to
+  remember to.
+
+### Verified
+
+- Live on the Docker host, shared code untouched: `/v1/health` green with three enabled adapters on
+  staggered poll slots; `/v1/new` over the last 24 h answers 35 rows for the first primary and 2 for the
+  second (both stamped today under the day-granular rule); `secondary` answers 0 — its newest row is
+  ~17 h old, consistent with the lag committed for that lane, so no action.
+- Resolve on the newest rows: the first primary hands back the service's own media address, which
+  answers `200` to a plain HTTP client when sent the token (the proxy covers that lane); the second
+  primary hands back a click-time address whose byte pull `502`s — no route reaches the edge, blocked
+  as reported; `secondary` answers `501` with its recorded reason.
+- The container carries no fixtures directory — only its named volume — so everything that answered
+  today was parsed live (the spirit of acceptance test 8).
+- `mkdocs build --strict` clean, secret scan clean (179 files), `ruff` clean; 237 backend tests and 43
+  add-on tests green offline.
+- The screenshot stays the OUR-UI one, verified visually this session. The box's capture pipeline works
+  — JSON-RPC screenshots land where they should — but the GUI cannot be walked remotely to our add-on,
+  so no synthetic captures are published.
+
 ## [0.15.0] - 2026-12-01
 
 The second primary source joins the service as a first-class lane. It was probed from scratch —

@@ -59,6 +59,10 @@ nav:
       - Quick start: en/quick-start.md
       - Install the Kodi add-on: en/install-addon.md
       - Install from the repository: en/install-from-repository.md
+      - Tutorials:
+          - Install the add-on from the zip: en/tutorials-install-from-zip.md
+          - Korean titles on screen: en/tutorials-korean-title-rendering.md
+          - Playback through the service: en/tutorials-playback-through-the-service.md
       - Configuration: en/configuration.md
       - Media routing and the proxy pool: en/proxy-routing.md
       - Architecture: en/architecture.md
@@ -75,6 +79,10 @@ nav:
       - 빠른 시작: ko/quick-start.md
       - Kodi 애드온 설치: ko/install-addon.md
       - 저장소에서 설치: ko/install-from-repository.md
+      - 자습서:
+          - zip에서 애드온 설치하기: ko/tutorials-install-from-zip.md
+          - 한국어 제목 화면에 표시하기: ko/tutorials-korean-title-rendering.md
+          - 서비스를 통해 재생하기: ko/tutorials-playback-through-the-service.md
       - 설정: ko/configuration.md
       - 미디어 라우팅과 프록시 풀: ko/proxy-routing.md
       - 아키텍처: ko/architecture.md
@@ -91,6 +99,10 @@ nav:
       - Avvio rapido: it/quick-start.md
       - Installare l'add-on Kodi: it/install-addon.md
       - Installare dal repository: it/install-from-repository.md
+      - Tutorial:
+          - Installare l'add-on dallo zip: it/tutorials-install-from-zip.md
+          - I titoli coreani sullo schermo: it/tutorials-korean-title-rendering.md
+          - La riproduzione attraverso il servizio: it/tutorials-playback-through-the-service.md
       - Configurazione: it/configuration.md
       - Routing dei media e pool di proxy: it/proxy-routing.md
       - Architettura: it/architecture.md

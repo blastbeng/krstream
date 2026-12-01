@@ -9,6 +9,54 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-01
+
+Passo 12 della roadmap: profondità della documentazione — i tutorial che le guide di configurazione
+promettevano, in tre lingue, e la seconda voce del registro di ricerca. Il codice non è stato toccato,
+quindi i test di accettazione ri-eseguiti oggi sono riletture della macchina viva, riportate come misurato.
+
+### Aggiunto
+
+- Tutorial in inglese, coreano e italiano (`docs/{en,ko,it}/`), una pagina ciascuno per lingua e un
+  gruppo di navigazione per lingua sul sito della documentazione: installare l'add-on dallo zip e
+  puntarlo al servizio, i titoli coreani sullo schermo, la riproduzione attraverso il servizio.
+- `scripts/kodi-skin-font.sh` ha finalmente una casa in prosa: la pagina sui font spiega cosa fa lo
+  script, perché il set full-Unicode dello skin è la soluzione, e perché un font solo-hangul o un file
+  OpenType non lo sono.
+- La seconda voce del registro di ricerca dei provider (`docs/{en,ko,it}/providers.md`): la ricerca del
+  gemello istanza-famiglia che oggi non ha trovato nulla, il candidato dei canali ufficiali ri-sondato
+  in live (ogni rotta risponde `302` — il cancello regionale di registrazione dalla nostra uscita), il
+  candidato catalogo community ri-sondato in live (`HTTP 500` a un client semplice), e la catena della
+  famiglia della seconda primaria rimisurata (navigazione `200`, pagina programma `200`, l'embed stampa
+  l'indirizzo media lato server, il CDN pull `403` dalla nostra uscita). Nulla promosso, quindi nulla
+  costruito, come dicono le regole del loop.
+
+### Cambiato
+
+- Una riga di risoluzione dei problemi per lingua, per la sfumatura misurata sulla macchina viva: quando
+  una corsia passa dal servizio, l'indirizzo che `/v1/resolve` restituisce è l'indirizzo `/v1` del
+  servizio stesso, dietro lo stesso token condiviso del resto dell'API — l'add-on lo manda; un `curl`
+  digitato a mano deve ricordarselo.
+
+### Verificato
+
+- Vivo sull'host Docker, codice condiviso intatto: `/v1/health` verde con tre adapter abilitati su slot
+  di polling scaglionati; `/v1/new` sulle ultime 24 ore risponde 35 righe per la prima primaria e 2 per
+  la seconda (timbrate entrambe oggi secondo la regola a granularità di giorno); `secondary` risponde
+  0 — la sua riga più nuova è di ~17 ore fa, coerente con il ritardo committato per quella corsia,
+  quindi nessuna azione.
+- Resolve sulle righe più nuove: la prima primaria restituisce l'indirizzo media del servizio stesso, che
+  risponde `200` a un client HTTP semplice quando gli mandi il token (il proxy copre quella corsia); la
+  seconda primaria restituisce un indirizzo al click la cui lettura di byte `502` — nessuna rotta
+  raggiunge l'edge, bloccata come riportato; `secondary` risponde `501` con la sua ragione registrata.
+- Il container non porta nessuna directory di fixture — solo il suo volume nome — quindi tutto ciò che
+  ha risposto oggi è stato parsato in live (lo spirito del test di accettazione 8).
+- `mkdocs build --strict` pulito, scan segreti pulito (179 file), `ruff` pulito; 237 test backend e 43
+  test add-on verdi offline.
+- Lo screenshot resta il nostro, verificato a vista in questa sessione. La pipeline di capture del box
+  funziona — gli screenshot JSON-RPC atterrano dove devono — ma non si può camminare per la GUI fino
+  all'add-on da remoto, quindi nessun capture sintetico viene pubblicato.
+
 ## [0.15.0] - 2026-12-01
 
 La seconda sorgente primaria entra nel servizio come corsia di prima classe. È stata sondata da zero

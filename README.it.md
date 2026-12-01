@@ -103,6 +103,7 @@ allegato come zip a ogni [release](https://github.com/blastbeng/krstream/release
 - [Configurazione](https://blastbeng.github.io/krstream/it/configuration/) · [Architettura](https://blastbeng.github.io/krstream/it/architecture/)
 - [Sorgenti e adapter](https://blastbeng.github.io/krstream/it/sources/) · [Risoluzione dei problemi](https://blastbeng.github.io/krstream/it/troubleshooting/)
 - [Installare dal repository](https://blastbeng.github.io/krstream/repo/) — `/krstream/repo/` punta sempre all'ultima release, così gli aggiornamenti sono automatici
+- Inizia da qui: [installare l'add-on dallo zip](https://blastbeng.github.io/krstream/it/tutorials-install-from-zip/), [i titoli coreani sullo schermo](https://blastbeng.github.io/krstream/it/tutorials-korean-title-rendering/), [la riproduzione attraverso il servizio](https://blastbeng.github.io/krstream/it/tutorials-playback-through-the-service/)
 
 ## Stato
 
@@ -121,7 +122,7 @@ Un passo di roadmap per release; la tabella è lo stato reale di `main`.
 | 9 | Adapter primary_b (la seconda sorgente primaria): parser, lista episodi, ricerca; riproduzione riportata come bloccata — l'edge rifiuta ogni rotta raggiungibile | fatto — questa release |
 | 10 | Adapter community secondario: browse, ricerca e feed novità, una sorgente live | fatto |
 | 11 | Stub kiwidisk: interfaccia più uno stub disabilitato | fatto |
-| 12 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |
+| 12 | Approfondimento della documentazione, screenshot, risoluzione problemi | fatto — questa release |
 
 Il container del backend, il compose file, lo script di deploy e l'add-on esistono oggi. Lo screenshot
 qui sopra è la nostra UI su un box Kodi 21; non viene mai pubblicata una cattura di un sito o di un'app

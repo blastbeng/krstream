@@ -102,6 +102,7 @@ API is attached as a zip to every [release](https://github.com/blastbeng/krstrea
 - [Configuration](https://blastbeng.github.io/krstream/en/configuration/) · [Architecture](https://blastbeng.github.io/krstream/en/architecture/)
 - [Sources and adapters](https://blastbeng.github.io/krstream/en/sources/) · [Troubleshooting](https://blastbeng.github.io/krstream/en/troubleshooting/)
 - [Install from the repository](https://blastbeng.github.io/krstream/repo/) — that path always points at the latest release, so Kodi can update the add-on on its own
+- Start here: [install the add-on from the zip](https://blastbeng.github.io/krstream/en/tutorials-install-from-zip/), [Korean titles on screen](https://blastbeng.github.io/krstream/en/tutorials-korean-title-rendering/), [playback through the service](https://blastbeng.github.io/krstream/en/tutorials-playback-through-the-service/)
 
 ## Status
 
@@ -120,7 +121,7 @@ One roadmap step per release; this table is the honest state of `main`.
 | 9 | primary_b adapter (the second primary source): parser, episode list, search; playback reported blocked — the edge refuses every route we reach | done — this release |
 | 10 | Secondary community adapter: browse, search and the novelty feed, one live source | done |
 | 11 | kiwidisk stub: interface plus a disabled stub | done |
-| 12 | Documentation depth, screenshots, troubleshooting | planned |
+| 12 | Documentation depth, screenshots, troubleshooting | done — this release |
 
 The backend container, the compose file, the deploy script and the add-on exist today. The
 screenshot above is our own UI on a Kodi 21 box; no capture of a third-party site or app is ever
