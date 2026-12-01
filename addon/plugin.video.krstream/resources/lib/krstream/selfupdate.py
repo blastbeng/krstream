@@ -297,7 +297,7 @@ class Updater:
         written = install(files, target)
         self._rescan()
         self.cursor.set(**{CHECKED_KEY: self._stamp(), VERSION_KEY: published})
-        self._log(f"self-update: wrote {written} files, now {self.running_version() or published}")
+        self._log(f"self-update: wrote {written} files for {published}, Kodi rescans local add-ons")
         return Outcome(True, published, "installed")
 
     def _mark_checked(self) -> None:
