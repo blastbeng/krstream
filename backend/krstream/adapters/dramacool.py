@@ -383,7 +383,7 @@ class DramacoolAdapter(SourceAdapter):
         body = self.get(self.listing_path(category))
         if _LISTINGS.get(category, ("", GRID))[1] == ROWS:
             self._load_names(term_ids(body))
-        return self.parse_listing(body, category)
+        return self.proved_listing(body, category)
 
     def search(self, query: str) -> list[ContentItem]:
         if not query.strip():

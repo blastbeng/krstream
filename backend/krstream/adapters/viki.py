@@ -293,7 +293,7 @@ class VikiAdapter(SourceAdapter):
     # -- live work ----------------------------------------------------------
 
     def fetch_listing(self, category: str) -> list[ContentItem]:
-        return self.parse_listing(self.get(self.signed_path(category)), category)
+        return self.proved_listing(self.get(self.signed_path(category)), category)
 
     def search(self, query: str) -> list[ContentItem]:
         if not query.strip():

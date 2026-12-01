@@ -604,3 +604,9 @@ def source_host(conn: sqlite3.Connection, name: str) -> tuple[str, datetime] | N
     if row is None:
         return None
     return str(row["base_url"]), parse_iso(str(row["found_at"]))
+
+
+def forget_source_host(conn: sqlite3.Connection, name: str) -> None:
+    """Drop the remembered front, so the next request discovers where the source answers now."""
+    with conn:
+        conn.execute("DELETE FROM source_hosts WHERE name = ?", (name,))

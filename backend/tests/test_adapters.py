@@ -26,6 +26,9 @@ class StubHosts:
         self.forgotten.append((name, reason))
 
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
 def _fetch(url: str) -> str:  # pragma: no cover - never called in these tests
     return ""
 
@@ -85,6 +88,32 @@ def test_a_failed_fetch_forgets_the_front() -> None:
     with pytest.raises(AdapterError):
         adapter.get("/cat/drama")
     assert hosts.forgotten and hosts.forgotten[0][0] == "dotoritv"
+
+
+def test_a_listing_that_answers_without_the_lane_forgets_the_front() -> None:
+    """The shell front answers every path; what it never does is serve the lane's own cards."""
+    shell = (REPO_ROOT / "fixtures" / "dramacool" / "2026-12-01" / "lane-name-only.html").read_text(
+        encoding="utf-8"
+    )
+    hosts = StubHosts({"dramacool": "https://shell.invalid"})
+    adapter = build_adapters(enabled=["dramacool"], fetch=lambda url: shell, hosts=hosts)[
+        "dramacool"
+    ]
+    with pytest.raises(AdapterError, match="no series cards"):
+        adapter.fetch_listing("korean-drama")
+    assert hosts.forgotten and hosts.forgotten[0][0] == "dramacool"
+
+
+def test_a_listing_that_serves_the_lane_keeps_the_front() -> None:
+    cards = (REPO_ROOT / "fixtures" / "dramacool" / "2026-12-01" / "lane-cards.html").read_text(
+        encoding="utf-8"
+    )
+    hosts = StubHosts({"dramacool": "https://front.invalid"})
+    adapter = build_adapters(enabled=["dramacool"], fetch=lambda url: cards, hosts=hosts)[
+        "dramacool"
+    ]
+    assert adapter.fetch_listing("korean-drama")
+    assert hosts.forgotten == []
 
 
 def test_building_a_rotating_source_without_a_resolver_fails_loudly() -> None:

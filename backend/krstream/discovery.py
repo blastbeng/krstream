@@ -175,6 +175,8 @@ class HostStore(Protocol):
         self, name: str, base_url: str, at: datetime | None = None
     ) -> None: ...
 
+    def forget_source_host(self, name: str) -> None: ...
+
 
 def _registrable(host: str) -> str:
     """The name a blocklist entry matches: ``www.`` off, credentials and port off."""
@@ -405,6 +407,9 @@ class HostResolver:
         with self._lock:
             self._known.pop(name, None)
             self._discovered_at.pop(name, None)
+        # The remembered address goes too, or it would be handed back unchanged while still fresh.
+        if self._store is not None:
+            self._store.forget_source_host(name)
         if reason:
             self._note(f"{name}: forgetting the front after {reason}")
 

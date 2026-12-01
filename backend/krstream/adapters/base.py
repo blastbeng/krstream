@@ -114,7 +114,21 @@ class SourceAdapter(ABC):
     # -- live work ----------------------------------------------------------
 
     def fetch_listing(self, category: str) -> list[ContentItem]:
-        return self.parse_listing(self.get(self.listing_path(category)), category)
+        return self.proved_listing(self.get(self.listing_path(category)), category)
+
+    def proved_listing(self, body: str, category: str) -> list[ContentItem]:
+        """Parse a listing already fetched, and forget a front that answers without the lane.
+
+        A page that answers and is not the lane is the other way a front moves: a shell that serves
+        every path the same, or a host that now serves something else. The listing is where a lane
+        proves itself, so forgetting the address here is what makes the next request discover the
+        front that actually serves this category.
+        """
+        try:
+            return self.parse_listing(body, category)
+        except SourceGone as error:
+            self.forget_host(str(error)[:120])
+            raise
 
     @abstractmethod
     def play_path(self, item: ContentItem) -> str:

@@ -167,3 +167,7 @@ class Storage:
     def remember_source_host(self, name: str, base_url: str, at: datetime | None = None) -> None:
         with self._lock:
             db.remember_source_host(self._conn, name, base_url, at=at)
+
+    def forget_source_host(self, name: str) -> None:
+        with self._lock:
+            db.forget_source_host(self._conn, name)

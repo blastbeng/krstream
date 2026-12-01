@@ -273,7 +273,7 @@ class NunooAdapter(SourceAdapter):
     # -- live work ----------------------------------------------------------
 
     def fetch_listing(self, category: str) -> list[ContentItem]:
-        items = self.parse_listing(self.get(self.listing_path(category)), category)
+        items = self.proved_listing(self.get(self.listing_path(category)), category)
         stamped = 0
         for item in items:
             if stamped >= STAMP_BUDGET:

@@ -5,6 +5,7 @@ import threading
 from conftest import read_fixture
 
 from krstream.adapters.dotoritv import DotoritvAdapter
+from krstream.discovery import DiscoveryError
 from krstream.httpclient import FetchError, HttpClient
 from krstream.poller import Poller
 from krstream.storage import Storage
@@ -51,6 +52,32 @@ def test_one_page_fills_the_catalogue_and_a_second_poll_changes_nothing() -> Non
     assert second.updated == 0
     assert probe.calls == 10
     assert storage.stats()["items"] == first.new
+
+
+class Gone:
+    """A resolver that has no address at all: discovery found nothing, and is backing off."""
+
+    def host_for(self, name: str) -> str:
+        raise DiscoveryError(f"{name}: no host answered as this platform")
+
+    def invalidate(self, name: str, reason: str = "") -> None:
+        pass
+
+
+def test_a_poll_of_an_unaddressable_source_is_reported_not_raised() -> None:
+    storage = Storage(":memory:")
+    adapter = DotoritvAdapter(Gone(), fetch=lambda url: "")
+    storage.ensure_adapter(adapter.name)
+    poller = Poller(storage, {adapter.name: adapter}, HttpClient(user_agent="krstream/test"))
+
+    result = poller.poll(adapter.name)
+    assert result.ok is False
+    assert result.categories_failed == len(adapter.categories())
+    assert all("no host answered" in error for error in result.errors)
+
+    row = {entry["name"]: entry for entry in storage.stats()["adapters"]}[adapter.name]
+    assert "no host answered" in row["last_error"]
+    assert row["breaker_state"] == "closed"
 
 
 def test_a_partial_failure_is_reported_without_losing_the_good_page() -> None:

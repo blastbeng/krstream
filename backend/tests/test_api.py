@@ -10,6 +10,7 @@ from krstream import __version__
 from krstream.adapters.base import AdapterUnsupported
 from krstream.api import create_app
 from krstream.config import Settings
+from krstream.discovery import DiscoveryError
 from krstream.httpclient import HttpClient
 from krstream.models import Category, ContentItem, ResolvedStream
 from krstream.poller import Poller
@@ -167,6 +168,30 @@ def test_health_shows_the_discovered_address_without_naming_it_in_the_code() -> 
     entry = body["sources"]["sources"][0]
     assert entry["address"] == "https://proved.invalid"
     assert entry["address_from"] == "discovery"
+
+
+def test_health_still_answers_when_a_source_has_no_address_yet() -> None:
+    """Discovery that found nothing is a state to report, not a reason to fail the health check."""
+    storage = Storage(":memory:")
+    storage.ensure_adapter("stub")
+    storage.record_poll("stub", ok=False, error="stub: discovery is backing off", at=NOW)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, {"stub": StubAdapter()}, http)
+    settings = Settings(api_token=TOKEN, adapters=("stub",))
+
+    class _Unaddressable(StubAdapter):
+        @property
+        def base_url(self) -> str:
+            raise DiscoveryError("stub: no host answered as this platform")
+
+    app = create_app(settings, storage, {"stub": _Unaddressable()}, http, poller, hosts=_Hosts({}))
+    response = TestClient(app).get("/v1/health")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "degraded"
+    assert body["adapters"][0]["breaker_state"] == "closed"
+    assert body["adapters"][0]["last_error"].startswith("stub: discovery")
+    assert body["sources"]["sources"][0]["address"] is None
 
 
 def test_health_falls_back_to_the_address_the_file_remembers() -> None:

@@ -271,6 +271,28 @@ def test_a_failed_fetch_forgets_the_front_and_the_next_request_searches_again() 
     assert len(searched) == 2
 
 
+def test_a_forgotten_front_is_not_handed_back_from_the_remembered_address() -> None:
+    """Forgetting must survive the process: a fresh stored row would answer for the dead front."""
+    storage = Storage(":memory:")
+    clock = Clock()
+    searched: list[str] = []
+    resolver = HostResolver(
+        {"dotoritv": RULES["dotoritv"]},
+        fetch=pages_by_host({"dotoritv.invalid": MARKED}, []),
+        search_fetch=searcher({"dotoritv": read_capture("search-dotoritv.html")}, searched),
+        store=storage,
+        endpoints=("https://engine.invalid/search?q={query}",),
+        clock=clock,
+    )
+    assert resolver.host_for("dotoritv") == "https://dotoritv.invalid"
+    assert storage.source_host("dotoritv") is not None
+
+    resolver.invalidate("dotoritv", "the listing answered without the lane")
+    assert storage.source_host("dotoritv") is None
+    assert resolver.host_for("dotoritv") == "https://dotoritv.invalid"
+    assert len(searched) == 2
+
+
 def test_a_refused_search_keeps_the_last_proved_address_instead_of_raising() -> None:
     storage = Storage(":memory:")
     clock = Clock()
