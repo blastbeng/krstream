@@ -31,6 +31,8 @@ re-readings of the live machine, reported as measured.
 
 ### Changed
 
+- The add-on manifest and the repository manifest ride the release version, as they have since the
+  first release that shipped a zip — so the zip attached to this release is named for it.
 - One troubleshooting row in each language, for the nuance measured on the live machine: when a lane
   runs through the service, the address `/v1/resolve` hands back is the service's own `/v1` address,
   behind the same shared token as the rest of the API — the add-on sends it; a hand-typed `curl` has to

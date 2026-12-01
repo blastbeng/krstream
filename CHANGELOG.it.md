@@ -33,6 +33,8 @@ quindi i test di accettazione ri-eseguiti oggi sono riletture della macchina viv
 
 ### Cambiato
 
+- Il manifest dell'add-on e il manifest del repository viaggiano sulla versione della release, come fanno
+  dalla prima release che ha spedito uno zip — quindi lo zip allegato a questa release porta il suo nome.
 - Una riga di risoluzione dei problemi per lingua, per la sfumatura misurata sulla macchina viva: quando
   una corsia passa dal servizio, l'indirizzo che `/v1/resolve` restituisce è l'indirizzo `/v1` del
   servizio stesso, dietro lo stesso token condiviso del resto dell'API — l'add-on lo manda; un `curl`
