@@ -68,9 +68,10 @@ it, and do the same for each new release. The settings survive an update install
 
 - A source that lists nothing, or lists files but no add-on folder, is the directory-index rule above:
   remove the source and add it again as `https://blastbeng.github.io/krstream/repo/` — trailing slash
-  included. A source typed without the slash resolves every entry one folder off, so Kodi asks for
-  `/krstream/plugin.video.krstream/` and finds nothing; and a box that already opened the older page
-  should be restarted before you try again, because Kodi caches a listing it has read.
+  included. Measured on Kodi 21.3: a source typed without the slash lists the same four entries but
+  cannot open any of them, because Kodi glues the address it was given to each link and asks for
+  `/krstream/repoplugin.video.krstream/` instead of `/krstream/repo/plugin.video.krstream/`; a box that
+  already read the older page keeps that listing until Kodi is restarted.
 - The checksum is checked first: if `addons.xml.md5` does not match the catalogue, Kodi ignores the
   repository and says so in the log.
 - Kodi has to reach GitHub over HTTPS from the box, not from your laptop. A proxy that terminates TLS

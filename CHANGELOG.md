@@ -13,7 +13,9 @@ The published repository path is browsable again. GitHub Pages answers `PROPFIND
 read `/repo/index.html` as an Apache-style directory index and kept only anchors whose text equals
 their target; the page linked file names at `<add-on>/<zip>`, so every entry was discarded and the
 source looked empty on Android and Android TV. The listing now carries one anchor per entry, folders
-with a trailing slash and a page of the same shape inside each add-on folder.
+with a trailing slash and a page of the same shape inside each add-on folder. Verified on Kodi 21.3 on
+the target box, reading the deployed page: the source lists the two add-on folders plus `addons.xml`
+and `addons.xml.md5`, and each folder lists its zip.
 
 ### Fixed
 
@@ -23,9 +25,10 @@ with a trailing slash and a page of the same shape inside each add-on folder.
 - `addon/tests/test_kodi_repo.py`: the index is now checked with a copy of Kodi's own anchor rules —
   the root lists exactly the two add-on folders plus `addons.xml` and `addons.xml.md5`, each folder
   lists exactly its zip — alongside the existing test that every link points at a file that exists.
-- `install-from-repository.md` in all three languages: adding the source without a trailing slash
-  resolved each entry one folder off, so it now says to use `<None>` and the full address ending in
-  `/`; the troubleshooting section names both symptoms (nothing listed, folders missing) and the fix.
+- `install-from-repository.md` in all three languages: the source must be added as `<None>` with the
+  full address ending in `/`, which is what Kodi glues each link to — without the slash the same four
+  entries appear but cannot be opened; the troubleshooting section names the symptoms (nothing listed,
+  no add-on folder, folders that do not open, a box still showing the old page) and the fix.
 
 ## [0.18.0] - 2026-12-01
 

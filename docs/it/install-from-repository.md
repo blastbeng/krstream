@@ -70,10 +70,11 @@ e rifai lo stesso a ogni nuova release. Le impostazioni sopravvivono a un aggior
 
 - Una sorgente che non elenca niente, o che elenca file ma nessuna cartella di add-on, è la regola
   dell'indice di directory spiegata sopra: rimuovi la sorgente e aggiungila di nuovo come
-  `https://blastbeng.github.io/krstream/repo/`, **sbarra finale compresa**. Una sorgente scritta senza la
-  sbarra fa chiedere a Kodi `/krstream/plugin.video.krstream/` e non trova niente; un box che ha già
-  aperto la pagina vecchia va riavviato prima di riprovare, perché Kodi tiene in cache un elenco che ha
-  già letto.
+  `https://blastbeng.github.io/krstream/repo/`, **sbarra finale compresa**. Misurato su Kodi 21.3: una
+  sorgente scritta senza la sbarra elenca le stesse quattro voci ma non ne apre nessuna, perché Kodi
+  incolla l'indirizzo ricevuto a ogni link e chiede `/krstream/repoplugin.video.krstream/` invece di
+  `/krstream/repo/plugin.video.krstream/`; un box che ha già letto la pagina vecchia tiene quell'elenco
+  finché Kodi non viene riavviato.
 - Il checksum viene controllato per primo: se `addons.xml.md5` non corrisponde al catalogo, Kodi ignora il
   repository e lo scrive nel log.
 - Kodi deve raggiungere GitHub via HTTPS dal box, non dal tuo portatile. Un proxy che chiude il TLS rompe

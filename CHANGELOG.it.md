@@ -14,7 +14,9 @@ quindi Kodi leggeva `/repo/index.html` come un indice di directory in stile Apac
 il cui testo è uguale alla destinazione; la pagina però collegava i nomi dei file a
 `<add-on>/<zip>`, così ogni voce veniva scartata e la sorgente sembrava vuota su Android e Android TV.
 Ora l'elenco ha un link per voce, le cartelle con lo slash finale e una pagina con la stessa forma
-dentro ogni cartella di add-on.
+dentro ogni cartella di add-on. Verificato su Kodi 21.3 del box di destinazione, leggendo la pagina
+pubblicata: la sorgente elenca le due cartelle di add-on più `addons.xml` e `addons.xml.md5`, e ogni
+cartella elenca il proprio zip.
 
 ### Corretto
 
@@ -25,10 +27,11 @@ dentro ogni cartella di add-on.
 - `addon/tests/test_kodi_repo.py`: l'indice è ora verificato con una copia delle regole di Kodi — la
   radice elenca esattamente le due cartelle di add-on più `addons.xml` e `addons.xml.md5`, ogni cartella
   elenca esattamente il proprio zip — accanto al test esistente che ogni link punta a un file reale.
-- `install-from-repository.md` in tutte e tre le lingue: aggiungere la sorgente senza sbarra finale
-  risolveva ogni voce una cartella più in là, quindi ora dice di scegliere **<Nessuno>** e l'indirizzo
-  completo che termina con `/`; la sezione problemi nomina entrambi i sintomi (niente elencato, cartelle
-  assenti) e la soluzione.
+- `install-from-repository.md` in tutte e tre le lingue: la sorgente va aggiunta come **<Nessuno>** con
+  l'indirizzo completo che termina con `/`, che è ciò a cui Kodi incolla ogni link — senza la sbarra
+  compaiono le stesse quattro voci ma nessuna si apre; la sezione problemi nomina i sintomi (niente
+  elencato, nessuna cartella di add-on, cartelle che non si aprono, box che mostra ancora la pagina
+  vecchia) e la soluzione.
 
 ## [0.18.0] - 2026-12-01
 

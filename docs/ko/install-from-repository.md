@@ -66,9 +66,10 @@ Kodi 자체 설치기와 저장소에 여전히 중요하고, 애드온 자체�
 
 - 소스에 아무것도 없거나 파일만 보이고 애드온 폴더가 없으면 위의 디렉터리 인덱스 규칙 때문입니다.
   소스를 지우고 `https://blastbeng.github.io/krstream/repo/`로 다시 추가하세요. **끝의 슬래시**가
-  있어야 합니다. 슬래시 없이 입력하면 Kodi가 `/krstream/plugin.video.krstream/`처럼 한 폴더 어긋난
-  주소를 요청해 아무것도 찾지 못합니다. 예전 페이지를 이미 열어 본 박스는 Kodi가 읽은 목록을 캐시에
-  두므로, 다시 시도하기 전에 Kodi를 재시작하세요.
+  있어야 합니다. Kodi 21.3에서 확인한 결과, 슬래시 없이 입력하면 같은 네 항목이 보이지만 어느 것도
+  열리지 않습니다. Kodi는 입력한 주소를 링크에 그대로 붙여 `/krstream/repo/plugin.video.krstream/`
+  대신 `/krstream/repoplugin.video.krstream/`을 요청하기 때문입니다. 예전 페이지를 이미 읽은 박스는
+  Kodi를 재시작할 때까지 그 목록을 그대로 씁니다.
 - Kodi는 먼저 체크섬을 확인합니다. `addons.xml.md5`가 목록과 맞지 않으면 그 저장소는 무시되고 로그에
   남습니다.
 - Kodi는 노트북이 아니라 그 박스에서 GitHub에 HTTPS로 도달해야 합니다. TLS를 종료하는 프록시가
