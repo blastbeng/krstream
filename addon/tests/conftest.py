@@ -7,6 +7,7 @@ do, which is enough to check menus, URLs and the resolve-to-play hand-over.
 from __future__ import annotations
 
 import sys
+import tempfile
 import types
 from pathlib import Path
 
@@ -15,6 +16,9 @@ import pytest
 ADDON_ROOT = Path(__file__).resolve().parent.parent / "plugin.video.krstream"
 LIB_ROOT = ADDON_ROOT / "resources" / "lib"
 REPO_ROOT = ADDON_ROOT.parent.parent
+# ``special://`` paths are Kodi's, not the filesystem's, so a test that lets the add-on write (the
+# self-update unpacks a package) writes here instead of into the working tree.
+SPECIAL_ROOT = Path(tempfile.mkdtemp(prefix="krstream-tests-"))
 
 
 def _reset() -> None:
@@ -235,6 +239,9 @@ def _build_xbmcvfs() -> types.ModuleType:
             pass
 
     def translatePath(path):
+        text = str(path)
+        if text.startswith("special://"):
+            return str(SPECIAL_ROOT / text[len("special://") :].lstrip("/"))
         return path
 
     def mkdirs(path):
@@ -260,7 +267,16 @@ if str(LIB_ROOT) not in sys.path:
 @pytest.fixture(autouse=True)
 def clean_state():
     _reset()
+    # The plugin checks for an update at launch, and its default fetch is the network: answer it here,
+    # so a test that walks a menu does not phone the published repository and write a package to disk.
+    # A test that means to exercise the updater injects its own fetch, so it is not answered for.
+    selfupdate = sys.modules.get("krstream.selfupdate")
+    original = getattr(selfupdate, "_fetch", None) if selfupdate is not None else None
+    if selfupdate is not None:
+        selfupdate._fetch = lambda url: b'<?xml version="1.0"?><addons/>'
     yield
+    if selfupdate is not None:
+        selfupdate._fetch = original
 
 
 @pytest.fixture
