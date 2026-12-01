@@ -1,160 +1,183 @@
-"""The media proxy: the address it mints, the manifest it rewrites, the passthrough it serves.
+"""The media lane's probe transport: a small fetch that proves a route, and the types it answers with.
 
-Every test here is offline: the outbound fetch is a stub, and the only committed capture used is the
-sanitized playlist under the test tree. Nothing in this file touches the network.
+This service never carries media to a player, so there is no address to mint, no playlist to rewrite
+and no passthrough to serve. What remains here is the probe fetch the router walks (a range request
+on a manifest, the first bytes of a segment), the failure vocabulary it reports in, and the settings
+that pick the operator's proxy. Every test is offline: the opener is a stub.
 """
 
 from __future__ import annotations
 
 import io
+import ssl
 
 import pytest
-from fastapi.testclient import TestClient
 
-from krstream.adapters.base import SourceAdapter
-from krstream.api import create_app
 from krstream.config import ConfigError, Settings
-from krstream.httpclient import HttpClient
 from krstream.mediaproxy import (
-    MOUNT,
-    MediaProxy,
     MediaProxyError,
     MediaResponse,
-    is_manifest,
-    pick_response_headers,
-    proxy_path,
-    rewrite_manifest,
-    split_proxy_path,
+    _default_transport,
+    is_tls_verification_error,
 )
-from krstream.models import Category, ContentItem, ResolvedStream
-from krstream.poller import Poller
-from krstream.storage import Storage
 
 TOKEN = "x" * 24
 MEDIA_URL = "https://e8.source.invalid/A/20261129/TELBATLANIFCBTJ_12.mp4/playlist.m3u8"
-MEDIA_HOST_HEADERS = {
-    "Referer": "https://source.invalid/view/PLAY.php",
-    "Origin": "https://source.invalid",
-}
 PROXY = "http://proxy.invalid:3128"
-SEGMENT_PATH = f"{MOUNT}/e8.source.invalid/A/x/seg-0001.ts"
-
-
-def manifest_text() -> str:
-    return (
-        "#EXTM3U\n"
-        "#EXT-X-TARGETDURATION:10\n"
-        '#EXT-X-KEY:METHOD=AES-128,URI="/keys/k1.bin"\n'
-        '#EXT-X-MAP:URI="init.mp4"\n'
-        "#EXTINF:10.0,\n"
-        "seg-0001.ts\n"
-        "#EXTINF:10.0,\n"
-        "seg-0002.ts\n"
-        "#EXT-X-ENDLIST\n"
-    )
-
-
-# -- the address and the rewrite (pure, no transport) ------------------------
-
-
-def test_the_address_of_a_media_url_is_ours_and_reads_back() -> None:
-    path = proxy_path(MEDIA_URL)
-    assert path == f"{MOUNT}/e8.source.invalid/A/20261129/TELBATLANIFCBTJ_12.mp4/playlist.m3u8"
-    target = split_proxy_path(path)
-    assert target is not None
-    assert target.url == MEDIA_URL
-
-
-def test_a_query_string_survives_the_round_trip() -> None:
-    path = proxy_path("https://e8.source.invalid/A/x/playlist.m3u8?token=<redacted>")
-    target = split_proxy_path(path)
-    assert target is not None
-    assert target.query == "token=<redacted>"
-    assert target.url == "https://e8.source.invalid/A/x/playlist.m3u8?token=<redacted>"
-
-
-def test_an_address_without_a_host_is_not_ours() -> None:
-    assert proxy_path("/view/PLAY.php?v=1") == ""
-    assert split_proxy_path("/v1/health") is None
-    assert split_proxy_path(f"{MOUNT}/e8.source.invalid/A/x.m3u8") is not None
-
-
-def test_a_playlist_is_recognised_by_type_or_by_extension() -> None:
-    assert is_manifest(MEDIA_URL)
-    assert is_manifest("https://e8.source.invalid/A/x/whatever", "application/vnd.apple.mpegurl")
-    assert is_manifest("https://e8.source.invalid/A/x/whatever", "application/x-mpegURL; q=1")
-    assert not is_manifest("https://e8.source.invalid/A/x/seg-0001.ts", "video/mp2t")
-
-
-def test_every_address_in_a_manifest_points_back_at_the_service() -> None:
-    rewritten = rewrite_manifest(manifest_text(), MEDIA_URL)
-    assert '#EXT-X-KEY:METHOD=AES-128,URI="/v1/media/e8.source.invalid/keys/k1.bin"' in rewritten
-    assert (
-        f'URI="{MOUNT}/e8.source.invalid/A/20261129/TELBATLANIFCBTJ_12.mp4/init.mp4"' in rewritten
-    )
-    assert f"{MOUNT}/e8.source.invalid/A/20261129/TELBATLANIFCBTJ_12.mp4/seg-0001.ts" in rewritten
-    # tags without an address, comments and the end marker are left exactly as they were
-    assert "#EXTM3U\n#EXT-X-TARGETDURATION:10\n" in rewritten
-    assert rewritten.endswith("#EXT-X-ENDLIST\n")
-
-
-def test_a_manifest_from_the_test_tree_is_rewritten_fully(media_playlist: str) -> None:
-    base = f"{MOUNT}/e8.source.invalid/A/20261129/TELBATLANIFCBTJ_12.mp4"
-    rewritten = rewrite_manifest(media_playlist, MEDIA_URL)
-    # the key is named absolutely in the capture, so it is rewritten as it stands
-    assert f'URI="{MOUNT}/e8.source.invalid/keys/k1.bin"' in rewritten
-    for segment in ("TELBATLANIFCBTJ_12_0000.ts", "TELBATLANIFCBTJ_12_0001.ts"):
-        assert f"{base}/{segment}" in rewritten.splitlines()
-    # nothing is left for the player to fetch from the media host directly
-    assert "https://" not in rewritten
-
-
-def test_a_line_that_is_not_an_address_is_left_alone() -> None:
-    rewritten = rewrite_manifest("#EXTM3U\n#EXT-X-VERSION:3\n\n", MEDIA_URL)
-    assert rewritten == "#EXTM3U\n#EXT-X-VERSION:3\n\n"
-
-
-def test_only_the_headers_the_player_needs_come_back() -> None:
-    picked = pick_response_headers(
-        {
-            "Content-Type": "application/vnd.apple.mpegurl",
-            "Content-Length": "4213",
-            "Content-Range": "bytes 0-1023/4213",
-            "Server": "Nimble/4.0.1-6",
-            "Set-Cookie": "<redacted>",
-        }
-    )
-    assert picked == {
-        "content-type": "application/vnd.apple.mpegurl",
-        "content-length": "4213",
-        "content-range": "bytes 0-1023/4213",
-    }
-
-
-# -- the settings that switch it on -----------------------------------------
-
 BASE_SETTINGS = {
     "KRSTREAM_API_TOKEN": TOKEN,
     "KRSTREAM_ADAPTERS": "dotoritv",
 }
 
 
-def test_no_proxy_means_no_proxy_and_no_rewriting() -> None:
-    settings = Settings.from_env(dict(BASE_SETTINGS))
-    assert settings.media_proxy_url is None
-    assert settings.media_proxy_sources == ()
+# -- a probe's answer --------------------------------------------------------
+
+
+def test_a_probe_reads_no_more_than_the_limit_it_is_given() -> None:
+    response = MediaResponse(200, {}, io.BytesIO(b"0123456789"))
+    assert response.read(4) == b"0123"
+    assert response.read() == b"456789"
+    response.close()
+    assert response.body is not None and response.body.closed
+
+
+def test_a_probe_without_a_body_reads_nothing_and_closes_quietly() -> None:
+    response = MediaResponse(206, {"content-range": "bytes 0-3/9"})
+    assert response.read() == b""
+    response.close()
+
+
+def test_the_headers_the_route_answered_with_are_kept_as_they_came() -> None:
+    response = MediaResponse(206, {"Content-Range": "bytes 0-3/9"})
+    assert response.status == 206
+    assert response.headers["Content-Range"] == "bytes 0-3/9"
+
+
+# -- one failure that is not about the route --------------------------------
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "media fetch failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: "
+        "certificate has expired (_ssl.c:1011)",
+        "media fetch failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: "
+        "self-signed certificate (_ssl.c:1011)",
+        "media fetch failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: "
+        "unable to get local issuer certificate (_ssl.c:1011)",
+        "media fetch failed: hostname mismatch",
+    ],
+)
+def test_a_certificate_that_cannot_be_verified_is_told_apart(message: str) -> None:
+    assert is_tls_verification_error(message)
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["media fetch failed: connection refused", "HTTP 403", "media fetch failed: timed out"],
+)
+def test_a_route_that_failed_is_not_a_certificate(message: str) -> None:
+    assert not is_tls_verification_error(message)
+
+
+# -- the transport production uses ------------------------------------------
+
+
+class FakeAnswer:
+    """What an opener hands back: a status, headers, and a readable body."""
+
+    status = 200
+    headers = {"Content-Type": "application/vnd.apple.mpegurl"}
+
+    def __init__(self, body: bytes = b"#EXTM3U\n") -> None:
+        self._body = body
+
+    def read(self, size: int = -1) -> bytes:
+        return self._body
+
+    def close(self) -> None:
+        return None
+
+
+class FakeOpener:
+    def __init__(self, answer: object) -> None:
+        self.answer = answer
+        self.requests: list[tuple[str, dict, int]] = []
+
+    def open(self, request, timeout):
+        self.requests.append((request.full_url, dict(request.headers), timeout))
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+def install(monkeypatch, answer: object) -> tuple[list[object], FakeOpener]:
+    """Replace the opener builder, keeping the handlers it was given and the requests made."""
+    opener = FakeOpener(answer)
+    handlers: list[object] = []
+
+    def build(*built_handlers):
+        handlers.extend(built_handlers)
+        return opener
+
+    monkeypatch.setattr("krstream.mediaproxy.build_opener", build)
+    return handlers, opener
+
+
+def test_a_probe_without_a_proxy_does_not_borrow_the_environment_proxy(monkeypatch) -> None:
+    handlers, _ = install(monkeypatch, FakeAnswer())
+    _default_transport(None)
+    assert len(handlers) == 1
+    assert handlers[0].proxies == {}
+
+
+def test_a_probe_goes_through_the_proxy_it_is_given(monkeypatch) -> None:
+    handlers, _ = install(monkeypatch, FakeAnswer())
+    _default_transport(PROXY)
+    assert handlers[0].proxies == {"http": PROXY, "https": PROXY}
+
+
+def test_a_probe_of_an_unverifiable_certificate_can_skip_verification(monkeypatch) -> None:
+    handlers, _ = install(monkeypatch, FakeAnswer())
+    _default_transport(None, verify_tls=False)
+    assert len(handlers) == 1  # only a ProxyHandler, no HTTPSHandler with a context
+    handlers, _ = install(monkeypatch, FakeAnswer())
+    _default_transport(None, verify_tls=True)
+    assert len(handlers) == 1
+    handlers, _ = install(monkeypatch, FakeAnswer())
+    _default_transport(PROXY, verify_tls=False)
+    assert len(handlers) == 2
+    assert handlers[1]._context.verify_mode == ssl.CERT_NONE
+    assert handlers[1]._context.check_hostname is False
+
+
+def test_the_answer_a_route_gave_is_what_the_probe_returns(monkeypatch) -> None:
+    handlers, opener = install(monkeypatch, FakeAnswer(b"#EXTM3U\n"))
+    response = _default_transport(None)(MEDIA_URL, {"Referer": "https://source.invalid/"}, 5)
+    assert response.status == 200
+    assert response.headers["Content-Type"] == "application/vnd.apple.mpegurl"
+    assert response.read() == b"#EXTM3U\n"
+    url, headers, timeout = opener.requests[0]
+    assert url == MEDIA_URL
+    assert headers["Referer"] == "https://source.invalid/"
+    assert timeout == 5
+
+
+def test_a_route_that_does_not_answer_is_a_media_error(monkeypatch) -> None:
+    install(monkeypatch, OSError("connection refused"))
+    with pytest.raises(MediaProxyError, match="connection refused"):
+        _default_transport(None)(MEDIA_URL, {}, 5)
+
+
+# -- the settings that pick the operator's proxy ----------------------------
+
+def test_no_proxy_means_the_probe_goes_straight_out() -> None:
+    assert Settings.from_env(dict(BASE_SETTINGS)).media_proxy_url is None
 
 
 def test_a_proxy_is_accepted_and_normalised() -> None:
-    settings = Settings.from_env(
-        dict(
-            BASE_SETTINGS,
-            KRSTREAM_MEDIA_PROXY_URL=f"{PROXY}/",
-            KRSTREAM_MEDIA_PROXY_SOURCES="dotoritv",
-        )
-    )
+    settings = Settings.from_env(dict(BASE_SETTINGS, KRSTREAM_MEDIA_PROXY_URL=f"{PROXY}/"))
     assert settings.media_proxy_url == PROXY
-    assert settings.media_proxy_sources == ("dotoritv",)
 
 
 def test_a_proxy_left_as_a_placeholder_is_refused() -> None:
@@ -168,256 +191,7 @@ def test_a_media_proxy_must_be_a_plain_http_proxy(url: str) -> None:
         Settings.from_env(dict(BASE_SETTINGS, KRSTREAM_MEDIA_PROXY_URL=url))
 
 
-def test_the_proxy_can_only_be_named_for_an_enabled_adapter() -> None:
-    with pytest.raises(ConfigError, match="enabled"):
-        Settings.from_env(
-            dict(
-                BASE_SETTINGS,
-                KRSTREAM_MEDIA_PROXY_URL=PROXY,
-                KRSTREAM_MEDIA_PROXY_SOURCES="viki",
-            )
-        )
-
-
-def test_a_proxy_that_names_nothing_is_an_error() -> None:
-    with pytest.raises(ConfigError, match="names no adapter"):
-        Settings.from_env(
-            dict(BASE_SETTINGS, KRSTREAM_MEDIA_PROXY_URL=PROXY, KRSTREAM_MEDIA_PROXY_SOURCES=",")
-        )
-
-
-# -- the offline transport --------------------------------------------------
-
-
-class StubTransport:
-    """The transport the tests inject: an answer per request, and a record of what was asked."""
-
-    def __init__(self, *responses) -> None:
-        self.queue = list(responses)
-        self.calls: list[tuple[str, dict, int]] = []
-
-    def __call__(self, url: str, headers: dict, timeout: int) -> MediaResponse:
-        self.calls.append((url, headers, timeout))
-        response = self.queue.pop(0) if self.queue else (200, {}, b"")
-        if isinstance(response, Exception):
-            raise response
-        status, response_headers, body = response
-        return MediaResponse(status, response_headers, io.BytesIO(body))
-
-
-def make_proxy(transport, proxy: str | None = PROXY) -> MediaProxy:
-    return MediaProxy(proxy, user_agent="krstream/test", transport=transport)
-
-
-def test_the_proxy_url_is_the_one_the_transport_is_asked_to_use() -> None:
-    transport = StubTransport((200, {"content-type": "video/mp2t"}, b"0123456789"))
-    proxy = make_proxy(transport)
-    response = proxy.open(MEDIA_URL, proxy.request_headers(proxy_path(MEDIA_URL), {}))
-    assert response.status == 200
-    assert transport.calls[0][0] == MEDIA_URL
-
-
-def test_the_media_host_sees_the_honest_identification_and_the_source_headers() -> None:
-    transport = StubTransport()
-    proxy = make_proxy(transport)
-    proxy.remember("e8.source.invalid", MEDIA_HOST_HEADERS)
-    headers = proxy.request_headers(
-        "e8.source.invalid", {"Range": "bytes=1024-", "Accept-Encoding": "gzip"}
-    )
-    assert headers["User-Agent"] == "krstream/test"
-    assert headers["Referer"] == MEDIA_HOST_HEADERS["Referer"]
-    assert headers["Origin"] == MEDIA_HOST_HEADERS["Origin"]
-    assert headers["Range"] == "bytes=1024-"
-    assert "Accept-Encoding" not in headers
-
-
-def test_a_dead_media_host_is_reported_as_a_failure_not_as_a_cache_hit() -> None:
-    transport = StubTransport(MediaProxyError("media fetch failed: connection refused"))
-    proxy = make_proxy(transport)
-    with pytest.raises(MediaProxyError):
-        proxy.open(MEDIA_URL, {})
-
-
-# -- the app: resolve hands back our own address -----------------------------
-
-
-class StubAdapter(SourceAdapter):
-    name = "dotoritv"
-    base_url = "https://source.invalid"
-
-    def categories(self):
-        return [Category("drama", "드라마")]
-
-    def listing_path(self, category: str) -> str:
-        return f"/cat/{category}"
-
-    def play_path(self, item: ContentItem) -> str:
-        return "/view/PLAY.php?v=1"
-
-    def parse_listing(self, html, category, *, now=None):
-        return []
-
-    def parse_play_page(self, html, item=None) -> ResolvedStream:
-        return ResolvedStream(url=MEDIA_URL, headers=dict(MEDIA_HOST_HEADERS), is_direct=True)
-
-
-def settings_for(proxy: str | None = PROXY, sources: tuple[str, ...] = ("dotoritv",)) -> Settings:
-    """The realistic shape: a proxy named, and the lane whose media goes through it named too."""
-    return Settings(
-        api_token=TOKEN,
-        adapters=("dotoritv",),
-        media_proxy_url=proxy,
-        media_proxy_sources=sources,
-    )
-
-
-def make_client(settings: Settings, transport) -> TestClient:
-    storage = Storage(":memory:")
-    adapter = StubAdapter("https://source.invalid", lambda path: "")
-    storage.ensure_adapter(adapter.name)
-    storage.upsert_items([item()])
-    http = HttpClient(user_agent="krstream/test")
-    poller = Poller(storage, {adapter.name: adapter}, http)
-    # the settings pick the proxy, the test injects the transport: same wiring as production
-    proxy = MediaProxy(settings.media_proxy_url, user_agent="krstream/test", transport=transport)
-    app = create_app(settings, storage, {adapter.name: adapter}, http, poller, proxy)
-    app.state.proxy = proxy
-    return TestClient(app)
-
-
-def item() -> ContentItem:
-    return ContentItem(
-        source="dotoritv",
-        source_id="v1",
-        title="테이블의 주인",
-        series_title="테이블의 주인",
-        category="drama",
-        page_path="/video/token-1",
-        data_target="token-1",
-    )
-
-
-def auth() -> dict[str, str]:
-    return {"Authorization": f"Bearer {TOKEN}"}
-
-
-def resolve(client: TestClient) -> dict:
-    return client.post(
-        "/v1/resolve", json={"source": "dotoritv", "id": "v1"}, headers=auth()
-    ).json()
-
-
-def test_a_proxied_lane_is_handed_back_as_an_address_of_this_service() -> None:
-    client = make_client(settings_for(), StubTransport())
-    payload = resolve(client)
-    assert payload["url"] == f"http://testserver{proxy_path(MEDIA_URL)}"
-    assert payload["is_direct"] is True
-    # the player is told what to present back, and the source's own headers stay recorded here
-    assert payload["headers"]["Authorization"] == f"Bearer {TOKEN}"
-    assert payload["headers"]["Referer"] == MEDIA_HOST_HEADERS["Referer"]
-    assert client.app.state.proxy.headers_for("e8.source.invalid") == MEDIA_HOST_HEADERS
-
-
-def test_a_lane_the_operator_did_not_name_keeps_its_own_address() -> None:
-    client = make_client(settings_for(sources=()), StubTransport())
-    assert resolve(client)["url"] == MEDIA_URL
-
-
-def test_a_service_without_a_proxy_hands_back_the_source_address() -> None:
-    client = make_client(settings_for(proxy=None), StubTransport())
-    payload = resolve(client)
-    assert payload["url"] == MEDIA_URL
-    assert "Authorization" not in payload["headers"]
-
-
-# -- the app: the passthrough itself ----------------------------------------
-
-
-def media_path() -> str:
-    return proxy_path(MEDIA_URL)
-
-
-def test_a_media_address_is_streamed_back_through_the_proxy() -> None:
-    transport = StubTransport((200, {"content-type": "video/mp2t"}, b"segment-bytes"))
-    client = make_client(settings_for(), transport)
-    resolve(client)
-    transport.queue.append((200, {"content-type": "video/mp2t"}, b"segment-bytes"))
-    response = client.get(SEGMENT_PATH, headers=auth())
-    assert response.status_code == 200
-    assert response.content == b"segment-bytes"
-    assert transport.calls[-1][0] == "https://e8.source.invalid/A/x/seg-0001.ts"
-
-
-def test_a_media_address_needs_the_same_token_as_everything_else() -> None:
-    client = make_client(settings_for(), StubTransport())
-    resolve(client)
-    assert client.get(media_path()).status_code == 401
-    assert client.get(media_path(), headers={"Authorization": "Bearer nope"}).status_code == 403
-
-
-def test_a_range_request_reaches_the_source_with_the_source_headers_on_it() -> None:
-    transport = StubTransport(
-        (206, {"content-type": "video/mp2t", "Content-Range": "bytes 0-3/9"}, b"segs")
-    )
-    client = make_client(settings_for(), transport)
-    resolve(client)  # the click records what the media host expects
-    response = client.get(media_path(), headers=dict(auth(), Range="bytes=0-3"))
-    assert response.status_code == 206
-    assert response.content == b"segs"
-    assert response.headers["content-range"] == "bytes 0-3/9"
-    sent = transport.calls[-1][1]
-    assert sent["Range"] == "bytes=0-3"
-    assert sent["Referer"] == MEDIA_HOST_HEADERS["Referer"]
-
-
-def test_a_playlist_fetched_through_us_points_its_segments_back_at_us() -> None:
-    transport = StubTransport(
-        (200, {"content-type": "application/vnd.apple.mpegurl"}, manifest_text().encode())
-    )
-    client = make_client(settings_for(), transport)
-    resolve(client)
-    response = client.get(media_path(), headers=auth())
-    assert response.status_code == 200
-    assert response.headers["content-type"].startswith("application/vnd.apple.mpegurl")
-    assert (
-        f"{MOUNT}/e8.source.invalid/A/20261129/TELBATLANIFCBTJ_12.mp4/seg-0001.ts" in response.text
-    )
-    assert "https://e8.source.invalid" not in response.text
-
-
-def test_a_refusal_from_the_media_host_stays_a_refusal() -> None:
-    transport = StubTransport((403, {"server": "Nimble/4.0.1-6"}, b""))
-    client = make_client(settings_for(), transport)
-    resolve(client)
-    response = client.get(media_path(), headers=auth())
-    assert response.status_code == 403
-    assert response.text == "the media host answered HTTP 403"
-
-
-def test_a_proxy_that_is_not_there_is_a_clean_502() -> None:
-    transport = StubTransport(MediaProxyError("media fetch failed: connection refused"))
-    client = make_client(settings_for(), transport)
-    resolve(client)
-    response = client.get(media_path(), headers=auth())
-    assert response.status_code == 502
-    assert "connection refused" in response.json()["detail"]
-
-
-def test_an_address_we_never_minted_is_not_proxied() -> None:
-    client = make_client(settings_for(), StubTransport())
-    resolve(client)  # e8.source.invalid is minted here, nothing else is
-    assert client.get(media_path(), headers=auth()).status_code == 200
-    assert client.get("/v1/media/other.invalid/x.m3u8", headers=auth()).status_code == 404
-    assert client.get(f"{MOUNT}/x/y", headers=auth()).status_code == 404
-
-
-def test_a_head_request_returns_the_headers_and_no_body() -> None:
-    transport = StubTransport(
-        (200, {"content-type": "video/mp2t", "Content-Length": "9"}, b"segmentby")
-    )
-    client = make_client(settings_for(), transport)
-    resolve(client)
-    response = client.head(media_path(), headers=auth())
-    assert response.status_code == 200
-    assert response.content == b""
-    assert response.headers["content-length"] == "9"
+def test_there_is_no_per_source_routing_knob_left() -> None:
+    settings = Settings.from_env(dict(BASE_SETTINGS, KRSTREAM_MEDIA_PROXY_SOURCES="dotoritv"))
+    assert not hasattr(settings, "media_proxy_sources")
+    assert not hasattr(settings, "media_proxy_mode")
