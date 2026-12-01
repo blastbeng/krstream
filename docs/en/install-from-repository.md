@@ -17,23 +17,30 @@ release on every deploy, so what it lists is what the tests ran against.
 | `addons.xml.md5` | the checksum Kodi verifies before it trusts that catalogue |
 | `plugin.video.krstream/plugin.video.krstream-<version>.zip` | the add-on |
 | `repository.krstream/repository.krstream-<version>.zip` | the repository entry point, install this first |
-| `index.html` | the links: GitHub Pages has no directory listing, so Kodi browses this page |
+| `index.html` | the address Kodi reads as a directory listing: one anchor per entry, folders with a trailing slash |
 
 Both zips ride the same release, and the tests fail if the catalogue, the checksum or the file names
 drift apart.
 
 ## Add the source
 
+Kodi does not browse this path over WebDAV — GitHub Pages answers `PROPFIND` with `405` — so it reads
+`index.html` as a plain directory index: it keeps an anchor only when the link text equals the link
+target, and calls an entry a folder when the target ends with `/`. The page below is written to that
+rule, and the repository tests check it against Kodi's own reader, so the source lists folders you can
+open instead of showing nothing.
+
 1. In Kodi open **File manager → Add source**.
-2. Choose **Add network location** and type `https://blastbeng.github.io/krstream` — the address of the
-   site, then set the path to `/krstream/repo`. Kodi needs the whole address, and it follows the links
-   on the page it fetches there.
+2. Choose **<None>** and type the whole address **with the trailing slash**:
+   `https://blastbeng.github.io/krstream/repo/`. Kodi builds every entry it opens from the address it
+   just read, so the slash is what makes `repository.krstream/` resolve inside `/repo/` and not one
+   folder beside it.
 3. Name it, `krstream` is enough, and confirm.
 4. **Settings → System → Add-ons** and enable **Unknown sources** if Kodi has not asked you yet.
 
 ## Install
 
-1. **Add-ons → Install from zip file**, choose the source you just added, and pick
+1. **Add-ons → Install from zip file → krstream → repository.krstream/** and pick
    `repository.krstream-<version>.zip`. This is the entry point: after it, krstream appears under
    **Install from repository**.
 2. **Add-ons → Install from repository → krstream repository → krstream**.
@@ -59,6 +66,11 @@ it, and do the same for each new release. The settings survive an update install
 
 ## When the repository shows nothing
 
+- A source that lists nothing, or lists files but no add-on folder, is the directory-index rule above:
+  remove the source and add it again as `https://blastbeng.github.io/krstream/repo/` — trailing slash
+  included. A source typed without the slash resolves every entry one folder off, so Kodi asks for
+  `/krstream/plugin.video.krstream/` and finds nothing; and a box that already opened the older page
+  should be restarted before you try again, because Kodi caches a listing it has read.
 - The checksum is checked first: if `addons.xml.md5` does not match the catalogue, Kodi ignores the
   repository and says so in the log.
 - Kodi has to reach GitHub over HTTPS from the box, not from your laptop. A proxy that terminates TLS

@@ -9,6 +9,24 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+The published repository path is browsable again. GitHub Pages answers `PROPFIND` with `405`, so Kodi
+read `/repo/index.html` as an Apache-style directory index and kept only anchors whose text equals
+their target; the page linked file names at `<add-on>/<zip>`, so every entry was discarded and the
+source looked empty on Android and Android TV. The listing now carries one anchor per entry, folders
+with a trailing slash and a page of the same shape inside each add-on folder.
+
+### Fixed
+
+- `scripts/build_kodi_repo.py`: the repository index is built to the rule Kodi's directory reader
+  applies (text equals target, folders end with `/`), each add-on folder gets its own listing page, and
+  a rebuild into the same tree drops the previous release's zip instead of leaving it beside the new one.
+- `addon/tests/test_kodi_repo.py`: the index is now checked with a copy of Kodi's own anchor rules —
+  the root lists exactly the two add-on folders plus `addons.xml` and `addons.xml.md5`, each folder
+  lists exactly its zip — alongside the existing test that every link points at a file that exists.
+- `install-from-repository.md` in all three languages: adding the source without a trailing slash
+  resolved each entry one folder off, so it now says to use `<None>` and the full address ending in
+  `/`; the troubleshooting section names both symptoms (nothing listed, folders missing) and the fix.
+
 ## [0.18.0] - 2026-12-01
 
 The add-on updates itself at launch. Everything below was measured on Kodi 21.3 on the target box

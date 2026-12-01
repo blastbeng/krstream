@@ -17,22 +17,28 @@ Language: [English](../en/install-from-repository.md) · [한국어](install-fro
 | `addons.xml.md5` | Kodi가 목록을 믿기 전에 확인하는 체크섬 |
 | `plugin.video.krstream/plugin.video.krstream-<version>.zip` | 애드온 |
 | `repository.krstream/repository.krstream-<version>.zip` | 저장소 진입점, 먼저 이것을 설치하세요 |
-| `index.html` | 링크 목록: GitHub Pages는 디렉터리 목록을 만들어 주지 않아 Kodi는 이 페이지를 따라갑니다 |
+| `index.html` | Kodi가 디렉터리 목록으로 읽는 주소: 항목마다 링크 하나, 폴더는 끝에 `/` |
 
 두 zip은 같은 릴리스를 따르며, 목록·체크섬·파일 이름이 어긋나면 테스트가 실패합니다.
 
 ## 소스 추가
 
+Kodi는 이 경로를 WebDAV로 열지 않습니다. GitHub Pages가 `PROPFIND`에 `405`로 답하기 때문에 Kodi는
+`index.html`을 평범한 디렉터리 인덱스로 읽습니다. 링크 글자와 링크 대상이 같을 때만 항목으로 인정하고,
+대상이 `/`로 끝나면 폴더로 봅니다. 이 페이지는 그 규칙대로 만들어지고, 테스트가 Kodi의 판독 규칙으로
+확인하므로 소스가 비어 보이지 않고 열 수 있는 폴더를 보여 줍니다.
+
 1. Kodi에서 **파일 관리자 → 소스 추가**를 엽니다.
-2. **네트워크 위치 추가**를 고르고 사이트 주소 `https://blastbeng.github.io/krstream`를 입력한 뒤
-   경로를 `/krstream/repo`로 잡으세요. Kodi는 주소 전체가 필요하고, 그 주소에서 받아 온 페이지의 링크를
-   따라갑니다.
+2. **<없음>**을 고르고 주소 전체를 **끝의 슬래시까지** 입력합니다:
+   `https://blastbeng.github.io/krstream/repo/`. Kodi는 방금 읽은 주소를 기준으로 항목마다 주소를
+   만들기 때문에, 이 슬래시가 있어야 `repository.krstream/`이 `/repo/` 안에서 열리고 옆 폴더로 새지
+   않습니다.
 3. 이름을 정하고(예: `krstream`) 확인합니다.
 4. Kodi가 아직 물어보지 않았다면 **설정 → 시스템 → 애드온**에서 **알 수 없는 출처**를 켭니다.
 
 ## 설치
 
-1. **애드온 → zip 파일로 설치**에서 방금 추가한 소스를 고르고
+1. **애드온 → zip 파일로 설치 → krstream → repository.krstream/**에서
    `repository.krstream-<version>.zip`을 선택하세요. 이것이 진입점입니다. 설치하면 krstream이
    **저장소에서 설치**에 나타납니다.
 2. **애드온 → 저장소에서 설치 → krstream repository → krstream**.
@@ -58,6 +64,11 @@ Kodi 자체 설치기와 저장소에 여전히 중요하고, 애드온 자체�
 
 ## 저장소에 아무것도 안 보인다면
 
+- 소스에 아무것도 없거나 파일만 보이고 애드온 폴더가 없으면 위의 디렉터리 인덱스 규칙 때문입니다.
+  소스를 지우고 `https://blastbeng.github.io/krstream/repo/`로 다시 추가하세요. **끝의 슬래시**가
+  있어야 합니다. 슬래시 없이 입력하면 Kodi가 `/krstream/plugin.video.krstream/`처럼 한 폴더 어긋난
+  주소를 요청해 아무것도 찾지 못합니다. 예전 페이지를 이미 열어 본 박스는 Kodi가 읽은 목록을 캐시에
+  두므로, 다시 시도하기 전에 Kodi를 재시작하세요.
 - Kodi는 먼저 체크섬을 확인합니다. `addons.xml.md5`가 목록과 맞지 않으면 그 저장소는 무시되고 로그에
   남습니다.
 - Kodi는 노트북이 아니라 그 박스에서 GitHub에 HTTPS로 도달해야 합니다. TLS를 종료하는 프록시가

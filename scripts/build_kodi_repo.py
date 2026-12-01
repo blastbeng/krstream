@@ -4,7 +4,10 @@
 Kodi reads a repository as a folder holding ``addons.xml`` and its ``.md5`` — a repository whose
 checksum it cannot verify is ignored — plus one zip per add-on, in ``<addon-id>/<id>-<version>.zip``.
 Pages does not produce a directory listing, so the folder also carries an ``index.html`` of links:
-without it Kodi cannot browse the path, and neither can a person.
+without it Kodi cannot browse the path, and neither can a person. GitHub Pages is not WebDAV either
+(PROPFIND answers 405), so Kodi reads that page as a plain directory index and keeps an anchor only
+when its text equals its target: the listing below therefore uses ``<a href="folder/">folder/</a>``
+for folders and a page of the same shape inside each add-on folder.
 
 Everything is rebuilt from the repository itself, offline and deterministically, so the published
 path always describes the newest release: the plugin zip comes from ``scripts/build_addon.py``, the
@@ -110,16 +113,23 @@ def zip_addon(
     return target
 
 
-def render_index(zips: list[tuple[str, str, int]], checksum: str) -> str:
-    """The page Kodi browses, because Pages has no directory listing."""
-    switcher = " · ".join(f'<a href="{url}">{label}</a>' for label, url in DOCUMENTATION)
+def page(title: str, body: list[str], switcher: str | None = None) -> str:
+    """A Pages document: links a browser can read, and a directory listing Kodi can parse.
+
+    Kodi does not speak WebDAV here and GitHub Pages answers PROPFIND with 405, so a file source is
+    browsed by reading this page as an Apache-style directory index: ``CHTTPDirectory`` accepts an
+    anchor only when the link text equals the link target (slashes trimmed), and it treats an entry
+    as a folder when the target ends with ``/``. An anchor whose text is a file name while its
+    target carries a directory is discarded, which makes the source look empty. Every listing below
+    keeps text and target the same, one anchor per entry, folders with a trailing slash.
+    """
     lines = [
         "<!doctype html>",
         '<html lang="en">',
         "<head>",
         '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
-        "<title>krstream — Kodi add-on repository</title>",
+        f"<title>{title}</title>",
         "<style>",
         "body { font-family: system-ui, sans-serif; line-height: 1.55; margin: 3rem auto; max-width: 44rem;"
         " padding: 0 1rem; }",
@@ -127,11 +137,22 @@ def render_index(zips: list[tuple[str, str, int]], checksum: str) -> str:
         "</style>",
         "</head>",
         "<body>",
-        f"<p>Language: {switcher}</p>",
+    ]
+    if switcher:
+        lines.append(f"<p>Language: {switcher}</p>")
+    lines += body
+    lines += ["</body>", "</html>"]
+    return "\n".join(lines) + "\n"
+
+
+def render_index(zips: list[tuple[str, str, int]], checksum: str) -> str:
+    """The page Kodi browses, because Pages has no directory listing."""
+    switcher = " · ".join(f'<a href="{url}">{label}</a>' for label, url in DOCUMENTATION)
+    body = [
         "<h1>krstream — Kodi add-on repository</h1>",
-        f"<p>Add <code>{REPO_URL}</code> as a Kodi file manager source to install a zip from it, or"
-        " install the repository add-on first and Kodi will list the add-on and check for newer"
-        " versions on its own.</p>",
+        f"<p>Add <code>{REPO_URL}</code> as a Kodi file manager source and open the add-on folder"
+        " below to install its zip, or install the repository add-on first and Kodi will list the"
+        " add-on and check for newer versions on its own.</p>",
         "<ul>",
     ]
     for addon_id, version, size in sorted(zips):
@@ -141,17 +162,37 @@ def render_index(zips: list[tuple[str, str, int]], checksum: str) -> str:
             else "the add-on itself"
         )
         name = f"{addon_id}-{version}.zip"
-        lines.append(f'  <li><a href="{addon_id}/{name}">{name}</a> ({size} bytes) — {label}</li>')
-    lines += [
-        f'  <li><a href="addons.xml">addons.xml</a> · <a href="addons.xml.md5">addons.xml.md5</a>'
-        f" (md5 <code>{checksum}</code>)</li>",
+        body.append(
+            f'  <li><a href="{addon_id}/">{addon_id}/</a> {size} bytes — {name}: {label}</li>'
+        )
+    body += [
+        '  <li><a href="addons.xml">addons.xml</a> the catalogue</li>',
+        f'  <li><a href="addons.xml.md5">addons.xml.md5</a> its md5, {checksum}</li>',
         "</ul>",
         "<p>This path is rebuilt by the documentation workflow from the newest release. You are"
         " responsible for the rights to the content you access.</p>",
-        "</body>",
-        "</html>",
     ]
-    return "\n".join(lines) + "\n"
+    return page("krstream — Kodi add-on repository", body, switcher)
+
+
+def render_addon_index(addon_id: str, version: str, size: int) -> str:
+    """The folder Kodi opens from the index: one anchor, text and target identical."""
+    name = f"{addon_id}-{version}.zip"
+    label = (
+        "the repository entry point — install this first"
+        if addon_id == REPO_ADDON_ID
+        else "the add-on itself"
+    )
+    return page(
+        f"krstream — {addon_id}",
+        [
+            f"<h1>{addon_id}</h1>",
+            "<ul>",
+            f'  <li><a href="{name}">{name}</a> {size} bytes — {label}</li>',
+            "</ul>",
+            '<p>The parent folder: <a href="../">the repository index</a>.</p>',
+        ],
+    )
 
 
 def build(out_dir: Path) -> list[str]:
@@ -182,6 +223,10 @@ def build(out_dir: Path) -> list[str]:
             addon_id = zip_path.name.split("-")[0]
             destination = out_dir / addon_id
             destination.mkdir(parents=True, exist_ok=True)
+            # A rebuild into the same folder must not leave last release's zip behind: the folder is
+            # what Kodi lists, and a stale zip is the version it would offer.
+            for stale in destination.glob("*.zip"):
+                stale.unlink()
             shutil.copy2(zip_path, destination / zip_path.name)
 
         addons = render_addons(
@@ -199,6 +244,10 @@ def build(out_dir: Path) -> list[str]:
                 version = zip_path.stem.split("-", 1)[1]
                 listed.append((zip_dir.name, version, zip_path.stat().st_size))
         (out_dir / "index.html").write_text(render_index(listed, checksum), encoding="utf-8")
+        for addon_id, version, size in listed:
+            (out_dir / addon_id / "index.html").write_text(
+                render_addon_index(addon_id, version, size), encoding="utf-8"
+            )
 
         return [f"{addon_id}/{addon_id}-{version}.zip" for addon_id, version, _ in listed]
 

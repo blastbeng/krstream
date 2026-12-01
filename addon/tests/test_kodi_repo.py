@@ -97,14 +97,65 @@ def test_repository_addon_points_at_the_published_path(tmp_path):
 
 def test_index_links_point_at_files_that_exist(tmp_path):
     builder = load_builder()
-    built = builder.build(tmp_path)
+    builder.build(tmp_path)
     html = (tmp_path / "index.html").read_text(encoding="utf-8")
     hrefs = re.findall(r'href="([^"]+)"', html)
     local = [href for href in hrefs if not href.startswith("../")]
-    assert len(local) >= 4  # the two zips, the catalogue and its checksum
+    assert len(local) >= 4  # the two add-on folders, the catalogue and its checksum
     for href in local:
-        assert (tmp_path / href).is_file(), f"{href} is linked but was not built"
+        assert (tmp_path / href).exists(), f"{href} is linked but was not built"
     for language in ("en", "ko", "it"):
         assert f"../{language}/install-from-repository/" in hrefs, f"{language} guide is not linked"
-    for path in built:
-        assert path in local, f"{path} was built but the page does not link it"
+
+
+KODI_ANCHOR = re.compile(r'<a href="([^"]*)"[^>]*>\s*(.*?)\s*</a>', re.IGNORECASE | re.DOTALL)
+
+
+def kodi_entries(html: str) -> list[tuple[str, bool]]:
+    """What Kodi's HTTP directory reader makes of a page, on the rules of ``HTTPDirectory.cpp``.
+
+    An anchor becomes an entry only when its text equals its target with the slashes trimmed —
+    folders, whose target ends with ``/``, included. Anything else is dropped, which is how a page
+    full of links can still list as an empty source. Reproduced here so the contract is tested
+    without a Kodi box.
+    """
+    entries = []
+    for match in KODI_ANCHOR.finditer(html):
+        target = match.group(1).lstrip("/").split("?")[0].split("#")[0]
+        text = match.group(2).strip()
+        trimmed = target.rstrip("/")
+        if trimmed in ("", ".."):
+            continue
+        if text.rstrip("/") == trimmed and (":" not in text or "./" + text.rstrip("/") == target):
+            entries.append((trimmed, target.endswith("/")))
+    return entries
+
+
+def test_index_is_a_listing_kodi_can_browse(tmp_path):
+    builder = load_builder()
+    builder.build(tmp_path)
+    entries = kodi_entries((tmp_path / "index.html").read_text(encoding="utf-8"))
+    folders = sorted(name for name, is_folder in entries if is_folder)
+    files = sorted(name for name, is_folder in entries if not is_folder)
+    assert folders == sorted([PLUGIN_ID, REPO_ADDON_ID]), (
+        "Kodi cannot enter an add-on folder it does not list, so the source installs nothing"
+    )
+    assert files == ["addons.xml", "addons.xml.md5"]
+    version = manifest(PLUGIN_ID).get("version")
+    for addon_id in (PLUGIN_ID, REPO_ADDON_ID):
+        folder_page = (tmp_path / addon_id / "index.html").read_text(encoding="utf-8")
+        listed = kodi_entries(folder_page)
+        expected = f"{addon_id}-{version}.zip"
+        assert listed == [(expected, False)], (
+            f"{addon_id}/index.html must offer {expected} and nothing else"
+        )
+
+
+def test_rebuilding_leaves_no_stale_zip(tmp_path):
+    builder = load_builder()
+    builder.build(tmp_path)
+    builder.build(tmp_path)
+    version = manifest(PLUGIN_ID).get("version")
+    for addon_id in (PLUGIN_ID, REPO_ADDON_ID):
+        zips = sorted(path.name for path in (tmp_path / addon_id).glob("*.zip"))
+        assert zips == [f"{addon_id}-{version}.zip"], f"{addon_id}/ holds more than this release"
