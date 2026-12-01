@@ -30,7 +30,20 @@ def _reset() -> None:
     xbmcplugin.RESOLVED.clear()
     xbmcaddon = sys.modules["xbmcaddon"]
     xbmcaddon.SETTINGS.clear()
-    xbmcaddon.SETTINGS.update({"backend_url": "http://backend.invalid:8080", "page_size": "50"})
+    xbmcaddon.SETTINGS.update(
+        {
+            "backend_url": "http://backend.invalid:8080",
+            "page_size": "50",
+            "self_update": "true",
+        }
+    )
+    xbmcaddon.INFO.clear()
+    xbmcaddon.INFO.update(
+        {
+            "version": "0.18.0",
+            "path": "special://xbmc/addons/plugin.video.krstream",
+        }
+    )
     xbmcvfs = sys.modules["xbmcvfs"]
     xbmcvfs.FILES.clear()
 
@@ -175,6 +188,8 @@ def _build_xbmcplugin() -> types.ModuleType:
 def _build_xbmcaddon() -> types.ModuleType:
     module = types.ModuleType("xbmcaddon")
     module.SETTINGS = {}
+    # ``getAddonInfo`` answers from here, so a test can say which version it is running and where.
+    module.INFO = {}
 
     class Addon:
         def __init__(self, addon_id=None):
@@ -189,7 +204,7 @@ def _build_xbmcaddon() -> types.ModuleType:
         def getAddonInfo(self, key):
             if key == "profile":
                 return "special://profile/addon_data/plugin.video.krstream/"
-            return self.addon_id
+            return module.INFO.get(key, self.addon_id)
 
         def getLocalizedString(self, number):
             return f"<{number}>"

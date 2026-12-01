@@ -9,6 +9,34 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-01
+
+The add-on updates itself at launch. Everything below was measured on Kodi 21.3 on the target box
+during this session's spike — including the parts of Kodi's own installer that do not work from a
+plugin — so the mechanism is the one the box showed, not the one the documentation promises.
+
+### Added
+
+- `selfupdate`: when the add-on is opened and the published catalogue lists a newer version, it
+  downloads that zip over HTTPS, replaces its own files, clears stale bytecode and asks Kodi to rescan
+  local add-ons; the running Kodi reports the new version about a second later. At most one request per
+  six hours, no dialog, no Kodi setting touched, one notification on success. A package that does not
+  validate (a path outside the add-on, another add-on's tree, a version that disagrees with the
+  catalogue) is refused, and files already replaced are restored if a write fails. The check runs after
+  the menu is drawn, so it can never cost a menu; a failure is logged and not retried for six hours.
+- A new **Updates** settings category with `self_update` (default on), and strings 30044-30048 in
+  English, Korean and Italian.
+- `docs/{en,ko,it}/self-update.md`: what the lane does, the measurements behind it, what it will not
+  do, how to turn it off, and the log lines it leaves.
+- The session's provider research entry in all three languages: three candidate lanes probed live from
+  our network with the evidence, all parked with the reason, and the running stack re-checked (health,
+  24-hour novelty counts, one resolve per primary). No candidate was promoted, so no adapter was built.
+
+### Changed
+
+- `install-from-repository.md` in all three languages says which updates arrive by themselves and which
+  still depend on Kodi's own updater, and links the new page.
+
 ## [0.17.0] - 2026-12-01
 
 The two things asked of this session: where to sponsor the project, and a language setting of the

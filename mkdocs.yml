@@ -68,6 +68,7 @@ nav:
       - Quick start: en/quick-start.md
       - Install the Kodi add-on: en/install-addon.md
       - Install from the repository: en/install-from-repository.md
+      - The add-on updates itself: en/self-update.md
       - Tutorials:
           - Install the add-on from the zip: en/tutorials-install-from-zip.md
           - Korean titles on screen: en/tutorials-korean-title-rendering.md
@@ -88,6 +89,7 @@ nav:
       - 빠른 시작: ko/quick-start.md
       - Kodi 애드온 설치: ko/install-addon.md
       - 저장소에서 설치: ko/install-from-repository.md
+      - 애드온이 스스로 업데이트하기: ko/self-update.md
       - 자습서:
           - zip에서 애드온 설치하기: ko/tutorials-install-from-zip.md
           - 한국어 제목 화면에 표시하기: ko/tutorials-korean-title-rendering.md
@@ -108,6 +110,7 @@ nav:
       - Avvio rapido: it/quick-start.md
       - Installare l'add-on Kodi: it/install-addon.md
       - Installare dal repository: it/install-from-repository.md
+      - L'add-on si aggiorna da solo: it/self-update.md
       - Tutorial:
           - Installare l'add-on dallo zip: it/tutorials-install-from-zip.md
           - I titoli coreani sullo schermo: it/tutorials-korean-title-rendering.md

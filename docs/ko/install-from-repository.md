@@ -42,6 +42,14 @@ Language: [English](../en/install-from-repository.md) · [한국어](install-fro
 애드온은 `script.module.requests`가 필요합니다. Kodi는 도달할 수 있는 의존성만 설치하니, 그 모듈이
 활성화된 저장소에 없으면 먼저 설치하고 krstream을 다시 설치하세요.
 
+## 알아서 업데이트되는 부분
+
+0.18.0부터 애드온은 열릴 때 같은 카탈로그를 확인하고, 더 새 릴리스가 공개되어 있으면 HTTPS로 자기
+파일을 교체합니다. 대화상자도, 재시작도 없고, 최대 6시간에 한 번입니다. 위의 *자동 업데이트* 설정은
+Kodi 자체 설치기와 저장소에 여전히 중요하고, 애드온 자체의 경로는 zip을 직접 설치한 박스를 위한
+것입니다. 끄는 방법을 포함한 자세한 내용은
+[애드온이 스스로 업데이트합니다](self-update.md)에 있습니다.
+
 ## zip을 쓰겠다고 선택한다면
 
 백엔드 쪽은 그대로입니다. [Releases](https://github.com/blastbeng/krstream/releases)나 방금 추가한

@@ -45,6 +45,14 @@ L'add-on ha bisogno di `script.module.requests`. Kodi installa le dipendenze che
 quindi se il modulo non è in nessun repository che hai abilitato, installa prima quello e poi reinstalla
 krstream.
 
+## Cosa si aggiorna da solo
+
+Dalla 0.18.0 l'add-on controlla lo stesso catalogo quando viene aperto e, se è pubblicata una release più
+recente, sostituisce i propri file via HTTPS: nessuna finestra, nessun riavvio, al massimo una volta ogni
+sei ore. L'impostazione *Aggiorna automaticamente* qui sopra resta importante per l'installer di Kodi e
+per il repository; la via dell'add-on copre il box installato a mano dallo zip. Tutto, compreso come
+disattivarla, è in [L'add-on si aggiorna da solo all'avvio](self-update.md).
+
 ## Se preferisci lo zip
 
 Lato backend non cambia nulla. Scarica `plugin.video.krstream-<version>.zip` dalla pagina

@@ -10,6 +10,33 @@ not by brand; hostnames here are the configured placeholders, never the real one
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-01 — the session of the add-on's own updater
+
+This session's roadmap work is on the client side: the add-on now updates itself at launch, from the
+repository this project publishes (see [The add-on updates itself at launch](self-update.md)). No
+candidate was promoted, so no adapter was built and the one-adapter slice of the session is unused;
+the table below is the bounded research slice, probed live from our network today.
+
+Candidates checked this session:
+
+| Candidate (platform and role) | Evidence | Verdict |
+| --- | --- | --- |
+| Official broadcaster free-VOD catalogue (broadcaster-published episodes) | Probed live from our network: the free-VOD page answers `200 text/html` (~10 KB), but it is a Next.js shell — the embedded `__NEXT_DATA__` is 992 bytes, holds no catalogue, and the served HTML carries zero `.m3u8`/`.mp4` addresses | **Parked** — nothing to parse in code and no browser-free address in the response as served; promoting it needs the catalogue API the page calls after hydration, which this slice did not locate |
+| Pan-Asian platform's Korean-drama lane (app-first platform) | `302` to a plain client from our network, zero bytes served | **Parked** — signup/app gate; no anonymous listing, no resolver of its own |
+| A broadcaster player/on-air route family | Two routes tried: the player path on the main domain answers `404`, the on-air root answers `302` with an empty body | **Parked** — carries the earlier region-gate reason; no browser-free route surfaced today |
+| A second public instance of the first primary's platform (instance-family twin) | Not re-probed: the last twin search surfaced no second public instance, and nothing new appeared | **Parked** — carried, reason unchanged; a second live base URL on the `primary` module is more than a session's slice |
+
+The stack was re-checked live, because it is the same machine the add-on talks to: `/v1/health` is
+green with three enabled adapters (`primary`, `primary_b`, `secondary`), each with a `last_ok_at` on
+today's poll slot and every breaker closed; 1543 items and 446 series in the one SQLite file; the
+media router enabled with a pool of 240 and nothing banned. `/v1/new` over the last 24 hours answers
+40 rows — 35 for the first primary, 5 for the second, 0 for `secondary`, which is the lag committed
+for that lane and not a fault. Resolve was re-run on the newest row of each primary: the first hands
+back the service's own media address, and a plain client sending the token gets `200` with a real HLS
+manifest (280 bytes read); the second hands back its click-time address through the media router,
+whose byte pull answers `502` — blocked as [its spike report](spike-provider-b.md) records, unchanged
+today. `secondary` was not resolved this session; its feed carried no rows in the window.
+
 ## 2026-12-01 — the session of documentation depth
 
 Roadmap step 12: tutorials in English, Korean and Italian — install from the zip, Korean titles on

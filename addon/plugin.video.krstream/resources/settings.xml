@@ -69,4 +69,13 @@
             </setting>
         </group>
     </category>
+    <category id="updates" label="30044">
+        <group id="1">
+            <setting id="self_update" type="bool" label="30045" default="true">
+                <level>0</level>
+                <control type="toggle"/>
+                <help>30046</help>
+            </setting>
+        </group>
+    </category>
 </settings>

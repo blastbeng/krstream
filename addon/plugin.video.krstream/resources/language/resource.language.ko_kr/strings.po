@@ -179,3 +179,23 @@ msgstr "한국어"
 msgctxt "#30043"
 msgid "Italiano"
 msgstr "Italiano"
+
+msgctxt "#30044"
+msgid "Updates"
+msgstr "업데이트"
+
+msgctxt "#30045"
+msgid "Update the add-on at launch"
+msgstr "시작할 때 애드온 업데이트"
+
+msgctxt "#30046"
+msgid "At launch the add-on asks the published krstream catalogue whether a newer version exists; if one does, it downloads that zip over HTTPS, replaces its own files and asks Kodi to rescan local add-ons. At most one request every six hours, no dialog, no Kodi setting touched. Turn it off to stay on the installed version until you update by hand."
+msgstr "애드온을 시작할 때 공개된 krstream 카탈로그에 더 새로운 버전이 있는지 확인합니다. 있으면 그 zip을 HTTPS로 내려받아 자기 파일을 교체하고, Kodi에 로컬 애드온을 다시 읽으라고 요청합니다. 요청은 최대 6시간에 한 번이고, 대화상자도 Kodi 설정 변경도 없습니다. 끄면 직접 업데이트할 때까지 설치된 버전을 그대로 사용합니다."
+
+msgctxt "#30047"
+msgid "Update installed: %s"
+msgstr "업데이트 설치됨: %s"
+
+msgctxt "#30048"
+msgid "Update check failed: see kodi.log"
+msgstr "업데이트 확인 실패: kodi.log를 확인하세요"

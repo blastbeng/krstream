@@ -43,6 +43,14 @@ drift apart.
 The add-on needs `script.module.requests`. Kodi installs dependencies it can reach, so if the module is
 not in any repository you have enabled, install it first and then install krstream again.
 
+## What updates without you
+
+Since 0.18.0 the add-on checks the same catalogue when it is opened and, if a newer release is
+published, replaces its own files over HTTPS — no dialog, no restart, at most once every six hours.
+The *Update automatically* setting above still matters for Kodi's own installer and for the repository;
+the add-on's own lane covers the box that was installed from a zip by hand. Everything about it,
+including how to turn it off, is on [The add-on updates itself at launch](self-update.md).
+
 ## If you would rather use the zip
 
 Nothing changes on the backend side. Download `plugin.video.krstream-<version>.zip` from the

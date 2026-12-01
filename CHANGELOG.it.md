@@ -9,6 +9,37 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-01
+
+L'add-on si aggiorna da solo all'avvio. Tutto quanto segue è stato misurato su Kodi 21.3 del box di
+destinazione durante lo spike di questa sessione — comprese le parti dell'installer di Kodi che da un
+plugin non funzionano — quindi il meccanismo è quello che il box ha mostrato, non quello che la
+documentazione promette.
+
+### Aggiunto
+
+- `selfupdate`: quando l'add-on viene aperto e il catalogo pubblicato elenca una versione più recente,
+  scarica quello zip via HTTPS, sostituisce i propri file, elimina il bytecode vecchio e chiede a Kodi di
+  rileggere gli add-on locali; il Kodi in esecuzione riporta la nuova versione circa un secondo dopo. Al
+  massimo una richiesta ogni sei ore, nessuna finestra, nessuna impostazione di Kodi toccata, una notifica
+  in caso di successo. Un pacchetto che non supera la verifica (un percorso fuori dall'add-on, l'albero di
+  un altro add-on, una versione diversa da quella del catalogo) viene rifiutato, e i file già sostituiti
+  vengono ripristinati se una scrittura fallisce. Il controllo gira dopo che il menu è disegnato, quindi
+  non può mai costare un menu; un errore finisce nel log e non viene ritentato per sei ore.
+- Una nuova categoria **Aggiornamenti** con `self_update` (attivo di default) e le stringhe 30044-30048
+  in inglese, coreano e italiano.
+- `docs/{en,ko,it}/self-update.md`: cosa fa la via, le misure che la sostengono, cosa non fa, come
+  disattivarla e le righe di log che lascia.
+- La voce di ricerca provider della sessione nelle tre lingue: tre corsie candidate sondate dal vivo
+  dalla nostra rete con l'evidenza, tutte parcheggiate con il motivo, e lo stack in esecuzione
+  ri-verificato (health, conteggi di novità a 24 ore, un resolve per primaria). Nessun candidato
+  promosso, quindi nessun adapter costruito.
+
+### Modificato
+
+- `install-from-repository.md` nelle tre lingue dice quali aggiornamenti arrivano da soli e quali
+  dipendono ancora dall'updater di Kodi, e rimanda alla nuova pagina.
+
 ## [0.17.0] - 2026-12-01
 
 Le due cose chieste a questa sessione: dove sponsorizzare il progetto, e un'impostazione di lingua

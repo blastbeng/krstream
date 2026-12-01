@@ -11,6 +11,35 @@ configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-01 — la sessione dell'updater dell'add-on
+
+Il lavoro di roadmap di questa sessione è lato client: l'add-on ora si aggiorna da solo all'avvio, dal
+repository che questo progetto pubblica (vedi [L'add-on si aggiorna da solo all'avvio](self-update.md)).
+Nessun candidato è stato promosso, quindi nessun adapter è stato costruito e la quota di un adapter per
+sessione resta non usata; la tabella sotto è la fetta di ricerca delimitata, sondata dal vivo dalla
+nostra rete oggi.
+
+Candidati verificati in questa sessione:
+
+| Candidato (piattaforma e ruolo) | Evidenza | Verdetto |
+| --- | --- | --- |
+| Catalogo VOD gratuito di un'emittente (episodi pubblicati dall'emittente stessa) | Sondato dal vivo dalla nostra rete: la pagina VOD gratuita risponde `200 text/html` (~10 KB) ma è una shell Next.js — il `__NEXT_DATA__` incorporato è di 992 byte, non contiene catalogo, e l'HTML servito non ha alcun indirizzo `.m3u8`/`.mp4` | **Parcheggiato** — nulla da analizzare in codice e nessun indirizzo senza browser nella risposta così com'è servita; promuoverlo richiede l'API di catalogo che la pagina chiama dopo l'idratazione, che questa fetta non ha individuato |
+| Corsia drama coreano di una piattaforma panasiatica (piattaforma app-first) | `302` a un client semplice dalla nostra rete, zero byte serviti | **Parcheggiato** — gate di registrazione/app; nessun elenco anonimo e nessun resolver proprio |
+| Famiglia di rotte player/on-air di un'emittente | Due rotte provate: il percorso player sul dominio principale risponde `404`, la radice on-air risponde `302` con corpo vuoto | **Parcheggiato** — porta con sé il motivo del gate regionale già registrato; oggi non è emersa alcuna rotta senza browser |
+| Una seconda istanza pubblica della piattaforma della prima sorgente primaria (gemello della famiglia di istanze) | Non ri-sondato: l'ultima ricerca di gemelli non ha fatto emergere una seconda istanza pubblica e non è comparso nulla di nuovo | **Parcheggiato** — riportato, motivo invariato; un secondo base URL vivo sul modulo `primary` è più di una fetta di sessione |
+
+Lo stack è stato ri-verificato dal vivo, perché è la stessa macchina con cui parla l'add-on: `/v1/health`
+è verde con tre adapter attivi (`primary`, `primary_b`, `secondary`), ognuno con un `last_ok_at` nella
+fascia di polling di oggi e tutti i breaker chiusi; 1543 elementi e 446 serie nell'unico file SQLite; il
+media router attivo con pool 240 e nulla bandito. `/v1/new` sulle ultime 24 ore risponde 40 righe — 35
+per la prima primaria, 5 per la seconda, 0 per `secondary`, che è il ritardo previsto per quella corsia e
+non un guasto. Il resolve è stato rieseguito sulla riga più recente di ciascuna primaria: la prima
+restituisce l'indirizzo media del servizio stesso, e un client semplice che manda il token riceve `200`
+con un manifest HLS reale (280 byte letti); la seconda restituisce il suo indirizzo al click attraverso
+il media router, il cui prelievo di byte risponde `502` — bloccata come registra
+[il suo spike report](spike-provider-b.md), invariata oggi. `secondary` non è stata risolta in questa
+sessione; il suo feed non aveva righe nella finestra.
+
 ## 2026-12-01 — la sessione della documentazione approfondita
 
 Passo 12 della roadmap: tutorial in inglese, coreano e italiano — installare dallo zip, i titoli coreani

@@ -19,6 +19,7 @@ import xbmcvfs
 
 from krstream import __version__, i18n, views
 from krstream.api import ApiError, Client
+from krstream.selfupdate import Updater
 from krstream.state import Cursor
 
 ADDON_ID = "plugin.video.krstream"
@@ -101,13 +102,16 @@ def _profile_path(addon) -> str:
 
 
 class Plugin:
-    def __init__(self, handle, base_url, params, *, addon=None, client=None, cursor=None) -> None:
+    def __init__(
+        self, handle, base_url, params, *, addon=None, client=None, cursor=None, updater=None
+    ) -> None:
         self.handle = int(handle)
         self.base_url = base_url
         self.params = params
         self.addon = addon if addon is not None else xbmcaddon.Addon(ADDON_ID)
         self._client = client
         self._cursor = cursor
+        self._updater = updater
 
     # -- settings and services --------------------------------------------
 
@@ -130,6 +134,12 @@ class Plugin:
         if self._cursor is None:
             self._cursor = Cursor(_profile_path(self.addon))
         return self._cursor
+
+    @property
+    def updater(self) -> Updater:
+        if self._updater is None:
+            self._updater = Updater(self.addon, self.cursor, log=self._log)
+        return self._updater
 
     def _setting(self, key: str, default: str = "") -> str:
         value = self.addon.getSetting(key)
@@ -183,6 +193,20 @@ class Plugin:
         if last_visit:
             rows[0].info["plot"] = self._string(30036) % last_visit
         self._end(rows)
+        # After the listing: the menu is already on screen, so an update can never cost the user a
+        # menu, however the check ends.
+        self._self_update()
+
+    def _self_update(self) -> None:
+        try:
+            outcome = self.updater.run()
+        except Exception as error:  # noqa: BLE001 - never break the menu on the updater's account
+            self._log(f"self-update skipped: {error!r}", xbmc.LOGWARNING)
+            return
+        if outcome.installed:
+            self._notify(30047, outcome.version)
+        elif outcome.reason == "failed":
+            self._notify(30048)
 
     def open_settings(self) -> None:
         xbmc.executebuiltin(f"Addon.OpenSettings({ADDON_ID})")
