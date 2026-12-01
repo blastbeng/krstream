@@ -34,7 +34,8 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_BREAKER_RESET_SECONDS` | `60` | Primo cooldown del breaker; raddoppia a ogni riapertura, massimo 15 minuti. |
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+URL repository)` | User-Agent onesto inviato a ogni sorgente. Non mascherare il client. |
 | `KRSTREAM_MEDIA_PROXY_URL` | *(vuoto)* | Proxy per il traffico media, per le corsie elencate sotto. Un indirizzo proxy `http(s)`, impostato dall'operatore, mai committato. Vuoto significa che ogni richiesta va diretta. |
-| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(vuoto)* | Quali corsie abilitate fanno prendere i loro media attraverso quel proxy. Solo flussi diretti: il DRM resta lato client. `all` copre ogni corsia abilitata. |
+| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(vuoto)* | Quali corsie abilitate possono ricevere una rotta proxy. Solo flussi diretti: il DRM resta lato client. `all` copre ogni corsia abilitata. |
+| `KRSTREAM_MEDIA_PROXY_MODE` | `client` | Come la rotta arriva al player: `client` risponde con l'indirizzo della sorgente più il proxy che il player deve usare (il flusso non passa dal servizio), `service` consegna invece un indirizzo di questo servizio. |
 | `KRSTREAM_MEDIA_ROUTER` | `auto` | Con una corsia nominata sopra, `auto` attiva la scala di rotte e il pool di proxy scoperto; `off` lascia ogni richiesta diretta (il proxy statico sopra, se impostato, resta in uso). Vedi [Routing dei media e pool di proxy](proxy-routing.md). |
 | `KRSTREAM_PROXY_DISCOVERY_INTERVAL_MINUTES` | `60` | Cadenza del ciclo di scoperta che legge le liste pubbliche e verifica i candidati. Sotto `15` viene rifiutata. |
 | `KRSTREAM_PROXY_LIST_URLS` | cinque liste pubbliche | Da dove arrivano i candidati, separate da punto e virgola, **solo https**. |
@@ -119,11 +120,16 @@ media risponde, e solo il traffico media ci passa attraverso:
 - `KRSTREAM_MEDIA_PROXY_URL` — il proxy, un indirizzo `http(s)`, sulla macchina, mai committato;
 - `KRSTREAM_MEDIA_PROXY_SOURCES` — le corsie abilitate i cui media vi transitano.
 
-Allora `POST /v1/resolve` consegna al player l'indirizzo del servizio invece di quello della sorgente,
-la richiesta esce dal proxy con lo user agent onesto e gli header che il player della sorgente stesso
-invia, e una playlist torna riscritta perché anche la richiesta successiva del player torni qui. Il
-player deve riportare il token, quindi il payload lo include semplicemente in `headers`: è lo stesso
-token che l'add-on già presenta a ogni chiamata, quindi l'add-on non ha bisogno di nuove impostazioni.
+Allora `POST /v1/resolve` risponde con l'indirizzo della sorgente e un oggetto `proxy` accanto che nomina
+la rotta, e il player scarica il flusso da sé attraverso quel proxy: i media non passano mai da questo
+servizio e il payload non porta credenziali in più. Poiché il servizio non vede l'esito, è l'add-on a
+riferirlo con `POST /v1/proxy_outcome`, ed è così che una rotta funzionante diventa sticky per quell'host.
+
+`KRSTREAM_MEDIA_PROXY_MODE=service` cambia questo: il player riceve un indirizzo di questo servizio, la
+richiesta esce dal proxy con lo user agent onesto e gli header che il player della sorgente stesso
+invia, e una playlist torna riscritta perché anche la richiesta successiva del player torni qui. Quel
+percorso richiede il token, quindi il payload lo include in `headers`: è lo stesso token che l'add-on già
+presenta a ogni chiamata.
 
 Un singolo proxy fisso è un singolo punto di guasto, quindi il servizio può anche gestire un pool
 proprio: con `KRSTREAM_MEDIA_ROUTER=auto` e una corsia nominata in `KRSTREAM_MEDIA_PROXY_SOURCES`, ogni
@@ -152,14 +158,15 @@ riscritto. E non è una cache: ogni riproduzione viene presa dal vivo, e un rifi
 
 ## Impostazioni dell'add-on
 
-`settings.xml` porta una sola impostazione significativa più i controlli di cache, quindi non c'è
-molto da sbagliare:
+`settings.xml` porta l'indirizzo del backend, il token e i controlli di riproduzione e cache — nulla
+d'altro, quindi c'è poco da sbagliare:
 
 | Id impostazione | Default | Scopo |
 | --- | --- | --- |
 | `backend_url` | vuoto | `http://<host>:<port>` del tuo backend. Obbligatorio: finché non è impostato l'add-on dice che non è configurato invece di indovinare un indirizzo. |
 | `api_token` | vuoto | Lo stesso valore di `KRSTREAM_API_TOKEN`. Mascherato a schermo. |
 | `cache_ttl` | `300` | Secondi di riuso di una lista prima di richiedere di nuovo al backend. |
+| `use_proxy` | `true` | Segue il percorso che `/v1/resolve` indica per questo stream: prende in prestito le impostazioni del proxy HTTP globale di Kodi mentre riproduce e le restituisce ai valori del box al successivo avvio. Disattivato, la riproduzione va sempre diretta. |
 | `page_size` | `50` | Elementi per pagina in "Novità dall'ultima visita" e nelle altre liste. |
 | `language` | `auto` | La lingua dei menu, delle etichette e delle notifiche dell'add-on: `auto` segue la lingua dell'interfaccia di Kodi e ripiega sull'inglese quando quella lingua non è una delle tre incluse; `en`, `ko`, `it` la fissano. La schermata delle impostazioni segue la lingua di Kodi. |
 | `self_update` | `true` | Controlla il repository pubblicato all'avvio e installa una release più recente dell'add-on stesso. |
@@ -185,7 +192,8 @@ Tutte le risposte sono JSON. Ogni richiesta richiede il token, tranne l'health.
 | `GET` | `/v1/new?since=<iso>&source=` | Feed novità: gli elementi pubblicati dalla sorgente dopo `since`, dal più recente. |
 | `GET` | `/v1/search?q=` | Ricerca testuale sui titoli, input coreano accettato. |
 | `GET` | `/v1/media/<host>/<path>` | Un indirizzo media di una corsia che l'operatore ha messo dietro il proxy: la richiesta esce di lì, una playlist torna riscritta. GET e HEAD, streaming, range di byte passati. |
-| `POST` | `/v1/resolve` | `{source, id}` → `{url, headers{}, expires_at, is_direct, drm, subtitles[]}`. |
+| `POST` | `/v1/resolve` | `{source, id}` → `{url, headers{}, expires_at, is_direct, drm, subtitles[], proxy, via}`. `proxy` nomina la rotta da usare, oppure è `null`. |
+| `POST` | `/v1/proxy_outcome` | `{host, proxy, ok, source?, reason?}` — il verdetto del player su una rotta ricevuta. Restituisce `{recorded, host, proxy, reason}`; un indirizzo che il servizio non ha mai nominato non viene registrato. |
 | `GET` | `/v1/stats` | Conteggi per adapter, dimensione del database, durata degli ultimi polling. |
 
 `/v1/resolve` è l'unico endpoint che parla con una sorgente al momento della richiesta. Restituisce un

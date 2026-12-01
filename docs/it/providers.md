@@ -11,6 +11,45 @@ configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-01 — la sessione in cui al client è stato detto il proxy
+
+Il lavoro di roadmap di questa sessione cambia la forma della riproduzione per ogni corsia che ha
+bisogno di un'uscita in una regione che risponde: resolve ora **nomina il proxy** — indirizzo, porta,
+tipo — accanto all'indirizzo della sorgente stessa, e il client applica le impostazioni proxy di Kodi
+al momento della riproduzione e le rimette com'erano alla corsa successiva. Il servizio smette di
+portare byte che non deve portare; il suo mount media resta il ripiego esplicito, e l'operatore sceglie
+tra i due con `KRSTREAM_MEDIA_PROXY_MODE` (`client`, il default, o `service`). Il client riporta
+l'esito tramite `POST /v1/proxy_outcome`, così la pool continua a imparare quale proxy funziona per
+quale host anche quando i byte non passano da noi.
+
+Le prove sono committate:
+[`fixtures/media/2026-12-01/proxy-form-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/media/2026-12-01/proxy-form-matrix.txt).
+In sintesi, su 72 candidati delle liste di scoperta distribuite, chiesti due volte: come vero proxy
+forward **15 hanno risposto**, come URL nel percorso **1** — e quello ha rifiutato la forma proxy;
+nessun candidato ha risposto a entrambe. Un URL riproducibile che si limita a prefissare un proxy
+pubblico non è una cosa che i proxy pubblici fanno, quindi al client il proxy va **detto**. Lo stesso
+file registra il controllo dal vivo delle liste di scoperta dalla nostra uscita — tutte le liste
+predefinite distribuite rispondono, e la lista testuale con la geografia e i due gemelli di famiglia
+che non rispondono più sono scritti perché nessuno li aggiunga a memoria; le righe geonode per le
+altre regioni che rispondono (CA, BR, IN) entrano nelle predefinite, perché l'insieme che risponde è
+un fatto della rete, non di una lista.
+
+Fetta di ricerca, sondata dal vivo dalla nostra uscita oggi:
+
+| Candidato (piattaforma e ruolo) | Prove | Verdetto |
+| --- | --- | --- |
+| Indicizzatori di metadati della comunità per contenuti coreani (la corsia airing/catalogo) | La corsia web risponde `403` a un client semplice dalla nostra rete (la pagina del gate, non l'indice), sia sulla rotta di navigazione sia su una ricerca coreana; la sua corsia API non risolve nemmeno da qui | **Parcheggiato** — ripreso dalla sessione che vide `HTTP 500` dalla stessa famiglia: il gate si sposta e il client semplice no. Comunque solo metadati: nessun resolver proprio, nessuno slot di polling |
+| Catalogo della comunità con una pagina indice pubblica (la corsia drama-index) | Oggi `403` — stessa famiglia, stesso gate | **Parcheggiato** — ripreso; il requisito "raggiungibile dal backend" fallisce oggi come allora, e resta solo metadati |
+| Piattaforma app-first panasiatica (quella che le partenze del catalogo hanno ridisegnato) | La rotta app risponde `302` con corpo vuoto; solo la radice risponde `200`, ed è la shell dell'app | **Parcheggiato** — ripreso; il gate di registrazione resta, e un resolver senza browser è ancora la domanda a cui lo spike non sa rispondere |
+| L'istanza di riferimento della famiglia di piattaforma della prima sorgente (la corsia gemella) | L'host di riferimento non risolve più dalla nostra rete — nessuna risposta DNS | **Parcheggiato** — ripreso; non c'è una seconda istanza pubblica da sondare, e un secondo base URL dal vivo su quel modulo è più di una fetta di sessione |
+
+Nessun candidato è stato promosso, quindi nessun adapter è stato costruito e la quota di un adapter
+della sessione resta non usata. Due cose sono onestamente aperte, e sono entrambe nella fixture:
+`Settings.SetSettingValue` sulle impostazioni proxy, e lo streaming attraverso un proxy pubblico
+end-to-end, non sono state eseguite su una macchina reale — questa sessione non aveva una rotta SSH
+dalla macchina di sviluppo — quindi si verificano sulla macchina prima che il passaggio di consegne
+sia l'unico percorso.
+
 ## 2026-12-01 — la sessione dei nomi e della scoperta degli indirizzi
 
 Il lavoro di roadmap di questa sessione cambia il modo in cui ogni corsia viene indirizzata. Due cose

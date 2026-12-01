@@ -49,6 +49,9 @@ class FakeClient:
     def resolve(self, source, item_id):
         return self._answer("resolve", source=source, item_id=item_id)
 
+    def proxy_outcome(self, host, proxy, **kwargs):
+        return self._answer("proxy_outcome", host=host, proxy=proxy, **kwargs)
+
 
 def make_plugin(action="", *, client, addon, cursor=None, **params):
     merged = {"action": action}
@@ -333,3 +336,125 @@ def test_unknown_action_fails_cleanly(kodi, addon):
     make_plugin("nonsense", client=client, addon=addon).run()
     assert xbmcplugin.END_OF_DIRECTORY[-1] == (7, False)
     assert xbmcgui.NOTIFICATIONS[-1][1] == "Unexpected answer from the backend"
+
+
+class _Playing:
+    """Kodi's own player, as far as the add-on asks: did playback start?"""
+
+    def __init__(self, playing=True):
+        self.playing = playing
+
+    def isPlaying(self):
+        return self.playing
+
+
+def test_a_handed_off_stream_borrows_kodis_proxy_and_reports_that_it_played(
+    kodi, addon, monkeypatch
+):
+    xbmc, _, xbmcplugin = kodi
+    monkeypatch.setattr(xbmc, "Player", lambda: _Playing(True), raising=False)
+    xbmc.KODI_SETTINGS.update(
+        {
+            "network.usehttpproxy": False,
+            "network.httpproxytype": 0,
+            "network.httpproxyserver": "",
+            "network.httpproxyport": 8080,
+        }
+    )
+    client = FakeClient()
+    client.payloads["resolve"] = {
+        "url": "https://e8.source.invalid/A/20261130/x.m3u8",
+        "headers": {"Referer": "https://source.invalid/view/PLAY.php"},
+        "is_direct": True,
+        "drm": None,
+        "proxy": {"host": "203.0.113.7", "port": 8080, "type": "http"},
+        "via": "proxy:sticky",
+    }
+    make_plugin(
+        "play", client=client, addon=addon, source="dotoritv", id="a1", title="테이블"
+    ).run()
+
+    _, succeeded, item = xbmcplugin.RESOLVED[-1]
+    assert succeeded is True
+    # the address is the source's own: the route travels beside it, not inside it
+    assert (
+        item.path
+        == "https://e8.source.invalid/A/20261130/x.m3u8|Referer=https://source.invalid/view/PLAY.php"
+    )
+    assert xbmc.KODI_SETTINGS["network.usehttpproxy"] is True
+    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == "203.0.113.7"
+    assert xbmc.KODI_SETTINGS["network.httpproxyport"] == 8080
+    assert xbmc.KODI_SETTINGS["network.httpproxytype"] == 0
+
+    reported = [call for call in client.calls if call[0] == "proxy_outcome"]
+    assert reported == [
+        (
+            "proxy_outcome",
+            {
+                "host": "e8.source.invalid",
+                "proxy": "203.0.113.7:8080",
+                "ok": True,
+                "source": "dotoritv",
+                "reason": None,
+            },
+        )
+    ]
+
+
+def test_a_player_that_never_started_is_reported_as_a_failed_route(kodi, addon, monkeypatch):
+    xbmc, _, _ = kodi
+    monkeypatch.setattr(xbmc, "Player", lambda: _Playing(False), raising=False)
+    monkeypatch.setattr(xbmc, "sleep", lambda ms: None, raising=False)
+    client = FakeClient()
+    client.payloads["resolve"] = {
+        "url": "https://e8.source.invalid/A/20261130/x.m3u8",
+        "headers": {},
+        "is_direct": True,
+        "drm": None,
+        "proxy": {"host": "203.0.113.7", "port": 8080, "type": "http"},
+        "via": "proxy:pool",
+    }
+    monkeypatch.setattr(sys.modules["krstream.plugin"], "PLAYBACK_WATCH_SECONDS", 0.01)
+    make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
+    reported = [call for call in client.calls if call[0] == "proxy_outcome"]
+    assert reported[0][1]["ok"] is False
+    assert reported[0][1]["reason"] == "player did not start"
+
+
+def test_a_route_is_not_borrowed_when_the_household_turned_the_proxy_off(kodi, addon):
+    xbmc, _, xbmcplugin = kodi
+    xbmcaddon = sys.modules["xbmcaddon"]
+    xbmcaddon.SETTINGS["use_proxy"] = "false"
+    client = FakeClient()
+    client.payloads["resolve"] = {
+        "url": "https://e8.source.invalid/A/20261130/x.m3u8",
+        "headers": {},
+        "is_direct": True,
+        "drm": None,
+        "proxy": {"host": "203.0.113.7", "port": 8080, "type": "http"},
+        "via": "proxy:pool",
+    }
+    make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
+    assert xbmcplugin.RESOLVED[-1][1] is True
+    assert xbmc.KODI_SETTINGS["network.usehttpproxy"] is False
+    assert all(call[0] != "proxy_outcome" for call in client.calls)
+
+
+def test_the_next_run_gives_the_box_back_its_own_proxy_settings(kodi, addon):
+    xbmc, _, _ = kodi
+    client = FakeClient()
+    client.payloads["resolve"] = {
+        "url": "https://e8.source.invalid/A/20261130/x.m3u8",
+        "headers": {},
+        "is_direct": True,
+        "drm": None,
+        "proxy": {"host": "203.0.113.7", "port": 8080, "type": "http"},
+        "via": "proxy:pool",
+    }
+    make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
+    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == "203.0.113.7"
+
+    make_plugin("", client=FakeClient(), addon=addon).run()
+    assert xbmc.KODI_SETTINGS["network.usehttpproxy"] is False
+    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == ""
+    assert Cursor(PROFILE).get("kodi_proxy") is None

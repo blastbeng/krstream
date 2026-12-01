@@ -88,6 +88,15 @@ class Route:
     def describe(self) -> str:
         return self.label if self.address is None else f"{self.label} {self.address}"
 
+    def hint(self) -> dict[str, object] | None:
+        """This route as a client would name it in its own proxy settings, or nothing if it is direct."""
+        if not self.address:
+            return None
+        host, _, port = self.address.rpartition(":")
+        if not host or not port.isdigit():
+            return None
+        return {"host": host, "port": int(port), "type": "http"}
+
 
 @dataclass(frozen=True, slots=True)
 class _Outcome:
@@ -179,6 +188,40 @@ class ProxyRouter:
         for entry in self.pool.candidates(host, limit=self.attempts):
             add(Route("pool", entry.address))
         return plan
+
+    def named_route(self, host: str) -> Route | None:
+        """The route to hand a client for this host: the first one with an address, or nothing.
+
+        Handing off means naming a proxy, not fetching through it, so only the configured proxy and
+        the pool's own memory can answer: a fresh sticky proxy first, then any candidate. The direct
+        fetch is never a hand-off.
+        """
+        sticky = self.pool.sticky(host)
+        if sticky is not None and not self._static_resting(self._clock()):
+            return Route("sticky", sticky.address)
+        if self.static_proxy and not self._static_resting(self._clock()):
+            return Route("static", _address_of(self.static_proxy))
+        for entry in self.pool.candidates(host, limit=self.attempts):
+            if entry.banned(self._clock()):
+                continue
+            return Route("pool", entry.address)
+        return None
+
+    def note_outcome(self, host: str, address: str, *, ok: bool) -> bool:
+        """Record what the client saw on a handed-off route, or refuse an address we never named.
+
+        The pool only learns from outcomes it can attribute, so the address has to be one it knows;
+        an unknown one is reported as not recorded instead of being added on a client's word.
+        """
+        if self.pool.get(address) is None:
+            return False
+        if ok:
+            self.pool.note_success(address, host)
+            with self._lock:
+                self._static_rest_until = None
+        else:
+            self.pool.note_failure(address, host)
+        return True
 
     # -- one request --------------------------------------------------------
 

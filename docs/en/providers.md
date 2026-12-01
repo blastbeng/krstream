@@ -10,6 +10,42 @@ not by brand; hostnames here are the configured placeholders, never the real one
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-01 — the session the client was told the proxy
+
+This session's roadmap work changes the shape of playback for every lane that needs an exit in an
+answering region: resolve now **names the proxy** — address, port, type — beside the source's own
+address, and the client applies Kodi's own proxy settings at play time and puts them back on the
+next run. The service stops carrying bytes it does not have to carry; its media mount stays as the
+explicit fallback, and the operator picks between the two with `KRSTREAM_MEDIA_PROXY_MODE`
+(`client`, the default, or `service`). The client reports the outcome through
+`POST /v1/proxy_outcome`, so the pool keeps learning which proxy works for which host even when the
+bytes never pass through us.
+
+The evidence for it is committed: [`fixtures/media/2026-12-01/proxy-form-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/media/2026-12-01/proxy-form-matrix.txt).
+Headline, from 72 candidates of the shipped discovery lists, each asked twice: as a real forward
+proxy **15 answered**, as a URL in the path **1** — and that one refused the proxy form; no
+candidate answered both. A playable URL that simply prefixes a public proxy is not a thing public
+proxies do, so the client has to be *told*. The same file records the live check of the discovery
+lists from our exit — all shipped defaults answer, and the plain-text list with geography and the
+two family twins that no longer answer are written down so nobody adds them from memory; the
+geonode rows for the other answering regions (CA, BR, IN) join the defaults, because the answering
+set is a fact about the network, not about one list.
+
+Research slice, probed live from our exit today:
+
+| Candidate (platform and role) | Evidence | Verdict |
+| --- | --- | --- |
+| Community metadata indexers of Korean content (the airing/catalogue lane) | The web lane answers `403` to a plain client from our network (the gate page, not the index), on both the browse route and a Korean search; its API lane does not even resolve from here | **Parked** — carried from the session that saw `HTTP 500` from the same family: the gate moves and the plain client does not. Metadata-only anyway: no resolver of its own, no poll slot |
+| Community catalogue with a public index page (the drama-index lane) | `403` today — the same family, the same gate | **Parked** — carried; reachable-for-the-backend fails today exactly as it did then, and it remains metadata-only |
+| Pan-Asian app-first platform (the one the catalogue departures reshaped) | The app route answers `302` with an empty body; only the root answers `200`, and it is the app shell | **Parked** — carried; the signup gate stands, and a browser-free resolver is still the question the spike cannot answer |
+| The platform family's own reference instance (the twin lane of the first source) | The reference host no longer resolves from our network — no DNS answer at all | **Parked** — carried; there is no second public instance to probe, and a second live base URL on that module is more than a session's slice |
+
+No candidate was promoted, so no adapter was built and the one-adapter slice of the session is
+unused. Two things are honestly open, and both are in the fixture: `Settings.SetSettingValue` on the
+proxy settings, and streaming through a public proxy end-to-end, have not been run on a real box —
+this session had no SSH route from the development machine — so they are checked on the box before
+the hand-off is the only path.
+
 ## 2026-12-01 — the session of names, and of discovering addresses
 
 This session's roadmap work changes how every lane is addressed. Two things left the tree: the

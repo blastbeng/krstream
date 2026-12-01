@@ -63,7 +63,13 @@ class Subtitle:
 
 @dataclass(frozen=True, slots=True)
 class ResolvedStream:
-    """The answer to a click: a live URL plus the conditions attached to it."""
+    """The answer to a click: a live URL plus the conditions attached to it.
+
+    ``proxy`` is a route the *client* is told to use, never a rewrite of ``url``: the player asks
+    the source for its own address through that proxy, so the stream never passes through this
+    service. ``via`` says how the answer travels — the source directly, a named proxy route, or the
+    service itself when a lane could not be handed off.
+    """
 
     url: str
     headers: dict[str, str] = field(default_factory=dict)
@@ -71,3 +77,5 @@ class ResolvedStream:
     is_direct: bool = True
     drm: dict[str, str] | None = None
     subtitles: tuple[Subtitle, ...] = ()
+    proxy: dict[str, object] | None = None
+    via: str = "direct"

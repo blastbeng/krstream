@@ -33,12 +33,17 @@ Solo stream diretti. Il DRM è l'eccezione di progetto: per un titolo DRM il bac
 all'add-on manifest e URL della licence, `inputstream.adaptive` dentro Kodi fa il lavoro Widevine, e lo
 stream non passa mai dal servizio. Il container non può eseguire Widevine, e non ci prova.
 
-Quando una corsia passa dal servizio, `/v1/resolve` restituisce l'**indirizzo del servizio stesso** al
-posto di quello della sorgente, più gli header da presentare. Kodi non ha bisogno di modifiche:
-l'add-on passa quegli header al player, e il player è contento di parlare col servizio. Una conseguenza
-da sapere quando provi a mano: quell'indirizzo è un endpoint `/v1` dietro lo stesso token condiviso del
-resto dell'API, quindi un `curl` semplice senza token prende un `401` — manda `Authorization:
-Bearer <token>`, esattamente come il payload di resolve dice al tuo player di fare.
+Quando una corsia usa un proxy, `/v1/resolve` restituisce l'**indirizzo della sorgente** più un oggetto
+`proxy` che nomina la rotta, e il player scarica il flusso da sé attraverso quel proxy: i media non
+passano mai da krstream. L'add-on applica la rotta al proxy globale di Kodi per il clic e rimette le
+impostazioni del dispositivo al successivo avvio; per provare a mano, `curl -x http://<proxy-host>:<proxy-port>`
+sull'URL con gli header del payload fa lo stesso.
+
+Con `KRSTREAM_MEDIA_PROXY_MODE=service`, o quando non c'è una rotta da nominare, il servizio scarica i
+media da sé e restituisce l'**indirizzo del servizio stesso** più gli header da presentare. Una
+conseguenza da sapere quando provi a mano: quell'indirizzo è un endpoint `/v1` dietro lo stesso token
+condiviso del resto dell'API, quindi un `curl` semplice senza token prende un `401` — manda
+`Authorization: Bearer <token>`, esattamente come il payload di resolve dice al tuo player di fare.
 
 ## Lo stato onesto di ogni corsia su questa rete
 

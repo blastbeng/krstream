@@ -7,6 +7,67 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.20.0] - 2026-12-01
+
+Il servizio ha smesso di trasportare i media. `POST /v1/resolve` risponde ora con l'indirizzo della
+sorgente e, accanto, la rotta proxy che lo raggiunge; il player scarica il flusso da sé attraverso
+quella rotta, così una riproduzione costa a krstream una piccola richiesta invece di un'intera sessione
+di segmenti. Il vecchio comportamento resta come `KRSTREAM_MEDIA_PROXY_MODE=service`, per un client a
+cui non si può indicare un proxy.
+
+Il cambiamento l'ha imposto una misura, non una preferenza: a 72 proxy pubblici delle liste distribuite
+sono state chieste due cose, e un URL riproducibile che prefissa un proxy — `http://<proxy>/<source
+url>` — ha risposto una volta su 72, mentre le stesse rotte usate come veri proxy inoltranti hanno
+risposto 15 volte. Non esiste un URL che trasporti il proxy per il player, quindi al player va detto il
+proxy. La matrice è committata come `fixtures/media/2026-12-01/proxy-form-matrix.txt`.
+
+### Added
+
+- `proxy` e `via` nel payload di `/v1/resolve`: `proxy` è `{host, port, type}` per una corsia proxata e
+  `null` altrimenti, `via` dice quale rotta è stata scelta (`direct`, `proxy:sticky`, `proxy:static`,
+  `proxy:pool`, `service`).
+- `ProxyRouter.named_route()`: la rotta da consegnare a un client — prima la sticky, poi il proxy
+  dell'operatore, poi il miglior candidato del pool — con `Route.hint()` nella forma attesa dal client.
+- `POST /v1/proxy_outcome` (`{host, proxy, ok, source?, reason?}`): il verdetto del player su una rotta.
+  Alimenta la stessa memoria del pool usata dalla scala, quindi una rotta riferita come funzionante
+  diventa sticky per quell'host e una riferita come fallita pesa contro di essa. Un indirizzo che il
+  servizio non ha mai nominato riceve `recorded: false` e non viene aggiunto sulla parola di un client.
+- `KRSTREAM_MEDIA_PROXY_MODE` (`client` di default, `service` per il percorso trasportato), validato
+  all'avvio.
+- Quattro liste proxy di default in più, ognuna verificata dal vivo prima di entrare: la lista in chiaro
+  TheSpeedX e le righe geonode `CA`, `BR` e `IN`, che portano i default spediti a nove endpoint.
+- Il modulo `krstream/kodiproxy.py` dell'add-on: prende in prestito il proxy HTTP globale di Kodi per il
+  clic, conserva il primo snapshot della sessione e restituisce al dispositivo le sue impostazioni al
+  successivo avvio dell'add-on. Kodi 21 non ha un proxy per singolo flusso, quindi quello globale è
+  l'unico posto dove nominare una rotta.
+- Un booleano `use_proxy` nell'add-on, attivo di default, per una casa che preferisce riprodurre sempre
+  in diretto. Stringhe in `en`/`ko`/`it`.
+- L'add-on riferisce l'esito della rotta ricevuta (`ok` se il player è partito entro la finestra di
+  osservazione, un fallimento con motivo altrimenti), così il pool impara senza che i media passino qui.
+- `272` test backend e `94` test add-on, inclusi il payload del passaggio, la rotta sticky che un secondo
+  passaggio nomina, il fallback in modalità service, il report anonimizzato, le impostazioni Kodi prese
+  in prestito e la loro restituzione, e le liste proxy di default.
+
+### Changed
+
+- `ResolvedStream` porta `proxy` e `via`; nel passaggio l'indirizzo della sorgente non viene riscritto e
+  nessuna credenziale viene aggiunta al payload.
+- `docs/en|ko|it/proxy-routing.md` e `configuration.md` descrivono il passaggio, l'interruttore di modo
+  e il report dell'esito invece di un servizio che scarica sempre i media.
+- `.env.example` usa `KRSTREAM_MEDIA_PROXY_SOURCES=dotoritv` nel suo esempio (diceva ancora `primary`,
+  un nome che il codice non conosce più).
+
+### Verified
+
+- `272` test backend e `94` test add-on passano; `ruff check` e `ruff format --check` puliti; la
+  scansione dei dati privati sull'albero è pulita.
+- Ogni lista proxy di default ha risposto dalla nostra rete quando è stata aggiunta; le tre che durante
+  la verifica davano 404 o 403 (due mirror raw e una versione di proxyscrape) non sono state aggiunte.
+- Non verificato su una macchina Kodi in questa sessione: `Settings.SetSettingValue` è stato controllato
+  sulla forma del payload e sull'harness, e lo streaming end-to-end attraverso un proxy pubblico da Kodi
+  non è stato eseguito — non c'era una via SSH verso l'host Docker. Il controllo sui dispositivi
+  LibreELEC e Android è nella prossima esecuzione di accettazione.
+
 ## [0.19.0] - 2026-12-01
 
 Nessun indirizzo di sorgente è più configurazione. Ogni variabile `*_BASE_URL` è uscita dal servizio —

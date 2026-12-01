@@ -7,6 +7,64 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.20.0] - 2026-12-01
+
+The service stopped carrying media. `POST /v1/resolve` now answers with the source's own address and,
+beside it, the proxy route that can reach it; the player fetches the stream itself through that route,
+so a play costs krstream one small request instead of a whole session of segments. The old behaviour
+is still there as `KRSTREAM_MEDIA_PROXY_MODE=service`, for a client that cannot be told a proxy.
+
+The change was forced by a measurement, not by taste: 72 public proxies from the shipped lists were
+asked two ways, and a plain playable URL that prefixes a proxy — `http://<proxy>/<source url>` — was
+answered by exactly one candidate out of 72, while the same routes answered as real forward proxies 15
+times. There is no URL that carries the proxy for the player, so the player has to be told the proxy.
+The matrix is committed as `fixtures/media/2026-12-01/proxy-form-matrix.txt`.
+
+### Added
+
+- `proxy` and `via` in the `/v1/resolve` payload: `proxy` is `{host, port, type}` for a proxied lane
+  and `null` otherwise, `via` says which route was chosen (`direct`, `proxy:sticky`, `proxy:static`,
+  `proxy:pool`, `service`).
+- `ProxyRouter.named_route()`: the route to hand a client — sticky first, then the operator's proxy,
+  then the best pool candidate — with `Route.hint()` as the client-shaped form.
+- `POST /v1/proxy_outcome` (`{host, proxy, ok, source?, reason?}`): the player's verdict on a route.
+  It feeds the same pool memory the ladder uses, so a route reported to work becomes sticky for that
+  host and one reported to fail is counted against it. An address the service never named is answered
+  `recorded: false`, never added on a client's word.
+- `KRSTREAM_MEDIA_PROXY_MODE` (`client` by default, `service` for the carried path), validated at boot.
+- Four more default proxy lists, each checked live before it joined: the TheSpeedX plain list and the
+  geonode `CA`, `BR` and `IN` rows, which bring the shipped defaults to nine endpoints.
+- The add-on's `krstream/kodiproxy.py`: borrows Kodi's global HTTP proxy for the click, keeps the first
+  snapshot of the session, and gives the box its own settings back at the next start of the add-on.
+  Kodi 21 has no per-stream proxy setting, so the global one is the only place a route can be named.
+- A `use_proxy` boolean in the add-on, on by default, for a household that would rather always play
+  direct. Strings in `en`/`ko`/`it`.
+- The add-on reports the outcome of a handed-off route (`ok` when the player started within the watch
+  window, a failure with a reason when it did not), so the pool learns without the media passing here.
+- `272` backend tests and `94` add-on tests, including the hand-off payload, the sticky route being
+  what a second hand-off names, the service-mode fallback, the anonymised outcome report, the borrowed
+  Kodi settings and their restoration, and the proxy-list defaults.
+
+### Changed
+
+- `ResolvedStream` carries `proxy` and `via`; nothing about the source's address is rewritten in the
+  hand-off, and no credential is added to the payload.
+- `docs/en|ko|it/proxy-routing.md` and `configuration.md` describe the hand-off, the mode knob and the
+  outcome report instead of a service that always fetches the media.
+- `.env.example` names `KRSTREAM_MEDIA_PROXY_SOURCES=dotoritv` in its example (it still said
+  `primary`, a name the code no longer knows).
+
+### Verified
+
+- `272` backend tests and `94` add-on tests pass; `ruff check` and `ruff format --check` clean; the
+  private-data scan over the tree is clean.
+- Every default proxy list answered from our network when it was added; the three that 404 or 403
+  during the sweep (two raw mirrors and one proxyscrape version) were not added.
+- Not verified on a Kodi box this session: `Settings.SetSettingValue` was checked against the payload
+  shape and the harness, and end-to-end streaming through a public proxy from Kodi could not be run —
+  no SSH route to the Docker host was available. The next session's acceptance run is where the
+  LibreELEC and Android boxes are checked.
+
 ## [0.19.0] - 2026-12-01
 
 No source address is configuration any more. Every `*_BASE_URL` variable left the service —

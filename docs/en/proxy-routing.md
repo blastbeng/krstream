@@ -14,8 +14,23 @@ deleting on its own.
 
 ## What the router does
 
-Every media request the player makes is fetched by the service (`/v1/media/...`), and the service
-tries routes in this order, stopping at the first answer:
+The service does not carry the media. `POST /v1/resolve` answers with the source's **own** address
+plus the route that can reach it, and the player fetches the stream itself through that proxy — so a
+play costs this service one small request, not a stream of segments. The route is chosen from the
+same ladder either way:
+
+1. the route that last worked for this host (the sticky route), so a session that is bound to one
+   exit address keeps it;
+2. the operator's proxy, when one is set — an explicit decision comes first;
+3. the pool, ranked by what the service already knows.
+
+When the answer travels through the service instead (`KRSTREAM_MEDIA_PROXY_MODE=service`, or a lane
+whose host has no route to name), the ladder below is walked inside the request and the player is
+handed an address of the service (`/v1/media/...`). The two paths share the pool and its memory; the
+difference is only who does the fetching.
+
+The service-side ladder, used for route selection and for that fallback, tries routes in this order,
+stopping at the first answer:
 
 1. **Direct.** Cheapest, no third party. Once a host has refused a direct request, direct is skipped
    for that host for 15 minutes, so a lane that cannot be reached directly does not pay for the same
@@ -71,8 +86,38 @@ still the honest `User-Agent` and the headers the source expects — never your 
 
 The router covers **direct, non-DRM streams only**, and only for the lanes named in
 `KRSTREAM_MEDIA_PROXY_SOURCES`. DRM (Widevine) is never proxied: the manifest and the licence URL go
-to the player and the player does the rest. The add-on needs no setting for any of this — it is
-handed the service's own address, exactly as before.
+to the player and the player does the rest.
+
+## How the route reaches the player
+
+`POST /v1/resolve` answers with the source's address in `url` and, when the lane is proxied, a
+`proxy` object beside it:
+
+```json
+{
+  "url": "https://media.example.invalid/A/20261130/TITLE_91.mp4/playlist.m3u8",
+  "headers": {"Referer": "https://source.example.invalid/view/PLAY.php"},
+  "proxy": {"host": "203.0.113.7", "port": 8080, "type": "http"},
+  "via": "proxy:sticky"
+}
+```
+
+`proxy` is a route, never a rewrite of `url`, and `via` says which one (`direct`, `proxy:sticky`,
+`proxy:static`, `proxy:pool`, or `service` for the fallback). The add-on then sets Kodi's **global**
+HTTP proxy to that host and port for the click — Kodi 21 has no per-stream proxy setting, so this is
+the only place a proxy can be named — and puts the box's own settings back the next time the add-on
+starts. The stream itself never passes through krstream.
+
+Because the media never comes back here, the service cannot see whether a route worked, so the add-on
+says so: `POST /v1/proxy_outcome` with `{host, proxy, ok, source?, reason?}` feeds the same pool
+memory the route ladder uses. A route reported to work becomes sticky for that host; one reported to
+fail is counted against it and can be banned for that host. An address the service never named is
+reported as `recorded: false` instead of being added on a client's word.
+
+The `service` fallback keeps working exactly as it did: the player asks the service's own address,
+the service walks the ladder, puts the source's headers back on the request, streams byte ranges
+through untouched and rewrites a playlist so the next request comes back as well. It authenticates
+with the same household token, which arrives in `headers` as `Authorization: Bearer <token>`.
 
 ## Which proxies are usable
 
@@ -93,8 +138,9 @@ service at the LAN.
 
 ## Where the pool comes from
 
-Five public, keyless endpoints are the defaults. Each is one `GET` per discovery cycle; none needs an
-account, a token or a cookie, and nothing about the viewer is sent to them.
+Nine public, keyless endpoints are the defaults, and every one of them answered from our network the
+day it joined. Each is one `GET` per discovery cycle; none needs an account, a token or a cookie, and
+nothing about the viewer is sent to them.
 
 | List | Shape | What it adds |
 | --- | --- | --- |
@@ -102,7 +148,11 @@ account, a token or a cookie, and nothing about the viewer is sent to them.
 | `raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt` | one `http://ip:port` per line | volume, no geography |
 | `api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=5000&country=us&ssl=yes&anonymity=elite` | `ip:port` per line, US only | small, already regional |
 | `www.proxy-list.download/api/v1/get?type=http&country=US` | `ip:port` per line, US only | small, already regional |
-| `proxylist.geonode.com/api/proxy-list?limit=100&...&country=US` | JSON rows with `ip`, `port`, `country`, `protocols` | the only default that says where a proxy sits before it is asked |
+| `proxylist.geonode.com/api/proxy-list?limit=100&...&country=US` | JSON rows with `ip`, `port`, `country`, `protocols` | geography, before a proxy is asked |
+| `raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt` | one `ip:port` per line | volume, no geography |
+| `proxylist.geonode.com/api/proxy-list?limit=100&...&country=CA` | JSON rows, `CA` only | answering-region exits |
+| `proxylist.geonode.com/api/proxy-list?limit=100&...&country=BR` | JSON rows, `BR` only | answering-region exits |
+| `proxylist.geonode.com/api/proxy-list?limit=100&...&country=IN` | JSON rows, `IN` only | answering-region exits |
 
 The cycle runs every `KRSTREAM_PROXY_DISCOVERY_INTERVAL_MINUTES` (default 60, minimum 15), with
 jitter, and once 45 seconds after boot. It admits what is new, checks a batch of candidates, and

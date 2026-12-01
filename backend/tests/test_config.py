@@ -133,3 +133,23 @@ def test_the_media_tls_mode_defaults_to_auto() -> None:
 def test_a_media_tls_mode_that_is_not_a_mode_fails_at_boot() -> None:
     with pytest.raises(ConfigError, match="KRSTREAM_MEDIA_TLS_VERIFY"):
         Settings.from_env({**BASE, "KRSTREAM_MEDIA_TLS_VERIFY": "maybe"})
+
+
+def test_the_proxy_hand_off_is_the_default_and_a_mode_can_carry_the_stream_instead() -> None:
+    assert Settings.from_env(BASE).media_proxy_mode == "client"
+    assert (
+        Settings.from_env({**BASE, "KRSTREAM_MEDIA_PROXY_MODE": "SERVICE"}).media_proxy_mode
+        == "service"
+    )
+
+
+def test_a_proxy_mode_that_is_not_a_mode_fails_at_boot() -> None:
+    with pytest.raises(ConfigError, match="KRSTREAM_MEDIA_PROXY_MODE"):
+        Settings.from_env({**BASE, "KRSTREAM_MEDIA_PROXY_MODE": "tunnel"})
+
+
+def test_the_default_proxy_lists_are_the_ones_that_answered_live() -> None:
+    lists = Settings.from_env(BASE).proxy_list_urls
+    assert any("TheSpeedX/PROXY-List" in url for url in lists)
+    countries = {url.split("country=")[-1] for url in lists if "geonode" in url}
+    assert {"US", "CA", "BR", "IN"} <= countries

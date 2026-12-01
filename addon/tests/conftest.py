@@ -6,6 +6,7 @@ do, which is enough to check menus, URLs and the resolve-to-play hand-over.
 
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import types
@@ -25,6 +26,16 @@ def _reset() -> None:
     xbmc = sys.modules["xbmc"]
     xbmc.LOG.clear()
     xbmc.BUILTINS.clear()
+    xbmc.JSONRPC.clear()
+    xbmc.KODI_SETTINGS.clear()
+    xbmc.KODI_SETTINGS.update(
+        {
+            "network.usehttpproxy": False,
+            "network.httpproxytype": 0,
+            "network.httpproxyserver": "",
+            "network.httpproxyport": 8080,
+        }
+    )
     xbmcgui = sys.modules["xbmcgui"]
     xbmcgui.NOTIFICATIONS.clear()
     xbmcplugin = sys.modules["xbmcplugin"]
@@ -39,6 +50,7 @@ def _reset() -> None:
             "backend_url": "http://backend.invalid:8080",
             "page_size": "50",
             "self_update": "true",
+            "use_proxy": "true",
         }
     )
     xbmcaddon.INFO.clear()
@@ -91,6 +103,32 @@ def _build_xbmc() -> types.ModuleType:
     module.log = log
     module.executebuiltin = executebuiltin
     module.Keyboard = Keyboard
+    module.JSONRPC = []
+    # Kodi's own global proxy settings, which is what the hand-off borrows for one stream.
+    module.KODI_SETTINGS = {}
+
+    def executeJSONRPC(request):
+        call = json.loads(request)
+        module.JSONRPC.append(call)
+        method = call.get("method")
+        params = call.get("params") or {}
+        setting = params.get("setting")
+        if method not in ("Settings.GetSettingValue", "Settings.SetSettingValue"):
+            return json.dumps(
+                {"jsonrpc": "2.0", "id": 1, "error": {"code": -32601, "message": "no such method"}}
+            )
+        if setting not in module.KODI_SETTINGS:
+            return json.dumps(
+                {"jsonrpc": "2.0", "id": 1, "error": {"code": -32602, "message": "no such setting"}}
+            )
+        if method == "Settings.GetSettingValue":
+            return json.dumps(
+                {"jsonrpc": "2.0", "id": 1, "result": {"value": module.KODI_SETTINGS[setting]}}
+            )
+        module.KODI_SETTINGS[setting] = params.get("value")
+        return json.dumps({"jsonrpc": "2.0", "id": 1, "result": True})
+
+    module.executeJSONRPC = executeJSONRPC
     return module
 
 

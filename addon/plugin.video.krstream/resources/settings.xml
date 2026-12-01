@@ -31,6 +31,11 @@
                         <hidden>true</hidden>
                     </control>
                 </setting>
+                <setting id="use_proxy" type="boolean" label="30049" help="30050">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
+                </setting>
             </group>
         </category>
         <category id="catalogue" label="30015">

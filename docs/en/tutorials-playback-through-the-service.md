@@ -33,12 +33,17 @@ Direct streams only. DRM is the exception by design: for a DRM title the backend
 manifest and the licence URL, `inputstream.adaptive` in Kodi does the Widevine work, and the stream
 never passes through the service. The backend cannot run Widevine, and does not try to.
 
-When a lane runs through the service, `/v1/resolve` hands back the **service's own address** instead of
-the source's, plus the headers to present. Kodi needs no change: the add-on passes those headers to the
-player, and the player is happy to talk to the service. One consequence to know when you test by hand:
-that address is a `/v1` endpoint behind the same shared token as the rest of the API, so a plain
-`curl` without the token gets a `401` — send `Authorization: Bearer <token>`, exactly as the resolve
-payload tells your player to.
+When a lane uses a proxy, `/v1/resolve` hands back the **source's own address** plus a `proxy` object
+naming the route, and the player fetches the stream itself through that proxy: the media never passes
+through krstream. The add-on applies the route to Kodi's global proxy for the click and puts the box's
+settings back at its next start; for testing by hand, `curl -x http://<proxy-host>:<proxy-port>` the
+URL with the headers from the payload does the same.
+
+With `KRSTREAM_MEDIA_PROXY_MODE=service`, or when there is no route to name, the service fetches the
+media itself and hands back the **service's own address** plus the headers to present. One consequence
+to know when you test by hand: that address is a `/v1` endpoint behind the same shared token as the
+rest of the API, so a plain `curl` without the token gets a `401` — send
+`Authorization: Bearer <token>`, exactly as the resolve payload tells your player to.
 
 ## The honest state of each lane on this network
 

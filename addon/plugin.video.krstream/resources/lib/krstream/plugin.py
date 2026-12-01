@@ -7,6 +7,7 @@ LibreELEC and Android. Nothing here knows how a source works: that is the backen
 from __future__ import annotations
 
 import sys
+import time
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qsl, quote_plus, urlencode, urlsplit
@@ -19,6 +20,7 @@ import xbmcvfs
 
 from krstream import __version__, i18n, views
 from krstream.api import ApiError, Client
+from krstream.kodiproxy import KodiProxy
 from krstream.selfupdate import Updater
 from krstream.state import Cursor
 
@@ -32,6 +34,10 @@ INPUTSTREAM = "inputstream.adaptive"
 # and the challenge placeholder is what inputstream.adaptive fills in with the CDM's own data.
 LICENSE_KEY_FORMAT = "{}|{}|R{{SSM}}|"
 MANIFEST_TYPES = {".m3u8": "hls", ".mpd": "mpd", ".ism": "smooth"}
+
+# How long the add-on watches for the player to start before calling a handed-off route failed. The
+# stream begins as soon as Kodi resolves it, so this is a verdict window, not a wait for buffering.
+PLAYBACK_WATCH_SECONDS = 5.0
 
 
 def _now_iso() -> str:
@@ -103,7 +109,16 @@ def _profile_path(addon) -> str:
 
 class Plugin:
     def __init__(
-        self, handle, base_url, params, *, addon=None, client=None, cursor=None, updater=None
+        self,
+        handle,
+        base_url,
+        params,
+        *,
+        addon=None,
+        client=None,
+        cursor=None,
+        updater=None,
+        proxy=None,
     ) -> None:
         self.handle = int(handle)
         self.base_url = base_url
@@ -112,6 +127,7 @@ class Plugin:
         self._client = client
         self._cursor = cursor
         self._updater = updater
+        self._proxy = proxy
 
     # -- settings and services --------------------------------------------
 
@@ -136,6 +152,12 @@ class Plugin:
         return self._cursor
 
     @property
+    def kodiproxy(self) -> KodiProxy:
+        if self._proxy is None:
+            self._proxy = KodiProxy(self.cursor, log=self._log)
+        return self._proxy
+
+    @property
     def updater(self) -> Updater:
         if self._updater is None:
             self._updater = Updater(self.addon, self.cursor, log=self._log)
@@ -155,6 +177,10 @@ class Plugin:
     # -- routing -----------------------------------------------------------
 
     def run(self) -> None:
+        # The last stream borrowed Kodi's proxy settings; give the box its own back before anything
+        # else happens, so browsing after a play never inherits a route that was meant for one click.
+        with suppress(Exception):
+            self.kodiproxy.restore()
         handlers = {
             "": self.root,
             "new": self.show_new,
@@ -288,6 +314,12 @@ class Plugin:
             return
         headers = payload.get("headers") if isinstance(payload.get("headers"), dict) else {}
         drm = payload.get("drm") if isinstance(payload.get("drm"), dict) else None
+        hint = payload.get("proxy") if isinstance(payload.get("proxy"), dict) else None
+        # A named route means the service expects the player to ask the source itself, through a
+        # proxy. Kodi 21 can only be told that globally, so the settings are borrowed for this click.
+        proxied = bool(hint) and self._use_proxy() and self.kodiproxy.apply(hint)
+        if hint and not proxied:
+            self._log("a proxy route was named but not applied: playing direct", xbmc.LOGWARNING)
         item = xbmcgui.ListItem(path=url if drm else _with_headers(url, headers))
         item.setProperty("IsPlayable", "true")
         if drm:
@@ -303,8 +335,63 @@ class Plugin:
         if title:
             item.setInfo("video", {"title": title})
         kind = "drm" if drm else "direct"
-        self._log(f"resolve ok for {source} ({item_id}) {kind} subs={len(subtitles)}")
+        via = payload.get("via") if isinstance(payload.get("via"), str) else kind
+        self._log(f"resolve ok for {source} ({item_id}) {via} subs={len(subtitles)}")
         xbmcplugin.setResolvedUrl(self.handle, True, item)
+        if proxied and hint:
+            self._report_outcome(source, url, hint)
+
+    def _use_proxy(self) -> bool:
+        raw = (self._setting("use_proxy", "true") or "true").strip().lower()
+        return raw not in ("false", "0", "no", "off")
+
+    def _report_outcome(self, source: str, url: str, hint: dict) -> None:
+        """Tell the service whether the handed-off route actually played.
+
+        The stream never passes through the service, so this report is the only evidence the pool
+        can learn from: a route that plays becomes sticky for that host, one that does not is
+        counted against it. Without a player to watch, nothing is claimed.
+        """
+        started = self._playback_started()
+        if started is None:
+            return
+        host = urlsplit(url).netloc
+        address = f"{hint.get('host')}:{hint.get('port')}"
+        try:
+            self.client.proxy_outcome(
+                host,
+                address,
+                ok=started,
+                source=source,
+                reason=None if started else "player did not start",
+            )
+        except ApiError as error:
+            self._log(f"proxy outcome not recorded: {error.kind}")
+
+    @staticmethod
+    def _playback_started(timeout: float | None = None) -> bool | None:
+        """Whether the player started, or ``None`` when this build has no player to ask."""
+        timeout = PLAYBACK_WATCH_SECONDS if timeout is None else timeout
+        factory = getattr(xbmc, "Player", None)
+        if factory is None:
+            return None
+        try:
+            player = factory()
+        except Exception:  # noqa: BLE001 - no player means no verdict, not a failure
+            return None
+        sleep = getattr(xbmc, "sleep", None)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                if player.isPlaying():
+                    return True
+            except Exception:  # noqa: BLE001 - a player that cannot answer is not a verdict
+                return None
+            if sleep is not None:
+                sleep(250)
+            else:
+                time.sleep(0.25)
+        return False
 
     @staticmethod
     def _apply_drm(item, url: str, drm: dict, headers: dict) -> int | None:

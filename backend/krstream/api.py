@@ -49,6 +49,16 @@ class ResolveRequest(BaseModel):
     id: str
 
 
+class ProxyOutcomeRequest(BaseModel):
+    """What the player saw when it used a named route: the only way that learning survives."""
+
+    host: str
+    proxy: str
+    ok: bool
+    source: str | None = None
+    reason: str | None = None
+
+
 def _iso(moment: datetime) -> str:
     return moment.astimezone(UTC).replace(microsecond=0).isoformat()
 
@@ -131,6 +141,8 @@ def _resolve_payload(stream: ResolvedStream) -> dict:
         "is_direct": stream.is_direct,
         "drm": dict(stream.drm) if stream.drm else None,
         "subtitles": [asdict(subtitle) for subtitle in stream.subtitles],
+        "proxy": dict(stream.proxy) if stream.proxy else None,
+        "via": stream.via,
     }
 
 
@@ -193,11 +205,13 @@ def create_app(
     )
 
     def proxied(source: str, stream: ResolvedStream, base_url: str) -> ResolvedStream:
-        """A direct stream the player cannot reach itself becomes an address of this service.
+        """A direct stream the player cannot reach itself is handed the route that can reach it.
 
-        Only the lanes the operator named go through the proxy, only non-DRM streams are ever
-        proxied, and the player is told which headers to present back — the service's own token, the
-        same one it already uses for every other call.
+        Only the lanes the operator named are touched, and only non-DRM direct streams: the player
+        is told a proxy route and asks the source for its own address through it, so the media never
+        passes through this service. When no route can be named — no router on this service, or no
+        candidate — the address of this service is the remaining answer, and the stream is fetched
+        here after all.
         """
         if not media_proxy.enabled or source not in settings.media_proxy_sources:
             return stream
@@ -206,11 +220,19 @@ def create_app(
         local = proxy_path(stream.url)
         if not local:
             return stream
-        media_proxy.remember(urlsplit(stream.url).netloc, stream.headers)
+        host = urlsplit(stream.url).netloc
+        if settings.media_proxy_mode == "client":
+            router = _router_of(media_proxy)
+            route = router.named_route(host) if router is not None else None
+            hint = route.hint() if route is not None else None
+            if hint is not None and route is not None:
+                return replace(stream, proxy=hint, via=f"proxy:{route.label}")
+        media_proxy.remember(host, stream.headers)
         return replace(
             stream,
             url=f"{base_url}{local}",
             headers=dict(stream.headers, Authorization=f"Bearer {settings.api_token}"),
+            via="service",
         )
 
     def require_token(request: Request) -> None:
@@ -268,6 +290,7 @@ def create_app(
             pool = router.stats()["pool"]
             payload["media_router"] = {
                 "enabled": router.enabled,
+                "mode": settings.media_proxy_mode,
                 "pool": pool["usable"],
                 "pool_size": pool["pool"],
                 "banned": pool["banned"],
@@ -407,6 +430,27 @@ def create_app(
             ) from error
         resolve_cache.put(key, stream)
         return _resolve_payload(proxied(payload.source, stream, base_url))
+
+    @app.post("/v1/proxy_outcome", dependencies=guard)
+    def proxy_outcome(payload: ProxyOutcomeRequest) -> dict:
+        """The player's verdict on a named route, so the pool learns without carrying the stream.
+
+        Nothing about the media passes through this service in the hand-off, which means this is the
+        only place a route's success or failure can be noticed, and the only way a proxy that works
+        for a host becomes sticky.
+        """
+        host = payload.host.strip()
+        address = payload.proxy.strip().removeprefix("http://").removeprefix("https://").rstrip("/")
+        if not host or not address:
+            raise HTTPException(status_code=422, detail="host and proxy are required")
+        router = _router_of(media_proxy)
+        if router is None:
+            return JSONResponse(
+                {"recorded": False, "reason": "this service has no media router"}, status_code=202
+            )
+        recorded = router.note_outcome(host, address, ok=payload.ok)
+        reason = None if recorded else "unknown proxy: this service never named that address"
+        return {"recorded": recorded, "host": host, "proxy": address, "reason": reason}
 
     # -- the media passthrough ---------------------------------------------
 

@@ -199,3 +199,11 @@ msgstr "Aggiornamento installato: %s"
 msgctxt "#30048"
 msgid "Update check failed: see kodi.log"
 msgstr "Controllo aggiornamenti non riuscito: vedi kodi.log"
+
+msgctxt "#30049"
+msgid "Use the proxy route the service names"
+msgstr "Usa il percorso proxy indicato dal servizio"
+
+msgctxt "#30050"
+msgid "Some sources refuse this network for their media files. For those, the service answers with the source's own address plus a proxy that can reach it. Kodi 21 can only be told a proxy for the whole box, so the add-on sets it just before playback and puts your own settings back the next time the add-on starts. Turn this off to always play direct."
+msgstr "Alcune sorgenti rifiutano questa rete per i file multimediali. Per quelle il servizio risponde con l'indirizzo della sorgente e un proxy che riesce a raggiungerlo. Kodi 21 accetta un proxy solo per l'intero dispositivo, quindi l'add-on lo imposta subito prima della riproduzione e rimette le tue impostazioni al successivo avvio dell'add-on. Disattivalo per riprodurre sempre in diretto."

@@ -55,6 +55,12 @@ ROUTER_MODES = ("auto", "off")
 # certificate then fails loudly), "off" never verifies.
 TLS_VERIFY_MODES = ("auto", "strict", "off")
 
+# How a proxied lane reaches the player. "client" names the route (host, port, type) on the source's
+# own address and the player uses it as its proxy: the stream never passes through this service.
+# "service" hands back an address of this service instead, which fetches the media itself — the
+# fallback for a client that cannot set a proxy.
+MEDIA_PROXY_MODES = ("client", "service")
+
 # Public, keyless lists the discovery cycle reads. They are the sources of the pool, not secrets:
 # no account, no token, one GET each per cycle. An operator can replace them wholesale.
 DEFAULT_PROXY_LISTS = (
@@ -65,6 +71,15 @@ DEFAULT_PROXY_LISTS = (
     "https://www.proxy-list.download/api/v1/get?type=http&country=US",
     "https://proxylist.geonode.com/api/proxy-list?limit=100&page=1&sort_by=lastChecked"
     "&sort_type=desc&protocols=http&country=US",
+    # Checked live from our exit before they joined the defaults: the first answered with a full
+    # plain list, the other two with JSON rows carrying an exit country per proxy.
+    "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt",
+    "https://proxylist.geonode.com/api/proxy-list?limit=100&page=1&sort_by=lastChecked"
+    "&sort_type=desc&protocols=http&country=CA",
+    "https://proxylist.geonode.com/api/proxy-list?limit=100&page=1&sort_by=lastChecked"
+    "&sort_type=desc&protocols=http&country=BR",
+    "https://proxylist.geonode.com/api/proxy-list?limit=100&page=1&sort_by=lastChecked"
+    "&sort_type=desc&protocols=http&country=IN",
 )
 
 # Addresses carry commas of their own (query strings), so the list is separated by semicolons.
@@ -232,6 +247,15 @@ def _router_mode(raw: str) -> str:
     return value
 
 
+def _media_proxy_mode(raw: str) -> str:
+    value = raw.strip().lower()
+    if value not in MEDIA_PROXY_MODES:
+        raise ConfigError(
+            f"KRSTREAM_MEDIA_PROXY_MODE must be one of {', '.join(MEDIA_PROXY_MODES)}"
+        )
+    return value
+
+
 def _tls_verify_mode(raw: str) -> str:
     value = raw.strip().lower()
     if value not in TLS_VERIFY_MODES:
@@ -257,6 +281,7 @@ class Settings:
     source_host_ttl_minutes: int = 6 * 60
     media_proxy_url: str | None = None
     media_proxy_sources: tuple[str, ...] = ()
+    media_proxy_mode: str = "client"
     media_router: str = "auto"
     media_tls_verify: str = "auto"
     proxy_discovery_minutes: int = 60
@@ -315,6 +340,9 @@ class Settings:
             ),
             media_proxy_sources=_proxy_sources(
                 _optional_text(source, "KRSTREAM_MEDIA_PROXY_SOURCES"), adapters
+            ),
+            media_proxy_mode=_media_proxy_mode(
+                _text(source, "KRSTREAM_MEDIA_PROXY_MODE", "client")
             ),
             media_router=_router_mode(_text(source, "KRSTREAM_MEDIA_ROUTER", "auto")),
             media_tls_verify=_tls_verify_mode(_text(source, "KRSTREAM_MEDIA_TLS_VERIFY", "auto")),

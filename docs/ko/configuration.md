@@ -32,7 +32,8 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_BREAKER_RESET_SECONDS` | `60` | 브레이커의 첫 대기 시간. 다시 열릴 때마다 두 배, 최대 15분. |
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+저장소 URL)` | 모든 소스에 보내는 정직한 User-Agent. 클라이언트를 숨기지 않습니다. |
 | `KRSTREAM_MEDIA_PROXY_URL` | *(비어 있음)* | 아래에 지정한 레인의 미디어 트래픽용 프록시. `http(s)` 프록시 주소이며 운영자가 정하고 커밋하지 않습니다. 비어 있으면 모든 요청이 바로 나갑니다. |
-| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(비어 있음)* | 그 프록시를 쓸, 활성화된 레인들. 직행 스트림만 해당하며 DRM은 클라이언트 쪽에 남습니다. `all`은 활성화된 모든 레인을 뜻합니다. |
+| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(비어 있음)* | 프록시 경로를 받을 수 있는, 활성화된 레인들. 직행 스트림만 해당하며 DRM은 클라이언트 쪽에 남습니다. `all`은 활성화된 모든 레인을 뜻합니다. |
+| `KRSTREAM_MEDIA_PROXY_MODE` | `client` | 경로가 플레이어에 도착하는 방식. `client`는 소스 자신의 주소와 플레이어가 써야 할 프록시를 함께 주고(스트림은 서비스를 거치지 않습니다), `service`는 서비스의 주소를 대신 줍니다. |
 | `KRSTREAM_MEDIA_ROUTER` | `auto` | 위에 레인을 적었을 때, `auto`는 경로 사다리와 발견된 프록시 풀을 켭니다. `off`는 모든 요청을 직행으로 두되, 위의 고정 프록시가 있으면 그것은 계속 씁니다. [미디어 라우팅과 프록시 풀](proxy-routing.md) 참고. |
 | `KRSTREAM_PROXY_DISCOVERY_INTERVAL_MINUTES` | `60` | 공개 목록을 읽고 후보를 확인하는 발견 주기의 간격. `15` 미만은 거부됩니다. |
 | `KRSTREAM_PROXY_LIST_URLS` | 공개 목록 다섯 개 | 후보를 가져올 주소. 세미콜론으로 구분하며 **https만** 허용합니다. |
@@ -107,10 +108,15 @@ dotoritv 소스의 목록과 미디어는 서로 다른 곳에서 응답하며, 
 - `KRSTREAM_MEDIA_PROXY_URL` — 프록시 주소(`http(s)`), 서버에 두고 커밋하지 않습니다;
 - `KRSTREAM_MEDIA_PROXY_SOURCES` — 그 프록시를 쓰는, 활성화된 레인들.
 
-그리면 `POST /v1/resolve`는 원본 주소 대신 서비스 자신의 주소를 플레이어에게 주고, 요청은 정직한
-유저 에이전트와 소스 자기 플레이어가 보내는 헤더를 싣고 프록시 너머로 나가며, 재생 목록은 다음 요청이
-다시 여기로 오도록 다시 쓰입니다. 플레이어가 토큰을 다시 가져와야 하므로, 페이는 `headers`에 그것을
-그냥 넣습니다 — 애드온이 모든 호출에 이미 제시하는 바로 그 토큰이라, 애드온에 새 설정은 필요 없습니다.
+그리면 `POST /v1/resolve`는 소스 자신의 주소와 그 옆에 경로를 적은 `proxy` 객체를 함께 답하고,
+플레이어가 그 프록시를 통해 스트림을 직접 가져옵니다. 미디어는 서비스를 거치지 않고, 페이에 별도
+자격 증명도 실리지 않습니다. 서비스는 결과를 볼 수 없으므로 애드온이 `POST /v1/proxy_outcome`으로
+보고하며, 그것이 통한 경로를 그 호스트의 고정 경로로 만듭니다.
+
+`KRSTREAM_MEDIA_PROXY_MODE=service`는 그 방식을 바꿉니다. 플레이어는 서비스의 주소를 받고, 요청은
+정직한 유저 에이전트와 소스 자기 플레이어가 보내는 헤더를 싣고 프록시 너머로 나가며, 재생 목록은
+다음 요청이 다시 여기로 오도록 다시 쓰입니다. 그 길은 토큰이 필요하므로 페이가 `headers`에 그것을
+넣습니다 — 애드온이 모든 호출에 이미 제시하는 바로 그 토큰입니다.
 
 고정 프록시 하나는 단일 장애점입니다. 그래서 서비스는 자체 풀도 운영할 수 있습니다:
 `KRSTREAM_MEDIA_ROUTER=auto`와 `KRSTREAM_MEDIA_PROXY_SOURCES`에 적은 레인으로, 모든 미디어 요청이
@@ -137,21 +143,22 @@ TTL(기본 하루)만큼 블랙리스트에 오르며, 증거가 죽었다고 �
 
 ## 애드온 설정
 
-`settings.xml`에는 의미 있는 설정 하나와 캐시 관련 항목만 있어 잘못 설정할 것이 거의 없습니다.
+`settings.xml`에는 백엔드 주소, 토큰, 재생·캐시 관련 항목만 있어 잘못 설정할 것이 거의 없습니다.
 
 | 설정 id | 기본값 | 설명 |
 | --- | --- | --- |
 | `backend_url` | 비어 있음 | 백엔드의 `http://<host>:<port>`. 필수. 설정하기 전에는 주소를 추측하지 않고 "설정되지 않음"을 알립니다. |
 | `api_token` | 비어 있음 | `KRSTREAM_API_TOKEN`과 같은 값. 화면에서는 가려집니다. |
 | `cache_ttl` | `300` | 메뉴 목록을 백엔드에 다시 묻기 전까지 재사용하는 초. |
+| `use_proxy` | `true` | 이 스트림에 대해 `/v1/resolve`가 알려 준 경로를 따릅니다. 재생하는 동안 Kodi의 전역 HTTP 프록시 설정을 빌리고, 다음 시작 때 박스 원래 값으로 되돌립니다. 끄면 항상 직접 재생합니다. |
 | `page_size` | `50` | "마지막 방문 이후 새 항목"과 다른 목록의 페이지당 개수. |
 | `language` | `auto` | 애드온 자신의 메뉴·라벨·알림에 쓰는 언어. `auto`는 Kodi 인터페이스 언어를 따르고, 그 언어가 동봉된 세 언어에 없으면 영어로 돌아갑니다. `en`, `ko`, `it`은 고정합니다. 설정 화면 자체는 Kodi 언어를 따릅니다. |
 | `self_update` | `true` | 시작할 때 공개 저장소를 확인해 애드온 자체의 새 릴리스를 설치합니다. |
 
 이 파일은 Kodi 21이 읽는 모양입니다. `<section>` 하나, 그 안의 카테고리들, 설정마다 `<default>` 요소가
 있습니다. Kodi는 읽지 못한 설정을 화면에 아무 말 없이 버리므로, `addon/tests/test_settings_xml.py`가 이
-파일을 그 규칙으로 검사하고, 문제 해결 페이지에 증상(디버그 로그의
-`requested setting (backend_url) was not found`)을 적어 두었습니다.
+파일을 그 규칙으로 검사하고, 문제 해결 페이지에 증상을 적어 두었습니다(디버그 로그에서
+`requested setting (backend_url) was not found`).
 
 애드온이 Kodi 박스에 저장하는 상태는 하나뿐입니다. 새 항목 피드를 마지막으로 본 시각입니다. 나머지는
 모두 백엔드에 요청합니다.
@@ -169,7 +176,8 @@ TTL(기본 하루)만큼 블랙리스트에 오르며, 증거가 죽었다고 �
 | `GET` | `/v1/new?since=<iso>&source=` | 새 항목 피드: 소스가 `since` 이후에 공개한 항목, 최신순. |
 | `GET` | `/v1/search?q=` | 제목 검색. 한국어 입력 허용. |
 | `GET` | `/v1/media/<host>/<path>` | 프록시 뒤에 둔 레인의 미디어 주소 하나: 요청은 그길로 나가고, 재생 목록은 다시 쓰여 돌아옵니다. GET과 HEAD, 스트리밍, 바이트 범위 통과. |
-| `POST` | `/v1/resolve` | `{source, id}` → `{url, headers{}, expires_at, is_direct, drm, subtitles[]}`. |
+| `POST` | `/v1/resolve` | `{source, id}` → `{url, headers{}, expires_at, is_direct, drm, subtitles[], proxy, via}`. `proxy`는 플레이어가 써야 할 경로이며 없으면 `null`입니다. |
+| `POST` | `/v1/proxy_outcome` | `{host, proxy, ok, source?, reason?}` — 받은 경로에 대한 플레이어의 판정. `{recorded, host, proxy, reason}`을 돌려주며, 서비스가 적어 준 적 없는 주소는 기록되지 않습니다. |
 | `GET` | `/v1/stats` | 어댑터별 개수, 데이터베이스 크기, 마지막 폴링 소요 시간. |
 
 `/v1/resolve`만 요청 시점에 소스와 통신합니다. 지금 동작하는 URL과 몇 분간 신뢰할 수 있는

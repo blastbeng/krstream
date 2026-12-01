@@ -15,8 +15,23 @@ e cancellare da solo.
 
 ## Cosa fa il router
 
-Ogni richiesta media del player viene presa dal servizio (`/v1/media/...`), e il servizio prova le
-rotte in quest'ordine, fermandosi alla prima risposta:
+Il servizio non trasporta i media. `POST /v1/resolve` risponde con l'indirizzo **della sorgente**
+stessa più la rotta che lo raggiunge, e il player scarica il flusso da sé attraverso quel proxy: una
+riproduzione costa al servizio una piccola richiesta, non una serie di segmenti. La rotta si sceglie
+con la stessa scala in entrambi i casi:
+
+1. la rotta che ha funzionato per ultima su quell'host (sticky), così una sessione legata a un solo
+   indirizzo d'uscita lo mantiene;
+2. il proxy dell'operatore, quando è impostato — una decisione esplicita viene prima;
+3. il pool, ordinato per ciò che il servizio già sa.
+
+Quando invece è il servizio a trasportare la risposta (`KRSTREAM_MEDIA_PROXY_MODE=service`, oppure un
+host per cui non c'è nessuna rotta da indicare), la scala qui sotto viene percorsa dentro la
+richiesta e il player riceve un indirizzo del servizio (`/v1/media/...`). Le due strade condividono il
+pool e la sua memoria: cambia solo chi scarica.
+
+La scala lato servizio, usata per scegliere la rotta e per quel fallback, prova le rotte in
+quest'ordine, fermandosi alla prima risposta:
 
 1. **Diretto.** Il più economico, nessuna terza parte. Dopo che un host ha rifiutato una richiesta
    diretta, il diretto viene saltato per quell'host per 15 minuti, così una corsia irraggiungibile
@@ -72,8 +87,38 @@ macchina restano l'`User-Agent` onesto e le intestazioni che la sorgente si aspe
 
 Il router copre **solo i flussi diretti, non DRM**, e solo per le corsie nominate in
 `KRSTREAM_MEDIA_PROXY_SOURCES`. Il DRM (Widevine) non viene mai proxato: manifest e URL di licenza
-vanno al player e il resto lo fa il player. L'add-on non ha bisogno di alcuna impostazione: riceve
-l'indirizzo del servizio, esattamente come prima.
+vanno al player e il resto lo fa il player.
+
+## Come la rotta arriva al player
+
+`POST /v1/resolve` risponde con l'indirizzo della sorgente in `url` e, per una corsia proxata, un
+oggetto `proxy` accanto:
+
+```json
+{
+  "url": "https://media.example.invalid/A/20261130/TITLE_91.mp4/playlist.m3u8",
+  "headers": {"Referer": "https://source.example.invalid/view/PLAY.php"},
+  "proxy": {"host": "203.0.113.7", "port": 8080, "type": "http"},
+  "via": "proxy:sticky"
+}
+```
+
+`proxy` è una rotta, mai una riscrittura di `url`, e `via` dice quale (`direct`, `proxy:sticky`,
+`proxy:static`, `proxy:pool`, oppure `service` per il fallback). L'add-on imposta allora il proxy HTTP
+**globale** di Kodi su quell'host e quella porta per il clic — Kodi 21 non ha un proxy per singolo
+flusso, quindi è l'unico posto dove nominarlo — e rimette le impostazioni del dispositivo al
+successivo avvio dell'add-on. Il flusso non passa mai da krstream.
+
+Poiché i media non tornano qui, il servizio non può vedere se una rotta ha funzionato: lo dice
+l'add-on, con `POST /v1/proxy_outcome` e `{host, proxy, ok, source?, reason?}`, che alimenta la stessa
+memoria del pool. Una rotta riferita come funzionante diventa sticky per quell'host; una riferita come
+fallita pesa contro di essa e può essere bannata per quell'host. Un indirizzo che il servizio non ha
+mai indicato viene risposto come `recorded: false`, non aggiunto sulla parola di un client.
+
+Il fallback `service` funziona esattamente come prima: il player chiede l'indirizzo del servizio, il
+servizio percorre la scala, rimette le intestazioni della sorgente sulla richiesta, lascia passare
+intatti i range di byte e riscrive la playlist perché la richiesta successiva torni qui. Si
+autentica con lo stesso token di casa, che arriva in `headers` come `Authorization: Bearer <token>`.
 
 ## Quali proxy sono utilizzabili
 
@@ -94,8 +139,9 @@ sulla LAN.
 
 ## Da dove arriva il pool
 
-Cinque endpoint pubblici e senza chiave sono i default. Ognuno è una `GET` per ciclo di scoperta;
-nessuno richiede un account, un token o un cookie, e nulla del telespettatore viene inviato.
+Nove endpoint pubblici e senza chiave sono i default, e ognuno ha risposto dalla nostra rete il giorno
+in cui è entrato. Ognuno è una `GET` per ciclo di scoperta; nessuno richiede un account, un token o un
+cookie, e nulla del telespettatore viene inviato.
 
 | Lista | Forma | Cosa aggiunge |
 | --- | --- | --- |
@@ -103,7 +149,11 @@ nessuno richiede un account, un token o un cookie, e nulla del telespettatore vi
 | `raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt` | un `http://ip:port` per riga | volume, nessuna geografia |
 | `api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=5000&country=us&ssl=yes&anonymity=elite` | `ip:port` per riga, solo USA | piccolo, già regionale |
 | `www.proxy-list.download/api/v1/get?type=http&country=US` | `ip:port` per riga, solo USA | piccolo, già regionale |
-| `proxylist.geonode.com/api/proxy-list?limit=100&...&country=US` | righe JSON con `ip`, `port`, `country`, `protocols` | l'unico default che dice dove si trova un proxy prima di interrogarlo |
+| `proxylist.geonode.com/api/proxy-list?limit=100&...&country=US` | righe JSON con `ip`, `port`, `country`, `protocols` | geografia, prima di interrogare un proxy |
+| `raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt` | un `ip:port` per riga | volume, nessuna geografia |
+| `proxylist.geonode.com/api/proxy-list?limit=100&...&country=CA` | righe JSON, solo `CA` | uscite in regione che risponde |
+| `proxylist.geonode.com/api/proxy-list?limit=100&...&country=BR` | righe JSON, solo `BR` | uscite in regione che risponde |
+| `proxylist.geonode.com/api/proxy-list?limit=100&...&country=IN` | righe JSON, solo `IN` | uscite in regione che risponde |
 
 Il ciclo gira ogni `KRSTREAM_PROXY_DISCOVERY_INTERVAL_MINUTES` (default 60, minimo 15), con jitter, e
 una volta 45 secondi dopo l'avvio. Ammette ciò che è nuovo, verifica un lotto di candidati e fa pulizia.

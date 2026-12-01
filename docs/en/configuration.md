@@ -33,7 +33,8 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_BREAKER_RESET_SECONDS` | `60` | First cool-down of the breaker; it doubles on each reopening, capped at 15 minutes. |
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+repository URL)` | Honest User-Agent sent to every source. Do not disguise the client. |
 | `KRSTREAM_MEDIA_PROXY_URL` | *(empty)* | Proxy for media traffic, for the lanes named below. An `http(s)` proxy address, set by the operator, never committed. Empty means every request goes direct. |
-| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(empty)* | Which enabled lanes have their media fetched through that proxy. Direct streams only: DRM stays client-side. `all` covers every enabled lane. |
+| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(empty)* | Which enabled lanes may be given a proxy route. Direct streams only: DRM stays client-side. `all` covers every enabled lane. |
+| `KRSTREAM_MEDIA_PROXY_MODE` | `client` | How a named route reaches the player: `client` answers with the source's own address plus the proxy the player must use (the stream never passes through the service), `service` hands back an address of this service instead. |
 | `KRSTREAM_MEDIA_ROUTER` | `auto` | With a lane named above, `auto` adds the route ladder and the discovered proxy pool; `off` keeps every request direct (the static proxy above is still used when set). See [Media routing and the proxy pool](proxy-routing.md). |
 | `KRSTREAM_PROXY_DISCOVERY_INTERVAL_MINUTES` | `60` | Cadence of the discovery cycle that reads the public lists and checks candidates. Below `15` is refused. |
 | `KRSTREAM_PROXY_LIST_URLS` | five public lists | Where candidates come from, semicolon-separated, **https only**. |
@@ -118,11 +119,16 @@ and only media traffic goes through it:
 - `KRSTREAM_MEDIA_PROXY_URL` — the proxy, an `http(s)` address, on the host, never committed;
 - `KRSTREAM_MEDIA_PROXY_SOURCES` — the enabled lanes whose media it carries.
 
-Then `POST /v1/resolve` hands the player the service's own address instead of the source's, the fetch
-leaves through the proxy with the honest user agent and the headers the source's own player sends, and a
-playlist comes back rewritten so the player's next request comes back here too. The player needs the
-token to come back, so the payload simply includes it in `headers` — it is the same token the add-on
-already presents on every call, so the add-on needs no new setting.
+Then `POST /v1/resolve` answers with the source's own address plus a `proxy` object naming the route,
+and the player fetches the stream itself through it: the media never passes through this service, and
+the payload carries no extra credential. Because the service cannot see the result, the add-on reports
+it back with `POST /v1/proxy_outcome`, which is how a working route becomes sticky for that host.
+
+`KRSTREAM_MEDIA_PROXY_MODE=service` changes that: the player gets an address of this service instead,
+the fetch leaves through the proxy with the honest user agent and the headers the source's own player
+sends, and a playlist comes back rewritten so the player's next request comes back here too. That path
+needs the token, so the payload includes it in `headers` — the same token the add-on already presents
+on every call.
 
 A single fixed proxy is a single point of failure, so the service can also run its own pool: with
 `KRSTREAM_MEDIA_ROUTER=auto` and a lane named in `KRSTREAM_MEDIA_PROXY_SOURCES`, every media request
@@ -151,14 +157,15 @@ reported as a refusal, so a broken play never quietly becomes a stored copy.
 
 ## Add-on settings
 
-`settings.xml` carries exactly one meaningful setting plus cache controls, so there is nothing to
-misconfigure:
+`settings.xml` carries the backend address, the token, and the playback and cache controls — nothing
+else, so there is little to misconfigure:
 
 | Setting id | Default | Purpose |
 | --- | --- | --- |
 | `backend_url` | empty | `http://<host>:<port>` of your backend. Required: until it is set, the add-on says it is not configured instead of guessing an address. |
 | `api_token` | empty | The same value as `KRSTREAM_API_TOKEN`. Masked on screen. |
 | `cache_ttl` | `300` | Seconds a menu list is reused before asking the backend again. |
+| `use_proxy` | `true` | Honour the route `/v1/resolve` names for this stream: borrow Kodi's global HTTP proxy settings while it plays, and hand them back to the box's own values at the next start. Off means playback always goes direct. |
 | `page_size` | `50` | Items per page in "New since last visit" and in the other lists. |
 | `language` | `auto` | Language for the add-on's own menus, labels and notifications: `auto` follows the Kodi interface language and falls back to English when that language is not one of the three shipped; `en`, `ko`, `it` pin it. The settings screen itself follows Kodi's language. |
 | `self_update` | `true` | Check the published repository at launch and install a newer release of the add-on itself. |
@@ -183,7 +190,8 @@ All responses are JSON. Every request needs the token.
 | `GET` | `/v1/series/{id}/episodes` | Episodes of one series, newest first. |
 | `GET` | `/v1/new?since=<iso>&source=` | The novelty feed: items the source published after `since`, newest first. |
 | `GET` | `/v1/search?q=` | Text search over titles, Korean input accepted. |
-| `POST` | `/v1/resolve` | `{source, id}` → `{url, headers{}, expires_at, is_direct, drm, subtitles[]}`. |
+| `POST` | `/v1/resolve` | `{source, id}` → `{url, headers{}, expires_at, is_direct, drm, subtitles[], proxy, via}`. `proxy` names the route the player should use, or is `null`. |
+| `POST` | `/v1/proxy_outcome` | `{host, proxy, ok, source?, reason?}` — the player's verdict on a route it was handed. Returns `{recorded, host, proxy, reason}`; an address the service never named is not recorded. |
 | `GET` | `/v1/media/<host>/<path>` | One media address of a lane the operator put behind the proxy: the request leaves through it, a playlist comes back rewritten. GET and HEAD, streaming, byte ranges passed through. |
 | `GET` | `/v1/stats` | Counts per adapter, database size, last poll durations. |
 

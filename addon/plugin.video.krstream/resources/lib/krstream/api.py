@@ -190,3 +190,20 @@ class Client:
             "/v1/resolve",
             payload={"source": source, "id": item_id},
         )
+
+    def proxy_outcome(
+        self,
+        host: str,
+        proxy: str,
+        *,
+        ok: bool,
+        source: str | None = None,
+        reason: str | None = None,
+    ) -> dict:
+        """Tell the service how a handed-off route behaved: the only witness it has."""
+        payload: dict[str, Any] = {"host": host, "proxy": proxy, "ok": ok}
+        if source:
+            payload["source"] = source
+        if reason:
+            payload["reason"] = reason
+        return self._request("POST", "/v1/proxy_outcome", payload=payload)
