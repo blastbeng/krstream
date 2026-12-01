@@ -13,7 +13,7 @@ Users are responsible for the rights to the content they access.
 | Adapter | Provides | Playback | State |
 | --- | --- | --- | --- |
 | `primary` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Resolver implemented; the stream host refuses our network (see below) | Live from step 4: poll, store, novelty feed, resolve |
-| `primary_b` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, day-granular stamps from the source's own titles. | Direct, through the media proxy: the platform's CDN refuses our exit and answers the pool's regions | Live from step 9: poll, store, novelty feed, search, resolve |
+| `primary_b` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, day-granular stamps from the source's own titles. | Reported blocked: the platform's pull CDN refuses our exit and every media-proxy exit we can reach (see the spike report) | Live from step 9: poll, store, novelty feed, search, resolve |
 | `viki_api` | Browse, search, new releases via the public API | Not ours: playback stays in the reference add-on on the box | Live from step 8 |
 | `secondary` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours: an episode page carries no media URL (`resolve` answers 501) | Live from step 10 |
 | `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked stub shipped at step 11 |
@@ -59,10 +59,12 @@ secondary: it answers a running service end to end, browser-free, from one anony
 - dates are the source's own absolute days (the grid carries a badge, not a date), read as midnight
   UTC; a bounded number of program-page lookups per poll stamps the cards on the lane the source
   itself marks as new, and a row the lookup did not reach stays undated;
-- playback is direct: the platform's media CDN refuses this network the same way the first primary
-  source's does, so the operator names this lane in `KRSTREAM_MEDIA_PROXY_SOURCES` and the fetch
-  leaves through a route in an answered region; the media address itself carries no token and no
-  expiry, so nothing is kept alive.
+- playback is reported blocked, with the measurements in the spike report: the platform's pull CDN
+  refuses this network, the media router's pool exits are refused in the regions its hints favour,
+  and a Korean exit on a hosting network is refused too, so no route we can reach carries the
+  stream. The lane's `KRSTREAM_MEDIA_PROXY_SOURCES` entry stays, so a route the edge accepts is used
+  the moment one exists; the media address itself carries no token and no expiry, so nothing is
+  kept alive.
 
 Nothing here reads a committed file at runtime: the captures under `fixtures/primary_b/` exist so the
 tests can feed the parsers offline, and a parser that no longer recognises a response says so loudly.

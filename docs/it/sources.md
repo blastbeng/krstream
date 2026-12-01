@@ -13,7 +13,7 @@ Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 | Adapter | Offre | Riproduzione | Stato |
 | --- | --- | --- | --- |
 | `primary` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, caricamenti dello stesso giorno | Resolver implementato; l'host dello stream rifiuta la nostra rete (vedi sotto) | Live dal passo 4: polling, storage, feed novità, resolve |
-| `primary_b` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, date al giorno dalle titolazioni della sorgente stessa. | Diretta, attraverso il proxy media: il CDN della piattaforma rifiuta la nostra uscita e risponde alle regioni del pool | Live dal passo 9: polling, storage, feed novità, ricerca, resolve |
+| `primary_b` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, date al giorno dalle titolazioni della sorgente stessa. | Riportata come bloccata: il CDN pull della piattaforma rifiuta la nostra uscita e ogni uscita del proxy media raggiungibile (vedi il rapporto di spike) | Live dal passo 9: polling, storage, feed novità, ricerca, resolve |
 | `viki_api` | Browse, ricerca, novità tramite l'API pubblica | Non nostra: la riproduzione resta nell'add-on di riferimento sul box | Live dal passo 8 |
 | `secondary` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Non nostra: una pagina episodio non porta un URL media (`resolve` risponde 501) | Live dal passo 10 |
 | `kiwidisk` | Nulla per ora: interfaccia più stub disabilitato che legge solo credenziali da env | — | Stub parcheggiato consegnato al passo 11 |
@@ -64,10 +64,12 @@ browser, da un unico client anonimo.
   come mezzanotte UTC; un numero limitato di consultazioni della pagina programma per polling
   timbra le card sulla corsia che la sorgente stessa segna come nuova, e una riga che la
   consultazione non ha raggiunto resta senza data;
-- la riproduzione è diretta: il CDN media della piattaforma rifiuta questa rete allo stesso modo in
-  cui fa quella della prima sorgente primaria, quindi l'operatore nomina questa corsia in
-  `KRSTREAM_MEDIA_PROXY_SOURCES` e la richiesta esce da una rotta in una regione che risponde;
-  l'indirizzo media in sé non porta token e non ha scadenza, quindi nulla va tenuto in vita.
+- la riproduzione è riportata come bloccata, con le misure nel rapporto di spike: il CDN pull della
+  piattaforma rifiuta questa rete, le uscite del pool del router media sono rifiutate nelle regioni
+  dei suoi hint, e un'uscita coreana su rete di hosting è rifiutata anch'essa, quindi nessuna rotta
+  raggiungibile porta lo stream. La voce `KRSTREAM_MEDIA_PROXY_SOURCES` della corsia resta, così una
+  rotta che l'edge accetta viene usata appena esiste; l'indirizzo media in sé non porta token e non
+  ha scadenza, quindi nulla va tenuto in vita.
 
 Niente qui legge a runtime un file committato: le catture sotto `fixtures/primary_b/` esistono perché
 i test possano alimentare i parser offline, e un parser che non riconosce più una risposta lo dice

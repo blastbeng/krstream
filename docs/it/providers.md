@@ -20,9 +20,14 @@ la fetta di ricerca attorno ad esso.
 
 **Promossa e implementata (quella di questa sessione):** la seconda sorgente primaria stessa, come
 pianificato. Il suo adapter (`primary_b`) legge in live corsie di navigazione, pagine programma,
-embed del player e ricerca su HTTP semplice, risolve l'indirizzo media dalla pagina embed al click, e
-riproduce diretto attraverso il proxy media perché il CDN pull della piattaforma rifiuta la nostra
-uscita — lo stesso meccanismo che usa la prima sorgente primaria. Fixture ripulite committate:
+embed del player e ricerca su HTTP semplice, e risolve l'indirizzo media dalla pagina embed al click.
+La riproduzione è **bloccata** su questa rete ed è riportata come tale: il CDN pull della piattaforma
+rifiuta la nostra uscita, le uscite del pool del proxy media sono rifiutate nelle regioni dei suoi
+hint, un'uscita coreana su rete di hosting è rifiutata anch'essa (il rifiuto nomina il paese, KR), e
+tre allestimenti di intestazioni non cambiano nulla. L'opzione scelta è scritta nella sezione (b) del
+rapporto di spike: la corsia resta abilitata per navigazione, ricerca e feed delle novità,
+`/v1/resolve` continua a coniare l'indirizzo al click, e la correzione è del passo del router media.
+Fixture ripulite committate:
 [`fixtures/primary_b/2026-12-01/`](https://github.com/blastbeng/krstream/tree/main/fixtures/primary_b/2026-12-01).
 
 Candidati controllati in questa sessione:

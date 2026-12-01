@@ -27,7 +27,7 @@ the repository carries only placeholders.
 | 1 | `GET <front>/all/program_list.php` (the source's own browse route; its front redirects here) | 200, server-rendered: cards linking `program_view.php?id=<n>`, posters on the platform's backend host, recent cards carrying the source's own *new* badge; the grid itself carries no date |
 | 2 | `GET <front>/all/program_view.php?id=<n>` | 200, server-rendered: Korean title and synopsis, the episode list as list items linking with `epi_id=<n>`, each entry's title stamped by the source with an absolute date (`YYYY-MM-DD`), and one `iframe` — the embed of the platform's player |
 | 3 | `GET https://<backend-host>/stream/getPlayer/<id>` (the iframe's own address) | 200, and **this page prints the media address in its body** (`var hls_url = "https://<cdn>/<yyyymmdd>/<sha>.mp4"`; some entries answer `.m3u8` instead) |
-| 4 | `GET <media address>` direct from our exit | **403** — the pull CDN refuses our network's address (`cdn-requestcountrycode: IT` on the denial), while it answers the regions the proxy pool keeps exits in |
+| 4 | `GET <media address>` direct from our exit | **403** — the pull CDN refuses our network's address, and the denial names the request's country (`cdn-requestcountrycode: IT`); the media proxy was tested against the same edge and it refuses those exits too — see (b) |
 
 Step 3 is the resolver. It is a plain server render, not an XHR: the address arrives in the HTML of
 the embed page, so the whole chain is two `GET`s on pages plus one on the media, no browser, no
@@ -54,11 +54,32 @@ was made without a cookie jar and every hop answered in full.
 ## (b) Is a source directly playable from a plain HTTP client / ffmpeg?
 
 Resolution is — no browser is needed for any hop, which is the part a browser would have been
-needed for on other lanes. Playback from our own address is not: the media edge refuses our exit
-with 403, exactly the failure mode the media proxy exists for. The same edge answers the pool's
-regions, so on this network the lane plays through the media proxy — the operator names it in
-`KRSTREAM_MEDIA_PROXY_SOURCES` and the fetch leaves through a route in an answered region; verified
-live for the lane before the adapter was called done.
+needed for on other lanes. Playback is not, from this network: the media edge refuses every exit
+we can reach, and the measurements are recorded in full because they correct an earlier reading of
+this report.
+
+| Route | Result |
+| --- | --- |
+| our own exit (IT) | 403, the denial naming the request's country |
+| the media proxy pool — the 116 exits it holds in the regions its hints favour (US, BR, IN) | 100 unreachable, 16 refused with 403 |
+| three Korean exits from a public list | unreachable |
+| a fourth Korean exit, a hosting-network address | **403, and the denial names KR** |
+
+The last row is the one that settles the reading: the edge refuses even an exit inside the
+platform's own country when that exit sits in a hosting network, so the restriction is not
+geography alone. Three further stagings were tested and none carries the stream — a browser user
+agent, the player page as `Referer` with the site as `Origin`, and full browser headers on a range
+request. The pool's country hints were written for the first primary source's edge and say nothing
+about this one.
+
+Verdict, per the playback rule: the lane is reported **blocked** on playback, and this is the option
+chosen. `primary_b` stays enabled for browse, search and the novelty feed — it answers the same-day
+question anonymously and does so daily — while `/v1/resolve` keeps minting the click-time address
+it found, so the day a route the edge accepts exists (an operator-supplied residential exit in the
+platform's region, or a change on the edge) the lane plays without touching the adapter. The lane's
+`KRSTREAM_MEDIA_PROXY_SOURCES` entry stays too, so a route that answers is used the moment one
+exists; nothing is proxied silently. What this lane proves today is listing and resolution, not
+playback: the research log says so, and the media router step owns the fix.
 
 ## (c) Session-bound tokens / expiry
 
@@ -85,8 +106,10 @@ per-request id on the CDN's 403 is CDN bookkeeping, not a token.
 
 ## Decision points this closes
 
-1. **Playback lane:** direct, through the media proxy, like the first primary source's. The refusal
-   is the edge's network policy, not a session problem; the backend holds no session for this lane.
+1. **Playback lane:** direct is refused and the media proxy's exits are refused as well, hosting
+   networks in the platform's own country included. The refusal is the edge's network policy, not a
+   session problem — the backend holds no session for this lane — and it is reported as blocked, per
+   the playback rule, with the option chosen in (b).
 2. **No new account, ever, for this lane**: anonymous works end to end.
 3. **Nothing is baked:** the media address is read from the embed page at click time; the fixtures
    exist so the parsers can be tested offline, and the service never reads them.
@@ -95,5 +118,6 @@ per-request id on the CDN's 403 is CDN bookkeeping, not a token.
 
 Fixtures and this report are committed with the adapter they justify
 (`backend/krstream/adapters/primary_b.py`, tests in `backend/tests/test_primary_b_adapter.py`):
-parsers exercised on the committed fixtures only, the live chain re-run on 2026-12-01, and the
-playback path verified through the media proxy on the network the service runs on.
+parsers exercised on the committed fixtures only, the live chain re-run on 2026-12-01 — browse,
+program page, embed page and a click-time media address for the day's episode — and playback
+measured against every route this network can reach, with the outcome and the option chosen in (b).

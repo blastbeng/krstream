@@ -24,10 +24,11 @@ inquadrata è scritto da qualche parte.
   il base URL è configurazione a runtime (`KRSTREAM_PRIMARY_B_BASE_URL`) e l'host di backend della
   piattaforma si impara dalle pagine stesse. La sorgente risponde a un client anonimo: nessun
   account, nessun cookie, nessuna chiave.
-- Un percorso di riproduzione provato dalla nostra rete attraverso il media router: il CDN della
-  piattaforma rifiuta la nostra uscita e risponde alle regioni del pool, quindi i flussi diretti di
-  questa corsia viaggiano sul pool esattamente come quelli della prima primaria. Il resolver risponde
-  al click; nulla è cotto alla build.
+- La riproduzione è **riportata come bloccata** su questa rete, con le misure e l'opzione scelta nel
+  rapporto di spike: il CDN pull della piattaforma rifiuta la nostra uscita e anche le uscite del pool
+  del router media, compresa un'uscita coreana su rete di hosting, quindi nessuna rotta raggiungibile
+  porta lo stream. La corsia resta abilitata per navigazione, ricerca e feed delle novità, e il
+  resolver continua a rispondere al click — nulla è cotto alla build.
 - Timbri a granularità di giorno: la sorgente scrive date complete nei titoli e l'adapter le legge
   come mezzanotte UTC — il feed novità le tratta con questa onestà.
 - Fixture sanificate committate (`fixtures/primary_b/2026-12-01/`) e tredici test di parser che

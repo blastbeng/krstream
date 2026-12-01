@@ -18,9 +18,13 @@ got its spike and its adapter. The full chain, the three spike answers and the f
 
 **Promoted and implemented (the one this session):** the second primary source itself, as planned.
 Its adapter (`primary_b`) reads browse lanes, program pages, the player embed and search live over
-plain HTTP, resolves the media address from the embed page at click time, and plays direct through
-the media proxy because the platform's pull CDN refuses our exit — the same mechanism the first
-primary source uses. Committed sanitized fixtures:
+plain HTTP, and resolves the media address from the embed page at click time. Playback is **blocked**
+on this network and reported as such: the platform's pull CDN refuses our exit, the media proxy's
+pool exits are refused in the regions its hints favour, a Korean exit on a hosting network is
+refused too (the denial names its country, KR), and three header stagings change nothing. The
+option chosen is written in the spike report's section (b): the lane stays enabled for browse,
+search and the novelty feed, `/v1/resolve` keeps minting the click-time address, and the media
+router step owns the fix. Committed sanitized fixtures:
 [`fixtures/primary_b/2026-12-01/`](https://github.com/blastbeng/krstream/tree/main/fixtures/primary_b/2026-12-01).
 
 Candidates checked this session:

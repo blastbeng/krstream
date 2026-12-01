@@ -22,9 +22,11 @@ and the answers are in its own spike report; the research loop that framed it is
   HTML. The front domain belongs to a family that rotates it, so the base URL is runtime
   configuration (`KRSTREAM_PRIMARY_B_BASE_URL`) and the platform's backend host is learned from the
   pages themselves. The source answers an anonymous client: no account, no cookie, no key.
-- A playback path proven from our network through the media router: the platform's CDN refuses our
-  exit and answers the pool's regions, so this lane's direct streams ride the pool exactly like the
-  first primary's do. The resolver answers at click time; nothing is baked at build.
+- Playback is **reported blocked** on this network, with the measurements and the option chosen in
+  the spike report: the platform's pull CDN refuses our exit and the media router's pool exits as
+  well, a Korean exit on a hosting network included, so no route we can reach carries the stream.
+  The lane stays enabled for browse, search and the novelty feed, and the resolver keeps answering
+  at click time — nothing is baked at build.
 - Day-granular stamps: the source writes full dates in its titles, and the adapter parses them as
   midnight UTC — the novelty feed treats them with that honesty.
 - Committed sanitized fixtures (`fixtures/primary_b/2026-12-01/`) and thirteen parser tests that run

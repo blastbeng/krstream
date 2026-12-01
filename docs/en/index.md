@@ -83,7 +83,7 @@ krstream is built one roadmap step per release. The table below is the honest st
 | 6 | Playback: direct first, then DRM passthrough | done |
 | 7 | Search, new-feed cursor, Korean and Italian strings | shipped inside 0.5.0; refinement planned |
 | 8 | Viki browse adapter: browse, search and new releases, fixtures first | done |
-| 9 | primary_b adapter (the second primary source): parser, episode list and playback path verified from our network | done — this release, [report](spike-provider-b.md) |
+| 9 | primary_b adapter (the second primary source): parser, episode list, search; playback reported blocked — the edge refuses every route we reach | done — this release, [report](spike-provider-b.md) |
 | 10 | Secondary community adapter: browse, search and the novelty feed, one live source | done |
 | 11 | kiwidisk stub: interface plus a disabled stub | done |
 | 12 | Documentation depth, screenshots, troubleshooting | planned |
