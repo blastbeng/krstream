@@ -53,6 +53,15 @@ markdown_extensions:
 plugins:
   - search
 
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/blastbeng/krstream
+      name: GitHub repository
+    - icon: fontawesome/brands/paypal
+      link: https://www.paypal.com/donate/?hosted_button_id=W8JMMLVY3G62C
+      name: Sponsor this project (PayPal)
+
 nav:
   - English:
       - Overview: en/index.md

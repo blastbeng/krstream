@@ -130,6 +130,7 @@ molto da sbagliare:
 | `cache_ttl` | `300` | Secondi di riuso di una lista prima di richiedere di nuovo al backend. |
 | `new_page_size` | `50` | Elementi per pagina in "Novità dall'ultima visita". |
 | `preferred_audio` | `ko` | Suggerimento passato al player quando uno stream ha più tracce audio. |
+| `language` | `auto` | La lingua dei menu, delle etichette e delle notifiche dell'add-on: `auto` segue la lingua dell'interfaccia di Kodi e ripiega sull'inglese quando quella lingua non è una delle tre incluse; `en`, `ko`, `it` la fissano. La schermata delle impostazioni segue la lingua di Kodi. |
 
 L'add-on conserva un solo dato sul box Kodi: l'istante dell'ultima visita al feed novità. Tutto il
 resto viene chiesto al backend.

@@ -130,6 +130,7 @@ misconfigure:
 | `cache_ttl` | `300` | Seconds a menu list is reused before asking the backend again. |
 | `new_page_size` | `50` | Items per page in "New since last visit". |
 | `preferred_audio` | `ko` | Hint passed to the player when a stream carries several audio tracks. |
+| `language` | `auto` | Language for the add-on's own menus, labels and notifications: `auto` follows the Kodi interface language and falls back to English when that language is not one of the three shipped; `en`, `ko`, `it` pin it. The settings screen itself follows Kodi's language. |
 
 The add-on keeps exactly one piece of state on the Kodi box: the timestamp of your last visit to
 the new feed. Everything else is requested from the backend.

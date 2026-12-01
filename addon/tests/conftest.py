@@ -43,6 +43,13 @@ def _build_xbmc() -> types.ModuleType:
     module.LOG = []
     module.BUILTINS = []
     module.KEYBOARD_TEXT = {"value": "", "confirmed": True}
+    module.ISO_639_1 = 0
+    module.LANGUAGE = "en"
+
+    def getLanguage(format=module.ISO_639_1, translate=False):
+        return module.LANGUAGE
+
+    module.getLanguage = getLanguage
 
     def log(message, level=module.LOGINFO):
         module.LOG.append((level, message))

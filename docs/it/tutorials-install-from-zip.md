@@ -33,13 +33,14 @@ fa per la prima volta. La versione di riferimento degli stessi passi è
 
 ## Puntalo al backend
 
-Apri **krstream → Configura** (l'ingranaggio accanto all'add-on) e compila tre campi:
+Apri **krstream → Configura** (l'ingranaggio accanto all'add-on) e compila questi campi:
 
 | Campo | Cosa scrivere |
 | --- | --- |
 | Base URL del backend | `http://<host>:<port>` — l'indirizzo che ha risposto a `/v1/health`, raggiungibile **dal box Kodi**, non solo dal tuo portatile |
 | Token API | il `KRSTREAM_API_TOKEN` del backend |
 | Cache TTL | lascia il default `300` salvo motivi tuoi |
+| Lingua | lascia `auto` per seguire Kodi (ripiega sull'inglese); `en`, `ko`, `it` la fissano |
 
 Salva, poi apri **Sorgenti**: ogni adapter compare con lo stato che il backend riporta. Quella lista è
 la prova più rapida che il collegamento funziona. Poi apri una categoria, una serie, un episodio:

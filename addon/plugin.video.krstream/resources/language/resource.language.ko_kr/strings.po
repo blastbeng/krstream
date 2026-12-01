@@ -151,3 +151,31 @@ msgstr "백엔드에서 활성화된 소스가 없습니다"
 msgctxt "#30036"
 msgid "Last visit: %s"
 msgstr "마지막 방문: %s"
+
+msgctxt "#30037"
+msgid "Interface"
+msgstr "인터페이스"
+
+msgctxt "#30038"
+msgid "Language"
+msgstr "언어"
+
+msgctxt "#30039"
+msgid "Language the add-on uses for its own menus, labels and notifications. Auto follows the Kodi interface language and falls back to English when that language is not one of the three shipped; en, ko, it pin it. The settings screen itself is drawn by Kodi, in Kodi's language."
+msgstr "애드온이 자신의 메뉴, 라벨, 알림에 쓰는 언어. 자동으로 하면 Kodi 인터페이스 언어를 따르고, 그 언어가 동봉된 세 언어에 없으면 영어로 돌아갑니다. en, ko, it은 그 언어로 고정합니다. 설정 화면 자체는 Kodi가 Kodi 언어로 그립니다."
+
+msgctxt "#30040"
+msgid "Auto (follow Kodi)"
+msgstr "자동 (Kodi 언어 따르기)"
+
+msgctxt "#30041"
+msgid "English"
+msgstr "English"
+
+msgctxt "#30042"
+msgid "한국어"
+msgstr "한국어"
+
+msgctxt "#30043"
+msgid "Italiano"
+msgstr "Italiano"

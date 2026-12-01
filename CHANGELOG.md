@@ -9,6 +9,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-01
+
+The two things asked of this session: where to sponsor the project, and a language setting of the
+add-on's own.
+
+### Added
+
+- Sponsor links: `.github/FUNDING.yml` for the place GitHub offers anyway, and a "Sponsor this
+  project" section in the three READMEs and on the three Pages overviews, pointing at the GitHub
+  sponsor page and PayPal; the site footer icons point at the same two.
+- The add-on speaks its own language: a `language` setting (default `auto`) in a new Interface
+  category. `auto` follows the Kodi interface language and `en`, `ko`, `it` pin it; a Kodi language
+  outside the three shipped reads in English, and so does anything a catalogue is missing. Kodi
+  draws the settings screen itself, in Kodi's language — everything the add-on draws (menus, labels,
+  dialogs, notifications) follows the setting. Tested, rule included.
+
 ## [0.16.0] - 2026-12-01
 
 Roadmap step 12: documentation depth — the tutorials the setup guides promised, in three languages, and

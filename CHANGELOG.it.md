@@ -9,6 +9,23 @@ Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il p
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-01
+
+Le due cose chieste a questa sessione: dove sponsorizzare il progetto, e un'impostazione di lingua
+tutta dell'add-on.
+
+### Aggiunto
+
+- Link di sponsorizzazione: `.github/FUNDING.yml` per il posto che GitHub offre comunque, e una
+  sezione "Sostieni il progetto" nei tre README e nelle tre pagine di presentazione del sito, verso
+  la pagina sponsor GitHub e PayPal; anche le icone nel piè di pagina puntano agli stessi due.
+- L'add-on parla la propria lingua: un'impostazione `language` (default `auto`) in una nuova
+  categoria Interfaccia. `auto` segue la lingua dell'interfaccia di Kodi e `en`, `ko`, `it` la
+  fissano; una lingua di Kodi fuori dalle tre incluse legge in inglese, e lo stesso fa qualsiasi voce
+  che un catalogo non contiene. La schermata delle impostazioni la disegna Kodi, nella lingua di
+  Kodi; tutto ciò che l'add-on disegna (menu, etichette, finestre, notifiche) segue
+  l'impostazione. Testato, regola inclusa.
+
 ## [0.16.0] - 2026-12-01
 
 Passo 12 della roadmap: profondità della documentazione — i tutorial che le guide di configurazione

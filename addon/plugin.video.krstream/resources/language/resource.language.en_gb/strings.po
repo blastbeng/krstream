@@ -151,3 +151,31 @@ msgstr ""
 msgctxt "#30036"
 msgid "Last visit: %s"
 msgstr ""
+
+msgctxt "#30037"
+msgid "Interface"
+msgstr ""
+
+msgctxt "#30038"
+msgid "Language"
+msgstr ""
+
+msgctxt "#30039"
+msgid "Language the add-on uses for its own menus, labels and notifications. Auto follows the Kodi interface language and falls back to English when that language is not one of the three shipped; en, ko, it pin it. The settings screen itself is drawn by Kodi, in Kodi's language."
+msgstr ""
+
+msgctxt "#30040"
+msgid "Auto (follow Kodi)"
+msgstr ""
+
+msgctxt "#30041"
+msgid "English"
+msgstr ""
+
+msgctxt "#30042"
+msgid "한국어"
+msgstr ""
+
+msgctxt "#30043"
+msgid "Italiano"
+msgstr ""

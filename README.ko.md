@@ -154,6 +154,14 @@ URL은 서버가 렌더링하고 로그인은 관여하지 않으며, 스트림 
 [CONTRIBUTING.md](CONTRIBUTING.md)를 먼저 읽어 주세요. 중요한 규칙: 커밋되는 어떤 파일에도 비밀, LAN
 주소, 호스트 이름, 개인 경로를 넣지 않습니다. 픽스처는 정제해서만, 기여물은 MIT로.
 
+## 이 프로젝트 후원
+
+krstream은 여가 시간 프로젝트입니다: 광고도, 텔레메트리도, 유료 요금제도 없습니다. 사용할 만한
+가치가 있었다면, 일회성 후원금이 다음 수정에 드는 시간을 감당합니다.
+
+[![GitHub 스폰서](https://img.shields.io/badge/GitHub-Sponsor-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/blastbeng)
+[![PayPal 후원](https://img.shields.io/badge/PayPal-Donate-00457C?logo=paypal&logoColor=white)](https://www.paypal.com/donate/?hosted_button_id=W8JMMLVY3G62C)
+
 ## 라이선스
 
 자체 코드는 MIT입니다([LICENSE](LICENSE)). 제3자 카탈로그, 미디어, 로고, 상표를 포함하거나 핫링크하지

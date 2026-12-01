@@ -30,13 +30,14 @@ this one just holds your hand.
 
 ## Point it at the backend
 
-Open **krstream → Configure** (the gear next to the add-on) and fill three fields:
+Open **krstream → Configure** (the gear next to the add-on) and fill these fields:
 
 | Field | What to type |
 | --- | --- |
 | Backend base URL | `http://<host>:<port>` — the address that answered `/v1/health`, reachable **from the Kodi box**, not just from your laptop |
 | API token | the backend's `KRSTREAM_API_TOKEN` |
 | Cache TTL | leave the default `300` unless you have a reason |
+| Language | leave `auto` to follow Kodi (it falls back to English); `en`, `ko`, `it` pin it |
 
 Save, then open **Sources**: every adapter shows up with the state the backend reports. That list is
 the fastest proof the wiring works. Then open a category, a series, an episode — the add-on asks the

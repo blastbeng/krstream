@@ -159,6 +159,14 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first. The rules that matter: no secrets
 no hostnames and no personal paths in any committed file; sanitized fixtures only; contributions
 under MIT.
 
+## Sponsor this project
+
+krstream is a spare-time project: no ads, no telemetry, no paid tier. If it earned a place in your
+setup, a one-off tip pays for the time behind the next fix.
+
+[![Sponsor on GitHub](https://img.shields.io/badge/GitHub-Sponsor-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/blastbeng)
+[![Donate with PayPal](https://img.shields.io/badge/PayPal-Donate-00457C?logo=paypal&logoColor=white)](https://www.paypal.com/donate/?hosted_button_id=W8JMMLVY3G62C)
+
 ## License
 
 MIT for our own code, see [LICENSE](LICENSE). No third-party catalogue, media, logo or trademark is

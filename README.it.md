@@ -160,6 +160,15 @@ Leggi prima [CONTRIBUTING.md](CONTRIBUTING.md). Le regole che contano: nessun se
 nessun hostname e nessun percorso personale in un file committato; solo fixture sanificate; contributi con
 licenza MIT.
 
+## Sostieni il progetto
+
+krstream è un progetto per tempo libero: niente pubblicità, niente telemetria, niente piano a
+pagamento. Se ha trovato un posto nel tuo setup, una piccola donazione una tantum ripaga il tempo
+dietro la prossima correzione.
+
+[![Sponsor su GitHub](https://img.shields.io/badge/GitHub-Sponsor-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/blastbeng)
+[![Dona con PayPal](https://img.shields.io/badge/PayPal-Donate-00457C?logo=paypal&logoColor=white)](https://www.paypal.com/donate/?hosted_button_id=W8JMMLVY3G62C)
+
 ## Licenza
 
 MIT per il nostro codice, vedi [LICENSE](LICENSE). Nessun catalogo, media, logo o marchio di terze parti è

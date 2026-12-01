@@ -118,3 +118,11 @@ krstream은 릴리스마다 로드맵 한 단계씩 진행합니다. 아래 표�
 - [CHANGELOG](https://github.com/blastbeng/krstream/blob/main/CHANGELOG.md)
 - [기여하기](contributing.md)
 - [라이선스](license.md) — 자체 코드는 MIT.
+
+## 이 프로젝트 후원
+
+krstream은 여가 시간 프로젝트입니다: 광고도, 텔레메트리도, 유료 요금제도 없습니다. 사용할 만한
+가치가 있었다면, 일회성 후원금이 다음 수정에 드는 시간을 감당합니다.
+
+[![GitHub 스폰서](https://img.shields.io/badge/GitHub-Sponsor-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/blastbeng)
+[![PayPal 후원](https://img.shields.io/badge/PayPal-Donate-00457C?logo=paypal&logoColor=white)](https://www.paypal.com/donate/?hosted_button_id=W8JMMLVY3G62C)

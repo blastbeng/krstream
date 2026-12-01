@@ -17,7 +17,7 @@ import xbmcgui
 import xbmcplugin
 import xbmcvfs
 
-from krstream import __version__, views
+from krstream import __version__, i18n, views
 from krstream.api import ApiError, Client
 from krstream.state import Cursor
 
@@ -366,10 +366,15 @@ class Plugin:
     # -- messages ----------------------------------------------------------
 
     def _string(self, number: int) -> str:
-        try:
-            text = self.addon.getLocalizedString(number)
-        except Exception:  # noqa: BLE001 - a broken translation must not break the menu
-            text = ""
+        # The language setting decides; Kodi's own translator cannot, because it always follows
+        # Kodi. The catalogue is authoritative for everything the add-on draws; the native call
+        # stays as the fallback it always was, and the number as the last resort.
+        text = i18n.lookup(self._setting("language"), number, xbmc.getLanguage(xbmc.ISO_639_1))
+        if not text:
+            try:
+                text = self.addon.getLocalizedString(number)
+            except Exception:  # noqa: BLE001 - a broken translation must not break the menu
+                text = ""
         return text or str(number)
 
     def _notify(self, number: int, *args) -> None:

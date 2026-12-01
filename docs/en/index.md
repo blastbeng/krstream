@@ -120,3 +120,11 @@ planned rather than described as working.
 - [CHANGELOG](https://github.com/blastbeng/krstream/blob/main/CHANGELOG.md)
 - [CONTRIBUTING](contributing.md)
 - [LICENSE](license.md) — MIT for our own code.
+
+## Sponsor this project
+
+krstream is a spare-time project: no ads, no telemetry, no paid tier. If it earned a place in your
+setup, a one-off tip pays for the time behind the next fix.
+
+[![Sponsor on GitHub](https://img.shields.io/badge/GitHub-Sponsor-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/blastbeng)
+[![Donate with PayPal](https://img.shields.io/badge/PayPal-Donate-00457C?logo=paypal&logoColor=white)](https://www.paypal.com/donate/?hosted_button_id=W8JMMLVY3G62C)

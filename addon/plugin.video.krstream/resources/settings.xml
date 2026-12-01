@@ -50,4 +50,23 @@
             </setting>
         </group>
     </category>
+    <category id="interface" label="30037">
+        <group id="1">
+            <setting id="language" type="string" label="30038" default="auto">
+                <level>0</level>
+                <constraints>
+                    <options>
+                        <option label="30040">auto</option>
+                        <option label="30041">en</option>
+                        <option label="30042">ko</option>
+                        <option label="30043">it</option>
+                    </options>
+                </constraints>
+                <control type="list" format="string">
+                    <heading>30038</heading>
+                </control>
+                <help>30039</help>
+            </setting>
+        </group>
+    </category>
 </settings>

@@ -151,7 +151,7 @@ def test_drm_answer_without_a_license_is_refused_with_an_explanation(kodi, addon
     }
     make_plugin("play", client=client, addon=addon, source="viki", id="9").run()
     assert xbmcplugin.RESOLVED[-1][1] is False
-    assert xbmcgui.NOTIFICATIONS[-1][1] == "<30029>"
+    assert xbmcgui.NOTIFICATIONS[-1][1] == "The DRM answer has no license address"
 
 
 def test_drm_is_handed_to_inputstream_with_manifest_and_license(kodi, addon):
@@ -191,7 +191,7 @@ def test_drm_without_a_manifest_type_and_without_a_hint_is_refused(kodi, addon):
     }
     make_plugin("play", client=client, addon=addon, source="viki", id="9").run()
     assert xbmcplugin.RESOLVED[-1][1] is False
-    assert xbmcgui.NOTIFICATIONS[-1][1] == "<30024>"
+    assert xbmcgui.NOTIFICATIONS[-1][1] == "Unexpected answer from the backend"
 
 
 def test_drm_manifest_type_is_inferred_from_the_extension(kodi, addon):
@@ -228,7 +228,10 @@ def test_unauthorized_play_reports_the_token(kodi, addon):
     client.errors["resolve"] = ApiError("unauthorized", status=403)
     make_plugin("play", client=client, addon=addon, source="primary", id="a1").run()
     assert xbmcplugin.RESOLVED[-1][1] is False
-    assert xbmcgui.NOTIFICATIONS[-1][1] == "<30008>"
+    assert (
+        xbmcgui.NOTIFICATIONS[-1][1]
+        == "The backend rejected the API token. Copy it from the backend secrets file."
+    )
 
 
 def test_unreachable_backend_is_reported_on_a_menu(kodi, addon):
@@ -236,7 +239,9 @@ def test_unreachable_backend_is_reported_on_a_menu(kodi, addon):
     client = FakeClient()
     client.errors["categories"] = ApiError("unreachable")
     make_plugin("categories", client=client, addon=addon).run()
-    assert xbmcgui.NOTIFICATIONS[-1][1] == "<30007>"
+    assert xbmcgui.NOTIFICATIONS[-1][1] == (
+        "The backend cannot be reached. Check the backend base URL and that the service is running."
+    )
     assert xbmcplugin.END_OF_DIRECTORY[-1] == (7, False)
 
 
@@ -323,4 +328,4 @@ def test_unknown_action_fails_cleanly(kodi, addon):
     client = FakeClient()
     make_plugin("nonsense", client=client, addon=addon).run()
     assert xbmcplugin.END_OF_DIRECTORY[-1] == (7, False)
-    assert xbmcgui.NOTIFICATIONS[-1][1] == "<30024>"
+    assert xbmcgui.NOTIFICATIONS[-1][1] == "Unexpected answer from the backend"

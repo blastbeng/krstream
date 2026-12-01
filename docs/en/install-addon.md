@@ -37,6 +37,7 @@ your krstream backend over HTTP.
 | API token | the value of `KRSTREAM_API_TOKEN` | Optional only if you disabled the token on the backend, which the project does not recommend. |
 | Cache TTL | seconds, default `300` | How long menu lists are reused before asking the backend again. |
 | New-feed page size | default `50` | How many items "New since last visit" shows per request. |
+| Language | default `auto` | The language of the add-on's own menus and messages. `auto` follows the Kodi interface language and falls back to English; `en`, `ko`, `it` pin it. |
 
 ## Check that it works
 
