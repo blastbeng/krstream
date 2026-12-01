@@ -7,7 +7,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.18.1] - 2026-12-01
+
+The settings screen is back on a fresh install. 0.18.0 shipped `resources/settings.xml` as categories
+hanging directly under `<settings version="2">`, with `type="text"`, `default` as an attribute and
+`format="url"` on the edit control. Kodi 21 reads a settings file as `section` → `category` → `group` →
+`setting`, knows only `boolean`/`integer`/`number`/`string` as add-on types, accepts
+`string`/`integer`/`number`/`ip`/`md5`/`urlencoded` as an edit format, and takes the default from a
+`<default>` element; a setting it cannot read is dropped without stopping, so the add-on loaded no
+settings at all — no Configure screen, and every lookup logged
+`requested setting (backend_url) was not found`. With sections and readable settings, Kodi 21.3 on the
+target box opens the settings window on that field, a value typed there persists to
+`userdata/addon_data/plugin.video.krstream/settings.xml`, and the add-on lists its menu with no lookup
+warning in the log.
 
 The published repository path is browsable again. GitHub Pages answers `PROPFIND` with `405`, so Kodi
 read `/repo/index.html` as an Apache-style directory index and kept only anchors whose text equals
@@ -19,6 +31,16 @@ and `addons.xml.md5`, and each folder lists its zip.
 
 ### Fixed
 
+- `resources/settings.xml` in the shape Kodi 21 reads: one `<section>` holding the four categories, a
+  `<level>` and a `<default>` element per setting, `type="string"` where it said `text`, `format="string"`
+  on the edit controls, and `backend_url` / `api_token` defaulting to empty with `<allowempty>true</allowempty>`
+  so a fresh install opens the settings screen instead of silently loading nothing.
+- `addon/tests/test_settings_xml.py`: the file is now held to Kodi's own rules — sections first, unique
+  ids, a known type and control format per setting, a `<default>` element of the right kind, numeric
+  labels that all three catalogues ship, and every id the code reads declared here.
+- `configuration.md` and `troubleshooting.md` in all three languages: the settings table lists the ids
+  that exist (`page_size`, `self_update`, not the two that were never shipped), and the troubleshooting
+  table names the no-Configure symptom, its cause and the release that fixes it.
 - `scripts/build_kodi_repo.py`: the repository index is built to the rule Kodi's directory reader
   applies (text equals target, folders end with `/`), each add-on folder gets its own listing page, and
   a rebuild into the same tree drops the previous release's zip instead of leaving it beside the new one.
@@ -899,7 +921,8 @@ service code yet.
   browser with the ad stack reachable, from this network. The listing lane works; the playback
   lane for this source is blocked below the account layer.
 
-[Unreleased]: https://github.com/blastbeng/krstream/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/blastbeng/krstream/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/blastbeng/krstream/compare/v0.18.0...v0.18.1
 [0.3.0]: https://github.com/blastbeng/krstream/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/blastbeng/krstream/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/blastbeng/krstream/releases/tag/v0.1.0

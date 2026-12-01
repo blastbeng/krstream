@@ -125,12 +125,17 @@ misconfigure:
 
 | Setting id | Default | Purpose |
 | --- | --- | --- |
-| `backend_url` | empty | `http://<host>:<port>` of your backend. Required. |
-| `api_token` | empty | The same value as `KRSTREAM_API_TOKEN`. |
+| `backend_url` | empty | `http://<host>:<port>` of your backend. Required: until it is set, the add-on says it is not configured instead of guessing an address. |
+| `api_token` | empty | The same value as `KRSTREAM_API_TOKEN`. Masked on screen. |
 | `cache_ttl` | `300` | Seconds a menu list is reused before asking the backend again. |
-| `new_page_size` | `50` | Items per page in "New since last visit". |
-| `preferred_audio` | `ko` | Hint passed to the player when a stream carries several audio tracks. |
+| `page_size` | `50` | Items per page in "New since last visit" and in the other lists. |
 | `language` | `auto` | Language for the add-on's own menus, labels and notifications: `auto` follows the Kodi interface language and falls back to English when that language is not one of the three shipped; `en`, `ko`, `it` pin it. The settings screen itself follows Kodi's language. |
+| `self_update` | `true` | Check the published repository at launch and install a newer release of the add-on itself. |
+
+The file is in the shape Kodi 21 reads — one `<section>`, the categories inside it, and a `<default>`
+element per setting. Kodi drops a setting it cannot read without saying anything on screen, so
+`addon/tests/test_settings_xml.py` holds the file to those rules and the troubleshooting page names the
+symptom (`requested setting (backend_url) was not found` in `kodi.log` with debug logging on).
 
 The add-on keeps exactly one piece of state on the Kodi box: the timestamp of your last visit to
 the new feed. Everything else is requested from the backend.

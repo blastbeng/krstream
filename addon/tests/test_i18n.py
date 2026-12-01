@@ -86,12 +86,12 @@ def test_settings_xml_declares_the_language_enum():
     settings = {s.get("id"): s for s in root.iter("setting")}
     language = settings["language"]
     assert language.get("label") == "30038"
-    assert language.get("default") == "auto"
+    assert language.get("help") == "30039"
+    assert language.findtext("default") == "auto"
     options = list(language.iter("option"))
     assert [o.text for o in options] == ["auto", "en", "ko", "it"]
     option_labels = [o.get("label") for o in options]
     assert option_labels == ["30040", "30041", "30042", "30043"]
-    assert language.find("help").text == "30039"
     # Every label the settings screen references resolves in all three catalogues.
     catalogues = [i18n.catalog(language_name) for language_name in ("en_gb", "ko_kr", "it_it")]
     for number in {language.get("label"), "30039", *option_labels}:

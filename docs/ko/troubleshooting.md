@@ -33,6 +33,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | 재생이 실패하고 `502` 상세에 `certificate has expired`가 있습니다 | 미디어 엣지가 이 박스가 받아들이지 않는 인증서를 내놓습니다. 출구 노드마다 다릅니다 | 기본값 `KRSTREAM_MEDIA_TLS_VERIFY=auto`가 그런 호스트를 검증 없이 다시 시도하고 여섯 시간 동안 기억합니다. 세 가지 모드는 [미디어 라우팅과 프록시 풀](proxy-routing.md)에 있습니다 |
 | 죽은 주소가 계속 돌아옵니다 | TTL이 만료됐는데 목록이 여전히 그 주소를 싣습니다. 설계대로입니다 | 거슬리면 `KRSTREAM_PROXY_BLACKLIST`에 넣거나 `KRSTREAM_PROXY_BLACKLIST_MINUTES`를 낮추세요 |
 | `deploy.sh`가 항목이 없다고 경고 | 첫 폴링이 실패했거나 소스가 비어 있음 | `/v1/health`와 `/v1/stats`가 이유를 보여 줍니다. 다음 폴링은 설정된 주기로 실행됩니다 |
+| 애드온에 **설정(Configure)** 화면이 없거나 서비스 주소를 넣을 수 없습니다 | 0.18.0이 Kodi 21이 읽지 못하는 모양의 `settings.xml`을 실었습니다. Kodi는 설정을 하나도 읽지 않고 화면에는 아무 말도 하지 않습니다 | 애드온을 0.18.1 이상으로 업데이트하세요(실행할 때 스스로 업데이트합니다). 디버그 로그를 켜면 예전 증상은 `requested setting (backend_url) was not found`로 보입니다 |
 
 ## 배포 확인
 

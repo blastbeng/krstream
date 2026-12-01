@@ -125,12 +125,17 @@ molto da sbagliare:
 
 | Id impostazione | Default | Scopo |
 | --- | --- | --- |
-| `backend_url` | vuoto | `http://<host>:<port>` del tuo backend. Obbligatorio. |
-| `api_token` | vuoto | Lo stesso valore di `KRSTREAM_API_TOKEN`. |
+| `backend_url` | vuoto | `http://<host>:<port>` del tuo backend. Obbligatorio: finché non è impostato l'add-on dice che non è configurato invece di indovinare un indirizzo. |
+| `api_token` | vuoto | Lo stesso valore di `KRSTREAM_API_TOKEN`. Mascherato a schermo. |
 | `cache_ttl` | `300` | Secondi di riuso di una lista prima di richiedere di nuovo al backend. |
-| `new_page_size` | `50` | Elementi per pagina in "Novità dall'ultima visita". |
-| `preferred_audio` | `ko` | Suggerimento passato al player quando uno stream ha più tracce audio. |
+| `page_size` | `50` | Elementi per pagina in "Novità dall'ultima visita" e nelle altre liste. |
 | `language` | `auto` | La lingua dei menu, delle etichette e delle notifiche dell'add-on: `auto` segue la lingua dell'interfaccia di Kodi e ripiega sull'inglese quando quella lingua non è una delle tre incluse; `en`, `ko`, `it` la fissano. La schermata delle impostazioni segue la lingua di Kodi. |
+| `self_update` | `true` | Controlla il repository pubblicato all'avvio e installa una release più recente dell'add-on stesso. |
+
+Il file è nella forma che Kodi 21 legge: una `<section>`, le categorie dentro, e un elemento `<default>`
+per impostazione. Kodi scarta un'impostazione che non riesce a leggere senza dire nulla a schermo, quindi
+`addon/tests/test_settings_xml.py` tiene il file a quelle regole e la pagina dei problemi nomina il
+sintomo (`requested setting (backend_url) was not found` in `kodi.log` con il log di debug attivo).
 
 L'add-on conserva un solo dato sul box Kodi: l'istante dell'ultima visita al feed novità. Tutto il
 resto viene chiesto al backend.

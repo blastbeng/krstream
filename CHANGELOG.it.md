@@ -7,7 +7,20 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
-## [Unreleased]
+## [0.18.1] - 2026-12-01
+
+La schermata delle impostazioni torna anche su un'installazione nuova. La 0.18.0 spediva
+`resources/settings.xml` con le categorie direttamente sotto `<settings version="2">`, `type="text"`,
+`default` come attributo e `format="url"` sul controllo di modifica. Kodi 21 legge un file di
+impostazioni come `section` → `category` → `group` → `setting`, conosce solo
+`boolean`/`integer`/`number`/`string` come tipi di add-on, accetta
+`string`/`integer`/`number`/`ip`/`md5`/`urlencoded` come formato di modifica e prende il default da un
+elemento `<default>`; un'impostazione che non riesce a leggere viene scartata senza fermarsi, quindi
+l'add-on non caricava nessuna impostazione: niente schermata Impostazioni e ogni lettura registrava
+`requested setting (backend_url) was not found`. Con la sezione e impostazioni leggibili, Kodi 21.3 del
+box di destinazione apre la finestra delle impostazioni su quel campo, il valore scritto lì resta in
+`userdata/addon_data/plugin.video.krstream/settings.xml` e l'add-on elenca il menu senza avvisi di
+lettura nel log.
 
 Il percorso del repository pubblicato torna navigabile. GitHub Pages risponde `405` a `PROPFIND`,
 quindi Kodi leggeva `/repo/index.html` come un indice di directory in stile Apache e teneva solo i link
@@ -20,6 +33,17 @@ cartella elenca il proprio zip.
 
 ### Corretto
 
+- `resources/settings.xml` nella forma che Kodi 21 legge: una `<section>` con le quattro categorie, un
+  `<level>` e un elemento `<default>` per impostazione, `type="string"` dove diceva `text`,
+  `format="string"` sui controlli di modifica, e `backend_url` / `api_token` con default vuoto e
+  `<allowempty>true</allowempty>` così un'installazione nuova apre la schermata delle impostazioni invece
+  di non caricare nulla in silenzio.
+- `addon/tests/test_settings_xml.py`: il file è ora tenuto alle regole di Kodi — sezioni per prime, id
+  unici, un tipo e un formato di controllo noti per ogni impostazione, un elemento `<default>` del tipo
+  giusto, etichette numeriche presenti in tutti e tre i cataloghi e ogni id letto dal codice dichiarato qui.
+- `configuration.md` e `troubleshooting.md` in tutte e tre le lingue: la tabella delle impostazioni elenca
+  gli id che esistono (`page_size`, `self_update`, non i due mai spediti) e la tabella dei problemi nomina
+  il sintomo senza schermata, la causa e la release che lo corregge.
 - `scripts/build_kodi_repo.py`: l'indice del repository è costruito secondo la regola che applica il
   lettore di directory di Kodi (testo uguale alla destinazione, cartelle con `/` finale), ogni cartella
   di add-on ha la propria pagina di elenco e una ricostruzione nella stessa albero elimina lo zip della
@@ -938,7 +962,8 @@ codice del servizio.
   browser reale con lo stack pubblicitario raggiungibile, da questa rete. La corsia elenco funziona; la
   corsia di riproduzione di questa sorgente è bloccata sotto il livello dell'account.
 
-[Unreleased]: https://github.com/blastbeng/krstream/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/blastbeng/krstream/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/blastbeng/krstream/compare/v0.18.0...v0.18.1
 [0.3.0]: https://github.com/blastbeng/krstream/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/blastbeng/krstream/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/blastbeng/krstream/releases/tag/v0.1.0

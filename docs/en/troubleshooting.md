@@ -33,6 +33,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | Playback fails and the `502` detail says `certificate has expired` | The media edge serves a certificate this box will not accept, decided per exit node | `KRSTREAM_MEDIA_TLS_VERIFY=auto` (the default) retries those hosts without verification and remembers them for six hours; the [proxy routing page](proxy-routing.md) explains the three modes |
 | A dead address keeps coming back | Its TTL lapsed and a list still publishes it, which is the design | Blacklist it in `KRSTREAM_PROXY_BLACKLIST` if it is a nuisance, or lower `KRSTREAM_PROXY_BLACKLIST_MINUTES` |
 | `deploy.sh` warns that no items arrived | The first poll failed or the source is empty | `/v1/health` and `/v1/stats` show why; the next poll runs on the configured cadence |
+| The add-on has no **Configure** screen, or the endpoint cannot be set | 0.18.0 shipped `settings.xml` in a shape Kodi 21 does not read, so Kodi loaded no settings at all and said nothing on screen | Update the add-on to 0.18.1 or newer (it updates itself at launch); with debug logging on, the old symptom reads `requested setting (backend_url) was not found` |
 
 ## Checking a deploy
 

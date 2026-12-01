@@ -7,7 +7,18 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를 따르며, 이 프로젝트는
 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다.
 
-## [Unreleased]
+## [0.18.1] - 2026-12-01
+
+새로 설치해도 설정 화면이 돌아왔습니다. 0.18.0은 `resources/settings.xml`을 `<settings version="2">`
+바로 아래에 카테고리를 두는 평평한 모양으로 실었고, `type="text"`, `default` 속성, 편집 컨트롤의
+`format="url"`을 썼습니다. Kodi 21은 설정 파일을 `section` → `category` → `group` → `setting`으로 읽고,
+애드온 설정 타입은 `boolean`/`integer`/`number`/`string`만, 편집 형식은
+`string`/`integer`/`number`/`ip`/`md5`/`urlencoded`만 알며, 기본값은 `<default>` 요소에서 가져옵니다.
+읽지 못한 설정은 중단 없이 버려지므로 애드온은 설정을 하나도 읽지 못했고, 설정(Configure) 화면이 없었고,
+모든 조회가 `requested setting (backend_url) was not found`로 기록되었습니다. 섹션과 읽히는 설정을 갖춘
+뒤에는 대상 박스의 Kodi 21.3이 그 항목에서 설정 창을 열고, 거기서 입력한 값이
+`userdata/addon_data/plugin.video.krstream/settings.xml`에 남으며, 애드온이 로그 경고 없이 메뉴를
+나열합니다.
 
 공개 저장소 경로를 다시 탐색할 수 있습니다. GitHub Pages는 `PROPFIND`에 `405`로 답하므로 Kodi는
 `/repo/index.html`을 아파치식 디렉터리 인덱스로 읽고, 링크 글자와 링크 대상이 같은 항목만 남깁니다.
@@ -19,6 +30,16 @@ Android와 Android TV에서 소스가 비어 보였습니다. 이제 목록은 �
 
 ### 수정
 
+- `resources/settings.xml`을 Kodi 21이 읽는 모양으로 고쳤습니다. 네 카테고리를 담은 `<section>` 하나,
+  설정마다 `<level>`과 `<default>` 요소, `text`였던 타입은 `string`, 편집 컨트롤은 `format="string"`,
+  `backend_url`과 `api_token`은 빈 기본값에 `<allowempty>true</allowempty>`를 두어, 새로 설치해도 아무것도
+  읽지 못한 채 조용히 넘어가지 않고 설정 화면이 열립니다.
+- `addon/tests/test_settings_xml.py`: 이 파일을 Kodi 자체 규칙으로 검사합니다. 섹션 우선, 중복 없는 id,
+  설정마다 알려진 타입과 컨트롤 형식, 올바른 종류의 `<default>` 요소, 세 카탈로그에 모두 있는 숫자 라벨,
+  그리고 코드가 읽는 모든 id가 여기 선언되어 있는지 확인합니다.
+- 세 언어의 `configuration.md`와 `troubleshooting.md`: 설정 표에 실제로 존재하는 id(`page_size`,
+  `self_update`이며, 한 번도 실린 적 없는 두 항목은 제외)를 적고, 문제 해결 표에 설정 화면이 없는 증상과
+  원인, 고친 릴리스를 적었습니다.
 - `scripts/build_kodi_repo.py`: 저장소 인덱스를 Kodi 디렉터리 판독 규칙(글자와 대상이 같을 것, 폴더는
   `/`로 끝날 것)에 맞춰 만들고, 애드온 폴더마다 자체 목록 페이지를 만들며, 같은 트리에 다시 빌드할 때
   지난 릴리스의 zip을 새것 옆에 남기지 않고 지웁니다.
@@ -844,7 +865,8 @@ Pages의 `/krstream/repo` 경로가 Kodi 애드온 저장소가 되었습니다.
 - CDN은 `/A/` 아래 모든 경로를 우리 네트워크에서 거부합니다. 평범한 클라이언트도, 광고 스택이 닿는 실제
   브라우저도 마찬가지입니다. 목록 레인은 동작하고, 이 소스의 재생 레인은 계정 계층 아래에서 막혀 있습니다.
 
-[Unreleased]: https://github.com/blastbeng/krstream/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/blastbeng/krstream/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/blastbeng/krstream/compare/v0.18.0...v0.18.1
 [0.3.0]: https://github.com/blastbeng/krstream/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/blastbeng/krstream/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/blastbeng/krstream/releases/tag/v0.1.0
