@@ -35,9 +35,11 @@ stream non passa mai dal servizio. Il container non può eseguire Widevine, e no
 
 Quando una corsia usa un proxy, `/v1/resolve` restituisce l'**indirizzo della sorgente** più un oggetto
 `proxy` che nomina la rotta, e il player scarica il flusso da sé attraverso quel proxy: i media non
-passano mai da krstream. L'add-on applica la rotta al proxy globale di Kodi per il clic e rimette le
-impostazioni del dispositivo al successivo avvio; per provare a mano, `curl -x http://<proxy-host>:<proxy-port>`
-sull'URL con gli header del payload fa lo stesso.
+passano mai da krstream. L'add-on applica la rotta per il clic in entrambi i posti in cui Kodi la tiene —
+le impostazioni del proxy globale, e `http_proxy` per il player, che è ffmpeg e non legge le impostazioni
+di Kodi — e rimette i valori del dispositivo al successivo avvio. Per provare a mano,
+`curl -x http://<proxy-host>:<proxy-port>` sull'URL con gli header del payload, oppure riprodurlo con
+`ffmpeg -http_proxy http://<proxy-host>:<proxy-port>`, fa lo stesso.
 
 Con `KRSTREAM_MEDIA_PROXY_MODE=service`, o quando non c'è una rotta da nominare, il servizio scarica i
 media da sé e restituisce l'**indirizzo del servizio stesso** più gli header da presentare. Una

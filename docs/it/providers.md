@@ -11,6 +11,32 @@ configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-01 — la sessione in cui la rotta è stata detta anche al player
+
+Il lavoro di roadmap di questa sessione è la riproduzione, ed è codice condiviso, quindi questa
+pagina parla per ogni corsia: sul box resolve ha nominato un proxy del pool per un episodio del
+giorno, l'add-on ha applicato quella rotta al proxy globale di Kodi, le playlist sono tornate
+attraverso di essa — e poi il player non è riuscito ad aprire i media, `OpenDemuxStream - Error
+creating demuxer`. Kodi usa due stack di rete per un solo flusso. Il suo strato HTTP legge le
+impostazioni del proxy globale; il player è ffmpeg, che non le legge affatto e prende il proxy da
+`http_proxy` nell'ambiente del processo. Ora quindi l'add-on prende in prestito la rotta in entrambi
+i posti e li restituisce entrambi da un'unica istantanea: con le sole impostazioni l'episodio
+falliva, con la stessa rotta anche nell'ambiente ha superato i trenta secondi a velocità 1, e un URL
+nudo è tornato a fallire dopo che l'esecuzione successiva aveva restituito al box i propri valori.
+
+Fetta di ricerca, sondata in live dalla nostra uscita oggi:
+
+| Candidato (piattaforma e ruolo) | Prove | Verdetto |
+| --- | --- | --- |
+| Il nome canonico della famiglia mirror (la corsia gemella della seconda sorgente) | Il nome con trattino della famiglia risponde `301` verso un front vivo che serve 875 KB di markup — ma quel front è un blog, e la rotta della corsia lì risponde `404` | **Parcheggiato** — stessa famiglia, piattaforma diversa: il finder può registrarlo come pista, mai come indirizzo della corsia; condividere il nome non è condividere la piattaforma |
+| Il front parsabile della corsia del catalogo comunitario (promossa allo step 10) | Due query nuove oggi, in inglese e in coreano, cinque formulazioni, hanno nominato solo piattaforme ufficiali; nessuna risposta portava la corsia | **Ancora disattivata** — la condizione di ritorno scritta la scorsa sessione non è stata soddisfatta; adapter, catture e test restano nell'albero |
+| Le pagine-elenco comunitarie di siti di streaming coreani (la corsia indexer) | Una pagina che elenca cinque siti risponde a un client semplice e nomina marchi, ma manda i lettori a un motore di ricerca per ogni indirizzo | **Parcheggiato** — un elenco che non nomina host non può alimentare il finder, e gli indirizzi che nominerebbe ruotano comunque |
+| Piattaforma coreana ufficiale sostenuta dalla pubblicità (la corsia con registrazione) | La rotta home risponde `302` a un client semplice dalla nostra uscita | **Parcheggiato** — portato avanti: nulla da parsare prima del cancello, e nessun resolver senza browser |
+| La seconda istanza pubblica della famiglia YouPHPTube (il gemello della prima sorgente) | Le risposte di ricerca non nominano ancora una seconda istanza | **Parcheggiato** — portato avanti; nulla di nuovo da sondare |
+
+Nessun candidato è stato promosso, quindi lo slot adapter della sessione resta inutilizzato e non
+sono state aggiunte fixture.
+
 ## 2026-12-01 — la sessione in cui una corsia è stata rifiutata per non rispondere nulla
 
 Il lavoro di roadmap di questa sessione è la regola che decide da quale front di una famiglia una

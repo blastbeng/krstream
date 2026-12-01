@@ -7,6 +7,48 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.21.1] - 2026-12-01
+
+Una rotta era stata nominata, applicata, e i media ancora non si aprivano: Kodi usa due stack di rete
+per un solo flusso, e solo uno dei due era stato informato di dove andare. Il suo strato HTTP legge le
+impostazioni del proxy globale — è così che le playlist sono tornate attraverso il proxy nominato da
+resolve — mentre il player è ffmpeg, che quelle impostazioni le ignora e legge `http_proxy`
+dall'ambiente del processo. Ora l'add-on prende in prestito la rotta in entrambi i posti e restituisce
+entrambi dalla stessa istantanea: è questo che sul box trasforma una corsia che risolve in una che
+riproduce.
+
+### Fixed
+
+- Anche al player viene detta la rotta. `kodiproxy` scrive `http_proxy` e `https_proxy` per il processo
+  accanto alle quattro impostazioni del proxy globale di Kodi, fotografa l'ambiente come fotografa le
+  impostazioni, e restituisce entrambi — una variabile che non c'era torna a non esserci — alla
+  successiva esecuzione dell'add-on.
+- Il client API dell'add-on e il fetch del catalogo di self-update ignorano la rotta presa in prestito
+  (`trust_env = False`), così il proxy di uno stream non diventa la rotta con cui il client naviga o si
+  aggiorna.
+
+### Changed
+
+- `docs/*/configuration.md`, `docs/*/troubleshooting.md` e il tutorial di riproduzione, in tutte e tre
+  le lingue, descrivono i due stack, indicano `http_proxy` come ciò che il player legge, e
+  riportano la coppia diagnostica che identifica il caso: un resolve che nomina una rotta seguito da
+  `OpenDemuxStream - Error creating demuxer`.
+
+### Verified
+
+- Box, Kodi 21.3, add-on 0.21.1 installato dallo zip: un episodio `dotoritv` del giorno (`미스틱`,
+  `a497782`) è stato risolto su un proxy del pool, consegnato al player con quella rotta, e riprodotto —
+  demuxer creato, thread video e audio attivi, `speed` 1 con la posizione che avanza per 24 s di
+  riproduzione misurata ben oltre il primo minuto.
+- Box, l'altro lato della stessa misura: lo stesso URL media riprodotto da solo fallisce con
+  `OpenDemuxStream - Error creating demuxer`, e lo stesso indirizzo risponde `403` a un client semplice
+  dal box e `200` attraverso il proxy nominato da resolve.
+- Box, ripristino: dopo l'esecuzione successiva dell'add-on le impostazioni di Kodi si rileggono
+  `false` / `""` / `8080`, l'istantanea sparisce dal profilo, e l'URL nudo torna a fallire — non è
+  rimasto nulla in prestito.
+- Box, menu non toccati dalla correzione: `Sources` elenca le tre corsie attive, e la categoria di una
+  sorgente elenca 185 serie con i titoli coreani resi da Kodi.
+
 ## [0.21.0] - 2026-12-01
 
 Una corsia è stata rifiutata perché non rispondeva a nulla di ciò che dichiarava di rispondere, e la

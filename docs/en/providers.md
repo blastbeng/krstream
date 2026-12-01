@@ -10,6 +10,30 @@ not by brand; hostnames here are the configured placeholders, never the real one
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-01 — the session the route was told to the player too
+
+This session's roadmap work is playback, and it is shared, so this page speaks for every lane: on
+the box, resolve named a pool proxy for a same-day episode, the add-on applied that route to Kodi's
+global proxy, the playlists came back through it — and the player then failed to open the media with
+`OpenDemuxStream - Error creating demuxer`. Kodi runs two network stacks for one stream. Its own
+HTTP layer reads the global proxy settings; the player is ffmpeg, which never reads them and takes
+its proxy from `http_proxy` in the process environment. So the add-on now borrows the route in both
+places and gives both back from one snapshot: with the settings alone the episode failed, with the
+same route in the environment it played past thirty seconds, speed 1, and a bare URL failed again
+after the next run had given the box its own values back.
+
+Research slice, probed live from our exit today:
+
+| Candidate (platform and role) | Evidence | Verdict |
+| --- | --- | --- |
+| The mirror family's own canonical name (the twin lane of the second source) | The family's hyphenated name answers `301` to a live front serving 875 KB of markup — but that front is a blog, and the lane's own route answers `404` there | **Parked** — same family, different platform: the finder may record it as a lead, never as the lane's address; sharing a name is not sharing a platform |
+| The community catalogue lane's parseable front (the lane promoted at step 10) | Two fresh queries today, English and Korean, five phrasings, named official platforms only; no answer carried the lane | **Still disabled** — the return condition written last session has not been met; the adapter, captures and tests stay in the tree |
+| Community list pages of Korean streaming sites (the indexer lane) | A five-site list page honours a plain client and names brands, but sends readers to a search engine for every address | **Parked** — a list that names no host cannot feed the finder, and the addresses it would name rotate anyway |
+| Official ad-supported Korean platform (the signup lane) | The home route answers `302` to a plain client from our exit | **Parked** — carried: nothing to parse before the gate, and still no browser-free resolver |
+| The YouPHPTube family's second public instance (the twin of the first source) | Search answers still name no second instance | **Parked** — carried; nothing new to probe |
+
+No candidate was promoted, so the session's one-adapter slice is unused and no fixtures were added.
+
 ## 2026-12-01 — the session a lane was refused for answering nothing
 
 This session's roadmap work is the rule that decides which front of a family a lane may be served

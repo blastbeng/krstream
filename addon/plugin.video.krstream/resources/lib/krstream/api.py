@@ -79,7 +79,11 @@ class Client:
     @property
     def session(self) -> requests.Session:
         if self._session is None:
-            self._session = requests.Session()
+            session = requests.Session()
+            # A stream borrows ``http_proxy`` for ffmpeg while it plays (see ``kodiproxy``), and this
+            # client must keep talking to the service directly: it never goes through the pool.
+            session.trust_env = False
+            self._session = session
         return self._session
 
     def headers(self) -> dict[str, str]:

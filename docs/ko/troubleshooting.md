@@ -56,17 +56,31 @@ docker compose run --rm --no-deps backend python -m krstream --poll-once
 거부 모습은 [`edge-denied.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/edge-denied.txt)). DNS가 원인이 아닙니다 —
 어떤 resolver로 물어봐도 같은 답이고, 결정은 미디어 호스트가, 묻는 쪽의 주소를 보고 내립니다.
 
-그래서 고장은 요청을 미디어 호스트가 응답하는 곳에서 나오게 하는 것입니다. 프록시를 그곳에 두고
-레인을 지정한 뒤 재시작하면, `POST /v1/resolve`는 원본 주소 대신 서비스 자신의 주소를 주기 시작합니다:
+그래서 고장은 요청을 미디어 호스트가 응답하는 곳에서 나오게 하는 것입니다. 프록시를 서비스의 풀에 두고
+레인을 지정한 뒤(또는 라우터가 풀의 경로를 찾아 검증하게 한 뒤) 재시작하면:
 
 ```sh
-KRSTREAM_MEDIA_PROXY_URL=http://<proxy-host>:<proxy-port>
 KRSTREAM_MEDIA_PROXY_SOURCES=dotoritv
+KRSTREAM_MEDIA_ROUTER=auto
 ```
 
-애드온은 바꿀 것이 없습니다: 페이가 이미 어떤 헤더를 낼지 알려 주고, 플레이어는 예전부터 서비스 주소와
-대화하는 것을 좋아했습니다. 여기서 캐시에서 내주는 것은 없습니다 — 프록시가 응답받는 지역에 없으면 재생은
-실패하고, 마땅히 그렇게 소리 납니다.
+`POST /v1/resolve`는 소스 자신의 주소와 함께 플레이어가 써야 할 `proxy`를 답하고(`"via":
+"proxy:sticky"`), 애드온은 그 경로를 그 클릭을 위해 빌립니다. Kodi는 한 스트림에 네트워크 스택을 둘
+쓰므로, 애드온은 그 경로를 Kodi의 전역 프록시 설정과 플레이어용 `http_proxy` 두 곳에 모두 쓰고, 애드온의
+다음 시작 때 둘 다 돌려놓습니다.
+
+플레이어가 경로를 받지 못했다는 증상은 `kodi.log`에 이렇게 나옵니다:
+
+```
+[krstream 0.21.0] resolve ok for dotoritv (a497782) proxy:sticky
+error <general>: OpenDemuxStream - Error creating demuxer
+```
+
+이 두 줄이 함께 있으면 재생 목록은 경로를 통해 돌아왔는데 미디어는 그렇지 않았다는 뜻입니다. 플레이어에
+프록시가 없었던 것입니다. 애드온이 0.21.0 이상인지(그 이전 버전은 ffmpeg가 무시하는 Kodi 설정만
+빌렸습니다), 애드온의 `use_proxy` 설정이 켜져 있는지, 로그에
+`proxy handed to the player: <host>:<port>` 줄이 있는지 확인하십시오. 여기서 캐시에서 내주는 것은
+없습니다 — 경로가 응답받는 지역에 없으면 재생은 실패하고, 마땅히 그렇게 소리 납니다.
 
 ## 한국어 제목이 빈 네모로 보입니다
 

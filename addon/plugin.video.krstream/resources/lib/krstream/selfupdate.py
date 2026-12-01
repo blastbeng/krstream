@@ -193,7 +193,11 @@ def install(files: dict[str, bytes], target: str) -> int:
 
 
 def _fetch(url: str) -> bytes:
-    response = requests.get(url, timeout=TIMEOUT, headers={"User-Agent": USER_AGENT})
+    # The catalogue is public and is fetched directly: a borrowed proxy in the environment (see
+    # ``kodiproxy``) belongs to a stream, never to this check.
+    session = requests.Session()
+    session.trust_env = False
+    response = session.get(url, timeout=TIMEOUT, headers={"User-Agent": USER_AGENT})
     if response.status_code != 200:
         raise SelfUpdateError(f"{url} answered {response.status_code}")
     return response.content

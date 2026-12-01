@@ -131,6 +131,17 @@ la rotta, e il player scarica il flusso da sé attraverso quel proxy: i media no
 servizio e il payload non porta credenziali in più. Poiché il servizio non vede l'esito, è l'add-on a
 riferirlo con `POST /v1/proxy_outcome`, ed è così che una rotta funzionante diventa sticky per quell'host.
 
+"il player la scarica attraverso la rotta" su Kodi 21.3 sono due cose, misurate sul box. Kodi usa due
+stack di rete per un solo flusso: il suo strato HTTP legge le impostazioni globali del proxy, mentre il
+player vero e proprio è ffmpeg, che non le legge affatto e prende il proxy da `http_proxy` nell'ambiente
+del processo. Con le sole impostazioni prese in prestito le playlist tornavano attraverso la rotta e la
+riproduzione falliva con `OpenDemuxStream - Error creating demuxer`; con la stessa rotta in `http_proxy`
+il flusso è partito. Quindi l'add-on scrive una rotta nominata in entrambi i posti, ne salva una copia di
+entrambi e restituisce entrambi al successivo avvio dell'add-on. Una rotta presa in prestito arriva così
+anche agli altri add-on finché krstream non viene rieseguito: è il prezzo del fatto che Kodi 21 non ha un
+proxy per singolo elemento. Le chiamate dell'add-on a questo servizio ignorano l'ambiente, quindi l'API è
+sempre raggiunta direttamente.
+
 `KRSTREAM_MEDIA_PROXY_MODE=service` cambia questo: il player riceve un indirizzo di questo servizio, la
 richiesta esce dal proxy con lo user agent onesto e gli header che il player della sorgente stesso
 invia, e una playlist torna riscritta perché anche la richiesta successiva del player torni qui. Quel
@@ -172,7 +183,7 @@ d'altro, quindi c'è poco da sbagliare:
 | `backend_url` | vuoto | `http://<host>:<port>` del tuo backend. Obbligatorio: finché non è impostato l'add-on dice che non è configurato invece di indovinare un indirizzo. |
 | `api_token` | vuoto | Lo stesso valore di `KRSTREAM_API_TOKEN`. Mascherato a schermo. |
 | `cache_ttl` | `300` | Secondi di riuso di una lista prima di richiedere di nuovo al backend. |
-| `use_proxy` | `true` | Segue il percorso che `/v1/resolve` indica per questo stream: prende in prestito le impostazioni del proxy HTTP globale di Kodi mentre riproduce e le restituisce ai valori del box al successivo avvio. Disattivato, la riproduzione va sempre diretta. |
+| `use_proxy` | `true` | Segue il percorso che `/v1/resolve` indica per questo stream: prende in prestito le impostazioni del proxy HTTP globale di Kodi e la variabile `http_proxy` che il player stesso legge mentre riproduce, e restituisce entrambe ai valori del box al successivo avvio. Disattivato, la riproduzione va sempre diretta. |
 | `page_size` | `50` | Elementi per pagina in "Novità dall'ultima visita" e nelle altre liste. |
 | `language` | `auto` | La lingua dei menu, delle etichette e delle notifiche dell'add-on: `auto` segue la lingua dell'interfaccia di Kodi e ripiega sull'inglese quando quella lingua non è una delle tre incluse; `en`, `ko`, `it` la fissano. La schermata delle impostazioni segue la lingua di Kodi. |
 | `self_update` | `true` | Controlla il repository pubblicato all'avvio e installa una release più recente dell'add-on stesso. |

@@ -1,11 +1,18 @@
-"""The proxy a source's own player needs, borrowed from Kodi for one stream and given back.
+"""The proxy a source's own player needs, borrowed for one stream and given back.
 
 Kodi 21 has no per-item proxy for a direct stream (per-item proxy settings arrived in a later
-development build), so the only place a proxy can be named for playback is the global network
-setting. The service therefore hands back the source's address plus the route to reach it, and this
-module sets that route before playback and puts the box's own settings back at the next run of the
-add-on — Kodi gives an add-on no callback when playback ends, so the next run is the earliest
-moment it can be undone.
+development build), so a route can only be named for the whole player. The service therefore hands
+back the source's address plus the route to reach it, and this module applies that route before
+playback and puts the box's own values back at the next run of the add-on — Kodi gives an add-on no
+callback when playback ends, so the next run is the earliest moment it can be undone.
+
+A route is written in two places, because Kodi uses two different network stacks for one stream.
+Kodi's own HTTP layer (the playlist probe) reads the global network settings; ffmpeg, which is what
+actually demuxes and plays an HLS stream inside Kodi, does not read them at all and takes its proxy
+from ``http_proxy`` in the process environment. Measured on Kodi 21.3: with only the settings
+borrowed, the playlists came back through the route and the player then failed to open the media
+(``OpenDemuxStream - Error creating demuxer``); with the same route in ``http_proxy`` the stream
+played. So both are borrowed, and both are given back from the same snapshot.
 
 The snapshot is kept in the same profile JSON as the cursor: if the add-on is removed while a
 stream is playing, Kodi's own settings file still holds the borrowed values, which is why the
@@ -17,6 +24,7 @@ from __future__ import annotations
 import json
 from contextlib import suppress
 from datetime import UTC, datetime
+from os import environ
 
 import xbmc
 
@@ -33,13 +41,18 @@ SETTINGS = (
 # Kodi's own numbering for the proxy type: 0 is HTTP. The service only names an HTTP proxy.
 PROXY_TYPE_HTTP = 0
 
+# What ffmpeg reads, in the names it reads. Only the lower-case pair is written: it is the one
+# ffmpeg resolves, and it is what the same process's other network users will see while a stream
+# plays — which is why the add-on's own client ignores the environment entirely.
+ENV_NAMES = ("http_proxy", "https_proxy")
+
 
 def _iso_now() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 class KodiProxy:
-    """Applies a named route to Kodi's global proxy settings, and restores what was there before."""
+    """Applies a named route to Kodi's proxy settings and environment, and gives both back."""
 
     def __init__(self, cursor, *, rpc=None, log=None) -> None:
         self._cursor = cursor
@@ -77,7 +90,16 @@ class KodiProxy:
             return False
         if self.saved() is None:
             snapshot = {name: self._get(name) for name in SETTINGS}
-            self._cursor.set(**{SNAPSHOT_KEY: {"settings": snapshot, "applied_at": _iso_now()}})
+            environment = {name: environ.get(name) for name in ENV_NAMES}
+            self._cursor.set(
+                **{
+                    SNAPSHOT_KEY: {
+                        "settings": snapshot,
+                        "environment": environment,
+                        "applied_at": _iso_now(),
+                    }
+                }
+            )
         values = {
             "network.usehttpproxy": True,
             "network.httpproxytype": PROXY_TYPE_HTTP,
@@ -88,6 +110,7 @@ class KodiProxy:
         if not written:
             self.restore()
             return False
+        self._set_environment(f"http://{host}:{port}")
         self._log(f"proxy handed to the player: {host}:{port}")
         return True
 
@@ -101,9 +124,29 @@ class KodiProxy:
         for name in SETTINGS:
             if name in settings:
                 self._set(name, settings[name])
+        self._restore_environment(saved.get("environment") or {})
         self._cursor.set(**{SNAPSHOT_KEY: None})
         self._log("Kodi's own proxy settings restored")
         return True
+
+    # -- what ffmpeg reads -------------------------------------------------
+
+    @staticmethod
+    def _set_environment(address: str) -> None:
+        for name in ENV_NAMES:
+            environ[name] = address
+
+    @staticmethod
+    def _restore_environment(environment: dict) -> None:
+        """Give the process back the environment it had: an unset variable is unset again."""
+        for name in ENV_NAMES:
+            if name not in environment:
+                continue
+            value = environment[name]
+            if value is None:
+                environ.pop(name, None)
+            else:
+                environ[name] = value
 
     # -- Kodi's own interface ----------------------------------------------
 

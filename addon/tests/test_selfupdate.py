@@ -27,6 +27,9 @@ from krstream.selfupdate import (  # noqa: E402
     read_package,
     version_key,
 )
+from krstream.selfupdate import (
+    _fetch as real_fetch,
+)
 
 from krstream import selfupdate  # noqa: E402
 
@@ -356,3 +359,25 @@ def test_the_real_updater_runs_from_the_menu(kodi, tmp_path):
     assert (tmp_path / "default.py").read_text(encoding="utf-8") != "old"
     assert ("krstream", "Update installed: 0.19.0", "info") in xbmcgui.NOTIFICATIONS
     assert xbmcplugin.END_OF_DIRECTORY == [(7, True)]
+
+
+def test_the_catalogue_is_fetched_without_the_streams_borrowed_proxy(monkeypatch) -> None:
+    """``_fetch`` runs on a launch that may follow a stream: it must not inherit the route."""
+    seen = {}
+
+    class Session:
+        trust_env = None
+
+        def get(self, url, timeout=None, headers=None):
+            seen["trust_env"] = self.trust_env
+            seen["url"] = url
+
+            class Answer:
+                status_code = 200
+                content = b"<addons/>"
+
+            return Answer()
+
+    monkeypatch.setattr(selfupdate.requests, "Session", Session)
+    assert real_fetch("https://example.invalid/addons.xml") == b"<addons/>"
+    assert seen == {"trust_env": False, "url": "https://example.invalid/addons.xml"}

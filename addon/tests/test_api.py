@@ -120,3 +120,10 @@ def test_resolve_posts_and_is_never_cached():
     method, url, kwargs = session.calls[0]
     assert method == "POST" and url.endswith("/v1/resolve")
     assert kwargs["json"] == {"source": "dotoritv", "id": "item-1"}
+
+
+def test_the_clients_own_session_ignores_a_borrowed_proxy(monkeypatch) -> None:
+    """A stream borrows ``http_proxy`` while it plays; the service must still be reached direct."""
+    monkeypatch.setenv("http_proxy", "http://203.0.113.7:8080")
+    client = Client("http://127.0.0.1:8787")
+    assert client.session.trust_env is False

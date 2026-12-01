@@ -35,9 +35,11 @@ never passes through the service. The backend cannot run Widevine, and does not 
 
 When a lane uses a proxy, `/v1/resolve` hands back the **source's own address** plus a `proxy` object
 naming the route, and the player fetches the stream itself through that proxy: the media never passes
-through krstream. The add-on applies the route to Kodi's global proxy for the click and puts the box's
-settings back at its next start; for testing by hand, `curl -x http://<proxy-host>:<proxy-port>` the
-URL with the headers from the payload does the same.
+through krstream. The add-on applies the route for the click to both places Kodi keeps it — the global
+proxy settings, and `http_proxy` for the player, which is ffmpeg and does not read Kodi's settings —
+and puts the box's values back at its next start. For testing by hand, `curl -x http://<proxy-host>:<proxy-port>`
+the URL with the headers from the payload, or play it with `ffmpeg -http_proxy http://<proxy-host>:<proxy-port>`,
+does the same.
 
 With `KRSTREAM_MEDIA_PROXY_MODE=service`, or when there is no route to name, the service fetches the
 media itself and hands back the **service's own address** plus the headers to present. One consequence

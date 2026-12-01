@@ -58,18 +58,32 @@ e un rifiuto ha l'aspetto di [`edge-denied.txt`](https://github.com/blastbeng/kr
 meccanismo non è il DNS: ogni resolver dà le stesse risposte, quindi la decisione la prende l'host dei
 media, guardando l'indirizzo di chi chiede.
 
-La soluzione è dunque far arrivare la richiesta da un posto cui l'host dei media risponde. Indica al
-servizio un proxy che ci si trova, nomina la corsia, riavvia, e `POST /v1/resolve` comincia a distribuire
-l'indirizzo del servizio invece di quello della sorgente:
+La soluzione è dunque far arrivare la richiesta da un posto cui l'host dei media risponde. Metti un proxy
+nel pool del servizio e nomina la corsia (o lascia che il router trovi e verifichi le rotte del pool),
+poi riavvia:
 
 ```sh
-KRSTREAM_MEDIA_PROXY_URL=http://<proxy-host>:<proxy-port>
 KRSTREAM_MEDIA_PROXY_SOURCES=dotoritv
+KRSTREAM_MEDIA_ROUTER=auto
 ```
 
-L'add-on non deve cambiare nulla: il payload gli dice già quali header presentare, e l'indirizzo del
-servizio è quello con cui il player ha sempre parlato volentieri. Qui niente viene servito da una cache:
-se il proxy non è in una regione cui viene risposto, la riproduzione fallisce, e lo dice forte.
+`POST /v1/resolve` risponde allora con l'indirizzo della sorgente più il `proxy` che il player deve usare
+(`"via": "proxy:sticky"`), e l'add-on prende in prestito quella rotta per il click. Kodi usa due stack di
+rete per un solo flusso, quindi l'add-on scrive la rotta sia nelle impostazioni globali del proxy di Kodi
+sia in `http_proxy` per il player; entrambe vengono restituite al successivo avvio dell'add-on.
+
+Il sintomo del player che non riceve la rotta è in `kodi.log`:
+
+```
+[krstream 0.21.0] resolve ok for dotoritv (a497782) proxy:sticky
+error <general>: OpenDemuxStream - Error creating demuxer
+```
+
+Quella coppia significa che la playlist è tornata attraverso la rotta e i media no: il player non aveva
+un proxy. Controlla che l'add-on sia 0.21.0 o più recente (le versioni precedenti prendevano in prestito
+solo le impostazioni di Kodi, che ffmpeg ignora), che l'impostazione `use_proxy` dell'add-on sia attiva e
+che nel log ci sia la riga `proxy handed to the player: <host>:<port>`. Qui niente viene servito da una
+cache: se la rotta non è in una regione cui viene risposto, la riproduzione fallisce, e lo dice forte.
 
 ## I titoli coreani appaiono come rettangoli vuoti
 

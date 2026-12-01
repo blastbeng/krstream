@@ -129,6 +129,16 @@ and the player fetches the stream itself through it: the media never passes thro
 the payload carries no extra credential. Because the service cannot see the result, the add-on reports
 it back with `POST /v1/proxy_outcome`, which is how a working route becomes sticky for that host.
 
+"The player fetches it through the route" is two things on Kodi 21.3, measured on the box. Kodi uses
+two network stacks for one stream: its own HTTP layer reads the global proxy settings, and the player
+itself is ffmpeg, which never reads them and takes its proxy from `http_proxy` in the process
+environment. With only the settings borrowed, the playlists came back through the route and playback
+then failed with `OpenDemuxStream - Error creating demuxer`; with the same route in `http_proxy` the
+stream played. So the add-on writes a named route in both places, snapshots both, and gives both back
+at the next start of the add-on. A borrowed route therefore reaches other add-ons until krstream runs
+again — the price of Kodi 21 having no per-item proxy. The add-on's own calls to this service ignore
+the environment, so the API is always reached directly.
+
 `KRSTREAM_MEDIA_PROXY_MODE=service` changes that: the player gets an address of this service instead,
 the fetch leaves through the proxy with the honest user agent and the headers the source's own player
 sends, and a playlist comes back rewritten so the player's next request comes back here too. That path
@@ -170,7 +180,7 @@ else, so there is little to misconfigure:
 | `backend_url` | empty | `http://<host>:<port>` of your backend. Required: until it is set, the add-on says it is not configured instead of guessing an address. |
 | `api_token` | empty | The same value as `KRSTREAM_API_TOKEN`. Masked on screen. |
 | `cache_ttl` | `300` | Seconds a menu list is reused before asking the backend again. |
-| `use_proxy` | `true` | Honour the route `/v1/resolve` names for this stream: borrow Kodi's global HTTP proxy settings while it plays, and hand them back to the box's own values at the next start. Off means playback always goes direct. |
+| `use_proxy` | `true` | Honour the route `/v1/resolve` names for this stream: borrow Kodi's global HTTP proxy settings and the `http_proxy` the player itself reads while it plays, and hand both back to the box's own values at the next start. Off means playback always goes direct. |
 | `page_size` | `50` | Items per page in "New since last visit" and in the other lists. |
 | `language` | `auto` | Language for the add-on's own menus, labels and notifications: `auto` follows the Kodi interface language and falls back to English when that language is not one of the three shipped; `en`, `ko`, `it` pin it. The settings screen itself follows Kodi's language. |
 | `self_update` | `true` | Check the published repository at launch and install a newer release of the add-on itself. |

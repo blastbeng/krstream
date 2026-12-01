@@ -58,18 +58,31 @@ and a refusal looks like
 [`edge-denied.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/edge-denied.txt)). DNS is not the mechanism: every
 resolver gives the same answers, so the decision is made at the media host, on the address of whoever asks.
 
-So the fix is to make the request come from somewhere the media host answers. Point the service at a
-proxy that is, name the lane, restart, and `POST /v1/resolve` starts handing out the service's own
-address instead of the source's:
+So the fix is to make the request come from somewhere the media host answers. Put a proxy in the
+service's pool and name the lane (or let the router find and verify pool routes), then restart:
 
 ```sh
-KRSTREAM_MEDIA_PROXY_URL=http://<proxy-host>:<proxy-port>
 KRSTREAM_MEDIA_PROXY_SOURCES=dotoritv
+KRSTREAM_MEDIA_ROUTER=auto
 ```
 
-The add-on needs no change: the payload already tells it which headers to present, and the service's
-address is the one the player was always happy to talk to. Nothing is served from a cache here — if the
-proxy is not in an answered region, playback fails, loudly, exactly as it should.
+`POST /v1/resolve` then answers with the source's own address plus the `proxy` the player should use
+(`"via": "proxy:sticky"`), and the add-on borrows that route for the click. Kodi uses two network
+stacks for one stream, so the add-on writes the route both into Kodi's global proxy settings and into
+`http_proxy` for the player; both are handed back at the next start of the add-on.
+
+The symptom of the player not getting the route is in `kodi.log`:
+
+```
+[krstream 0.21.0] resolve ok for dotoritv (a497782) proxy:sticky
+error <general>: OpenDemuxStream - Error creating demuxer
+```
+
+That pair means the playlist came back through the route and the media did not: the player had no
+proxy. Check that the add-on is 0.21.0 or newer (earlier versions borrowed only Kodi's settings, which
+ffmpeg ignores), that the add-on's `use_proxy` setting is on, and that the hand-off line
+`proxy handed to the player: <host>:<port>` is in the log. Nothing is served from a cache here — if the
+route is not in an answered region, playback fails, loudly, exactly as it should.
 
 ## Korean titles render as empty boxes
 

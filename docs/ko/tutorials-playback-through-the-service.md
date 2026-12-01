@@ -33,8 +33,11 @@ Language: [English](../en/tutorials-playback-through-the-service.md) · [한국�
 
 레인이 프록시를 쓰면 `/v1/resolve`는 **소스 자신의 주소**와 그 옆에 경로를 적은 `proxy` 객체를 내주고,
 플레이어가 그 프록시를 통해 스트림을 직접 가져옵니다. 미디어는 krstream을 거치지 않습니다. 애드온은 그
-클릭을 위해 Kodi의 전역 프록시에 경로를 적용하고, 다음에 시작될 때 박스의 설정을 되돌립니다. 직접
-테스트하려면 페이의 헤더를 붙여 `curl -x http://<proxy-host>:<proxy-port>`로 같은 일을 할 수 있습니다.
+클릭을 위해 Kodi가 프록시를 보관하는 두 곳 모두에 경로를 적용합니다 — 전역 프록시 설정과, Kodi의
+설정을 읽지 않는 플레이어(ffmpeg)가 읽는 `http_proxy` 환경 변수입니다 — 그리고 다음에 시작될 때
+박스의 값을 되돌립니다. 직접 테스트하려면 페이로드의 헤더를 붙여
+`curl -x http://<proxy-host>:<proxy-port>`로, 또는
+`ffmpeg -http_proxy http://<proxy-host>:<proxy-port>`로 재생해 같은 일을 할 수 있습니다.
 
 `KRSTREAM_MEDIA_PROXY_MODE=service`이거나 가리킬 경로가 없으면 서비스가 미디어를 직접 가져오고
 **서비스 자체의 주소**와 함께 제시할 헤더를 내줍니다. 직접 테스트할 때 알아 둘 하나의 귀결: 그 주소는

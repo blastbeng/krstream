@@ -7,6 +7,45 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.1] - 2026-12-01
+
+A route was named, applied, and still the media would not open: Kodi uses two network stacks for one
+stream, and only one of them had been told where to go. Its own HTTP layer reads the global proxy
+settings — that is how the playlists came back through the proxy resolve named — while the player is
+ffmpeg, which ignores those settings and reads `http_proxy` from the process environment. The add-on
+now borrows the route in both places and gives both back from the same snapshot, which is what turns
+a resolving lane into a playing one on the box.
+
+### Fixed
+
+- The player is told the route too. `kodiproxy` writes `http_proxy` and `https_proxy` for the process
+  alongside Kodi's four global proxy settings, snapshots the environment the same way it snapshots
+  the settings, and restores both — an unset variable is unset again — at the next run of the add-on.
+- The add-on's own API client and its self-update catalogue fetch ignore the borrowed route
+  (`trust_env = False`), so a stream's proxy never becomes the route the client browses or updates
+  through.
+
+### Changed
+
+- `docs/*/configuration.md`, `docs/*/troubleshooting.md` and the playback tutorial, in all three
+  languages, describe the two stacks, name `http_proxy` as what the player reads, and carry the
+  diagnostic pair that identifies the case: a resolve that names a route, followed by
+  `OpenDemuxStream - Error creating demuxer`.
+
+### Verified
+
+- Box, Kodi 21.3, add-on 0.21.1 installed from the zip: a same-day `dotoritv` episode (`미스틱`,
+  `a497782`) resolved to a pool proxy, was handed to the player with that route, and played — demuxer
+  created, video and audio threads up, `speed` 1 with the position advancing through 24 s of measured
+  playback well past the first minute.
+- Box, the other side of the same measurement: the identical media URL played on its own fails with
+  `OpenDemuxStream - Error creating demuxer`, and the same address answers `403` to a plain client
+  from the box and `200` through the proxy resolve named.
+- Box, restore: after the next run of the add-on Kodi's settings read back `false` / `""` / `8080`,
+  the snapshot is gone from the profile, and the bare URL fails again — nothing stayed borrowed.
+- Box, menus unchanged by the fix: `Sources` lists the three enabled lanes, and a source's category
+  lists 185 series with their Korean titles rendering in Kodi.
+
 ## [0.21.0] - 2026-12-01
 
 A lane was refused because it answered nothing it claimed to answer, and the rule that refuses it is
