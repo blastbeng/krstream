@@ -10,6 +10,39 @@ not by brand; hostnames here are the configured placeholders, never the real one
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-01 — the session a lane was refused for answering nothing
+
+This session's roadmap work is the rule that decides which front of a family a lane may be served
+from, and that rule is shared, so this page speaks for every lane: on the box run the community
+catalogue lane — the one promoted at roadmap step 10 — failed live, `no series cards on the
+korean-drama listing`, and failed loudly, which is what it is for. The parser was not at fault: its
+offline tests on the committed captures still pass, and the lane answered live the session that
+promoted it. What had moved is the address. Today the family answers on two fronts at the same route:
+one serves the lane with its cards — twenty-five of them, the markup the adapter parses; the other
+answers every path with one and the same shell, and on the lane's own route it answers a `302` to its
+homepage. The rule had accepted any page that *mentioned* the lane's name — and a page carries that
+name in its own URL, which is how the shell was taken for the lane. The rule now asks for the lane's
+slug **and** the markup the adapter itself parses there, and the parser keeps a committed capture of
+each answer, so both shapes are tested offline and a shell can no longer pass for a list.
+
+Research slice, probed live from our exit today:
+
+| Candidate (platform and role) | Evidence | Verdict |
+| --- | --- | --- |
+| The community catalogue lane's parseable front (the lane promoted at step 10) | The lane route answers `200` and 127 KB, and 25 of its cards parse in the adapter's own code | **Covered** — the lane already feeds from this front; it is documented here as the answer discovery is expected to keep picking, not as a new source |
+| The same platform's second front (the one answering shells) | The same route answers `302` to its own homepage; what it serves carries the lane's name in a link and nothing the parser reads | **Parked** — a front that needs a browser to yield a list is a documented exception, and this backend stays `python:3.12-slim`; it stays a lead for the finder, never the answer |
+| Community metadata indexers of Korean content (the airing/catalogue lane) | The browse route answered `200` today — seven times the size of a gate page | **Parked** — carried, on the reason it has always had: it is metadata only, no resolver of its own, no poll slot; reachability improving does not change that |
+| Community catalogue with a public index page (the drama-index lane) | `403` today, the gate page, same as the last two sessions | **Parked** — carried; reachable-for-the-backend still fails |
+| Pan-Asian app-first platform (the one the catalogue departures reshaped) | The app route answers `404` to a plain client today, and it is the app shell | **Parked** — carried; the signup gate stands, and a browser-free resolver is still the question the spike cannot answer |
+| The platform family's own reference instance (the twin lane of the first source) | No DNS answer from our network | **Parked** — carried; there is still no second public instance to probe |
+
+No candidate was promoted, so no adapter was built and the one-adapter slice of the session is
+unused; what was built is the verification rule itself, on its captured answers: the two lane
+responses above are committed sanitized under the community lane's fixtures (hosts replaced with
+placeholders, cards and counts intact), together with the search answer that named both fronts. The
+box run this came out of — the lane re-discovered, the parser proving itself live again, and the two
+Kodi-box items the last session left open — is reported at the top of the changelog.
+
 ## 2026-12-01 — the session the client was told the proxy
 
 This session's roadmap work changes the shape of playback for every lane that needs an exit in an

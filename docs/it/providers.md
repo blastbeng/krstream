@@ -11,6 +11,41 @@ configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-01 — la sessione in cui una corsia è stata rifiutata per non rispondere nulla
+
+Il lavoro di roadmap di questa sessione è la regola che decide da quale front di una famiglia una
+corsia può essere servita, e quella regola è condivisa, quindi questa pagina parla per ogni corsia:
+sul box, la corsia del catalogo comunitario — quella promossa al passo 10 della roadmap — ha fallito
+in live, `no series cards on the korean-drama listing`, e ha fallito rumorosamente, che è ciò per cui
+esiste. Il parser non ha colpe: i suoi test offline sulle capture committate passano ancora, e la
+corsia rispondeva in live nella sessione che l'ha promossa. Ciò che si è mosso è l'indirizzo. Oggi la
+famiglia risponde su due front allo stesso percorso: uno serve la corsia con le sue card —
+venticinque, il markup che il parser dell'adapter legge lì — e l'altro risponde a ogni percorso con la
+stessa shell, e sul percorso della corsia stessa risponde un `302` alla sua home. La regola accettava
+qualunque pagina che *menzionasse* il nome della corsia — e una pagina porta quel nome nel proprio
+URL, ed è così che la shell è stata presa per la corsia. La regola ora chiede lo slug della corsia
+**e** il markup che il parser dell'adapter legge lì, e ogni risposta ha una capture committata, così
+entrambe le forme sono testate offline e una shell non può più passare per un elenco.
+
+Fetta di ricerca, sondata dal vivo dalla nostra uscita oggi:
+
+| Candidato (piattaforma e ruolo) | Prove | Verdetto |
+| --- | --- | --- |
+| Il front parsabile della corsia del catalogo comunitario (la corsia promossa al passo 10) | Il percorso della corsia risponde `200` e 127 KB, e 25 delle sue card vengono parsate dal codice dell'adapter stesso | **Coperto** — la corsia si alimenta già da questo front; è qui documentato come la risposta che la scoperta ci si aspetta continui a scegliere, non come una nuova sorgente |
+| Il secondo front della stessa piattaforma (quello che risponde con shell) | Lo stesso percorso risponde `302` alla sua home; ciò che serve porta il nome della corsia in un link e nulla che il parser legga | **Parcheggiato** — un front che ha bisogno di un browser per dare un elenco è un'eccezione documentata, e questo backend resta `python:3.12-slim`; resta un indizio per il finder, mai la risposta |
+| Indici di metadati della comunità per contenuti coreani (la corsia messa in onda/catalogo) | Il percorso di navigazione ha risposto `200` oggi — sette volte la dimensione di una pagina gate | **Parcheggiato** — portato avanti, per la ragione che ha sempre avuto: sono solo metadati, nessun resolver proprio, nessuno slot di polling; che la raggiungibilità migliori non cambia quello |
+| Catalogo comunitario con una pagina di indice pubblica (la corsia indice-drama) | `403` oggi, la pagina gate, come nelle ultime due sessioni | **Parcheggiato** — portato avanti; «raggiungibile per il backend» fallisce ancora |
+| Piattaforma pan-asiatica app-first (quella che le partenze dai cataloghi hanno rimodellato) | Il percorso app risponde `404` a un client qualunque oggi, ed è la shell dell'app | **Parcheggiato** — portato avanti; il gate di registrazione sta, e un resolver senza browser resta la domanda che lo spike non sa rispondere |
+| L'istanza di riferimento della famiglia della prima sorgente (la corsia gemella) | Nessuna risposta DNS dalla nostra rete | **Parcheggiato** — portato avanti; non c'è ancora una seconda istanza pubblica da sondare |
+
+Nessun candidato è stato promosso, quindi nessun adapter è stato costruito e la fetta-di-un-adapter
+della sessione non è usata; ciò che è stato costruito è la regola di verifica stessa, sulle sue
+risposte catturate: le due risposte della corsia qui sopra sono committate sanificate sotto le fixture
+della corsia comunitaria (host sostituiti dai segnaposto, card e conteggi intatti), insieme alla
+risposta di ricerca che nominava entrambi i front. La corsa sul box da cui tutto questo è uscito — la
+corsia riscoperta, il parser che si prova di nuovo in live, e i due punti sul box Kodi lasciati aperti
+dalla sessione passata — è riportata in cima al changelog.
+
 ## 2026-12-01 — la sessione in cui al client è stato detto il proxy
 
 Il lavoro di roadmap di questa sessione cambia la forma della riproduzione per ogni corsia che ha
