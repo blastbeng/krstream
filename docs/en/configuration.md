@@ -77,9 +77,11 @@ from its own name and finds its current address on the web, the same way a viewe
 4. The address is cached in memory and in the `source_hosts` table of the same SQLite file, so a
    restart reuses what was already proved, and is re-proved after
    `KRSTREAM_SOURCE_HOST_TTL_MINUTES`.
-5. Any failed fetch through an adapter forgets the address, so the next request discovers again. A
-   lane that rotates its front therefore fixes itself within one request, with no restart and no
-   operator edit.
+5. Any failed fetch through an adapter forgets the address, and so does a listing that answers
+   without the lane: a front that serves HTTP 200 with a shell and no cards is a moved front, not an
+   outage. Forgetting drops the stored row too, so the next request discovers again and a restart
+   never hands the dead front back. A lane that rotates its front therefore fixes itself within one
+   request, with no restart and no operator edit.
 
 Two consequences worth knowing. First: a front that rotates is not an outage, so a broken play after
 a rotation is a discovery bug, not a reason to configure a hostname — and it is reported on

@@ -23,14 +23,18 @@ answers every path with one and the same shell, and on the lane's own route it a
 homepage. The rule had accepted any page that *mentioned* the lane's name — and a page carries that
 name in its own URL, which is how the shell was taken for the lane. The rule now asks for the lane's
 slug **and** the markup the adapter itself parses there, and the parser keeps a committed capture of
-each answer, so both shapes are tested offline and a shell can no longer pass for a list.
+each answer, so both shapes are tested offline and a shell can no longer pass for a list. A stronger
+rule alone would not have healed the lane, though: the address was already remembered, so a listing
+that answers *without* the lane now forgets it as well — a front serving HTTP 200 and no cards is a
+moved front, not an outage — and the row in the same SQLite file goes with it, so a restart cannot
+hand the dead front back.
 
 Research slice, probed live from our exit today:
 
 | Candidate (platform and role) | Evidence | Verdict |
 | --- | --- | --- |
-| The community catalogue lane's parseable front (the lane promoted at step 10) | The lane route answers `200` and 127 KB, and 25 of its cards parse in the adapter's own code | **Covered** — the lane already feeds from this front; it is documented here as the answer discovery is expected to keep picking, not as a new source |
-| The same platform's second front (the one answering shells) | The same route answers `302` to its own homepage; what it serves carries the lane's name in a link and nothing the parser reads | **Parked** — a front that needs a browser to yield a list is a documented exception, and this backend stays `python:3.12-slim`; it stays a lead for the finder, never the answer |
+| The community catalogue lane's parseable front (the lane promoted at step 10) | The lane route answers `200` and 127 KB, and 25 of its cards parse in the adapter's own code — today, live, from our exit | **Not addressable** — the front is live and parseable, but no search answer this service can read names it, so the finder cannot reach it; the lane is disabled in the stack configuration until one does, and its adapter, captures and tests stay in the tree |
+| The same platform's second front (the one answering shells) | The same route answers a redirect to that front's own homepage — a `301` today, a `302` when the lane was promoted — and what it serves carries the lane's name in a link and nothing the parser reads | **Parked** — a front that needs a browser to yield a list is a documented exception, and this backend stays `python:3.12-slim`; it stays a lead for the finder, never the answer |
 | Community metadata indexers of Korean content (the airing/catalogue lane) | The browse route answered `200` today — seven times the size of a gate page | **Parked** — carried, on the reason it has always had: it is metadata only, no resolver of its own, no poll slot; reachability improving does not change that |
 | Community catalogue with a public index page (the drama-index lane) | `403` today, the gate page, same as the last two sessions | **Parked** — carried; reachable-for-the-backend still fails |
 | Pan-Asian app-first platform (the one the catalogue departures reshaped) | The app route answers `404` to a plain client today, and it is the app shell | **Parked** — carried; the signup gate stands, and a browser-free resolver is still the question the spike cannot answer |
@@ -39,9 +43,27 @@ Research slice, probed live from our exit today:
 No candidate was promoted, so no adapter was built and the one-adapter slice of the session is
 unused; what was built is the verification rule itself, on its captured answers: the two lane
 responses above are committed sanitized under the community lane's fixtures (hosts replaced with
-placeholders, cards and counts intact), together with the search answer that named both fronts. The
-box run this came out of — the lane re-discovered, the parser proving itself live again, and the two
-Kodi-box items the last session left open — is reported at the top of the changelog.
+placeholders, cards and counts intact), together with the search answer that named both fronts.
+
+Proving the rule was the easy half; the second half is the honest one. With the shell refused, the
+finder went looking for the lane's real front and did not find it. The engines this service can ask
+without a key answered with shells, dead twins and lookalike blogs, and the address lists they point
+at link a host that no longer resolves; the same queries in a dozen more engines, tried by hand,
+answered `403`, empty shells or nothing at all. Brave, the one endpoint that indexes this family
+properly, refused the address with `429` for the whole session. Asked in five phrasings across the
+two engines that did answer, no answer named the front that serves the lane, while that front
+answered our adapter with its 25 cards throughout. A lane cannot stay live in a service that cannot
+address it, so the community catalogue lane is **disabled in the stack configuration**, and this
+page is where its return condition is written: it goes back on as soon as a search answer names a
+front that honours its Korean-drama route — exactly the check the rule now performs. Nothing was
+deleted to make that true: the adapter, its captures and its tests stay in the tree, and the poller
+simply no longer asks for it.
+
+What did come out of the run is a service that says so instead of failing: `/v1/health` now reports a
+lane with no address as `degraded`, with the answers it tried in `last_error`, instead of turning the
+whole endpoint into a `500` — the deploy this session had its healthcheck stuck on exactly that `500`
+until it was fixed. The box run — three lanes still feeding, the Kodi-box items the last session left
+open, and the self-update of this release — is reported at the top of the changelog.
 
 ## 2026-12-01 — the session the client was told the proxy
 

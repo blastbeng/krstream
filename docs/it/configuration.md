@@ -81,9 +81,11 @@ spettatore:
 4. L'indirizzo è messo in cache in memoria e nella tabella `source_hosts` dello stesso file SQLite,
    così un riavvio riusa ciò che era già stato provato, e viene riprovato dopo
    `KRSTREAM_SOURCE_HOST_TTL_MINUTES`.
-5. Qualunque fetch fallito attraverso un adapter dimentica l'indirizzo, quindi la richiesta successiva
-   riscopre. Una corsia che ruota il frontend si ripara quindi entro una richiesta, senza riavvio e
-   senza intervento dell'operatore.
+5. Qualunque fetch fallito attraverso un adapter dimentica l'indirizzo, e lo stesso fa un elenco che
+   risponde senza la corsia: un frontend che serve HTTP 200 con una shell e nessuna card è un frontend
+   spostato, non un guasto. Dimenticare cancella anche la riga memorizzata, così la richiesta
+   successiva riscopre e un riavvio non restituisce mai il frontend morto. Una corsia che ruota il
+   frontend si ripara quindi entro una richiesta, senza riavvio e senza intervento dell'operatore.
 
 Due conseguenze da conoscere. Primo: un frontend che ruota non è un guasto, quindi una riproduzione
 rotta dopo una rotazione è un bug della scoperta, non un motivo per configurare un hostname — e viene

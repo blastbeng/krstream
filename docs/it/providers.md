@@ -25,14 +25,18 @@ stessa shell, e sul percorso della corsia stessa risponde un `302` alla sua home
 qualunque pagina che *menzionasse* il nome della corsia — e una pagina porta quel nome nel proprio
 URL, ed è così che la shell è stata presa per la corsia. La regola ora chiede lo slug della corsia
 **e** il markup che il parser dell'adapter legge lì, e ogni risposta ha una capture committata, così
-entrambe le forme sono testate offline e una shell non può più passare per un elenco.
+entrambe le forme sono testate offline e una shell non può più passare per un elenco. Una regola più
+severa da sola, però, non avrebbe guarito la corsia: l'indirizzo era già ricordato, quindi ora anche
+un elenco che risponde *senza* la corsia lo dimentica — un frontend che serve HTTP 200 e nessuna card
+è un frontend spostato, non un guasto — e la riga nello stesso file SQLite sparisce con lui, così un
+riavvio non può restituire il frontend morto.
 
 Fetta di ricerca, sondata dal vivo dalla nostra uscita oggi:
 
 | Candidato (piattaforma e ruolo) | Prove | Verdetto |
 | --- | --- | --- |
-| Il front parsabile della corsia del catalogo comunitario (la corsia promossa al passo 10) | Il percorso della corsia risponde `200` e 127 KB, e 25 delle sue card vengono parsate dal codice dell'adapter stesso | **Coperto** — la corsia si alimenta già da questo front; è qui documentato come la risposta che la scoperta ci si aspetta continui a scegliere, non come una nuova sorgente |
-| Il secondo front della stessa piattaforma (quello che risponde con shell) | Lo stesso percorso risponde `302` alla sua home; ciò che serve porta il nome della corsia in un link e nulla che il parser legga | **Parcheggiato** — un front che ha bisogno di un browser per dare un elenco è un'eccezione documentata, e questo backend resta `python:3.12-slim`; resta un indizio per il finder, mai la risposta |
+| Il front parsabile della corsia del catalogo comunitario (la corsia promossa al passo 10) | Il percorso della corsia risponde `200` e 127 KB, e 25 delle sue card vengono parsate dal codice dell'adapter stesso — oggi, in live, dalla nostra uscita | **Non indirizzabile** — il front è vivo e parsabile, ma nessuna risposta di ricerca che questo servizio possa leggere lo nomina, quindi il finder non lo raggiunge; la corsia resta disattivata nella configurazione dello stack finché una la nomina, e il suo adapter, le sue catture e i suoi test restano nell'albero |
+| Il secondo front della stessa piattaforma (quello che risponde con shell) | Lo stesso percorso risponde con un redirect alla home di quel front — oggi un `301`, un `302` quando la corsia fu promossa — e ciò che serve porta il nome della corsia in un link e nulla che il parser legga | **Parcheggiato** — un front che ha bisogno di un browser per dare un elenco è un'eccezione documentata, e questo backend resta `python:3.12-slim`; resta un indizio per il finder, mai la risposta |
 | Indici di metadati della comunità per contenuti coreani (la corsia messa in onda/catalogo) | Il percorso di navigazione ha risposto `200` oggi — sette volte la dimensione di una pagina gate | **Parcheggiato** — portato avanti, per la ragione che ha sempre avuto: sono solo metadati, nessun resolver proprio, nessuno slot di polling; che la raggiungibilità migliori non cambia quello |
 | Catalogo comunitario con una pagina di indice pubblica (la corsia indice-drama) | `403` oggi, la pagina gate, come nelle ultime due sessioni | **Parcheggiato** — portato avanti; «raggiungibile per il backend» fallisce ancora |
 | Piattaforma pan-asiatica app-first (quella che le partenze dai cataloghi hanno rimodellato) | Il percorso app risponde `404` a un client qualunque oggi, ed è la shell dell'app | **Parcheggiato** — portato avanti; il gate di registrazione sta, e un resolver senza browser resta la domanda che lo spike non sa rispondere |
@@ -42,9 +46,29 @@ Nessun candidato è stato promosso, quindi nessun adapter è stato costruito e l
 della sessione non è usata; ciò che è stato costruito è la regola di verifica stessa, sulle sue
 risposte catturate: le due risposte della corsia qui sopra sono committate sanificate sotto le fixture
 della corsia comunitaria (host sostituiti dai segnaposto, card e conteggi intatti), insieme alla
-risposta di ricerca che nominava entrambi i front. La corsa sul box da cui tutto questo è uscito — la
-corsia riscoperta, il parser che si prova di nuovo in live, e i due punti sul box Kodi lasciati aperti
-dalla sessione passata — è riportata in cima al changelog.
+risposta di ricerca che nominava entrambi i front.
+
+Provare la regola era la metà facile; la seconda metà è quella onesta. Respinta la shell, il finder è
+andato a cercare il front vero della corsia e non l'ha trovato. I motori che questo servizio può
+interrogare senza chiave hanno risposto con shell, gemelli morti e blog sosia, e le liste di indirizzi
+che puntano linkano un host che non risolve più; le stesse query in una dozzina d'altri motori,
+provate a mano, hanno risposto `403`, shell vuote o nulla. Brave, l'unico endpoint che indicizza
+davvero questa famiglia, ha rifiutato il nostro indirizzo con `429` per tutta la sessione. Chieste in
+cinque formulazioni ai due motori che hanno risposto, nessuna risposta ha nominato il front che serve
+la corsia — mentre quel front rispondeva al nostro adapter con le sue 25 card per tutto il tempo. Una
+corsia non può restare viva in un servizio che non sa indirizzarla, quindi la corsia del catalogo
+comunitario è **disattivata nella configurazione dello stack**, e questa pagina è dove sta scritta la
+sua condizione di ritorno: torna attiva appena una risposta di ricerca nomina un front che onora il
+suo percorso korean-drama — esattamente il controllo che la regola ora esegue. Nulla è stato cancellato
+per renderlo vero: l'adapter, le sue catture e i suoi test restano nell'albero, e il poller
+semplicemente non la chiede più.
+
+Quello che è uscito dalla corsa è un servizio che lo dice invece di fallire: `/v1/health` ora riporta
+una corsia senza indirizzo come `degraded`, con le risposte tentate in `last_error`, invece di
+trasformare l'intero endpoint in un `500` — il deploy di questa sessione era bloccato sull'healthcheck
+proprio da quel `500`, finché non è stato corretto. La corsa sul box — tre corsie ancora alimentate, i
+punti sul box Kodi lasciati aperti dalla sessione passata e l'auto-aggiornamento di questa release — è
+riportata in cima al changelog.
 
 ## 2026-12-01 — la sessione in cui al client è stato detto il proxy
 
