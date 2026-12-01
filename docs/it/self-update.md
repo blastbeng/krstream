@@ -31,6 +31,9 @@ prodotto questa funzione, non dato per scontato:
 - Un plugin **può** sostituire i propri file mentre è in esecuzione. Sostituendo l'albero e lanciando
   `UpdateLocalAddons`, il Kodi in esecuzione ha riportato la nuova versione in circa un secondo, senza
   riavvio e senza finestre.
+- La via è stata poi eseguita per intero via HTTPS sul box: prima l'elenco del menu, `0.17.0 -> 0.18.0`
+  nel log, 15 file scritti in circa 300 ms, e Kodi che risponde `0.18.0` a `Addons.GetAddonDetails`
+  subito dopo. Un secondo avvio nella stessa ora ha registrato il confronto senza fare richieste.
 - L'installer di Kodi non è raggiungibile da un plugin senza un costo. `InstallAddon` su un add-on già
   installato è un no-op: nessun job, nessuna riga di log. `InstallFromZip` — da URL o da percorso locale —
   apre il browser file modale, e finché quel modale è aperto Kodi rifiuta le altre chiamate
@@ -66,7 +69,7 @@ successivo.
 ```
 [krstream 0.18.0] self-update: running 0.17.0, published 0.18.0
 [krstream 0.18.0] self-update: 0.17.0 -> 0.18.0
-[krstream 0.18.0] self-update: wrote 15 files, now 0.18.0
+[krstream 0.18.0] self-update: wrote 15 files for 0.18.0, Kodi rescans local add-ons
 ```
 
 Un errore si legge come `self-update failed:` con il motivo: un URL che ha risposto, un pacchetto che non

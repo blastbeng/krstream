@@ -31,6 +31,9 @@ produced this feature, not assumed:
 - A plugin **can** replace its own files while it runs. Replacing the tree and running
   `UpdateLocalAddons` made the running Kodi report the new version within about a second, with no
   restart and no dialog.
+- The lane was then run end to end over HTTPS on the box: the menu listed first, `0.17.0 -> 0.18.0`
+  logged, 15 files written in about 300 ms, and Kodi answering `0.18.0` to `Addons.GetAddonDetails`
+  right after. A second launch the same hour logged the comparison and made no request.
 - Kodi's own installer is not reachable from a plugin without a cost. `InstallAddon` on an add-on that
   is already installed is a no-op: no job, no log line. `InstallFromZip` — from a URL or from a local
   path — opens the modal file browser, and while that modal is up Kodi refuses further add-on calls
@@ -66,7 +69,7 @@ the [repository](install-from-repository.md). Turning it back on resumes the che
 ```
 [krstream 0.18.0] self-update: running 0.17.0, published 0.18.0
 [krstream 0.18.0] self-update: 0.17.0 -> 0.18.0
-[krstream 0.18.0] self-update: wrote 15 files, now 0.18.0
+[krstream 0.18.0] self-update: wrote 15 files for 0.18.0, Kodi rescans local add-ons
 ```
 
 A failure reads `self-update failed:` with the reason — a URL that answered, a package that did not

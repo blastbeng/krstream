@@ -29,6 +29,9 @@ Kodi 애드온 목록에서 **krstream**을 열 때마다, 메뉴가 이미 화�
 
 - 플러그인은 실행 중에 **자기 파일을 교체할 수 있습니다.** 트리를 교체하고 `UpdateLocalAddons`를
   실행하자, 실행 중인 Kodi가 약 1초 안에 새 버전을 보고했습니다. 재시작도 대화상자도 없었습니다.
+- 이어서 박스에서 HTTPS로 끝까지 실행했습니다. 메뉴가 먼저 표시되고, `0.17.0 -> 0.18.0`이
+  기록되고, 15개 파일이 약 300ms에 기록되었으며, 곧바로 Kodi가 `Addons.GetAddonDetails`에 `0.18.0`을
+  답했습니다. 같은 시간대의 두 번째 실행은 비교만 기록하고 요청을 보내지 않았습니다.
 - Kodi 자체 설치기는 플러그인에서 대가 없이 닿을 수 없습니다. 이미 설치된 애드온에 대한
   `InstallAddon`은 아무 일도 하지 않습니다(작업도, 로그도 없음). `InstallFromZip`은 URL이든 로컬
   경로든 모달 파일 탐색기를 열고, 그 모달이 떠 있는 동안 Kodi는 추가 호출을 거부합니다
@@ -63,7 +66,7 @@ Kodi 애드온 목록에서 **krstream**을 열 때마다, 메뉴가 이미 화�
 ```
 [krstream 0.18.0] self-update: running 0.17.0, published 0.18.0
 [krstream 0.18.0] self-update: 0.17.0 -> 0.18.0
-[krstream 0.18.0] self-update: wrote 15 files, now 0.18.0
+[krstream 0.18.0] self-update: wrote 15 files for 0.18.0, Kodi rescans local add-ons
 ```
 
 실패하면 `self-update failed:` 뒤에 이유가 붙습니다. 응답한 URL, 검증을 통과하지 못한 패키지, 쓸 수
