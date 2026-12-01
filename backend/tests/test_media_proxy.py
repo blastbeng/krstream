@@ -135,8 +135,7 @@ def test_only_the_headers_the_player_needs_come_back() -> None:
 
 BASE_SETTINGS = {
     "KRSTREAM_API_TOKEN": TOKEN,
-    "KRSTREAM_ADAPTERS": "primary",
-    "KRSTREAM_PRIMARY_BASE_URL": "https://source.invalid",
+    "KRSTREAM_ADAPTERS": "dotoritv",
 }
 
 
@@ -151,11 +150,11 @@ def test_a_proxy_is_accepted_and_normalised() -> None:
         dict(
             BASE_SETTINGS,
             KRSTREAM_MEDIA_PROXY_URL=f"{PROXY}/",
-            KRSTREAM_MEDIA_PROXY_SOURCES="primary",
+            KRSTREAM_MEDIA_PROXY_SOURCES="dotoritv",
         )
     )
     assert settings.media_proxy_url == PROXY
-    assert settings.media_proxy_sources == ("primary",)
+    assert settings.media_proxy_sources == ("dotoritv",)
 
 
 def test_a_proxy_left_as_a_placeholder_is_refused() -> None:
@@ -175,7 +174,7 @@ def test_the_proxy_can_only_be_named_for_an_enabled_adapter() -> None:
             dict(
                 BASE_SETTINGS,
                 KRSTREAM_MEDIA_PROXY_URL=PROXY,
-                KRSTREAM_MEDIA_PROXY_SOURCES="viki_api",
+                KRSTREAM_MEDIA_PROXY_SOURCES="viki",
             )
         )
 
@@ -243,7 +242,7 @@ def test_a_dead_media_host_is_reported_as_a_failure_not_as_a_cache_hit() -> None
 
 
 class StubAdapter(SourceAdapter):
-    name = "primary"
+    name = "dotoritv"
     base_url = "https://source.invalid"
 
     def categories(self):
@@ -262,11 +261,11 @@ class StubAdapter(SourceAdapter):
         return ResolvedStream(url=MEDIA_URL, headers=dict(MEDIA_HOST_HEADERS), is_direct=True)
 
 
-def settings_for(proxy: str | None = PROXY, sources: tuple[str, ...] = ("primary",)) -> Settings:
+def settings_for(proxy: str | None = PROXY, sources: tuple[str, ...] = ("dotoritv",)) -> Settings:
     """The realistic shape: a proxy named, and the lane whose media goes through it named too."""
     return Settings(
         api_token=TOKEN,
-        adapters=("primary",),
+        adapters=("dotoritv",),
         media_proxy_url=proxy,
         media_proxy_sources=sources,
     )
@@ -288,7 +287,7 @@ def make_client(settings: Settings, transport) -> TestClient:
 
 def item() -> ContentItem:
     return ContentItem(
-        source="primary",
+        source="dotoritv",
         source_id="v1",
         title="테이블의 주인",
         series_title="테이블의 주인",
@@ -303,7 +302,9 @@ def auth() -> dict[str, str]:
 
 
 def resolve(client: TestClient) -> dict:
-    return client.post("/v1/resolve", json={"source": "primary", "id": "v1"}, headers=auth()).json()
+    return client.post(
+        "/v1/resolve", json={"source": "dotoritv", "id": "v1"}, headers=auth()
+    ).json()
 
 
 def test_a_proxied_lane_is_handed_back_as_an_address_of_this_service() -> None:

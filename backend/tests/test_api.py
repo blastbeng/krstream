@@ -113,6 +113,77 @@ def test_health_is_open_and_reports_adapter_state(client: TestClient) -> None:
     assert body["adapters"][0]["breaker_state"] == "closed"
 
 
+class _Rule:
+    queries = ("some source name",)
+    probe = "/"
+
+
+class _Hosts:
+    """The bit of the resolver the health report reads. No search is ever triggered by a health call."""
+
+    def __init__(self, known: dict[str, str]) -> None:
+        self._known = known
+        self.rules = {"stub": _Rule()}
+
+    def known(self) -> dict[str, str]:
+        return self._known
+
+    def statistics(self) -> dict:
+        return {"searches": 0, "hits": 0}
+
+
+def test_health_names_the_address_each_source_answers_on() -> None:
+    storage = Storage(":memory:")
+    adapter = StubAdapter()
+    storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, {adapter.name: adapter}, http)
+    settings = Settings(api_token=TOKEN, adapters=(adapter.name,))
+    app = create_app(settings, storage, {adapter.name: adapter}, http, poller, hosts=_Hosts({}))
+    body = TestClient(app).get("/v1/health").json()
+    assert body["sources"]["sources"] == [
+        {
+            "name": "stub",
+            "address": None,
+            "address_from": None,
+            "last_proved_at": None,
+            "queries": ["some source name"],
+            "probe": "/",
+        }
+    ]
+    assert body["sources"]["discovery"] == {"searches": 0, "hits": 0}
+
+
+def test_health_shows_the_discovered_address_without_naming_it_in_the_code() -> None:
+    storage = Storage(":memory:")
+    adapter = StubAdapter()
+    storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, {adapter.name: adapter}, http)
+    settings = Settings(api_token=TOKEN, adapters=(adapter.name,))
+    hosts = _Hosts({"stub": "https://proved.invalid"})
+    app = create_app(settings, storage, {adapter.name: adapter}, http, poller, hosts=hosts)
+    body = TestClient(app).get("/v1/health").json()
+    entry = body["sources"]["sources"][0]
+    assert entry["address"] == "https://proved.invalid"
+    assert entry["address_from"] == "discovery"
+
+
+def test_health_falls_back_to_the_address_the_file_remembers() -> None:
+    storage = Storage(":memory:")
+    adapter = StubAdapter()
+    storage.ensure_adapter(adapter.name)
+    storage.remember_source_host(adapter.name, "https://remembered.invalid", at=NOW)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, {adapter.name: adapter}, http)
+    settings = Settings(api_token=TOKEN, adapters=(adapter.name,))
+    app = create_app(settings, storage, {adapter.name: adapter}, http, poller, hosts=_Hosts({}))
+    entry = TestClient(app).get("/v1/health").json()["sources"]["sources"][0]
+    assert entry["address"] == "https://remembered.invalid"
+    assert entry["address_from"] == "database"
+    assert entry["last_proved_at"].startswith("2026-11-29T12:00")
+
+
 def test_every_other_endpoint_requires_the_shared_token(client: TestClient) -> None:
     for path in ("/v1/categories", "/v1/stats", "/v1/new", "/v1/search?q=a"):
         assert client.get(path).status_code == 401

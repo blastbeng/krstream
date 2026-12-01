@@ -10,7 +10,7 @@ sys.path.insert(
 from krstream import views  # noqa: E402
 
 ITEM = {
-    "source": "primary",
+    "source": "dotoritv",
     "source_id": "a493600",
     "title": "테이블 17-1화",
     "series_title": "테이블",
@@ -30,7 +30,7 @@ def test_new_rows_are_playable_and_carry_the_title():
     assert row.label == "테이블 17-1화"
     assert row.params == {
         "action": "play",
-        "source": "primary",
+        "source": "dotoritv",
         "id": "a493600",
         "title": "테이블 17-1화",
     }
@@ -41,31 +41,31 @@ def test_new_rows_are_playable_and_carry_the_title():
 
 def test_episode_rows_prefer_the_episode_label_and_default_the_source():
     payload = {"episodes": [{k: v for k, v in ITEM.items() if k != "source"}]}
-    rows = views.episode_rows(payload, source="primary")
+    rows = views.episode_rows(payload, source="dotoritv")
     assert rows[0].label == "17-1화"
-    assert rows[0].params["source"] == "primary"
+    assert rows[0].params["source"] == "dotoritv"
 
 
 def test_episode_rows_prefix_the_series_title():
     payload = {"episodes": [{k: v for k, v in ITEM.items() if k != "source"}]}
-    rows = views.episode_rows(payload, source="primary", series_title="테이블")
+    rows = views.episode_rows(payload, source="dotoritv", series_title="테이블")
     assert rows[0].label == "테이블 17-1화"
 
 
 def test_series_rows_pass_the_title_to_the_episode_menu():
-    payload = {"series": [{"source": "primary", "source_id": "abc", "title": "테이블"}]}
+    payload = {"series": [{"source": "dotoritv", "source_id": "abc", "title": "테이블"}]}
     assert views.series_rows(payload)[0].params["series_title"] == "테이블"
 
 
 def test_category_rows_keep_source_and_key():
     payload = {
         "sources": [
-            {"source": "primary", "categories": [{"key": "drama", "title": "드라마"}]},
+            {"source": "dotoritv", "categories": [{"key": "drama", "title": "드라마"}]},
         ]
     }
     rows = views.category_rows(payload)
     assert rows[0].label == "드라마"
-    assert rows[0].params == {"action": "series", "category": "drama", "source": "primary"}
+    assert rows[0].params == {"action": "series", "category": "drama", "source": "dotoritv"}
     assert rows[0].playable is False
 
 
@@ -73,7 +73,7 @@ def test_series_rows_count_episodes():
     payload = {
         "series": [
             {
-                "source": "primary",
+                "source": "dotoritv",
                 "source_id": "abc",
                 "title": "테이블",
                 "category": "drama",
@@ -86,7 +86,7 @@ def test_series_rows_count_episodes():
     assert rows[0].params == {
         "action": "episodes",
         "series_id": "abc",
-        "source": "primary",
+        "source": "dotoritv",
         "series_title": "테이블",
     }
     assert "12 episode" in rows[0].info["plot"]
@@ -96,7 +96,7 @@ def test_series_rows_count_episodes():
 def test_search_rows_merge_stored_and_live_without_duplicates():
     stored = dict(ITEM)
     live = dict(ITEM, title="테이블 라이브")
-    rows = views.search_rows({"items": [stored], "live": [live, {"source": "primary"}]})
+    rows = views.search_rows({"items": [stored], "live": [live, {"source": "dotoritv"}]})
     assert len(rows) == 1
     assert rows[0].label == "테이블 17-1화"
 
@@ -105,7 +105,7 @@ def test_source_rows_show_health_details():
     payload = {
         "adapters": [
             {
-                "name": "primary",
+                "name": "dotoritv",
                 "enabled": True,
                 "last_poll_at": "2026-11-29T22:00:00+00:00",
                 "breaker_state": "closed",
@@ -114,6 +114,6 @@ def test_source_rows_show_health_details():
         ]
     }
     rows = views.source_rows(payload)
-    assert rows[0].label == "primary"
+    assert rows[0].label == "dotoritv"
     assert "last poll" in rows[0].info["plot"]
     assert "circuit: closed" in rows[0].info["plot"]

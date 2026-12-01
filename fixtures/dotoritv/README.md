@@ -34,4 +34,4 @@ exercise real HTML and real encoding.
 - The player page is the only place that yields a media URL; the JSON endpoints do not.
 - `playlist.m3u8` is refused by the CDN from our network for every path under `/A/`
   (including non-existent ones), so playback cannot be verified from these fixtures.
-  See `docs/en/spike-primary-source.md`.
+  See `docs/en/spike-dotoritv.md`.

@@ -6,25 +6,42 @@ from krstream import __version__
 from krstream.config import CREDENTIAL_ENV_VARS, ConfigError, Settings
 
 TOKEN = "x" * 24
-BASE = {
-    "KRSTREAM_API_TOKEN": TOKEN,
-    "KRSTREAM_PRIMARY_BASE_URL": "https://source.invalid",
-}
+BASE = {"KRSTREAM_API_TOKEN": TOKEN}
 
 
 def test_minimal_environment_produces_defaults() -> None:
     settings = Settings.from_env(BASE)
     assert settings.port == 8080
     assert settings.db_path == "/data/krstream.sqlite3"
-    assert settings.adapters == ("primary",)
+    assert settings.adapters == ("dotoritv",)
     assert settings.poll_interval_minutes == 12
-    assert settings.base_urls == {"primary": "https://source.invalid"}
     assert settings.user_agent.startswith(f"krstream/{__version__} (+")
+
+
+def test_no_source_address_is_configurable() -> None:
+    """The addresses are discovered on the web: the settings carry no base URL at all."""
+    fields = tuple(Settings.__dataclass_fields__)
+    assert not [name for name in fields if name.endswith("_base_url")]
+    settings = Settings.from_env(
+        {**BASE, "KRSTREAM_DOTORITV_BASE_URL": "https://source.invalid"}  # ignored on purpose
+    )
+    assert not hasattr(settings, "base_urls")
+
+
+def test_the_discovered_address_is_trusted_for_a_transfer_window_by_default() -> None:
+    assert Settings.from_env(BASE).source_host_ttl_minutes == 6 * 60
+    settings = Settings.from_env({**BASE, "KRSTREAM_SOURCE_HOST_TTL_MINUTES": "90"})
+    assert settings.source_host_ttl_minutes == 90
+
+
+def test_a_source_host_ttl_below_the_floor_is_rejected() -> None:
+    with pytest.raises(ConfigError, match="at least 15"):
+        Settings.from_env({**BASE, "KRSTREAM_SOURCE_HOST_TTL_MINUTES": "5"})
 
 
 def test_token_is_required() -> None:
     with pytest.raises(ConfigError, match="KRSTREAM_API_TOKEN is required"):
-        Settings.from_env({"KRSTREAM_PRIMARY_BASE_URL": "https://source.invalid"})
+        Settings.from_env({})
 
 
 def test_short_token_is_rejected() -> None:
@@ -50,75 +67,28 @@ def test_poll_interval_at_the_floor_is_accepted() -> None:
 
 def test_unknown_adapter_is_rejected_not_ignored() -> None:
     with pytest.raises(ConfigError, match="unknown adapter"):
-        Settings.from_env({**BASE, "KRSTREAM_ADAPTERS": "primary,nope"})
+        Settings.from_env({**BASE, "KRSTREAM_ADAPTERS": "dotoritv,nope"})
 
 
 def test_the_parked_lane_is_known_by_name_and_boots_disabled() -> None:
     settings = Settings.from_env(
         {
             **BASE,
-            "KRSTREAM_ADAPTERS": "primary,kiwidisk",
-            "KRSTREAM_KIWIDISK_BASE_URL": "https://lane.invalid",
+            "KRSTREAM_ADAPTERS": "dotoritv,kiwidisk",
             "KIWIDISK_USERNAME": "operator-account",  # secret-check: allow
             "KIWIDISK_PASSWORD": "operator-password",  # secret-check: allow
         }
     )
-    assert settings.adapters == ("primary", "kiwidisk")
-    assert settings.base_urls["kiwidisk"] == "https://lane.invalid"
+    assert settings.adapters == ("dotoritv", "kiwidisk")
 
 
-def test_naming_the_parked_lane_without_a_base_url_fails_at_boot() -> None:
-    with pytest.raises(ConfigError, match="KRSTREAM_KIWIDISK_BASE_URL is required"):
-        Settings.from_env({**BASE, "KRSTREAM_ADAPTERS": "primary,kiwidisk"})
+def test_every_lane_boots_from_its_name_alone() -> None:
+    settings = Settings.from_env({**BASE, "KRSTREAM_ADAPTERS": "dotoritv,nunoo,viki,dramacool"})
+    assert settings.adapters == ("dotoritv", "nunoo", "viki", "dramacool")
 
 
 def test_the_credential_variables_are_documented_knowledge() -> None:
     assert CREDENTIAL_ENV_VARS == {"kiwidisk": ("KIWIDISK_USERNAME", "KIWIDISK_PASSWORD")}
-
-
-def test_the_viki_lane_is_enabled_by_name() -> None:
-    settings = Settings.from_env(
-        {
-            **BASE,
-            "KRSTREAM_ADAPTERS": "primary,viki_api",
-            "KRSTREAM_VIKI_BASE_URL": "https://api.invalid",
-        }
-    )
-    assert settings.adapters == ("primary", "viki_api")
-    assert settings.base_urls == {
-        "primary": "https://source.invalid",
-        "viki_api": "https://api.invalid",
-    }
-
-
-def test_enabling_the_viki_lane_without_a_base_url_fails_at_boot() -> None:
-    with pytest.raises(ConfigError, match="KRSTREAM_VIKI_BASE_URL is required"):
-        Settings.from_env({**BASE, "KRSTREAM_ADAPTERS": "primary,viki_api"})
-
-
-def test_the_secondary_lane_is_enabled_by_name() -> None:
-    settings = Settings.from_env(
-        {
-            **BASE,
-            "KRSTREAM_ADAPTERS": "primary,secondary",
-            "KRSTREAM_SECONDARY_BASE_URL": "https://source.invalid",
-        }
-    )
-    assert settings.adapters == ("primary", "secondary")
-    assert settings.base_urls == {
-        "primary": "https://source.invalid",
-        "secondary": "https://source.invalid",
-    }
-
-
-def test_enabling_the_secondary_lane_without_a_base_url_fails_at_boot() -> None:
-    with pytest.raises(ConfigError, match="KRSTREAM_SECONDARY_BASE_URL is required"):
-        Settings.from_env({**BASE, "KRSTREAM_ADAPTERS": "primary,secondary"})
-
-
-def test_enabled_adapter_without_a_base_url_fails_at_boot() -> None:
-    with pytest.raises(ConfigError, match="KRSTREAM_PRIMARY_BASE_URL is required"):
-        Settings.from_env({"KRSTREAM_API_TOKEN": TOKEN})
 
 
 def test_integer_variables_are_validated() -> None:
@@ -126,11 +96,6 @@ def test_integer_variables_are_validated() -> None:
         Settings.from_env({**BASE, "KRSTREAM_PORT": "http"})
     with pytest.raises(ConfigError, match="KRSTREAM_PORT must be at most 65535"):
         Settings.from_env({**BASE, "KRSTREAM_PORT": "70000"})
-
-
-def test_base_url_loses_its_trailing_slash() -> None:
-    settings = Settings.from_env({**BASE, "KRSTREAM_PRIMARY_BASE_URL": "https://source.invalid/"})
-    assert settings.base_urls["primary"] == "https://source.invalid"
 
 
 def test_the_operator_blacklist_takes_addresses_and_bare_hosts() -> None:

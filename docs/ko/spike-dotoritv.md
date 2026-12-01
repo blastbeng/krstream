@@ -1,6 +1,6 @@
 # 스파이크 보고서 — 기본 소스 리졸버
 
-Language: [English](../en/spike-primary-source.md) · [한국어](spike-primary-source.md) · [Italiano](../it/spike-primary-source.md)
+Language: [English](../en/spike-dotoritv.md) · [한국어](spike-dotoritv.md) · [Italiano](../it/spike-dotoritv.md)
 
 로드맵 1단계. 범위: 기본 서드파티 소스(YouPHPTube v7.8 인스턴스)에서 재생 가능한 비디오
 소스를 반환하는 요청을 찾아내고, 세 가지 질문에 근거와 함께 답하는 것 — (a) 로그인이
@@ -14,7 +14,7 @@ Docker 호스트에서 일반 HTTP 클라이언트(`curl`)와 `ffprobe`로, 브�
 머신의 헤드리스 Chrome으로 수행했다. 두 머신은 같은 출구를 공유하므로 도달성 결론은
 머신별이 아니라 한 번만 서술한다.
 
-응답은 [`fixtures/primary/2026-11-29/`](https://github.com/blastbeng/krstream/tree/main/fixtures/primary/2026-11-29)에 정제된
+응답은 [`fixtures/dotoritv/2026-11-29/`](https://github.com/blastbeng/krstream/tree/main/fixtures/dotoritv/2026-11-29)에 정제된
 픽스처로 커밋했다. 무엇을 수집했고 어떻게 정제했는지는 해당 디렉터리의 README에 있다.
 
 ## 요청 체인
@@ -148,7 +148,7 @@ URL에서 만료되는 것도, 세션에 묶인 것도 없다: 쿼리 문자열�
 결과는 세 가지이며, 사용자 문서에 그대로 옮겼다:
 
 - 텍스트 질의에 브라우저 없이 쓸 수 있는 요청이 없으므로 `/v1/search`는 저장된 카탈로그로 답하고, 그
-  카탈로그를 라이브 폴링이 채운다; `primary`의 `Adapter.search`는 미구현으로 남는다;
+  카탈로그를 라이브 폴링이 채운다; `dotoritv`의 `Adapter.search`는 미구현으로 남는다;
 - 새 항목 피드는 소스가 찍은 공개 시각(`4 시간 전`, `어제`, `방금`)을 기준으로 하며 `first_seen_at`을
   기준으로 하지 않는다. 첫 폴링은 전체 목록을 한 번에 보게 되고, 카테고리 상위 행에 앉아 있는 6년 전
   클립이 뉴스가 되어버리기 때문이다;
@@ -170,7 +170,7 @@ URL에서 만료되는 것도, 세션에 묶인 것도 없다: 쿼리 문자열�
 ## 허용된 네트워크에서 답했다 (2026-11-30)
 
 세 가지 질문은 보고서 스스로 요구한 방법으로 정리됐다 — 같은 미디어 주소를 여러 네트워크에서 동시에
-요청했다. 아래 표는 `fixtures/primary/2026-11-29/media-geo-matrix.txt`에서 옮긴 것이고, 그 파일은
+요청했다. 아래 표는 `fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`에서 옮긴 것이고, 그 파일은
 관측 기록이지 진실의 원천이 아니다 — 서비스는 라이브로 폴링한다.
 
 | 어디서 요청이 나갔는가 | 답 |

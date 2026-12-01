@@ -11,6 +11,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Protocol
 
 from krstream.models import Category, ContentItem, ResolvedStream
 
@@ -41,15 +42,48 @@ class AdapterHealth:
     breaker_state: str = "closed"
 
 
+class HostSource(Protocol):
+    """Anything that can say where a source is serving right now (see ``krstream.discovery``)."""
+
+    def host_for(self, name: str) -> str: ...
+
+    def invalidate(self, name: str, reason: str = "") -> None: ...
+
+
 class SourceAdapter(ABC):
-    """One third-party source, live at runtime."""
+    """One third-party source, live at runtime.
+
+    ``base_url`` is either an address, which is what tests hand an adapter, or the resolver that
+    finds the current front on the web — because a third-party source moves and nothing here may
+    name its host. The address is read through a property, so a rotation is picked up by the next
+    request without rebuilding the adapter.
+    """
 
     name: str = ""
     enabled: bool = True
+    # A platform with one canonical address of its own carries it here: there is nothing to discover
+    # for an official API endpoint, and no environment variable names it either.
+    platform_url: str = ""
 
-    def __init__(self, base_url: str, fetch: Fetcher | None = None) -> None:
-        self.base_url = base_url.rstrip("/")
+    def __init__(self, base_url: str | HostSource, fetch: Fetcher | None = None) -> None:
+        if isinstance(base_url, str):
+            self._address = base_url.rstrip("/")
+            self._hosts: HostSource | None = None
+        else:
+            self._address = ""
+            self._hosts = base_url
         self._fetch = fetch
+
+    @property
+    def base_url(self) -> str:
+        if self._hosts is None:
+            return self._address
+        return self._hosts.host_for(self.name)
+
+    def forget_host(self, reason: str = "") -> None:
+        """Drop the remembered front: the next request discovers where the source is now."""
+        if self._hosts is not None:
+            self._hosts.invalidate(self.name, reason)
 
     # -- addressing ---------------------------------------------------------
 
@@ -106,7 +140,13 @@ class SourceAdapter(ABC):
     def get(self, path: str) -> str:
         if self._fetch is None:
             raise AdapterError(f"{self.name}: no HTTP client injected")
-        return self._fetch(self.absolute_url(path))
+        try:
+            return self._fetch(self.absolute_url(path))
+        except AdapterError as error:
+            # A page that stopped answering is the signal that the front moved: forget it here, so
+            # the next request discovers where the source is now instead of retrying a dead domain.
+            self.forget_host(str(error)[:120])
+            raise
 
 
 def utcnow() -> datetime:

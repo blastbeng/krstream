@@ -52,8 +52,8 @@ docker compose run --rm --no-deps backend python -m krstream --poll-once
 
 목록과 재생은 서로 다른 곳에서 응답합니다. 목록 호스트는 이 네트워크에 응답하지만, 미디어 호스트는 어떤
 지역은 응답하고 어떤 지역은 거부하며, 헤더·유저 에이전트·쿠키·TLS 형태나 소스 자기 플레이어가 보내는 그
-헤더들까지 아무것도 바꾸지 못합니다 ([증거 매트릭스](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/media-geo-matrix.txt),
-거부 모습은 [`edge-denied.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/edge-denied.txt)). DNS가 원인이 아닙니다 —
+헤더들까지 아무것도 바꾸지 못합니다 ([증거 매트릭스](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/media-geo-matrix.txt),
+거부 모습은 [`edge-denied.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/edge-denied.txt)). DNS가 원인이 아닙니다 —
 어떤 resolver로 물어봐도 같은 답이고, 결정은 미디어 호스트가, 묻는 쪽의 주소를 보고 내립니다.
 
 그래서 고장은 요청을 미디어 호스트가 응답하는 곳에서 나오게 하는 것입니다. 프록시를 그곳에 두고
@@ -61,7 +61,7 @@ docker compose run --rm --no-deps backend python -m krstream --poll-once
 
 ```sh
 KRSTREAM_MEDIA_PROXY_URL=http://<proxy-host>:<proxy-port>
-KRSTREAM_MEDIA_PROXY_SOURCES=primary
+KRSTREAM_MEDIA_PROXY_SOURCES=dotoritv
 ```
 
 애드온은 바꿀 것이 없습니다: 페이가 이미 어떤 헤더를 낼지 알려 주고, 플레이어는 예전부터 서비스 주소와
@@ -99,9 +99,9 @@ JSON-RPC 자격 증명은 실행 시 기기에서 읽으며, 출력에도 커밋
 
 ## 어댑터별 참고
 
-**primary 소스.** 목록, 검색, 새 항목 피드는 동작합니다. 해석은 실패할 수 있습니다. 미디어 호스트가
+**dotoritv 소스.** 목록, 검색, 새 항목 피드는 동작합니다. 해석은 실패할 수 있습니다. 미디어 호스트가
 미디어 접두사 아래 모든 경로를 우리 네트워크에서 거부하기 때문이며, 리졸버의 버그가 아니라 이
-네트워크에서의 소스 특성입니다. 근거는 [스파이크 보고서](spike-primary-source.md)에 있습니다. 선택지는
+네트워크에서의 소스 특성입니다. 근거는 [스파이크 보고서](spike-dotoritv.md)에 있습니다. 선택지는
 다른 네트워크, 또는 이 어댑터를 목록 전용으로 쓰는 것입니다.
 
 **Viki.** 탐색, 검색, 새 항목 피드만 제공하며 재생은 설계상 구현하지 않아, 이 레인의 해석 요청은 501로

@@ -5,7 +5,7 @@ Language: [English](../en/proxy-routing.md) · [한국어](proxy-routing.md) · 
 레인을 둘러보는 일과 그 레인에서 재생하는 일은 서로 다른 네트워크입니다. 카탈로그와 플레이어
 페이지는 이 네트워크에 응답하지만, 미디어 엣지는 요청이 어디서 오는지를 보고 서비스하지 않기로
 정할 수 있습니다. 그 거부는 애드온의 버그도, 로그인 문제도 아닙니다. 같은 주소를 응답하는 지역에
-출구를 둔 프록시로 물으면 재생 목록이 돌아옵니다(증거는 `docs/en/spike-primary-source.md`와
+출구를 둔 프록시로 물으면 재생 목록이 돌아옵니다(증거는 `docs/en/spike-dotoritv.md`와
 `fixtures/media/2026-11-30/proxy-answer.txt`에 있습니다).
 
 이 페이지는 그 문제를 서비스가 어떻게 다루는지 설명합니다. 모든 직행 스트림 앞에 두는 **경로
@@ -162,7 +162,7 @@ DRM(Widevine)은 절대 프록시하지 않습니다. manifest와 라이선스 U
 | `KRSTREAM_PROXY_BAN_FAILURES` / `KRSTREAM_PROXY_BAN_MINUTES` | `4` / `180` | 언제 프록시가 차단되는지, 얼마 동안인지. |
 | `KRSTREAM_PROXY_BLACKLIST` | *(비어 있음)* | 절대 쓰지 않을 주소: `ip:port`, 또는 그 호스트의 모든 포트를 뜻하는 포트 없는 `ip`. 증거가 아니라 설정이며 지정한 동안 적용됩니다. |
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | 자동 블랙리스트 항목(은퇴 또는 사망)의 TTL. 지나면 그 주소는 다시 발견될 수 있습니다. 30 미만은 부팅에서 거부됩니다. |
-| `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | primary 미디어 엣지가 응답하는 것으로 알려진 지역. 규칙이 아니라 힌트입니다. |
+| `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | dotoritv 미디어 엣지가 응답하는 것으로 알려진 지역. 규칙이 아니라 힌트입니다. |
 
 ## 작동하는 모습 보기
 

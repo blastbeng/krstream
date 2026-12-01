@@ -157,3 +157,13 @@ class Storage:
     def discovery(self) -> dict | None:
         with self._lock:
             return db.discovery(self._conn)
+
+    # -- where the sources answer -------------------------------------------
+
+    def source_host(self, name: str) -> tuple[str, datetime] | None:
+        with self._lock:
+            return db.source_host(self._conn, name)
+
+    def remember_source_host(self, name: str, base_url: str, at: datetime | None = None) -> None:
+        with self._lock:
+            db.remember_source_host(self._conn, name, base_url, at=at)

@@ -40,10 +40,12 @@ backend si può verificare anche con `curl` e `python3` prima di toccare Kodi.
 
     - `KRSTREAM_API_TOKEN` — una stringa casuale lunga, per esempio `openssl rand -hex 32`. Un token
       condiviso per nucleo familiare.
-    - `KRSTREAM_PRIMARY_BASE_URL` — il base URL della sorgente primaria che usi.
-    - `KRSTREAM_PRIMARY_B_BASE_URL` — il base URL della seconda sorgente primaria; il suo dominio
-      frontend ruota, quindi non viene mai cotto nella build e viene solo dalla configurazione.
     - `KRSTREAM_PORT` — la porta sulla LAN, `8080` se non ne serve un'altra.
+
+    È tutta la lista. L'indirizzo di una sorgente non è configurazione: ogni adapter trova da sé il
+    proprio indirizzo attuale sul web a runtime (vedi
+    [Da dove viene l'indirizzo di una sorgente](configuration.md#da-dove-viene-lindirizzo-di-una-sorgente)),
+    quindi non c'è nulla da riempire quando una sorgente ruota il frontend.
 
     Il resto ha default funzionanti; vedi [Configurazione](configuration.md). `deploy.sh` legge il
     file da sé (righe `KEY=VALUE`, nessuna esecuzione di shell) e lo porta a permessi 600 se serve.
@@ -99,7 +101,7 @@ backend si può verificare anche con `curl` e `python3` prima di toccare Kodi.
   oggi elementi pubblicati nelle ultime 24 ore.
 - `POST /v1/resolve` restituisce un URL e, per una sorgente diretta, `is_direct: true`. Che quell'URL
   sia riproducibile dipende dall'host dei media: da alcune reti risponde `403` per ogni percorso sotto
-  il suo prefisso, come documenta il [report dello spike](spike-primary-source.md). Un rifiuto è
+  il suo prefisso, come documenta il [report dello spike](spike-dotoritv.md). Un rifiuto è
   onesto e visibile; non viene mai sostituito da un link vecchio.
 - Premendo riproduci, quel clic viene risolto e la risposta passata al player: l'URL con le condizioni
   che la sorgente richiede, oppure, per una risposta DRM, il manifest e l'indirizzo della licenza

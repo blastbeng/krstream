@@ -24,7 +24,7 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_PORT` | `8080` | Port inside the container; compose maps it to the host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | The one SQLite file, in the container volume. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Logs go to stdout and are redacted. |
-| `KRSTREAM_ADAPTERS` | `primary` | Comma-separated adapter names to enable. The build publishes `primary`, `primary_b`, `viki_api` and `secondary`, plus the disabled `kiwidisk` stub; an unknown name refuses the boot instead of being ignored. |
+| `KRSTREAM_ADAPTERS` | `dotoritv` | Comma-separated adapter names to enable. The build publishes `dotoritv`, `nunoo`, `viki` and `dramacool`, plus the disabled `kiwidisk` stub; an unknown name refuses the boot instead of being ignored. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | Poll cadence per adapter. Values below `10` are rejected. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | How long a fetched source page may be reused inside the poll loop. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | How long a resolved stream URL may be reused by `/v1/resolve`. Kept short on purpose. |
@@ -47,18 +47,47 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_PROXY_BAN_FAILURES` / `KRSTREAM_PROXY_BAN_MINUTES` | `4` / `180` | Failures in a row before a proxy is banned, and how long the ban lasts. Per host the bar is two failures and twenty minutes. |
 | `KRSTREAM_PROXY_BLACKLIST` | *(empty)* | Addresses never to use: `ip:port` or a bare `ip` for every port on that host. Configuration, not evidence; applies while set. |
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | TTL of an automatic blacklist entry (retired or dead). After it the address may be discovered again. Below `30` is refused. |
-| `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | Regions whose exits the primary media edge answers. A ranking hint, not a rule. |
-| `KRSTREAM_PRIMARY_BASE_URL` | — | Base URL of the primary source, set by the operator, never committed. |
-| `KRSTREAM_PRIMARY_B_BASE_URL` | — | Base URL of the second primary source — a rotating front, so this is the one place allowed to hold it. Required when `primary_b` is enabled, set by the operator, never committed. The platform's backend host is learned from the pages themselves. The source answers an anonymous client: no account, no cookie, no key. |
-| `KRSTREAM_VIKI_BASE_URL` | — | Base URL of the Viki lane API. Required when `viki_api` is enabled, set by the operator, never committed. |
-| `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL of the secondary community source. Required when `secondary` is enabled, set by the operator, never committed. The source answers an anonymous client: no account, no cookie, no key. |
-| `KRSTREAM_KIWIDISK_BASE_URL` | — | The address the parked kiwidisk stub is addressed by. Required when `kiwidisk` is named in `KRSTREAM_ADAPTERS`, set by the operator, never committed. The stub sends nothing: this is what a future implementation would use. |
+| `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | Regions whose exits the dotoritv media edge answers. A ranking hint, not a rule. |
+| `KRSTREAM_SOURCE_HOST_TTL_MINUTES` | `360` | How long a discovered source address is trusted before it is proved again. Values below `15` are rejected. |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Read only by the parked kiwidisk stub, which stays disabled, and read only to report that they are set: nothing is ever sent anywhere with them. Paid tier, not implemented. |
 
 The Viki public client values published in the community add-on source (app id, app secret, device
-id, app version) are built into the `viki_api` adapter as defaults, because they are public client
-credentials and not user credentials: they are not secrets, they do not belong in the secrets file, and
-they are not yours. Your base URL for that API is, and it stays in the environment file.
+id, app version) are built into the `viki` adapter as defaults, because they are public client
+credentials and not user credentials: they are not secrets, they do not belong in the secrets file.
+The Viki API's own address is a platform constant, part of the adapter.
+
+## Where a source address comes from
+
+No source address is configuration. There is no `*_BASE_URL` variable for any lane — not for
+dotoritv, not for nunoo, not for dramacool, not for the parked kiwidisk stub. Every adapter starts
+from its own name and finds its current address on the web, the same way a viewer does:
+
+1. A per-lane **discovery rule** holds the search queries to run and the page that proves a
+   candidate really is the lane (a marker string on a known path — the platform footer, a listing
+   route, a genre page). Rules live in `backend/krstream/discovery.py`, one per lane.
+2. The backend searches the public web for those queries, harvests the hosts that show up,
+   discards everything that can never be a source (search engines, social platforms, aggregators
+   that do not serve media), and ranks the rest by whether they appear in the lane's own queries.
+3. Each candidate is **proved by fetching it**: HTTPS first, then HTTP, path and marker checked. A
+   host that answers the marker is the lane's address today.
+4. The address is cached in memory and in the `source_hosts` table of the same SQLite file, so a
+   restart reuses what was already proved, and is re-proved after
+   `KRSTREAM_SOURCE_HOST_TTL_MINUTES`.
+5. Any failed fetch through an adapter forgets the address, so the next request discovers again. A
+   lane that rotates its front therefore fixes itself within one request, with no restart and no
+   operator edit.
+
+Two consequences worth knowing. First: a front that rotates is not an outage, so a broken play after
+a rotation is a discovery bug, not a reason to configure a hostname — and it is reported on
+`/v1/health` under `sources`, with the address in use, where it came from (`discovered`, `cached` or
+`platform`), when it was last proved, and the discovery statistics. Second: because nothing names a
+host, a source that disappears from the search results is reported as such instead of being served
+from a stale constant. Nothing here reads a committed page at runtime: the sanitized captures under
+`fixtures/` exist for the tests only.
+
+The Viki lane and the parked kiwidisk stub are the exception, and they say why in code: a published
+API address and a deliberately disabled stub do not rotate, so those two carry a `platform_url`
+constant instead of a search rule.
 
 Rules of thumb:
 
@@ -68,7 +97,9 @@ Rules of thumb:
   a decision you meant to make, so the service asks rather than guessing.
 - The service refuses to start when `KRSTREAM_API_TOKEN` is missing, shorter than 16 characters or
   still holds the example value, when `KRSTREAM_POLL_INTERVAL_MINUTES` is below `10`, or when an
-  enabled adapter has no base URL. A loud failure at boot beats a service that polls nowhere.
+  `KRSTREAM_ADAPTERS` names a lane the build does not publish. A loud failure at boot beats a
+  service that polls nowhere. A source that cannot be discovered is not a boot failure: it is
+  reported on `/v1/health` and retried.
 - Changing `KRSTREAM_ADAPTERS` or `KRSTREAM_POLL_INTERVAL_MINUTES` needs only a stack restart:
   both are read at boot.
 - The database path must stay inside the volume. Migrations are additive and run at start-up (and
@@ -76,10 +107,10 @@ Rules of thumb:
 
 ## Media proxy
 
-The listing lane and the media of the primary source answer from different places, and the media host
+The listing lane and the media of the dotoritv source answer from different places, and the media host
 answers some regions and refuses others. From a network it refuses, a playlist request comes back
 refused whatever the client sends — headers, user agent, cookies, TLS shape (the evidence is
-[`fixtures/primary/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/media-geo-matrix.txt)).
+[`fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/media-geo-matrix.txt)).
 
 When your network is one of those, the answer is a proxy that sits in a region the media host answers,
 and only media traffic goes through it:
@@ -162,9 +193,9 @@ next time you press play. A source that cannot answer is reported as `502`; a br
 for that host answers `503` with `Retry-After`, never a guess and never a stale URL.
 `/v1/new` without `since` returns the last seven days, so a first run is useful instead of empty.
 `/v1/search` queries the stored catalogue and, when an adapter supports it, the live source too;
-`primary` is catalogue-only in this release. It is catalogue-only because the source answers a text
+`dotoritv` is catalogue-only in this release. It is catalogue-only because the source answers a text
 query with nothing at all without a browser: its search form posts to the homepage, which renders an
-empty grid, and no JSON endpoint is open (the [spike report](spike-primary-source.md) documents the
+empty grid, and no JSON endpoint is open (the [spike report](spike-dotoritv.md) documents the
 probes). The stored catalogue is what live polling fills, so a search result is one poll old at worst,
 never older than the polling interval you configured.
 

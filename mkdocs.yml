@@ -81,8 +81,8 @@ nav:
       - FAQ: en/faq.md
       - Contributing: en/contributing.md
       - License and attribution: en/license.md
-      - "Spike: primary source resolver": en/spike-primary-source.md
-      - "Spike: second primary source resolver": en/spike-provider-b.md
+      - "Spike: the dotoritv source resolver": en/spike-dotoritv.md
+      - "Spike: the nunoo source resolver": en/spike-nunoo.md
       - "Provider research log": en/providers.md
   - 한국어:
       - 개요: ko/index.md
@@ -102,8 +102,8 @@ nav:
       - 자주 묻는 질문: ko/faq.md
       - 기여하기: ko/contributing.md
       - 라이선스와 출처 표기: ko/license.md
-      - "스파이크: 기본 소스 리졸버": ko/spike-primary-source.md
-      - "스파이크: 두 번째 기본 소스 리졸버": ko/spike-provider-b.md
+      - "스파이크: dotoritv 소스 리졸버": ko/spike-dotoritv.md
+      - "스파이크: nunoo 소스 리졸버": ko/spike-nunoo.md
       - "프로바이더 리서치 로그": ko/providers.md
   - Italiano:
       - Panoramica: it/index.md
@@ -123,6 +123,6 @@ nav:
       - Domande frequenti: it/faq.md
       - Contribuire: it/contributing.md
       - Licenza e attribuzione: it/license.md
-      - "Spike: resolver della sorgente primaria": it/spike-primary-source.md
-      - "Spike: resolver della seconda sorgente primaria": it/spike-provider-b.md
+      - "Spike: il resolver della sorgente dotoritv": it/spike-dotoritv.md
+      - "Spike: il resolver della sorgente nunoo": it/spike-nunoo.md
       - "Registro di ricerca dei provider": it/providers.md

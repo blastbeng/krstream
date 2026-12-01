@@ -48,6 +48,9 @@ class KiwidiskAdapter(SourceAdapter):
 
     name = SOURCE
     enabled = False
+    # A paid platform with one address of its own. The stub never sends anything to it: this is
+    # where a future implementation would talk, and it is not a rotating front.
+    platform_url = "https://kiwidisk.com"
 
     def __init__(
         self,

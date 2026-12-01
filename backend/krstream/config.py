@@ -10,7 +10,7 @@ from __future__ import annotations
 import ipaddress
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from krstream import __version__
@@ -18,7 +18,7 @@ from krstream import __version__
 # Adapters this release can boot: the three live lanes, plus the parked kiwidisk stub, which is
 # listed because the registry has a module for it and boots it disabled. Naming it is an explicit
 # operator decision; nothing about it is polled by default.
-KNOWN_ADAPTERS = ("primary", "primary_b", "viki_api", "secondary", "kiwidisk")
+KNOWN_ADAPTERS = ("dotoritv", "nunoo", "viki", "dramacool", "kiwidisk")
 
 # The credential variables of the parked kiwidisk lane, named here because this module is the only
 # place that knows variable names. An empty value means "not set"; only the stub uses them, it reads
@@ -246,7 +246,7 @@ class Settings:
     port: int = 8080
     db_path: str = "/data/krstream.sqlite3"
     log_level: str = "INFO"
-    adapters: tuple[str, ...] = ("primary",)
+    adapters: tuple[str, ...] = ("dotoritv",)
     poll_interval_minutes: int = 12
     http_cache_seconds: int = 600
     resolve_cache_seconds: int = 120
@@ -254,7 +254,7 @@ class Settings:
     breaker_failures: int = 3
     breaker_reset_seconds: int = 60
     user_agent: str = DEFAULT_USER_AGENT
-    base_urls: dict[str, str] = field(default_factory=dict)
+    source_host_ttl_minutes: int = 6 * 60
     media_proxy_url: str | None = None
     media_proxy_sources: tuple[str, ...] = ()
     media_router: str = "auto"
@@ -277,18 +277,7 @@ class Settings:
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
         source = os.environ if env is None else env
-        adapters = _adapter_names(_text(source, "KRSTREAM_ADAPTERS", "primary"))
-        base_urls: dict[str, str] = {}
-        if "primary" in adapters:
-            base_urls["primary"] = _text(source, "KRSTREAM_PRIMARY_BASE_URL").rstrip("/")
-        if "primary_b" in adapters:
-            base_urls["primary_b"] = _text(source, "KRSTREAM_PRIMARY_B_BASE_URL").rstrip("/")
-        if "viki_api" in adapters:
-            base_urls["viki_api"] = _text(source, "KRSTREAM_VIKI_BASE_URL").rstrip("/")
-        if "secondary" in adapters:
-            base_urls["secondary"] = _text(source, "KRSTREAM_SECONDARY_BASE_URL").rstrip("/")
-        if "kiwidisk" in adapters:
-            base_urls["kiwidisk"] = _text(source, "KRSTREAM_KIWIDISK_BASE_URL").rstrip("/")
+        adapters = _adapter_names(_text(source, "KRSTREAM_ADAPTERS", "dotoritv"))
         return cls(
             api_token=_token(_text(source, "KRSTREAM_API_TOKEN")),
             host=_text(source, "KRSTREAM_HOST", "0.0.0.0"),
@@ -314,7 +303,11 @@ class Settings:
                 source, "KRSTREAM_BREAKER_RESET_SECONDS", 60, minimum=10
             ),
             user_agent=_text(source, "KRSTREAM_USER_AGENT", DEFAULT_USER_AGENT),
-            base_urls=base_urls,
+            # Nothing about a source's address is configured: the service discovers it on the web
+            # (see krstream.discovery). Only how long the answer is trusted is a setting.
+            source_host_ttl_minutes=_integer(
+                source, "KRSTREAM_SOURCE_HOST_TTL_MINUTES", 6 * 60, minimum=15
+            ),
             media_proxy_url=(
                 _proxy_url(proxy, "KRSTREAM_MEDIA_PROXY_URL")
                 if (proxy := _optional_text(source, "KRSTREAM_MEDIA_PROXY_URL"))

@@ -1,9 +1,9 @@
-# Rapporto di spike — resolver della sorgente primaria
+# Rapporto di spike — resolver della sorgente dotoritv
 
-Language: [English](../en/spike-primary-source.md) · [한국어](../ko/spike-primary-source.md) · [Italiano](spike-primary-source.md)
+Language: [English](../en/spike-dotoritv.md) · [한국어](../ko/spike-dotoritv.md) · [Italiano](spike-dotoritv.md)
 
 Passo 1 della roadmap. Obiettivo: individuare la richiesta che restituisce sorgenti video
-riproducibili sulla sorgente primaria di terze parti (un'istanza YouPHPTube v7.8) e rispondere con
+riproducibili sulla sorgente dotoritv di terze parti (un'istanza YouPHPTube v7.8) e rispondere con
 prove a tre domande: (a) serve un login, ed è gratuito; (b) una sorgente è riproducibile
 direttamente da un client HTTP semplice / ffmpeg, senza browser; (c) l'URL porta token legati alla
 sessione o una scadenza. Nessun codice di funzionalità in questo passo. Gli utenti sono
@@ -17,7 +17,7 @@ condividono la stessa uscita di rete, quindi la conclusione sulla raggiungibilit
 per macchina.
 
 Le risposte sono archiviate come fixture ripulite in
-[`fixtures/primary/2026-11-29/`](https://github.com/blastbeng/krstream/tree/main/fixtures/primary/2026-11-29); il README di quella
+[`fixtures/dotoritv/2026-11-29/`](https://github.com/blastbeng/krstream/tree/main/fixtures/dotoritv/2026-11-29); il README di quella
 directory descrive cosa è stato catturato e come è stato ripulito.
 
 ## La catena delle richieste
@@ -160,7 +160,7 @@ fatta — le uniche richieste della pagina sono asset, pubblicità e analisi.
 Le conseguenze, enunciate una volta qui e riportate nella documentazione per gli utenti:
 
 - una query di testo non ha alcuna richiesta senza browser su questa sorgente, quindi `/v1/search`
-  risponde dal catalogo salvato, che è ciò che il polling live riempie; `Adapter.search` per `primary`
+  risponde dal catalogo salvato, che è ciò che il polling live riempie; `Adapter.search` per `dotoritv`
   resta non implementato;
 - il feed novità è ancorato all'ora di pubblicazione impressa dalla sorgente (in coreano `4 시간 전` =
   quattro ore fa, `어제` = ieri, `방금` = proprio ora), non a `first_seen_at`: un primo polling vede
@@ -171,11 +171,11 @@ Le conseguenze, enunciate una volta qui e riportate nella documentazione per gli
 
 ## Punti di decisione prima del passo 3
 
-1. **La corsia di riproduzione della sorgente primaria è bloccata al CDN.** L'adapter può
+1. **La corsia di riproduzione della sorgente dotoritv è bloccata al CDN.** L'adapter può
    consegnare oggi l'elenco e il feed delle novità (categorie, elementi, timestamp di prima
    osservazione, ricerca sui titoli) ma non può consegnare un URL riproducibile da questa rete.
    Opzioni: (i) verificare se il blocco è di rete provando da una rete consentita, (ii) provare il
-   percorso membro con un account posseduto dall'operatore, (iii) trattare la sorgente primaria
+   percorso membro con un account posseduto dall'operatore, (iii) trattare la sorgente dotoritv
    come corsia *solo elenco* e risolvere la riproduzione altrove.
 2. **Il parser si può scrivere dalle fixture committate** — griglia, pagina video e pagina player
    bastano per costruire e testare l'adapter del passo 3 senza toccare la rete.
@@ -186,7 +186,7 @@ Le conseguenze, enunciate una volta qui e riportate nella documentazione per gli
 
 Le tre domande sono state chiuse con il metodo che il rapporto stesso chiedeva: lo stesso indirizzo
 media, richiesto da molte reti contemporaneamente. La tabella sotto è riportata da
-`fixtures/primary/2026-11-29/media-geo-matrix.txt`, che è un registro di osservazioni, non una fonte di
+`fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`, che è un registro di osservazioni, non una fonte di
 verità — il servizio interroga il vivo.
 
 | Da dove esce la richiesta | Risposta |

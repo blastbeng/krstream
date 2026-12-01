@@ -1,6 +1,6 @@
 """Primary B lane: the rotating front of a Korean community platform, read live over plain HTTP.
 
-The full request chain was proven by the spike (see ``docs/en/spike-provider-b.md``): the front
+The full request chain was proven by the spike (see ``docs/en/spike-nunoo.md``): the front
 serves server-rendered HTML to an anonymous plain HTTP client — listing, program pages, search —
 and each program page embeds the platform's player over one ``iframe`` on the platform's backend
 host. That embed page, too, is server-rendered: it carries the media URL in its body, so no
@@ -36,7 +36,7 @@ from krstream.adapters.base import AdapterError, SourceAdapter, SourceGone
 from krstream.htmltree import Node, parse_html
 from krstream.models import Category, ContentItem, ResolvedStream
 
-SOURCE = "primary_b"
+SOURCE = "nunoo"
 
 CATEGORIES: tuple[Category, ...] = (
     Category("latest", "최신"),
@@ -225,7 +225,7 @@ def parse_embed_page(html: str) -> ResolvedStream:
     return ResolvedStream(url=match.group("url"), is_direct=True)
 
 
-class PrimaryBAdapter(SourceAdapter):
+class NunooAdapter(SourceAdapter):
     name = SOURCE
     enabled = True
     categories_order = CATEGORIES
@@ -306,4 +306,4 @@ class PrimaryBAdapter(SourceAdapter):
         return parse_embed_page(self.get(match.group("url")))
 
 
-__all__ = ["PrimaryBAdapter", "parse_cards", "parse_embed_page", "parse_episodes", "parse_search"]
+__all__ = ["NunooAdapter", "parse_cards", "parse_embed_page", "parse_episodes", "parse_search"]

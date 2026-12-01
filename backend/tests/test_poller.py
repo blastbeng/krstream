@@ -4,7 +4,7 @@ import threading
 
 from conftest import read_fixture
 
-from krstream.adapters.primary import PrimaryAdapter
+from krstream.adapters.dotoritv import DotoritvAdapter
 from krstream.httpclient import FetchError, HttpClient
 from krstream.poller import Poller
 from krstream.storage import Storage
@@ -29,7 +29,7 @@ class Probe:
 def build(body: str | None) -> tuple[Poller, Storage, Probe]:
     probe = Probe(body)
     storage = Storage(":memory:")
-    adapter = PrimaryAdapter("https://source.invalid", fetch=probe)
+    adapter = DotoritvAdapter("https://source.invalid", fetch=probe)
     storage.ensure_adapter(adapter.name)
     client = HttpClient(user_agent="krstream/test")
     return Poller(storage, {adapter.name: adapter}, client), storage, probe
@@ -38,7 +38,7 @@ def build(body: str | None) -> tuple[Poller, Storage, Probe]:
 def test_one_page_fills_the_catalogue_and_a_second_poll_changes_nothing() -> None:
     poller, storage, probe = build(read_fixture("drama-grid.html"))
 
-    first = poller.poll("primary")
+    first = poller.poll("dotoritv")
     assert first.ok is True
     assert first.categories_ok == 1
     assert first.categories_failed == 4
@@ -46,7 +46,7 @@ def test_one_page_fills_the_catalogue_and_a_second_poll_changes_nothing() -> Non
     assert probe.calls == 5
     assert storage.stats()["items"] == first.new
 
-    second = poller.poll("primary")
+    second = poller.poll("dotoritv")
     assert second.new == 0
     assert second.updated == 0
     assert probe.calls == 10
@@ -55,9 +55,9 @@ def test_one_page_fills_the_catalogue_and_a_second_poll_changes_nothing() -> Non
 
 def test_a_partial_failure_is_reported_without_losing_the_good_page() -> None:
     poller, storage, _ = build(read_fixture("drama-grid.html"))
-    poller.poll("primary")
+    poller.poll("dotoritv")
 
-    row = {entry["name"]: entry for entry in storage.stats()["adapters"]}["primary"]
+    row = {entry["name"]: entry for entry in storage.stats()["adapters"]}["dotoritv"]
     assert row["last_ok_at"] is not None
     assert "variety: HTTP 404" in row["last_error"]
     assert row["breaker_state"] == "closed"
@@ -66,11 +66,11 @@ def test_a_partial_failure_is_reported_without_losing_the_good_page() -> None:
 def test_a_dead_source_is_not_recorded_as_a_successful_poll() -> None:
     poller, storage, probe = build(None)
 
-    result = poller.poll("primary")
+    result = poller.poll("dotoritv")
     assert result.ok is False
     assert result.categories_failed == 5
     assert probe.calls == 5
-    row = {entry["name"]: entry for entry in storage.stats()["adapters"]}["primary"]
+    row = {entry["name"]: entry for entry in storage.stats()["adapters"]}["dotoritv"]
     assert row["last_ok_at"] is None
     assert row["last_poll_at"] is not None
     assert "HTTP 404" in row["last_error"]
@@ -82,7 +82,7 @@ def test_concurrent_polls_of_one_adapter_do_not_duplicate_rows() -> None:
     results = []
 
     def worker() -> None:
-        results.append(poller.poll("primary"))
+        results.append(poller.poll("dotoritv"))
 
     threads = [threading.Thread(target=worker) for _ in range(2)]
     for thread in threads:
@@ -96,7 +96,7 @@ def test_concurrent_polls_of_one_adapter_do_not_duplicate_rows() -> None:
 
 def test_an_adapter_that_raises_a_plain_exception_is_contained() -> None:
     class Exploding:
-        name = "primary"
+        name = "dotoritv"
         base_url = "https://source.invalid"
 
         def categories(self):
@@ -108,14 +108,14 @@ def test_an_adapter_that_raises_a_plain_exception_is_contained() -> None:
             raise RuntimeError("parser bug")
 
     storage = Storage(":memory:")
-    storage.ensure_adapter("primary")
+    storage.ensure_adapter("dotoritv")
     poller = Poller(
         storage,
-        {"primary": Exploding()},
+        {"dotoritv": Exploding()},
         HttpClient(user_agent="krstream/test"),
     )
 
-    result = poller.poll("primary")
+    result = poller.poll("dotoritv")
     assert result.ok is False
     assert "RuntimeError: parser bug" in result.errors[0]
     assert "parser bug" in storage.stats()["adapters"][0]["last_error"]
@@ -123,12 +123,12 @@ def test_an_adapter_that_raises_a_plain_exception_is_contained() -> None:
 
 def test_breaker_state_is_mirrored_from_the_client() -> None:
     storage = Storage(":memory:")
-    storage.ensure_adapter("primary")
+    storage.ensure_adapter("dotoritv")
     client = HttpClient(user_agent="krstream/test", transport=lambda *_: None)  # type: ignore[arg-type]
     client._breaker("source.invalid").open_until = 1.0  # noqa: SLF001 - asserting a mirror
-    adapter = PrimaryAdapter("https://source.invalid", fetch=lambda url: "")
-    poller = Poller(storage, {"primary": adapter}, client)
+    adapter = DotoritvAdapter("https://source.invalid", fetch=lambda url: "")
+    poller = Poller(storage, {"dotoritv": adapter}, client)
 
-    result = poller.poll("primary")
+    result = poller.poll("dotoritv")
     assert result.ok is False
     assert storage.stats()["adapters"][0]["breaker_state"] == "open"

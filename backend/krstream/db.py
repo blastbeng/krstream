@@ -578,3 +578,29 @@ def record_discovery(
 def discovery(conn: sqlite3.Connection) -> dict | None:
     row = conn.execute("SELECT * FROM proxy_discovery WHERE id = 1").fetchone()
     return dict(row) if row is not None else None
+
+
+def remember_source_host(
+    conn: sqlite3.Connection, name: str, base_url: str, at: datetime | None = None
+) -> None:
+    """Record the front a source was proved to answer on, so a restart need not search again."""
+    with conn:
+        conn.execute(
+            """
+            INSERT INTO source_hosts (name, base_url, found_at) VALUES (?, ?, ?)
+            ON CONFLICT (name) DO UPDATE SET
+                base_url = excluded.base_url,
+                found_at = excluded.found_at
+            """,
+            (name, base_url, iso(at or utcnow())),
+        )
+
+
+def source_host(conn: sqlite3.Connection, name: str) -> tuple[str, datetime] | None:
+    """The last address proved for this source, and when: a lead, not a stored page."""
+    row = conn.execute(
+        "SELECT base_url, found_at FROM source_hosts WHERE name = ?", (name,)
+    ).fetchone()
+    if row is None:
+        return None
+    return str(row["base_url"]), parse_iso(str(row["found_at"]))

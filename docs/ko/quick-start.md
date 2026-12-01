@@ -39,10 +39,11 @@ Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Ita
 
     - `KRSTREAM_API_TOKEN` — 길이가 긴 임의 문자열, 예: `openssl rand -hex 32`. 가구당 공유 토큰
       하나입니다.
-    - `KRSTREAM_PRIMARY_BASE_URL` — 사용하는 주 소스의 base URL.
-    - `KRSTREAM_PRIMARY_B_BASE_URL` — 두 번째 기본 소스의 base URL. 프론트 도메인이 회전하므로
-      설정으로만 지정됩니다.
     - `KRSTREAM_PORT` — LAN 포트. 다른 포트가 필요하지 않으면 `8080`.
+
+    이게 전부입니다. 소스 주소는 설정이 아닙니다. 모든 어댑터가 런타임에 웹에서 현재 주소를 스스로
+    찾으므로([소스 주소는 어디에서 오는가](configuration.md)),
+    소스가 프론트를 회전해도 채울 값이 없습니다.
 
     나머지는 기본값으로 동작합니다. [설정](configuration.md)을 참고하세요. `deploy.sh`가 이 파일을
     직접 읽고(`KEY=VALUE` 줄만, 셸 실행 없음) 필요하면 권한을 600으로 조정합니다.
@@ -97,7 +98,7 @@ Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Ita
   공개된 항목이 있습니다.
 - `POST /v1/resolve`는 URL과 함께, 직접 소스라면 `is_direct: true`를 반환합니다. 그 URL이 재생되는지는
   미디어 호스트에 달려 있습니다. 일부 네트워크에서는 미디어 경로 전체에 `403`을 반환하며, 이는
-  [스파이크 보고서](spike-primary-source.md)에 기록되어 있습니다. 거부는 숨기지 않고 드러내며, 오래된
+  [스파이크 보고서](spike-dotoritv.md)에 기록되어 있습니다. 거부는 숨기지 않고 드러내며, 오래된
   링크로 대체하지 않습니다.
 - 목록에서 재생을 누르면 그 클릭이 해석되어 플레이어로 넘겨집니다: 소스가 요구한 조건과 함께 URL을
   넘기거나, DRM 응답이라면 매니페스트와 라이선스 주소를 `inputstream.adaptive`로 넘깁니다. 소스가

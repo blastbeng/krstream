@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from krstream.adapters.primary import PrimaryAdapter
+from krstream.adapters.dotoritv import DotoritvAdapter
 from krstream.db import (
     connect,
     delete_blacklist,
@@ -38,7 +38,7 @@ def conn():
 
 @pytest.fixture(scope="module")
 def parsed_items(drama_grid: str) -> list[ContentItem]:
-    return PrimaryAdapter(BASE_URL).parse_listing(drama_grid, "drama", now=NOW)
+    return DotoritvAdapter(BASE_URL).parse_listing(drama_grid, "drama", now=NOW)
 
 
 def test_migrations_are_additive_and_idempotent(conn) -> None:
@@ -68,12 +68,12 @@ def test_second_poll_creates_no_duplicates(conn, parsed_items) -> None:
 def test_first_seen_at_is_written_once(conn, parsed_items) -> None:
     upsert_items(conn, parsed_items, now=NOW)
     upsert_items(conn, parsed_items, now=NOW + timedelta(minutes=12))
-    row = find_item(conn, "primary", parsed_items[0].source_id)
+    row = find_item(conn, "dotoritv", parsed_items[0].source_id)
     assert row is not None
     assert row["first_seen_at"] == NOW.replace(microsecond=0).isoformat()
     item_last_seen = conn.execute(
         "SELECT last_seen_at FROM items WHERE source = ? AND source_id = ?",
-        ("primary", parsed_items[0].source_id),
+        ("dotoritv", parsed_items[0].source_id),
     ).fetchone()
     assert item_last_seen["last_seen_at"] == (NOW + timedelta(minutes=12)).isoformat()
 
@@ -129,7 +129,7 @@ def test_an_item_without_a_publish_time_is_not_news(conn, parsed_items) -> None:
     feed = list_new(conn, NOW - timedelta(days=30))
     assert "a777777" not in [row["source_id"] for row in feed]
     assert len(feed) == 149  # the cards the source stamps within a month; a month old is not news
-    assert find_item(conn, "primary", "a777777") is not None
+    assert find_item(conn, "dotoritv", "a777777") is not None
 
 
 def test_changed_metadata_updates_without_touching_first_seen(conn, parsed_items) -> None:
@@ -137,7 +137,7 @@ def test_changed_metadata_updates_without_touching_first_seen(conn, parsed_items
     changed = replace(parsed_items[0], thumb_url=f"{BASE_URL}/thumbs/20261130/new.jpg")
     summary = upsert_items(conn, [changed], now=NOW + timedelta(minutes=12))
     assert summary.updated == 1
-    row = find_item(conn, "primary", changed.source_id)
+    row = find_item(conn, "dotoritv", changed.source_id)
     assert row["thumb_url"].endswith("new.jpg")
     assert row["first_seen_at"] == NOW.isoformat()
 
@@ -151,7 +151,7 @@ def test_item_without_published_time_still_lands(conn, parsed_items) -> None:
         date_label=None,
     )
     upsert_items(conn, [unscheduled], now=NOW)
-    row = find_item(conn, "primary", "a888888")
+    row = find_item(conn, "dotoritv", "a888888")
     assert row["published_at"] is None
     assert row["first_seen_at"] == NOW.isoformat()
 
@@ -163,23 +163,23 @@ def test_series_and_episode_queries(conn, parsed_items) -> None:
     assert list_series(conn, category="news") == []
 
     final_table = [item for item in parsed_items if item.series_title == "파이널 테이블"]
-    rows = episodes(conn, "primary", final_table[0].series_key)
+    rows = episodes(conn, "dotoritv", final_table[0].series_key)
     numbers = [row["episode_no"] for row in rows]
     assert numbers == sorted(numbers, reverse=True)
     assert {11, 12} <= set(numbers)
-    assert episodes(conn, "primary", "missing") == []
+    assert episodes(conn, "dotoritv", "missing") == []
 
 
 def test_adapter_registry_state(conn) -> None:
-    ensure_adapter(conn, "primary", enabled=True)
-    ensure_adapter(conn, "primary", enabled=True)
-    record_poll(conn, "primary", ok=True, at=NOW)
-    record_poll(conn, "primary", ok=False, error="HTTP 503", at=NOW + timedelta(minutes=12))
+    ensure_adapter(conn, "dotoritv", enabled=True)
+    ensure_adapter(conn, "dotoritv", enabled=True)
+    record_poll(conn, "dotoritv", ok=True, at=NOW)
+    record_poll(conn, "dotoritv", ok=False, error="HTTP 503", at=NOW + timedelta(minutes=12))
     rows = stats(conn)["adapters"]
     assert len(rows) == 1
     assert rows[0]["last_ok_at"] == NOW.isoformat()
     assert rows[0]["last_error"] == "HTTP 503"
-    set_breaker(conn, "primary", "open")
+    set_breaker(conn, "dotoritv", "open")
     assert stats(conn)["adapters"][0]["breaker_state"] == "open"
 
 
@@ -194,7 +194,7 @@ def test_database_survives_a_restart(tmp_path, parsed_items) -> None:
     try:
         assert migrate(second) == []
         assert stats(second)["items"] == 180
-        assert find_item(second, "primary", parsed_items[0].source_id) is not None
+        assert find_item(second, "dotoritv", parsed_items[0].source_id) is not None
     finally:
         second.close()
 

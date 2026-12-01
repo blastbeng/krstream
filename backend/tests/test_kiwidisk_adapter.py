@@ -1,8 +1,14 @@
 from __future__ import annotations
 
 import pytest
+from conftest import FixedHosts
 
-from krstream.adapters import ADAPTERS, AdapterError, AdapterUnsupported, build_adapters
+from krstream.adapters import (
+    ADAPTERS,
+    AdapterError,
+    AdapterUnsupported,
+    build_adapters,
+)
 from krstream.adapters.kiwidisk import KiwidiskAdapter
 from krstream.config import CREDENTIAL_ENV_VARS, Settings
 from krstream.httpclient import HttpClient
@@ -54,24 +60,15 @@ def test_the_registry_lists_the_parked_lane_and_boots_it_disabled() -> None:
 
 
 def test_the_registry_builds_the_parked_lane_only_when_it_is_named() -> None:
-    built = build_adapters({"kiwidisk": "https://lane.invalid"}, None, enabled=["kiwidisk"])
+    built = build_adapters(enabled=["kiwidisk"], fetch=None)
     assert isinstance(built["kiwidisk"], KiwidiskAdapter)
-    # The address is carried, never used: this module sends nothing anywhere.
-    assert built["kiwidisk"].base_url == "https://lane.invalid"
+    # A platform with one canonical address carries it: nothing to discover, nothing sent.
+    assert built["kiwidisk"].base_url == "https://kiwidisk.com"
 
     # The default set is what an operator gets when KRSTREAM_ADAPTERS is untouched: the live
     # lanes, and this one stays out of it.
-    default = build_adapters(
-        {
-            "primary": "https://source.invalid",
-            "primary_b": "https://source.invalid",
-            "viki_api": "https://api.invalid",
-            "secondary": "https://source.invalid",
-            "kiwidisk": "https://lane.invalid",
-        },
-        None,
-    )
-    assert set(default) == {"primary", "primary_b", "viki_api", "secondary"}
+    default = build_adapters(fetch=None, hosts=FixedHosts())
+    assert set(default) == {"dotoritv", "nunoo", "viki", "dramacool"}
 
 
 # -- refusals: nothing is sold as working -----------------------------------
@@ -123,14 +120,11 @@ def test_it_reads_the_credentials_the_config_names() -> None:
     settings = Settings.from_env(
         {
             "KRSTREAM_API_TOKEN": "x" * 24,
-            "KRSTREAM_ADAPTERS": "primary,kiwidisk",
-            "KRSTREAM_PRIMARY_BASE_URL": "https://source.invalid",
-            "KRSTREAM_KIWIDISK_BASE_URL": "https://lane.invalid",
+            "KRSTREAM_ADAPTERS": "dotoritv,kiwidisk",
             **ENV,
         }
     )
-    assert settings.adapters == ("primary", "kiwidisk")
-    assert settings.base_urls["kiwidisk"] == "https://lane.invalid"
+    assert settings.adapters == ("dotoritv", "kiwidisk")
 
     assert settings is not None
     instance = adapter(credentials=ENV)
@@ -166,12 +160,10 @@ def test_an_empty_environment_is_not_an_error_until_the_lane_is_used() -> None:
     settings = Settings.from_env(
         {
             "KRSTREAM_API_TOKEN": "x" * 24,
-            "KRSTREAM_ADAPTERS": "primary,kiwidisk",
-            "KRSTREAM_PRIMARY_BASE_URL": "https://source.invalid",
-            "KRSTREAM_KIWIDISK_BASE_URL": "https://lane.invalid",
+            "KRSTREAM_ADAPTERS": "dotoritv,kiwidisk",
         }
     )
-    assert settings.adapters == ("primary", "kiwidisk")
+    assert settings.adapters == ("dotoritv", "kiwidisk")
 
     lane = adapter(credentials={})
     assert lane.read_credentials()["password_set"] is False

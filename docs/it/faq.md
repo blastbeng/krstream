@@ -7,7 +7,7 @@ No. Legge pagine e API che sorgenti di terze parti servono già pubblicamente e 
 riproducibile. Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
 **Serve un piano a pagamento?**
-Non per il servizio, che è MIT e self-hosted. Le sorgenti sono un'altra cosa: l'adapter primary funziona
+Non per il servizio, che è MIT e self-hosted. Le sorgenti sono un'altra cosa: l'adapter dotoritv funziona
 in anonimo, il browse Viki usa credenziali client pubbliche, e la corsia kiwidisk richiede un tier a
 pagamento e quindi arriva come stub disabilitato.
 
@@ -53,11 +53,11 @@ intatto.
 Il disco dell'host è stretto e il carico è di poche centinaia di righe ogni dieci minuti per un nucleo
 familiare. Un file, nessun secondo servizio, nessun cache server.
 
-**Perché l'adapter primary non riproduce da alcune reti?**
+**Perché l'adapter dotoritv non riproduce da alcune reti?**
 Perché l'host media applica una politica di regione sull'indirizzo del client: da alcune reti lo stesso
 indirizzo media risponde 200 e da altre risponde 403, client semplici e browser reali allo stesso modo, su
 ogni percorso sotto il suo prefisso media. L'elenco funziona ovunque; la riproduzione segue la politica. Le
-prove sono nel [report dello spike](spike-primary-source.md), e la risposta è il
+prove sono nel [report dello spike](spike-dotoritv.md), e la risposta è il
 [proxy media](configuration.md#proxy-per-i-media).
 
 **La navigazione funziona ma la riproduzione fallisce subito: cosa imposto?**

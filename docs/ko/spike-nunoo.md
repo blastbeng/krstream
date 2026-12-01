@@ -1,11 +1,11 @@
-# 스파이크 보고서 — 두 번째 기본 소스 리졸버
+# 스파이크 보고서 — nunoo 소스 리졸버
 
-Language: [English](../en/spike-provider-b.md) · [한국어](spike-provider-b.md) · [Italiano](../it/spike-provider-b.md)
+Language: [English](../en/spike-nunoo.md) · [한국어](spike-nunoo.md) · [Italiano](../it/spike-nunoo.md)
 
-로드맵 9단계. 범위: 두 번째 기본 소스 — 한국 커뮤니티 플랫폼의 회전형 프론트 — 를 처음부터
+로드맵 9단계. 범위: nunoo 소스 — 한국 커뮤니티 플랫폼의 회전형 프론트 — 를 처음부터
 규명하고, 세 가지 상시 질문에 근거와 함께 답하는 것: (a) 로그인이 필요한가, 무료인가;
 (b) 브라우저 없이 일반 HTTP 클라이언트/ffmpeg로 바로 재생할 수 있는가; (c) URL에 세션에
-묶인 토큰이나 만료가 있는가. 첫 번째 기본 소스는 플랫폼이 다르므로 어떤 결론도
+묶인 토큰이나 만료가 있는가. dotoritv 소스는 플랫폼이 다르므로 어떤 결론도
 대입하지 않는다. 콘텐츠 이용 권리는 사용자에게 있다.
 
 ## 방법
@@ -14,7 +14,7 @@ Language: [English](../en/spike-provider-b.md) · [한국어](spike-provider-b.m
 프로브를 수행했다. 두 머신은 같은 출구를 공유하므로 도달성 결론은 머신별이 아니라 한 번만
 서술한다. 어떤 hop에서도 브라우저는 사용하지 않았고, 필요도 없다 — 체인의 모든 hop이
 서버 렌더링이다. 응답은
-[`fixtures/primary_b/2026-12-01/`](https://github.com/blastbeng/krstream/tree/main/fixtures/primary_b/2026-12-01)에
+[`fixtures/nunoo/2026-12-01/`](https://github.com/blastbeng/krstream/tree/main/fixtures/nunoo/2026-12-01)에
 정제된 픽스처로 커밋했다. 무엇을 수집했고 어떻게 정제했는지는 해당 디렉터리의 README에 있다.
 실제 base URL은 런타임 설정이다 — 프론트 도메인은 회전하는 패밀리의 것이며, 바로 그 때문에
 저장소에는 자리표시자만 들어간다.
@@ -35,7 +35,7 @@ Language: [English](../en/spike-provider-b.md) · [한국어](spike-provider-b.m
 쿠키 항아리 없이도 임베드 hop은 완전히 응답하며, 응답에 설정되는 세션 쿠키
 (`XSRF-TOKEN`, `laravel_session`)는 그 무엇에도 필요하지 않다.
 
-첫 번째 기본 소스가 못 하는 두 라우트도 브라우저 없이 동작한다:
+dotoritv 소스가 못 하는 두 라우트도 브라우저 없이 동작한다:
 
 - **목록**: 기본 정렬은 소스 자신의 프론트가 보여주는 순서이고, 최근 카드는 소스가 스스로
   표시한다; `?genre=<한국어 단어>`로 좁히고 `?page=<n>`으로 페이지넘김하며, 전부 서버 렌더링;
@@ -69,7 +69,7 @@ Language: [English](../en/spike-provider-b.md) · [한국어](spike-provider-b.m
 소스의 엣지에 맞춰 쓰였고 이 엣지에 대해서는 아무것도 말하지 않는다.
 
 재생 규칙에 따른 결론: 이 레인의 재생은 **차단(blocked)**으로 보고하며, 이것이 선택한
-옵션이다. `primary_b`는 탐색·검색·새 소식 피드에 대해 활성으로 남는다 — 같은 날 질문에 익명으로
+옵션이다. `nunoo`는 탐색·검색·새 소식 피드에 대해 활성으로 남는다 — 같은 날 질문에 익명으로
 답하고 매일 답한다 — 그리고 `/v1/resolve`는 찾은 클릭 시점 주소를 계속 발급하므로, 엣지가 받는
 라우트(운영자가 제공하는 플랫폼 지역의 주거용 출구, 또는 엣지 쪽 변화)가 생기는 날 어댑터를
 건드리지 않고 재생된다. 레인의 `KRSTREAM_MEDIA_PROXY_SOURCES` 항목도 그대로 두어, 응답하는
@@ -94,7 +94,7 @@ Language: [English](../en/spike-provider-b.md) · [한국어](spike-provider-b.m
   프로그램 페이지 조회 — 그리드는 배지만 담고, 날짜는 프로그램 페이지만 담는다; 조회에
   못 받은 행은 날짜 없음으로 남는다;
 - 검색은 소스 자신의 라우트를 GET으로 묻는다 — 한국어에 네이티브로 답하기 때문이다. 이 레인은
-  검색을 라이브로 답한다, 첫 번째 기본 소스와 달리;
+  검색을 라이브로 답한다, dotoritv 소스와 달리;
 - 날짜는 소스가 인쇄하는 그대로만: 절대 날짜, UTC 자정 기준으로 읽으며, 절대 만들어 내지 않는다.
 
 ## 이 보고서가 닫는 결정들
@@ -109,7 +109,7 @@ Language: [English](../en/spike-provider-b.md) · [한국어](spike-provider-b.m
 ## 세션 상태
 
 픽스처와 이 보고서는 그 근거로 태어난 어댑터와 함께 커밋됐다
-(`backend/krstream/adapters/primary_b.py`, 테스트 `backend/tests/test_primary_b_adapter.py`):
+(`backend/krstream/adapters/nunoo.py`, 테스트 `backend/tests/test_nunoo_adapter.py`):
 파서는 커밋된 픽스처만으로 검증했고, 라이브 체인은 2026-12-01에 재실행했으며 — 탐색,
 프로그램 페이지, 임베드 페이지, 그리고 그날 에피소드의 클릭 시점 미디어 주소 — 재생은 이
 네트워크가 닿을 수 있는 모든 라우트에 대해 측정했고, 그 결과와 선택한 옵션은 (b)에 있다.

@@ -7,6 +7,79 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.19.0] - 2026-12-01
+
+Nessun indirizzo di sorgente è più configurazione. Ogni variabile `*_BASE_URL` è uscita dal servizio —
+`KRSTREAM_DOTORITV_BASE_URL`, `KRSTREAM_NUNOO_BASE_URL`, `KRSTREAM_DRAMACOOL_BASE_URL`,
+`KRSTREAM_VIKI_BASE_URL`, `KRSTREAM_KIWIDISK_BASE_URL` — e ogni adapter trova ora da sé il proprio
+indirizzo sul web pubblico a runtime, come farebbe uno spettatore: un frontend che ruota non è un guasto
+e un nuovo frontend non richiede né modifiche né riavvii. Al loro posto c'è
+`KRSTREAM_SOURCE_HOST_TTL_MINUTES`, che dice per quanto un indirizzo provato resta credibile (sei ore per
+default, quindici minuti il minimo).
+
+Le sorgenti si chiamano anche con il proprio nome. I nomi di scena presi in prestito sono spariti da
+codice, database, ambiente e documenti: `dotoritv` (la corsia YouPHPTube), `nunoo` (la famiglia mirror
+rotante), `dramacool` (la corsia di catalogo), `viki` (solo consultazione e ricerca) e `kiwidisk`
+(parcheggiato). La migrazione `0004_rename_sources.sql` rinomina sul posto, quindi un catalogo esistente
+conserva righe, serie, timestamp di prima apparizione e storico di polling invece di essere ri-pollato.
+
+La scoperta stessa è stata sondata dal vivo dalla nostra rete prima di fidarsene, e i sondaggi l'hanno
+cambiata. Brave risponde `429` su un indirizzo condiviso, Bing risponde `200` ma nasconde ogni URL di
+risultato dentro un proprio redirect in base64, Naver risponde `200` con una pagina di risultati coreana
+completa, Mojeek risponde `200` con una sfida JavaScript i cui soli link sono i suoi account social: è
+così che la prima esecuzione dal vivo ha prodotto candidati spazzatura. Ora la ricerca interroga in
+ordine quattro motori senza chiave, decodifica le risposte avvolte in redirect, ammette un salto nelle
+pagine di risultato (un elenco di indirizzi coreano nomina il frontend, una risposta di ricerca no), e
+non ripete a ogni polling una ricerca che non ha trovato nulla.
+
+### Aggiunto
+
+- `krstream/discovery.py`: una regola per corsia — le query da eseguire e il marcatore che dimostra un
+  candidato (il footer YouPHPTube su `/`, la griglia di navigazione su `/all/program_list.php`, la pagina
+  di genere coreana) — ranking dei candidati con il nome della famiglia per primo, una blocklist di host
+  che non sono mai una sorgente, la prova scaricando il percorso di sonda prima in HTTPS poi in HTTP, un
+  salto nelle pagine di risultato migliori, la decodifica dei redirect in base64, un backoff per corsia
+  dopo una ricerca a vuoto, e l'indirizzo provato ricordato nel database.
+- Migrazione `0005_source_hosts.sql`: la tabella `source_hosts`, così un riavvio riusa l'indirizzo già
+  provato invece di pagare un'altra ricerca.
+- `/v1/health` riporta `sources`: per corsia, l'indirizzo in uso, da dove viene (`discovery`, `database`
+  o `platform`), quando è stato provato l'ultima volta, le query e la sonda della sua regola, più le
+  statistiche di scoperta. Non avvia mai una ricerca: un health check resta economico e offline.
+- `KRSTREAM_SOURCE_HOST_TTL_MINUTES`, minimo `15`, default `360`.
+- `backend/tests/test_discovery.py`: ranking, rifiuto del marcatore, impersonatori, il ripiego su HTTP, la
+  cache e la sua scadenza, il riuso dopo un riavvio, l'invalidazione, le ricerche rifiutate, la decodifica
+  dei redirect, il salto e il suo budget, e il backoff dopo una ricerca a vuoto.
+- Due test su `/v1/health` che fissano il nuovo payload `sources`: una corsia mai indirizzata, una
+  indirizzata oggi dalla scoperta, una riletta dal file.
+
+### Cambiato
+
+- `SourceAdapter.base_url` è una proprietà sopra un resolver di host invece di una stringa memorizzata;
+  `platform_url` segna le due corsie con un solo indirizzo canonico (l'API Viki, lo stub kiwidisk
+  parcheggiato). Un fetch fallito dimentica il frontend, quindi la richiesta successiva riscopre.
+- Moduli adapter, fixture, test, voci di registro, righe del database e ogni pagina di documentazione
+  portano i nomi propri delle sorgenti.
+- I report di spike sono `docs/en/spike-dotoritv.md` e `docs/en/spike-nunoo.md` (e le controparti
+  `ko`/`it`), con la navigazione aggiornata.
+
+### Rimosso
+
+- Ogni impostazione `*_BASE_URL`, dal servizio, da `.env.example`, da `scripts/deploy.sh`, dalla CI e dai
+  documenti. L'avvio non rifiuta più di partire perché un adapter non ha un indirizzo: un indirizzo che
+  non si riesce a scoprire viene riportato su `/v1/health` e ritentato, non indovinato.
+
+### Verificato
+
+- `262` test backend e `79` test dell'add-on passano; `ruff check` e `ruff format --check` puliti; la
+  scansione dei dati privati sull'albero è pulita.
+- Scoperta eseguita dal vivo dalla nostra rete con le regole distribuite: tutte e tre le corsie hanno
+  dimostrato un frontend — l'istanza YouPHPTube su `/`, la famiglia rotante su `/all/program_list.php`, la
+  corsia di catalogo sulla sua pagina coreana — ogni indirizzo uscito da una ricerca e nessuno dalla
+  configurazione. Il frontend della famiglia si era spostato rispetto a quanto registrato la sessione
+  precedente.
+- Non verificato sull'host Docker in questa sessione: l'immagine che porta questa modifica è pubblicata
+  dalla pipeline, e la tornata di accettazione della prossima sessione è dove lo stack viene ricontrollato.
+
 ## [0.18.1] - 2026-12-01
 
 La schermata delle impostazioni torna anche su un'installazione nuova. La 0.18.0 spediva
@@ -149,13 +222,13 @@ quindi i test di accettazione ri-eseguiti oggi sono riletture della macchina viv
 
 - Vivo sull'host Docker, codice condiviso intatto: `/v1/health` verde con tre adapter abilitati su slot
   di polling scaglionati; `/v1/new` sulle ultime 24 ore risponde 35 righe per la prima primaria e 2 per
-  la seconda (timbrate entrambe oggi secondo la regola a granularità di giorno); `secondary` risponde
+  la seconda (timbrate entrambe oggi secondo la regola a granularità di giorno); `dramacool` risponde
   0 — la sua riga più nuova è di ~17 ore fa, coerente con il ritardo committato per quella corsia,
   quindi nessuna azione.
 - Resolve sulle righe più nuove: la prima primaria restituisce l'indirizzo media del servizio stesso, che
   risponde `200` a un client HTTP semplice quando gli mandi il token (il proxy copre quella corsia); la
   seconda primaria restituisce un indirizzo al click la cui lettura di byte `502` — nessuna rotta
-  raggiunge l'edge, bloccata come riportato; `secondary` risponde `501` con la sua ragione registrata.
+  raggiunge l'edge, bloccata come riportato; `dramacool` risponde `501` con la sua ragione registrata.
 - Il container non porta nessuna directory di fixture — solo il suo volume nome — quindi tutto ciò che
   ha risposto oggi è stato parsato in live (lo spirito del test di accettazione 8).
 - `mkdocs build --strict` pulito, scan segreti pulito (179 file), `ruff` pulito; 237 test backend e 43
@@ -173,10 +246,10 @@ inquadrata è scritto da qualche parte.
 
 ### Aggiunto
 
-- Adapter `primary_b` (`backend/krstream/adapters/primary_b.py`): pagine di navigazione e categorie,
+- Adapter `nunoo` (`backend/krstream/adapters/nunoo.py`): pagine di navigazione e categorie,
   liste di episodi, ricerca — incluso l'input coreano — e feed novità, interpretati dal vivo da HTML
   renderizzato dal server. Il dominio frontend appartiene a una famiglia che lo ruota spesso, quindi
-  il base URL è configurazione a runtime (`KRSTREAM_PRIMARY_B_BASE_URL`) e l'host di backend della
+  il base URL è configurazione a runtime (`KRSTREAM_NUNOO_BASE_URL`) e l'host di backend della
   piattaforma si impara dalle pagine stesse. La sorgente risponde a un client anonimo: nessun
   account, nessun cookie, nessuna chiave.
 - La riproduzione è **riportata come bloccata** su questa rete, con le misure e l'opzione scelta nel
@@ -186,7 +259,7 @@ inquadrata è scritto da qualche parte.
   resolver continua a rispondere al click — nulla è cotto alla build.
 - Timbri a granularità di giorno: la sorgente scrive date complete nei titoli e l'adapter le legge
   come mezzanotte UTC — il feed novità le tratta con questa onestà.
-- Fixture sanificate committate (`fixtures/primary_b/2026-12-01/`) e tredici test di parser che
+- Fixture sanificate committate (`fixtures/nunoo/2026-12-01/`) e tredici test di parser che
   girano offline in CI su di esse.
 - Il report dello spike sulla seconda sorgente primaria in inglese, coreano e italiano
   (`docs/{en,ko,it}/spike-provider-b.md`), e le prime voci del registro di ricerca dei provider
@@ -197,8 +270,8 @@ inquadrata è scritto da qualche parte.
 
 ### Cambiato
 
-- Il registro degli adapter pubblica cinque corsie: `primary`, `primary_b`, `viki_api`, `secondary` e
-  lo stub `kiwidisk` disabilitato. Accendere `primary_b` su un host è una riga di env — il suo
+- Il registro degli adapter pubblica cinque corsie: `dotoritv`, `nunoo`, `viki`, `dramacool` e
+  lo stub `kiwidisk` disabilitato. Accendere `nunoo` su un host è una riga di env — il suo
   base URL — e la voce `KRSTREAM_MEDIA_PROXY_SOURCES` esistente copre già i suoi media.
 - README e sito di documentazione nelle tre lingue disegnano la seconda sorgente nello schema e la
   elencano nelle tabelle; la numerazione della roadmap ora segue la realtà (9 è questa release,
@@ -387,7 +460,7 @@ un indirizzo cui l'host media risponde, e con quella prova chiude le tre domande
   in ritorno.
 - `.env.example`: `KRSTREAM_MEDIA_PROXY_URL` e `KRSTREAM_MEDIA_PROXY_SOURCES`, solo segnaposto e
   commenti, entrambi non impostati di default — lasciati vuoti, non cambiano nulla per chiunque.
-- `fixtures/primary/2026-11-29/media-geo-matrix.txt` e `playlist.m3u8`: lo stesso indirizzo media chiesto
+- `fixtures/dotoritv/2026-11-29/media-geo-matrix.txt` e `playlist.m3u8`: lo stesso indirizzo media chiesto
   a molte reti contemporaneamente — un registro di osservazioni e un input di test, non una fonte di
   verità.
 - `backend/tests/test_media_proxy.py`: 30 test, tutti offline — indirizzi, riscrittura, allowlist degli
@@ -452,8 +525,8 @@ parla con la sorgente stessa.
 ### Modificato
 
 - `backend/krstream/adapters/__init__.py`, `backend/krstream/config.py`, `.env.example`: la corsia è
-  registrata, `KNOWN_ADAPTERS` è `primary`, `viki_api`, `secondary`, e attivarla richiede
-  `KRSTREAM_SECONDARY_BASE_URL`, documentato solo con un segnaposto.
+  registrata, `KNOWN_ADAPTERS` è `dotoritv`, `viki`, `dramacool`, e attivarla richiede
+  `KRSTREAM_DRAMACOOL_BASE_URL`, documentato solo con un segnaposto.
 - `backend/tests/test_adapters.py`, `backend/tests/test_config.py`, `backend/tests/conftest.py`: il
   registro ora conosce tre corsie, la nuova variabile ha i suoi due casi di configurazione, e le catture
   hanno fixture proprie.
@@ -533,7 +606,7 @@ runtime il servizio parla con l'API vera.
 
 ### Aggiunto
 
-- `backend/krstream/adapters/viki.py`: l'adapter `viki_api`. Quattro corsie di browse — drama, varietà, film
+- `backend/krstream/adapters/viki.py`: l'adapter `viki`. Quattro corsie di browse — drama, varietà, film
   e l'ordine "recenti" che l'API dà da sola — servite dall'endpoint di ricerca, perché è quello che
   risponde a un client anonimo; un parser JSON che legge un corpo già in memoria, così si può testare
   offline; e i valori pubblici del client pubblicati nel sorgente dell'add-on comunitario, trattati per
@@ -555,7 +628,7 @@ runtime il servizio parla con l'API vera.
 
 ### Modificato
 
-- Il registro ora pubblica due adapter (`primary`, `viki_api`); `config.py` accetta `viki_api` per nome e
+- Il registro ora pubblica due adapter (`dotoritv`, `viki`); `config.py` accetta `viki` per nome e
   richiede `KRSTREAM_VIKI_BASE_URL` quando è attivo, così l'host reale resta fuori dal repository, e
   `.env.example` documenta la nuova variabile solo con un segnaposto.
 - Un resolve su questa corsia risponde 501 dall'inizio alla fine: l'adapter rifiuta di risolvere, l'API
@@ -829,7 +902,7 @@ unico token condiviso. L'add-on non c'è ancora: il prossimo passo è il 5.
 
 - `requirements-dev.txt` installa le versioni runtime fissate in `backend/requirements.txt`,
   uvicorn compreso, così i test locali e in CI usano le versioni che vengono distribuite.
-- `.env.example` ora corrisponde al codice: `KRSTREAM_ADAPTERS=primary`, timeout delle richieste e
+- `.env.example` ora corrisponde al codice: `KRSTREAM_ADAPTERS=dotoritv`, timeout delle richieste e
   parametri del breaker, nessun commento in linea dopo i valori, variabili di deploy documentate.
 - Il parser primary ignora le miniature segnaposto invece di salvarle come poster.
 - `/v1/health` riporta `status: ok|degraded`; degraded significa un errore oscurato o un breaker
@@ -883,7 +956,7 @@ ancora server HTTP, ciclo di polling né container: arrivano con il passo 4.
 
 ### Modificato
 
-- Le catture committate in `fixtures/primary/2026-11-29/` sono ora completamente sanificate: host e
+- Le catture committate in `fixtures/dotoritv/2026-11-29/` sono ora completamente sanificate: host e
   marchio della terza parte sono diventati `source.invalid` / "Primary Source", i nomi dei caricatori
   `channelNN`, e l'id analytics, l'account delle unit pubblicitarie e il nome del tema sono stati
   neutralizzati. Il README delle catture documenta ogni sostituzione.
@@ -957,7 +1030,7 @@ codice del servizio.
   (`docs/en|ko|it/spike-primary-source.md`), con le prove per le tre domande aperte: se serve un login, se
   una sorgente è riproducibile da un client HTTP semplice e se l'URL porta token legati alla sessione o una
   scadenza.
-- Fixture sanificate catturate dal vivo sul Docker host (`fixtures/primary/2026-11-29/`): la griglia di
+- Fixture sanificate catturate dal vivo sul Docker host (`fixtures/dotoritv/2026-11-29/`): la griglia di
   categoria, la pagina video, la pagina del player che contiene l'URL del media e le intestazioni di rifiuto
   del CDN, più un README che descrive la cattura e la sanificazione.
 

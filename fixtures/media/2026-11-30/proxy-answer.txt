@@ -2,7 +2,7 @@
 
 `GET https://e8.source.invalid/A/20261130/<title>_91.mp4/playlist.m3u8` — the address the player page
 of one title hands out. Direct, from this network, it is the `403` recorded in
-`fixtures/primary/2026-11-29/media-geo-matrix.txt`. The same address asked four other ways:
+`fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`. The same address asked four other ways:
 
 | How | Answer |
 | --- | --- |

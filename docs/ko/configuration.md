@@ -23,7 +23,7 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_PORT` | `8080` | 컨테이너 내부 포트. compose가 호스트로 매핑합니다. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | 볼륨 안의 SQLite 파일 하나. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. 로그는 stdout으로 나가며 민감 정보가 가려집니다. |
-| `KRSTREAM_ADAPTERS` | `primary` | 활성화할 어댑터 이름을 쉼표로 구분. 빌드는 `primary`, `primary_b`, `viki_api`, `secondary`와 비활성 `kiwidisk` 스텁을 제공하며, 알 수 없는 이름은 무시하지 않고 기동을 거부합니다. |
+| `KRSTREAM_ADAPTERS` | `dotoritv` | 활성화할 어댑터 이름을 쉼표로 구분. 빌드는 `dotoritv`, `nunoo`, `viki`, `dramacool`와 비활성 `kiwidisk` 스텁을 제공하며, 알 수 없는 이름은 무시하지 않고 기동을 거부합니다. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | 어댑터별 폴링 주기. `10` 미만은 거부됩니다. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | 폴링 루프에서 가져온 페이지를 재사용할 수 있는 시간. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | `/v1/resolve`가 해석한 URL을 재사용하는 시간. 의도적으로 짧게 유지합니다. |
@@ -46,25 +46,50 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_PROXY_BAN_FAILURES` / `KRSTREAM_PROXY_BAN_MINUTES` | `4` / `180` | 프록시가 차단되기까지의 연속 실패 횟수와 차단 시간. 호스트별 기준은 실패 두 번, 이십 분입니다. |
 | `KRSTREAM_PROXY_BLACKLIST` | *(비어 있음)* | 절대 쓰지 않을 주소. `ip:port`는 프록시 하나를, 포트 없는 `ip`는 그 호스트의 모든 포트를 막습니다. 증거가 아니라 설정이므로 지정한 동안 계속 적용됩니다. |
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | 자동 블랙리스트 항목(은퇴 또는 사망)의 TTL. 지나면 그 주소는 다시 발견될 수 있습니다. `30` 미만은 거부됩니다. |
-| `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | primary 미디어 엣지가 응답하는 출구 지역. 순위 힌트일 뿐 규칙은 아닙니다. |
-| `KRSTREAM_PRIMARY_BASE_URL` | — | 기본 소스의 base URL. 운영자가 지정하며 커밋하지 않습니다. |
-| `KRSTREAM_PRIMARY_B_BASE_URL` | — | 두 번째 기본 소스의 base URL — 회전형 프론트이므로, 이 자리가 그것을 둘 수 있는 유일한 곳입니다. `primary_b`를 활성화하면 필수이며, 운영자가 지정하고 커밋하지 않습니다. 플랫폼의 백엔드 호스트는 페이지 자체에서 배웁니다. 소스는 익명 클라이언트에 응답합니다(계정·쿠키·키 없음). |
-| `KRSTREAM_VIKI_BASE_URL` | — | Viki 레인 API의 base URL. `viki_api`를 활성화하면 필수이며, 운영자가 지정하고 커밋하지 않습니다. |
-| `KRSTREAM_SECONDARY_BASE_URL` | — | secondary 커뮤니티 소스의 base URL. `secondary`를 활성화하면 필수이며, 운영자가 지정하고 커밋하지 않습니다. 소스는 익명 클라이언트에 응답합니다(계정·쿠키·키 없음). |
-| `KRSTREAM_KIWIDISK_BASE_URL` | — | 보류된 kiwidisk 스텁이 주소로 쓰는 값입니다. `KRSTREAM_ADAPTERS`에 `kiwidisk`를 적을 때 필요하며, 운영자가 정하고 커밋하지 않습니다. 스텁은 아무것도 보내지 않고, 이 주소는 나중에 구현될일이 쓸 자리입니다. |
+| `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | dotoritv 미디어 엣지가 응답하는 출구 지역. 순위 힌트일 뿐 규칙은 아닙니다. |
+| `KRSTREAM_SOURCE_HOST_TTL_MINUTES` | `360` | 발견된 소스 주소를 다시 증명하기 전까지 신뢰하는 시간. `15` 미만은 거부됩니다. |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | 보류된 kiwidisk 스텁만 읽습니다. 설정됐는지 알 때만 읽고, 그 값으로 밖시에 보내는 것은 없습니다. 비활성으로 시작하고 유료 등급이며 구현되어 있지 않습니다. |
 
 커뮤니티 애드온 소스에 공개된 Viki 공개 클라이언트 값(앱 id, 앱 시크릿, 기기 id, 앱 버전)은
-`viki_api` 어댑터에 기본값으로 내장되어 있습니다. 사용자 자격 증명이 아니라 공개 클라이언트 자격
-증명이기 때문입니다: 시크릿이 아니고, 시크릿 파일에 들어가지 않으며, 당신의 것이 아닙니다. 그 API에
-대한 당신의 base URL은 그렇지 않으므로, 그 값은 환경 변수 파일에 남습니다.
+`viki` 어댑터에 기본값으로 내장되어 있습니다. 사용자 자격 증명이 아니라 공개 클라이언트 자격
+증명이기 때문입니다: 시크릿이 아니고, 시크릿 파일에 들어가지 않습니다. Viki API 자체의 주소는
+플랫폼 상수이며 어댑터의 일부입니다.
+
+## 소스 주소는 어디에서 오는가
+
+어떤 소스 주소도 설정 값이 아닙니다. dotoritv, nunoo, dramacool, 보류된 kiwidisk 스텁 어디에도
+`*_BASE_URL` 변수는 없습니다. 모든 어댑터는 자기 이름에서 출발해, 시청자와 같은 방식으로 현재
+주소를 웹에서 찾습니다.
+
+1. 레인별 **발견 규칙**이 실행할 검색 질의와, 그 후보가 정말 그 레인인지 증명하는 페이지(알려진
+   경로 위의 표식 문자열 — 플랫폼 푸터, 목록 경로, 장르 페이지)를 담습니다. 규칙은
+   `backend/krstream/discovery.py`에 레인마다 하나씩 있습니다.
+2. 백엔드가 그 질의로 공개 웹을 검색하고, 결과에 나타난 호스트를 모은 뒤, 소스가 될 수 없는
+   것(검색 엔진, 소셜 플랫폼, 미디어를 서비스하지 않는 집계 사이트)은 버리고, 레인 자신의 질의에
+   나타난 호스트를 앞세워 순위를 매깁니다.
+3. 후보는 **가져와서 증명**합니다. HTTPS를 먼저, 다음 HTTP. 경로와 표식을 확인하고, 표식에 응답한
+   호스트가 오늘 그 레인의 주소입니다.
+4. 주소는 메모리와 같은 SQLite 파일의 `source_hosts` 테이블에 캐시되어, 재시작해도 이미 증명된
+   주소를 다시 씁니다. `KRSTREAM_SOURCE_HOST_TTL_MINUTES`가 지나면 다시 증명합니다.
+5. 어댑터를 통한 가져오기가 실패하면 주소를 잊으므로, 다음 요청이 다시 발견합니다. 따라서 프론트를
+   회전하는 레인은 재시작도 운영자 편집도 없이 한 번의 요청 안에서 스스로 복구됩니다.
+
+알아 둘 두 가지. 첫째, 프론트 회전은 장애가 아닙니다. 회전 뒤 재생이 깨지면 그것은 발견 버그이지
+호스트명을 설정할 이유가 아닙니다. `/v1/health`의 `sources`가 사용 중인 주소, 그 출처(`discovered`,
+`cached`, `platform`), 마지막 증명 시각, 발견 통계를 함께 보고합니다. 둘째, 아무것도 호스트명을
+고정하지 않으므로, 검색 결과에서 사라진 소스는 낡은 상수로 서비스되는 대신 그대로 보고됩니다.
+여기서 런타임에 커밋된 페이지를 읽는 것은 없습니다. `fixtures/`의 정제된 캡처는 테스트 전용입니다.
+
+Viki 레인과 보류된 kiwidisk 스텁은 예외이며, 코드가 그 이유를 밝힙니다. 게시된 API 주소와 의도적으로
+비활성화된 스텁은 회전하지 않으므로, 이 둘은 검색 규칙 대신 `platform_url` 상수를 가집니다.
 
 원칙:
 
 - `.env.example`, compose, 문서, 테스트에는 **절대** 실제 값을 넣지 않습니다. 자리표시자만.
 - `KRSTREAM_API_TOKEN`이 없거나, 16자 미만이거나, 예시 값을 그대로 쓰고 있으면 서비스가 시작하지
-  않습니다. `KRSTREAM_POLL_INTERVAL_MINUTES`가 `10` 미만이거나 활성화된 어댑터에 base URL이 없어도
-  마찬가지입니다. 아무 데도 폴링하지 않는 서비스보다 기동 시 크게 실패하는 편이 낫습니다.
+  않습니다. `KRSTREAM_POLL_INTERVAL_MINUTES`가 `10` 미만이거나 `KRSTREAM_ADAPTERS`가 빌드에 없는
+  레인을 지목해도 마찬가지입니다. 아무 데도 폴링하지 않는 서비스보다 기동 시 크게 실패하는 편이
+  낫습니다. 발견되지 않는 소스는 기동 실패가 아니며 `/v1/health`에 보고되고 다시 시도됩니다.
 - `KRSTREAM_ADAPTERS`, `KRSTREAM_POLL_INTERVAL_MINUTES` 변경은 스택 재시작만 필요합니다. 둘 다
   시작 시 읽습니다.
 - 데이터베이스 경로는 볼륨 안이어야 합니다. 마이그레이션은 추가만 하며 시작 시(`deploy.sh`에서 한 번
@@ -72,9 +97,9 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 
 ## 미디어 프록시 {#미디어-프록시}
 
-primary 소스의 목록과 미디어는 서로 다른 곳에서 응답하며, 미디어 호스트는 어떤 지역은 응답하고 어떤
+dotoritv 소스의 목록과 미디어는 서로 다른 곳에서 응답하며, 미디어 호스트는 어떤 지역은 응답하고 어떤
 지역은 거부합니다. 거부되는 네트워크에서는 클라이언트가 무엇을 보내도 재생 목록 요청은 거부가
-돌아옵니다 — 헤더, 유저 에이전트, 쿠키, TLS 형태 모두 ([증거](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/media-geo-matrix.txt)).
+돌아옵니다 — 헤더, 유저 에이전트, 쿠키, TLS 형태 모두 ([증거](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/media-geo-matrix.txt)).
 
 우리 네트워크가 그쪽이라면, 답은 미디어 호스트가 응답하는 지역에 있는 프록시고, 미디어 트래픽만 그길로
 보냅니다:
@@ -152,9 +177,9 @@ TTL(기본 하루)만큼 블랙리스트에 오르며, 증거가 죽었다고 �
 해당 호스트의 브레이커가 열려 있으면 `Retry-After`와 함께 `503`을 반환합니다. 추측도, 오래된 URL도
 내보내지 않습니다. `since` 없는 `/v1/new`는 최근 7일을 반환하므로 첫 실행이 비어 있지 않습니다.
 `/v1/search`는 저장된 카탈로그를 검색하고, 어댑터가 지원하면 실제 소스도 함께 검색합니다. 이번
-릴리스에서 `primary`는 카탈로그 검색만 지원합니다. 소스는 텍스트 질의에 브라우저 없이는 아무것도
+릴리스에서 `dotoritv`는 카탈로그 검색만 지원합니다. 소스는 텍스트 질의에 브라우저 없이는 아무것도
 대답하지 않기 때문입니다(검색창은 메인 페이지로 제출되고, 그 페이지는 빈 목록을 렌더링하며, 열린
-JSON 엔드포인트가 없습니다 — [스파이크 보고서](spike-primary-source.md)에 프로브가 기록되어 있습니다). 저장된 카탈로그는 라이브
+JSON 엔드포인트가 없습니다 — [스파이크 보고서](spike-dotoritv.md)에 프로브가 기록되어 있습니다). 저장된 카탈로그는 라이브
 폴링이 채우는 것이므로 검색 결과는 늦어도 폴링 주기만큼 오래됩니다.
 
 `/v1/health`는 `200`과 함께 `status: "ok"` 또는 `status: "degraded"`를 반환합니다. degraded는 활성

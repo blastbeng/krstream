@@ -25,7 +25,7 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_PORT` | `8080` | Porta nel container; compose la mappa sull'host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | L'unico file SQLite, nel volume del container. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Log su stdout, con dati sensibili oscurati. |
-| `KRSTREAM_ADAPTERS` | `primary` | Nomi degli adapter da attivare, separati da virgola. La build pubblica `primary`, `primary_b`, `viki_api` e `secondary`, più lo stub `kiwidisk` disabilitato; un nome sconosciuto rifiuta l'avvio invece di essere ignorato. |
+| `KRSTREAM_ADAPTERS` | `dotoritv` | Nomi degli adapter da attivare, separati da virgola. La build pubblica `dotoritv`, `nunoo`, `viki` e `dramacool`, più lo stub `kiwidisk` disabilitato; un nome sconosciuto rifiuta l'avvio invece di essere ignorato. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | Cadenza di polling per adapter. Valori sotto `10` vengono rifiutati. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | Per quanto una pagina scaricata può essere riusata nel ciclo di polling. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | Per quanto un URL risolto può essere riusato da `/v1/resolve`. Volutamente breve. |
@@ -48,26 +48,58 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_PROXY_BAN_FAILURES` / `KRSTREAM_PROXY_BAN_MINUTES` | `4` / `180` | Fallimenti consecutivi prima del ban di un proxy, e durata del ban. Per host la soglia è due fallimenti e venti minuti. |
 | `KRSTREAM_PROXY_BLACKLIST` | *(vuoto)* | Indirizzi da non usare mai: `ip:port` per un proxy, un `ip` nudo per tutte le porte di quell'host. È configurazione, non evidenza: vale finché è impostata. |
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | TTL di una voce automatica della blacklist (ritirato o morto). Dopo, l'indirizzo può essere scoperto di nuovo. Sotto `30` viene rifiutato. |
-| `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | Regioni le cui uscite l'edge media primario accetta. Un suggerimento di ranking, non una regola. |
-| `KRSTREAM_PRIMARY_BASE_URL` | — | Base URL della sorgente primaria, impostato dall'operatore, mai committato. |
-| `KRSTREAM_PRIMARY_B_BASE_URL` | — | Base URL della seconda sorgente primaria — un frontend rotante, quindi questo è l'unico posto autorizzato a contenerlo. Obbligatorio quando `primary_b` è attivo, impostato dall'operatore, mai committato. L'host di backend della piattaforma viene imparato dalle pagine stesse. La sorgente risponde a un client anonimo: nessun account, nessun cookie, nessuna chiave. |
-| `KRSTREAM_VIKI_BASE_URL` | — | Base URL dell'API della corsia Viki. Obbligatoria quando `viki_api` è attivo, impostata dall'operatore, mai committata. |
-| `KRSTREAM_SECONDARY_BASE_URL` | — | Base URL della sorgente comunitaria secondaria. Obbligatoria quando `secondary` è attivo, impostata dall'operatore, mai committata. La sorgente risponde a un client anonimo: nessun account, nessun cookie, nessuna chiave. |
-| `KRSTREAM_KIWIDISK_BASE_URL` | — | L'indirizzo a cui è indirizzato lo stub kiwidisk parcheggiato. Richiesto quando `kiwidisk` è nominato in `KRSTREAM_ADAPTERS`, impostato dall'operatore, mai committato. Lo stub non invia nulla: è quello che userebbe un'implementazione futura. |
+| `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | Regioni le cui uscite l'edge media di dotoritv accetta. Un suggerimento di ranking, non una regola. |
+| `KRSTREAM_SOURCE_HOST_TTL_MINUTES` | `360` | Per quanto un indirizzo di sorgente scoperto resta credibile prima di essere riprovato. Sotto `15` viene rifiutato. |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Letti solo dallo stub kiwidisk parcheggiato, che resta disabilitato, e letti solo per dire se sono impostati: nulla parte mai verso l'esterno con loro. Tier a pagamento, non implementato. |
 
 I valori pubblici del client Viki diffusi nel sorgente dell'add-on comunitario (app id, app secret,
-device id, versione app) sono incorporati come default nell'adapter `viki_api`, perché sono credenziali
-client pubbliche e non credenziali utente: non sono segreti, non appartengono al file dei segreti e non
-sono tuoi. Il tuo base URL per quell'API, invece, lo è, e resta nel file d'ambiente.
+device id, versione app) sono incorporati come default nell'adapter `viki`, perché sono credenziali
+client pubbliche e non credenziali utente: non sono segreti e non appartengono al file dei segreti.
+L'indirizzo dell'API Viki è invece una costante di piattaforma, parte dell'adapter.
+
+## Da dove viene l'indirizzo di una sorgente
+
+Nessun indirizzo di sorgente è configurazione. Non esiste una variabile `*_BASE_URL` per nessuna
+corsia — né per dotoritv, né per nunoo, né per dramacool, né per lo stub kiwidisk parcheggiato. Ogni
+adapter parte dal proprio nome e trova il proprio indirizzo attuale sul web, come farebbe uno
+spettatore:
+
+1. Una **regola di scoperta** per corsia contiene le query di ricerca da eseguire e la pagina che
+   dimostra che un candidato è davvero quella corsia (una stringa marcatore su un percorso noto — il
+   footer della piattaforma, una rotta di elenco, una pagina di genere). Le regole stanno in
+   `backend/krstream/discovery.py`, una per corsia.
+2. Il backend cerca sul web pubblico con quelle query, raccoglie gli host che compaiono, scarta tutto
+   ciò che non può mai essere una sorgente (motori di ricerca, piattaforme social, aggregatori che non
+   servono media) e ordina il resto in base alla presenza nelle query della corsia stessa.
+3. Ogni candidato viene **provato scaricandolo**: prima HTTPS, poi HTTP, con percorso e marcatore
+   verificati. Un host che risponde al marcatore è l'indirizzo della corsia, oggi.
+4. L'indirizzo è messo in cache in memoria e nella tabella `source_hosts` dello stesso file SQLite,
+   così un riavvio riusa ciò che era già stato provato, e viene riprovato dopo
+   `KRSTREAM_SOURCE_HOST_TTL_MINUTES`.
+5. Qualunque fetch fallito attraverso un adapter dimentica l'indirizzo, quindi la richiesta successiva
+   riscopre. Una corsia che ruota il frontend si ripara quindi entro una richiesta, senza riavvio e
+   senza intervento dell'operatore.
+
+Due conseguenze da conoscere. Primo: un frontend che ruota non è un guasto, quindi una riproduzione
+rotta dopo una rotazione è un bug della scoperta, non un motivo per configurare un hostname — e viene
+riportato su `/v1/health` sotto `sources`, con l'indirizzo in uso, da dove viene (`discovered`,
+`cached` o `platform`), quando è stato provato l'ultima volta e le statistiche di scoperta. Secondo:
+dato che nulla nomina un host, una sorgente che sparisce dai risultati di ricerca viene riportata come
+tale invece di essere servita da una costante vecchia. Nulla qui legge una pagina committata a runtime:
+le catture ripulite sotto `fixtures/` esistono per i test.
+
+La corsia Viki e lo stub kiwidisk parcheggiato sono l'eccezione, e il codice dice perché: un indirizzo
+API pubblicato e uno stub volutamente disabilitato non ruotano, quindi quei due portano una costante
+`platform_url` invece di una regola di ricerca.
 
 Regole pratiche:
 
 - **Mai** un valore reale in `.env.example`, nel compose, nei documenti o nei test. Solo segnaposto.
 - Il servizio rifiuta di partire se `KRSTREAM_API_TOKEN` manca, è più corto di 16 caratteri o contiene
-  ancora il valore di esempio, se `KRSTREAM_POLL_INTERVAL_MINUTES` è sotto `10`, o se un adapter
-  abilitato non ha un base URL. Un fallimento rumoroso all'avvio è meglio di un servizio che non fa
-  polling da nessuna parte.
+  ancora il valore di esempio, se `KRSTREAM_POLL_INTERVAL_MINUTES` è sotto `10`, o se
+  `KRSTREAM_ADAPTERS` nomina una corsia che la build non pubblica. Un fallimento rumoroso all'avvio è
+  meglio di un servizio che non fa polling da nessuna parte. Una sorgente che non si riesce a scoprire
+  non è un fallimento d'avvio: viene riportata su `/v1/health` e ritentata.
 - Cambiare `KRSTREAM_ADAPTERS` o `KRSTREAM_POLL_INTERVAL_MINUTES` richiede solo un riavvio dello
   stack: sono letti all'avvio.
 - Il percorso del database deve restare dentro il volume. Le migrazioni sono additive e partono
@@ -76,10 +108,10 @@ Regole pratiche:
 
 ## Proxy per i media
 
-La parte elenco e i media della sorgente primary rispondono da posti diversi, e l'host dei media
+La parte elenco e i media della sorgente dotoritv rispondono da posti diversi, e l'host dei media
 risponde ad alcune regioni e ne rifiuta altre. Da una rete che rifiuta, una richiesta di playlist viene
 rifiutata qualunque cosa il client invii — header, user agent, cookie, forma TLS (la prova è in
-[`fixtures/primary/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/media-geo-matrix.txt)).
+[`fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/media-geo-matrix.txt)).
 
 Quando la tua rete è una di quelle, la risposta è un proxy che si trova in una regione cui l'host dei
 media risponde, e solo il traffico media ci passa attraverso:
@@ -162,9 +194,9 @@ riproduzione successiva. Una sorgente che non riesce a rispondere dà `502`; un 
 quell'host dà `503` con `Retry-After`, mai una supposizione e mai un URL vecchio. `/v1/new` senza
 `since` restituisce gli ultimi sette giorni, così la prima esecuzione è utile invece che vuota.
 `/v1/search` interroga il catalogo salvato e, quando un adapter lo supporta, anche la sorgente live;
-in questa release `primary` è solo catalogo. Lo è perché la sorgente, senza un browser, non risponde
+in questa release `dotoritv` è solo catalogo. Lo è perché la sorgente, senza un browser, non risponde
 proprio a una query di testo: il modulo di ricerca posta alla homepage, che rende una griglia vuota, e
-nessun endpoint JSON è aperto (il [rapporto dello spike](spike-primary-source.md) documenta i sondaggi).
+nessun endpoint JSON è aperto (il [rapporto dello spike](spike-dotoritv.md) documenta i sondaggi).
 Il catalogo salvato è ciò che il polling live riempie, quindi un risultato di ricerca è vecchio al più
 di un ciclo di polling.
 

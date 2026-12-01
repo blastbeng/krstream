@@ -32,10 +32,10 @@ su LibreELEC e Android con la sola libreria standard di Python e `requests`.
 ```mermaid
 flowchart LR
   subgraph src["Sorgenti terze (dal vivo)"]
-    S1["primary<br/>HTML renderizzato dal server"]
-    S5["primary_b<br/>HTML renderizzato dal server"]
+    S1["dotoritv<br/>HTML renderizzato dal server"]
+    S5["nunoo<br/>HTML renderizzato dal server"]
     S2["API pubblica Viki"]
-    S3["secondary community"]
+    S3["dramacool community"]
     S4["kiwidisk<br/>stub parcheggiato"]
   end
 
@@ -88,7 +88,7 @@ flowchart LR
 git pull --ff-only
 install -d -m 700 <secrets-dir>/krstream
 install -m 600 /dev/null <secrets-dir>/krstream/krstream.env
-# compila KRSTREAM_API_TOKEN, KRSTREAM_PRIMARY_BASE_URL e, se serve, KRSTREAM_PORT
+# compila KRSTREAM_API_TOKEN e, se serve, KRSTREAM_PORT; gli indirizzi delle sorgenti si scoprono a runtime
 KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
 curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 ```
@@ -111,15 +111,15 @@ Un passo di roadmap per release; la tabella è lo stato reale di `main`.
 
 | Passo | Ambito | Stato |
 | --- | --- | --- |
-| 1 | Spike sulla sorgente primaria, fixture sanificate, report scritto | fatto |
+| 1 | Spike sulla sorgente dotoritv, fixture sanificate, report scritto | fatto |
 | 2 | Scheletro del repository, CI, sito di documentazione, README e changelog in en/ko/it | fatto |
-| 3 | Nucleo del backend: interfaccia adapter, database, parser primary sulle fixture | fatto |
+| 3 | Nucleo del backend: interfaccia adapter, database, parser dotoritv sulle fixture | fatto |
 | 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | fatto |
 | 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | fatto |
 | 6 | Riproduzione: prima diretta, poi passthrough DRM | fatto |
 | 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | incluso nella 0.5.0; rifinitura pianificata |
 | 8 | Adapter Viki browse: browse, ricerca e novità, fixture prima | fatto |
-| 9 | Adapter primary_b (la seconda sorgente primaria): parser, lista episodi, ricerca; riproduzione riportata come bloccata — l'edge rifiuta ogni rotta raggiungibile | fatto — v0.15.0 |
+| 9 | Adapter nunoo (la sorgente nunoo): parser, lista episodi, ricerca; riproduzione riportata come bloccata — l'edge rifiuta ogni rotta raggiungibile | fatto — v0.15.0 |
 | 10 | Adapter community secondario: browse, ricerca e feed novità, una sorgente live | fatto |
 | 11 | Stub kiwidisk: interfaccia più uno stub disabilitato | fatto |
 | 12 | Approfondimento della documentazione, screenshot, risoluzione problemi | fatto — v0.16.0 |
@@ -132,14 +132,14 @@ di terze parti.
 
 | Adapter | Offre | Stato |
 | --- | --- | --- |
-| `primary` | Categorie, serie, episodi, ricerca, feed novità; caricamenti dello stesso giorno | live dal passo 4: polling, storage, feed novità, resolve |
-| `primary_b` | Categorie, serie, episodi, ricerca, feed novità; ricerca servita dal vivo; timestamp a granularità di giorno | live dal passo 9: polling, storage, feed novità, ricerca, resolve |
-| `viki_api` | Solo browse, ricerca e novità — la riproduzione resta nell'add-on comunitario sul box | live dal passo 8 |
-| `secondary` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Live dal passo 10 |
+| `dotoritv` | Categorie, serie, episodi, ricerca, feed novità; caricamenti dello stesso giorno | live dal passo 4: polling, storage, feed novità, resolve |
+| `nunoo` | Categorie, serie, episodi, ricerca, feed novità; ricerca servita dal vivo; timestamp a granularità di giorno | live dal passo 9: polling, storage, feed novità, ricerca, resolve |
+| `viki` | Solo browse, ricerca e novità — la riproduzione resta nell'add-on comunitario sul box | live dal passo 8 |
+| `dramacool` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Live dal passo 10 |
 | `kiwidisk` | Interfaccia più stub disabilitato; tier a pagamento, non implementato | stub parcheggiato dal passo 11: registrato, avviato disabilitato, nessuna rete |
 
-Il [report dello spike sulla prima sorgente primaria](docs/it/spike-primary-source.md) e lo [spike sulla
-seconda](docs/it/spike-provider-b.md) documentano la catena di richieste di ogni sorgente con le prove:
+Il [report dello spike sulla sorgente dotoritv](docs/it/spike-dotoritv.md) e lo [spike sulla
+seconda](docs/it/spike-nunoo.md) documentano la catena di richieste di ogni sorgente con le prove:
 gli URL dei media sono resi dal server, non c'è login, e gli host dello stream rifiutano la nostra rete per
 la riproduzione diretta — per questo la riproduzione passa dal media proxy. Il [registro di ricerca dei
 provider](docs/it/providers.md) registra ogni candidato controllato e il suo verdetto.

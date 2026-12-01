@@ -1,8 +1,8 @@
-# Spike report — primary source resolver
+# Spike report — dotoritv source resolver
 
-Language: [English](spike-primary-source.md) · [한국어](../ko/spike-primary-source.md) · [Italiano](../it/spike-primary-source.md)
+Language: [English](spike-dotoritv.md) · [한국어](../ko/spike-dotoritv.md) · [Italiano](../it/spike-dotoritv.md)
 
-Roadmap step 1. Scope: find the request that returns playable video sources on the primary
+Roadmap step 1. Scope: find the request that returns playable video sources on the dotoritv
 third-party source (a YouPHPTube v7.8 instance) and answer three questions with evidence:
 (a) is a login required, and is it free; (b) is a source directly playable from a plain HTTP
 client / ffmpeg with no browser; (c) does the URL carry session-bound tokens or an expiry.
@@ -15,7 +15,7 @@ the browser comparison — with headless Chrome on the development machine. Both
 same egress, so a reachability conclusion is stated once, not per box.
 
 The responses are committed as sanitized fixtures under
-[`fixtures/primary/2026-11-29/`](https://github.com/blastbeng/krstream/tree/main/fixtures/primary/2026-11-29); see the README in that
+[`fixtures/dotoritv/2026-11-29/`](https://github.com/blastbeng/krstream/tree/main/fixtures/dotoritv/2026-11-29); see the README in that
 directory for what was captured and how it was cleaned.
 
 ## What the request chain looks like
@@ -153,7 +153,7 @@ page are its assets, its ads and its analytics.
 Consequences, all three stated once here and mirrored in the user documentation:
 
 - a text query has no browser-free request on this source, so `/v1/search` answers from the stored
-  catalogue, which is what live polling fills; `Adapter.search` stays unimplemented for `primary`;
+  catalogue, which is what live polling fills; `Adapter.search` stays unimplemented for `dotoritv`;
 - the novelty feed is anchored on the publish time the source stamps (Korean `4 시간 전` = four hours
   ago, `어제` = yesterday, `방금` = just now), not
   on `first_seen_at`: a first poll sees a whole grid at once, and a six-year-old clip sitting on a
@@ -163,11 +163,11 @@ Consequences, all three stated once here and mirrored in the user documentation:
 
 ## Decision points before step 3
 
-1. **Playback lane for the primary source is blocked at the CDN.** The adapter can deliver the
+1. **Playback lane for the dotoritv source is blocked at the CDN.** The adapter can deliver the
    listing and the novelty feed today (categories, items, first-seen timestamps, search over
    titles) but it cannot deliver a playable URL from this network. Options: (i) confirm whether the
    block is network-based by testing from an allowed network, (ii) test the member path with an
-   account the operator owns, (iii) treat the primary source as a *listing-only* lane and resolve
+   account the operator owns, (iii) treat the dotoritv source as a *listing-only* lane and resolve
    playback elsewhere.
 2. **Parser can be written from the committed fixtures** — the grid, the video page and the player
    page are enough to build and test the adapter for step 3 without touching the network.
@@ -178,7 +178,7 @@ Consequences, all three stated once here and mirrored in the user documentation:
 
 The three questions were closed by the method the report itself asked for: the same media address,
 requested from many networks at once. The table below is reproduced from
-`fixtures/primary/2026-11-29/media-geo-matrix.txt`, which is a record of observations, not a source
+`fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`, which is a record of observations, not a source
 of truth — the service polls live.
 
 | Where the request came from | Answer |

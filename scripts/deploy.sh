@@ -101,13 +101,12 @@ PORT="${KRSTREAM_PORT:-8080}"
 case "$PORT" in
     ''|*[!0-9]*) die "KRSTREAM_PORT must be a number" ;;
 esac
-ADAPTERS="${KRSTREAM_ADAPTERS:-primary}"
-case ",$ADAPTERS," in
-    *,primary,*)
-        [ -n "${KRSTREAM_PRIMARY_BASE_URL:-}" ] || die \
-            "KRSTREAM_PRIMARY_BASE_URL is required while the primary adapter is enabled"
-        ;;
+ADAPTERS="${KRSTREAM_ADAPTERS:-dotoritv}"
+case "$ADAPTERS" in
+    ''|*[!a-z0-9_,]*) die "KRSTREAM_ADAPTERS must be a comma-separated list of adapter names" ;;
 esac
+# No source address is checked here on purpose: the service discovers where each source is serving
+# right now, and a front that moved is a runtime question, not a deploy-time one.
 
 export KRSTREAM_ENV_FILE="$ENV_FILE"
 export KRSTREAM_PORT="$PORT"

@@ -5,20 +5,20 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from krstream.adapters.base import AdapterError, SourceGone
-from krstream.adapters.primary import PrimaryAdapter, parse_relative_time
+from krstream.adapters.dotoritv import DotoritvAdapter, parse_relative_time
 
 BASE_URL = "https://source.invalid"
 NOW = datetime(2026, 11, 29, 18, 0, tzinfo=UTC)
 
 
 @pytest.fixture()
-def adapter() -> PrimaryAdapter:
-    return PrimaryAdapter(BASE_URL)
+def adapter() -> DotoritvAdapter:
+    return DotoritvAdapter(BASE_URL)
 
 
 @pytest.fixture(scope="module")
 def items(drama_grid: str) -> list:
-    return PrimaryAdapter(BASE_URL).parse_listing(drama_grid, "drama", now=NOW)
+    return DotoritvAdapter(BASE_URL).parse_listing(drama_grid, "drama", now=NOW)
 
 
 def test_grid_yields_every_card_once(items) -> None:
@@ -29,7 +29,7 @@ def test_grid_yields_every_card_once(items) -> None:
 
 def test_first_item_is_fully_normalized(items) -> None:
     first = items[0]
-    assert first.source == "primary"
+    assert first.source == "dotoritv"
     assert first.source_id == "a497548"
     assert first.series_title == "파이널 테이블"
     assert first.episode_no == 12
@@ -75,30 +75,30 @@ def test_relative_time_variants() -> None:
     assert parse_relative_time(None, NOW) is None
 
 
-def test_listing_is_deterministic(drama_grid: str, adapter: PrimaryAdapter) -> None:
+def test_listing_is_deterministic(drama_grid: str, adapter: DotoritvAdapter) -> None:
     first = adapter.parse_listing(drama_grid, "drama", now=NOW)
     second = adapter.parse_listing(drama_grid, "drama", now=NOW)
     assert [item.source_id for item in first] == [item.source_id for item in second]
 
 
-def test_a_page_without_cards_fails_loudly(adapter: PrimaryAdapter) -> None:
+def test_a_page_without_cards_fails_loudly(adapter: DotoritvAdapter) -> None:
     with pytest.raises(SourceGone):
         adapter.parse_listing("<html><body>styled 404</body></html>", "drama", now=NOW)
 
 
-def test_unknown_category_is_rejected(adapter: PrimaryAdapter) -> None:
+def test_unknown_category_is_rejected(adapter: DotoritvAdapter) -> None:
     with pytest.raises(AdapterError):
         adapter.listing_path("does-not-exist")
 
 
 def test_play_path_is_built_at_click_time(items) -> None:
-    path = PrimaryAdapter(BASE_URL).play_path(items[0])
+    path = DotoritvAdapter(BASE_URL).play_path(items[0])
     assert path.startswith("/view/PLAY.php?v=a497548&title=")
     assert "&data=a2htd2Fz" in path
     assert " " not in path
 
 
-def test_play_page_yields_the_media_url(play_page: str, adapter: PrimaryAdapter) -> None:
+def test_play_page_yields_the_media_url(play_page: str, adapter: DotoritvAdapter) -> None:
     stream = adapter.parse_play_page(play_page)
     assert stream.url == "https://e8.source.invalid/A/20261129/TELBATLANIFCBTJ_12.mp4/playlist.m3u8"
     assert stream.is_direct is True
@@ -110,7 +110,7 @@ def test_play_page_yields_the_media_url(play_page: str, adapter: PrimaryAdapter)
     }
 
 
-def test_a_player_page_without_media_fails_loudly(adapter: PrimaryAdapter) -> None:
+def test_a_player_page_without_media_fails_loudly(adapter: DotoritvAdapter) -> None:
     page = "<html><script>var autoPlaySources = [];</script></html>"
     with pytest.raises(SourceGone):
         adapter.parse_play_page(page)
@@ -126,7 +126,7 @@ def test_resolve_uses_the_injected_fetcher(items) -> None:
             'type="application/x-mpegURL"></video>'
         )
 
-    adapter = PrimaryAdapter(BASE_URL, fake_fetch)
+    adapter = DotoritvAdapter(BASE_URL, fake_fetch)
     stream = adapter.resolve(items[0])
     assert calls == [
         "https://source.invalid/view/PLAY.php?v=a497548"
@@ -138,6 +138,6 @@ def test_resolve_uses_the_injected_fetcher(items) -> None:
     assert stream.headers["Referer"].startswith("https://source.invalid/view/PLAY.php?v=a497548")
 
 
-def test_fetch_listing_without_a_client_is_an_error(adapter: PrimaryAdapter) -> None:
+def test_fetch_listing_without_a_client_is_an_error(adapter: DotoritvAdapter) -> None:
     with pytest.raises(AdapterError):
         adapter.fetch_listing("drama")

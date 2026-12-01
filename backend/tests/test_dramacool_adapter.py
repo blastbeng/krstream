@@ -1,4 +1,4 @@
-"""The secondary lane, tested offline on the committed captures.
+"""The dramacool lane, tested offline on the committed captures.
 
 No test here touches the network: the parsers are handed a captured body, and the live paths are
 exercised through an injected fetch that records the request the adapter would make.
@@ -10,12 +10,13 @@ from datetime import UTC, datetime
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
+from conftest import FixedHosts
 from fastapi.testclient import TestClient
 
 from krstream.adapters import build_adapters
-from krstream.adapters import secondary as lane
+from krstream.adapters import dramacool as lane
 from krstream.adapters.base import AdapterError, AdapterUnsupported, SourceGone
-from krstream.adapters.secondary import SecondaryAdapter
+from krstream.adapters.dramacool import DramacoolAdapter
 from krstream.api import create_app
 from krstream.config import Settings
 from krstream.httpclient import HttpClient
@@ -29,8 +30,8 @@ AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
 
 @pytest.fixture()
-def adapter() -> SecondaryAdapter:
-    return SecondaryAdapter(BASE_URL)
+def adapter() -> DramacoolAdapter:
+    return DramacoolAdapter(BASE_URL)
 
 
 def _fetcher(bodies: dict[str, str]) -> tuple[list[str], object]:
@@ -50,7 +51,7 @@ def _fetcher(bodies: dict[str, str]) -> tuple[list[str], object]:
 # -- addressing -------------------------------------------------------------
 
 
-def test_categories_and_their_paths(adapter: SecondaryAdapter) -> None:
+def test_categories_and_their_paths(adapter: DramacoolAdapter) -> None:
     assert [category.key for category in adapter.categories()] == ["korean-drama", "latest"]
     assert adapter.listing_path("korean-drama") == "/genres/korean-drama/"
     assert adapter.listing_path("latest") == (
@@ -59,19 +60,19 @@ def test_categories_and_their_paths(adapter: SecondaryAdapter) -> None:
     )
 
 
-def test_an_unknown_category_fails_loudly(adapter: SecondaryAdapter) -> None:
+def test_an_unknown_category_fails_loudly(adapter: DramacoolAdapter) -> None:
     with pytest.raises(AdapterError):
         adapter.listing_path("hollywood")
 
 
-def test_a_query_is_encoded_before_it_is_sent(adapter: SecondaryAdapter) -> None:
+def test_a_query_is_encoded_before_it_is_sent(adapter: DramacoolAdapter) -> None:
     assert (
         unquote(adapter.search_path("테이블")) == "/wp-json/wp/v2/search?search=테이블&per_page=20"
     )
 
 
 def test_the_taxonomy_is_asked_for_the_terms_a_response_points_at(
-    adapter: SecondaryAdapter,
+    adapter: DramacoolAdapter,
 ) -> None:
     assert adapter.taxonomy_path([5945, 5964]) == (
         "/wp-json/wp/v2/categories?include=5945,5964&per_page=2&_fields=id,name,slug"
@@ -82,9 +83,9 @@ def test_the_taxonomy_is_asked_for_the_terms_a_response_points_at(
 
 
 def test_the_grid_parses_into_one_row_per_series(
-    adapter: SecondaryAdapter, secondary_grid: str
+    adapter: DramacoolAdapter, dramacool_grid: str
 ) -> None:
-    items = adapter.parse_listing(secondary_grid, "korean-drama")
+    items = adapter.parse_listing(dramacool_grid, "korean-drama")
     assert len(items) == 25
     first = items[0]
     assert first.source_id == "a-hundred-memories-2025"
@@ -95,10 +96,10 @@ def test_the_grid_parses_into_one_row_per_series(
 
 
 def test_the_grid_carries_no_date_so_its_rows_do_not_invent_one(
-    adapter: SecondaryAdapter, secondary_grid: str
+    adapter: DramacoolAdapter, dramacool_grid: str
 ) -> None:
     assert all(
-        item.published_at is None for item in adapter.parse_listing(secondary_grid, "korean-drama")
+        item.published_at is None for item in adapter.parse_listing(dramacool_grid, "korean-drama")
     )
 
 
@@ -106,9 +107,9 @@ def test_the_grid_carries_no_date_so_its_rows_do_not_invent_one(
 
 
 def test_the_feed_rows_keep_the_absolute_stamps(
-    adapter: SecondaryAdapter, secondary_latest: str
+    adapter: DramacoolAdapter, dramacool_latest: str
 ) -> None:
-    items = adapter.parse_listing(secondary_latest, "latest")
+    items = adapter.parse_listing(dramacool_latest, "latest")
     assert len(items) == 6
     assert items[0].source_id == "if-wishes-could-kill-2026-watch-full-episodes-eng-sub"
     assert items[0].published_at == datetime(2026, 11, 13, 17, 10, 20, tzinfo=UTC)
@@ -117,12 +118,12 @@ def test_the_feed_rows_keep_the_absolute_stamps(
 
 
 def test_a_series_name_comes_from_the_source_s_own_terms(
-    adapter: SecondaryAdapter, secondary_latest: str, secondary_taxonomy: str
+    adapter: DramacoolAdapter, dramacool_latest: str, dramacool_taxonomy: str
 ) -> None:
-    assert lane.parse_taxonomy(secondary_taxonomy)[5945] == "Filing for Love (2026)"
-    without = adapter.parse_listing(secondary_latest, "latest")
+    assert lane.parse_taxonomy(dramacool_taxonomy)[5945] == "Filing for Love (2026)"
+    without = adapter.parse_listing(dramacool_latest, "latest")
     named = lane.parse_rows(
-        secondary_latest, "latest", series_names=lane.parse_taxonomy(secondary_taxonomy)
+        dramacool_latest, "latest", series_names=lane.parse_taxonomy(dramacool_taxonomy)
     )
     by_id = {item.source_id: item for item in without}
     for item in named:
@@ -143,9 +144,9 @@ def test_a_series_name_comes_from_the_source_s_own_terms(
 
 
 def test_the_episode_block_names_and_dates_the_episode(
-    adapter: SecondaryAdapter, secondary_series_page: str
+    adapter: DramacoolAdapter, dramacool_series_page: str
 ) -> None:
-    items = adapter.parse_episodes(secondary_series_page, "korean-drama")
+    items = adapter.parse_episodes(dramacool_series_page, "korean-drama")
     assert len(items) == 1
     episode = items[0]
     assert episode.source_id == "filing-for-love-2026-watch-full-episodes-eng-sub"
@@ -156,10 +157,10 @@ def test_the_episode_block_names_and_dates_the_episode(
 
 
 def test_a_feed_row_and_its_episode_block_row_are_the_same_row(
-    adapter: SecondaryAdapter, secondary_latest: str, secondary_series_page: str
+    adapter: DramacoolAdapter, dramacool_latest: str, dramacool_series_page: str
 ) -> None:
-    feed = {item.source_id: item for item in adapter.parse_listing(secondary_latest, "latest")}
-    episode = adapter.parse_episodes(secondary_series_page, "korean-drama")[0]
+    feed = {item.source_id: item for item in adapter.parse_listing(dramacool_latest, "latest")}
+    episode = adapter.parse_episodes(dramacool_series_page, "korean-drama")[0]
     assert episode.source_id in feed  # one identity, so the poll cannot store it twice
 
 
@@ -167,10 +168,10 @@ def test_a_feed_row_and_its_episode_block_row_are_the_same_row(
 
 
 def test_a_latin_query_is_answered_by_the_source_s_own_search(
-    secondary_search_latin: str,
+    dramacool_search_latin: str,
 ) -> None:
-    calls, fetch = _fetcher({"search?search=love": secondary_search_latin})
-    adapter = SecondaryAdapter(BASE_URL, fetch)
+    calls, fetch = _fetcher({"search?search=love": dramacool_search_latin})
+    adapter = DramacoolAdapter(BASE_URL, fetch)
     items = adapter.search("love")
     assert len(items) == 6
     assert items[0].title == "Filing for Love (2026)"
@@ -180,24 +181,24 @@ def test_a_latin_query_is_answered_by_the_source_s_own_search(
 
 
 def test_korean_input_answers_as_an_empty_list_on_this_source(
-    secondary_search_korean: str,
+    dramacool_search_korean: str,
 ) -> None:
-    calls, fetch = _fetcher({"search?search=%ED%85%8C": secondary_search_korean})
-    adapter = SecondaryAdapter(BASE_URL, fetch)
+    calls, fetch = _fetcher({"search?search=%ED%85%8C": dramacool_search_korean})
+    adapter = DramacoolAdapter(BASE_URL, fetch)
     assert adapter.search("테이블") == []
     assert calls, "the adapter still asked the source, and the source answered honestly"
 
 
-def test_an_empty_query_is_refused_before_the_request(adapter: SecondaryAdapter) -> None:
+def test_an_empty_query_is_refused_before_the_request(adapter: DramacoolAdapter) -> None:
     with pytest.raises(AdapterError):
         adapter.search("   ")
 
 
 def test_the_episode_list_of_a_series_is_read_live_from_its_page(
-    secondary_series_page: str,
+    dramacool_series_page: str,
 ) -> None:
-    calls, fetch = _fetcher({"/series/filing-for-love-2026/": secondary_series_page})
-    adapter = SecondaryAdapter(BASE_URL, fetch)
+    calls, fetch = _fetcher({"/series/filing-for-love-2026/": dramacool_series_page})
+    adapter = DramacoolAdapter(BASE_URL, fetch)
     item = ContentItem(
         source=lane.SOURCE,
         source_id="filing-for-love-2026",
@@ -214,7 +215,7 @@ def test_the_episode_list_of_a_series_is_read_live_from_its_page(
 # -- playback is not this lane's job ----------------------------------------
 
 
-def test_playback_is_refused_loudly(adapter: SecondaryAdapter, secondary_watch_page: str) -> None:
+def test_playback_is_refused_loudly(adapter: DramacoolAdapter, dramacool_watch_page: str) -> None:
     item = ContentItem(
         source=lane.SOURCE,
         source_id="if-wishes-could-kill-2026-watch-full-episodes-eng-sub",
@@ -225,17 +226,17 @@ def test_playback_is_refused_loudly(adapter: SecondaryAdapter, secondary_watch_p
     )
     for call in (
         lambda: adapter.play_path(item),
-        lambda: adapter.parse_play_page(secondary_watch_page),
+        lambda: adapter.parse_play_page(dramacool_watch_page),
     ):
         with pytest.raises(AdapterUnsupported, match="obfuscated"):
             call()
-    assert 'id="cs-player"' in secondary_watch_page  # the evidence: an empty player container
+    assert 'id="cs-player"' in dramacool_watch_page  # the evidence: an empty player container
 
 
 # -- a source that changes must fail loudly ---------------------------------
 
 
-def test_a_page_that_changed_shape_fails_loudly(adapter: SecondaryAdapter) -> None:
+def test_a_page_that_changed_shape_fails_loudly(adapter: DramacoolAdapter) -> None:
     for body in (
         "<html><body>Not found</body></html>",
         "",
@@ -245,7 +246,7 @@ def test_a_page_that_changed_shape_fails_loudly(adapter: SecondaryAdapter) -> No
             adapter.parse_listing(body, "korean-drama")
 
 
-def test_a_response_that_changed_shape_fails_loudly(adapter: SecondaryAdapter) -> None:
+def test_a_response_that_changed_shape_fails_loudly(adapter: DramacoolAdapter) -> None:
     for body in (
         "[]",
         '<html><body><p class="epl-num">1</p></body></html>',
@@ -259,20 +260,20 @@ def test_a_response_that_changed_shape_fails_loudly(adapter: SecondaryAdapter) -
 # -- the live path, exercised through an injected fetch ---------------------
 
 
-def test_the_grid_lane_asks_once(adapter: SecondaryAdapter, secondary_grid: str) -> None:
-    calls, fetch = _fetcher({"/genres/korean-drama/": secondary_grid})
-    adapter = SecondaryAdapter(BASE_URL, fetch)
+def test_the_grid_lane_asks_once(adapter: DramacoolAdapter, dramacool_grid: str) -> None:
+    calls, fetch = _fetcher({"/genres/korean-drama/": dramacool_grid})
+    adapter = DramacoolAdapter(BASE_URL, fetch)
     assert len(adapter.fetch_listing("korean-drama")) == 25
     assert calls == [f"{BASE_URL}/genres/korean-drama/"]
 
 
 def test_the_feed_lane_looks_up_the_names_it_needs(
-    secondary_latest: str, secondary_taxonomy: str
+    dramacool_latest: str, dramacool_taxonomy: str
 ) -> None:
     calls, fetch = _fetcher(
-        {"wp/v2/posts": secondary_latest, "wp/v2/categories": secondary_taxonomy}
+        {"wp/v2/posts": dramacool_latest, "wp/v2/categories": dramacool_taxonomy}
     )
-    adapter = SecondaryAdapter(BASE_URL, fetch)
+    adapter = DramacoolAdapter(BASE_URL, fetch)
     items = adapter.fetch_listing("latest")
     assert len(items) == 6
     assert {item.series_title for item in items} >= {"Filing for Love (2026)"}
@@ -284,16 +285,18 @@ def test_the_feed_lane_looks_up_the_names_it_needs(
 
 
 def test_the_poll_loop_can_drive_this_lane(
-    secondary_grid: str, secondary_latest: str, secondary_taxonomy: str
+    dramacool_grid: str, dramacool_latest: str, dramacool_taxonomy: str
 ) -> None:
     calls, fetch = _fetcher(
         {
-            "/genres/korean-drama/": secondary_grid,
-            "wp/v2/posts": secondary_latest,
-            "wp/v2/categories": secondary_taxonomy,
+            "/genres/korean-drama/": dramacool_grid,
+            "wp/v2/posts": dramacool_latest,
+            "wp/v2/categories": dramacool_taxonomy,
         }
     )
-    adapter = build_adapters({lane.SOURCE: BASE_URL}, fetch, enabled=[lane.SOURCE])[lane.SOURCE]
+    adapter = build_adapters(enabled=[lane.SOURCE], fetch=fetch, hosts=FixedHosts(BASE_URL))[
+        lane.SOURCE
+    ]
     storage = Storage(":memory:")
     storage.ensure_adapter(adapter.name)
     poller = Poller(storage, {adapter.name: adapter}, HttpClient(user_agent="krstream/test"))
@@ -312,26 +315,24 @@ def test_the_poll_loop_can_drive_this_lane(
 
 
 def test_the_api_answers_for_this_lane_end_to_end(
-    secondary_grid: str, secondary_latest: str, secondary_taxonomy: str, secondary_search_latin: str
+    dramacool_grid: str, dramacool_latest: str, dramacool_taxonomy: str, dramacool_search_latin: str
 ) -> None:
     calls, fetch = _fetcher(
         {
-            "/genres/korean-drama/": secondary_grid,
-            "wp/v2/posts": secondary_latest,
-            "wp/v2/categories": secondary_taxonomy,
-            "search?search=love": secondary_search_latin,
+            "/genres/korean-drama/": dramacool_grid,
+            "wp/v2/posts": dramacool_latest,
+            "wp/v2/categories": dramacool_taxonomy,
+            "search?search=love": dramacool_search_latin,
         }
     )
-    adapter = SecondaryAdapter(BASE_URL, fetch)
+    adapter = DramacoolAdapter(BASE_URL, fetch)
     storage = Storage(":memory:")
     storage.ensure_adapter(adapter.name)
     for key in ("korean-drama", "latest"):
         storage.upsert_items(adapter.fetch_listing(key))
     http = HttpClient(user_agent="krstream/test")
     poller = Poller(storage, {adapter.name: adapter}, http)
-    settings = Settings(
-        api_token=TOKEN, adapters=(adapter.name,), base_urls={adapter.name: BASE_URL}
-    )
+    settings = Settings(api_token=TOKEN, adapters=(adapter.name,))
     client = TestClient(create_app(settings, storage, {adapter.name: adapter}, http, poller))
 
     assert client.get("/v1/health").json()["status"] == "ok"
@@ -355,6 +356,6 @@ def test_the_api_answers_for_this_lane_end_to_end(
 
 
 def _body(name: str) -> str:
-    from conftest import read_secondary_fixture  # noqa: PLC0415 - a test helper, not runtime code
+    from conftest import read_dramacool_fixture  # noqa: PLC0415 - a test helper, not runtime code
 
-    return read_secondary_fixture(name)
+    return read_dramacool_fixture(name)

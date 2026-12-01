@@ -6,7 +6,6 @@ from krstream.__main__ import main
 
 BASE_ENV = {
     "KRSTREAM_API_TOKEN": "x" * 24,
-    "KRSTREAM_PRIMARY_BASE_URL": "https://source.invalid",
 }
 
 

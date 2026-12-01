@@ -7,6 +7,74 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를 따르며, 이 프로젝트는
 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다.
 
+## [0.19.0] - 2026-12-01
+
+이제 어떤 소스 주소도 설정 값이 아닙니다. 모든 `*_BASE_URL` 변수가 서비스에서 빠졌습니다 —
+`KRSTREAM_DOTORITV_BASE_URL`, `KRSTREAM_NUNOO_BASE_URL`, `KRSTREAM_DRAMACOOL_BASE_URL`,
+`KRSTREAM_VIKI_BASE_URL`, `KRSTREAM_KIWIDISK_BASE_URL` — 그리고 모든 어댑터가 런타임에 공개 웹에서
+자기 주소를 시청자와 같은 방식으로 찾습니다. 따라서 프론트 회전은 장애가 아니고, 새 프론트에는 편집도
+재시작도 필요하지 않습니다. 그 자리를 `KRSTREAM_SOURCE_HOST_TTL_MINUTES`가 대신합니다. 증명된 주소를
+얼마나 신뢰할지 정하며, 기본 여섯 시간, 하한 열다섯 분입니다.
+
+소스는 자기 이름으로도 불립니다. 빌려온 단계 이름은 코드, 데이터베이스, 환경 변수, 문서에서
+사라졌습니다: `dotoritv`(YouPHPTube 레인), `nunoo`(회전형 미러 패밀리), `dramacool`(카탈로그 레인),
+`viki`(탐색·검색 전용), `kiwidisk`(보류). 마이그레이션 `0004_rename_sources.sql`이 그 자리에서
+이름을 바꾸므로, 기존 카탈로그는 다시 폴링되지 않고 행과 시리즈와 최초 발견 시각과 폴링 이력을
+그대로 유지합니다.
+
+발견 로직 자체는 신뢰하기 전에 우리 네트워크에서 라이브로 확인했고, 그 확인이 로직을 바꿨습니다.
+Brave는 공유 주소에서 `429`를, Bing은 `200`이지만 모든 결과 URL을 자체 base64 리디렉션에 숨겨
+응답하고, Naver는 `200`으로 한국어 결과 페이지를 온전히 주며, Mojeek은 `200`이지만 자바스크립트
+챌린지에 자기 소셜 계정 링크만 돌려줍니다 — 첫 라이브 실행이 엉뚱한 후보를 얻은 이유입니다. 그래서
+검색은 이제 네 개의 키 없는 엔진을 순서대로 묻고, 리디렉션으로 감싼 응답을 해독하며, 결과 페이지 한
+단계 진입을 허용하고(한국어 주소 목록은 프론트를 지목하지만 검색 응답은 그렇지 않습니다), 아무것도
+못 찾은 검색을 매 폴링마다 반복하지 않습니다.
+
+### 추가
+
+- `krstream/discovery.py`: 레인마다 규칙 하나 — 실행할 질의와 후보를 증명하는 표식(`/`의 YouPHPTube
+  푸터, `/all/program_list.php`의 탐색 그리드, 한국 드라마 장르 페이지) — 패밀리 이름을 앞세우는 후보
+  순위, 소스가 될 수 없는 호스트 블록리스트, 프로브 경로를 HTTPS 다음 HTTP로 가져와 증명하기, 상위
+  결과 페이지 한 단계 진입, base64 리디렉션 해독, 결과 없는 검색 뒤의 레인별 백오프, 그리고
+  데이터베이스에 기억되는 증명된 주소.
+- 마이그레이션 `0005_source_hosts.sql`: `source_hosts` 테이블. 재시작이 이미 증명한 주소를 다시
+  쓰므로 다른 검색 값을 치르지 않습니다.
+- `/v1/health`가 `sources`를 보고합니다. 레인마다 사용 중인 주소, 그 출처(`discovery`, `database`,
+  `platform`), 마지막 증명 시각, 규칙의 질의와 프로브, 그리고 발견 통계입니다. 검색은 절대 트리거하지
+  않습니다 — 헬스 체크는 저렴하고 오프라인으로 남습니다.
+- `KRSTREAM_SOURCE_HOST_TTL_MINUTES`, 하한 `15`, 기본 `360`.
+- `backend/tests/test_discovery.py`: 순위, 표식 거부, 사칭 호스트, HTTP 폴백, 캐시와 만료, 재시작 후
+  재사용, 무효화, 거부된 검색, 리디렉션 해독, 한 단계 진입과 그 예산, 결과 없는 검색 뒤의 백오프.
+- `/v1/health`의 새 `sources` 페이로드를 고정하는 테스트 두 개: 한 번도 주소가 없던 레인, 오늘 발견으로
+  주소를 얻은 레인, 파일에서 읽어 온 레인.
+
+### 변경
+
+- `SourceAdapter.base_url`은 저장된 문자열이 아니라 호스트 리졸버 위의 프로퍼티입니다.
+  `platform_url`은 정식 주소가 하나뿐인 두 레인(Viki API, 보류된 kiwidisk 스텁)을 표시합니다. 가져오기가
+  실패하면 프론트를 잊으므로 다음 요청이 다시 발견합니다.
+- 어댑터 모듈, 픽스처, 테스트, 레지스트리 항목, 데이터베이스 행, 모든 문서 페이지가 소스 자신의 이름을
+  씁니다.
+- 스파이크 보고서는 `docs/en/spike-dotoritv.md`와 `docs/en/spike-nunoo.md`(및 `ko`/`it` 대응)이며,
+  내비게이션도 갱신했습니다.
+
+### 제거
+
+- 서비스, `.env.example`, `scripts/deploy.sh`, CI, 문서에서 모든 `*_BASE_URL` 설정을 제거했습니다.
+  어댑터에 주소가 없다고 기동을 거부하지 않습니다. 발견할 수 없는 주소는 추측하지 않고
+  `/v1/health`에 보고하고 다시 시도합니다.
+
+### 검증
+
+- 백엔드 테스트 `262`개, 애드온 테스트 `79`개 통과. `ruff check`, `ruff format --check` 깨끗함. 트리
+  전체 비공개 데이터 스캔 깨끗함.
+- 배포된 규칙으로 우리 네트워크에서 발견을 라이브 실행: 세 레인 모두 프론트를 증명했습니다 — `/`의
+  YouPHPTube 인스턴스, `/all/program_list.php`의 회전형 패밀리, 한국 드라마 페이지의 카탈로그 레인 —
+  각 주소는 설정이 아니라 검색에서 나왔습니다. 패밀리의 프론트는 지난 세션이 기록한 것과 달라져
+  있었습니다.
+- 이번 세션에 Docker 호스트에서는 검증하지 않았습니다. 이 변경을 담은 이미지는 파이프라인이 게시하며,
+  다음 세션의 인수 테스트가 스택을 다시 확인합니다.
+
 ## [0.18.1] - 2026-12-01
 
 새로 설치해도 설정 화면이 돌아왔습니다. 0.18.0은 `resources/settings.xml`을 `<settings version="2">`
@@ -130,10 +198,10 @@ Kodi 21.3으로 측정한 것입니다. 플러그인에서 동작하지 않는 K
 
 - Docker 호스트에서 라이브, 공동 코드 미변경: `/v1/health` 초록, 활성 어댑터 셋이 단계화된 폴링 슬롯에
   있습니다. 최근 24시간 `/v1/new` 답은 첫 번째 기본 35행, 두 번째 기본 2행(둘 다 일자 단위 규칙에 오늘
-  자). `secondary`는 0 — 최신 행은 ~17시간 전, 그 레인에 커밋된 지연과 맞으므로 조치 없음.
+  자). `dramacool`는 0 — 최신 행은 ~17시간 전, 그 레인에 커밋된 지연과 맞으므로 조치 없음.
 - 최신 행의 resolve: 첫 번째 기본은 서비스 자체 미디어 주소를 내주고, 토큰을 함께 보내면 평범한 HTTP
   클라이언트에 `200`으로 답합니다(그 레인은 프록시가 커버). 두 번째 기본은 클릭 시점 주소를 내주지만
-  바이트 취득은 `502` — 엣지까지 나르는 라우트가 없으니 보고대로 차단. `secondary`는 기록된 사유와
+  바이트 취득은 `502` — 엣지까지 나르는 라우트가 없으니 보고대로 차단. `dramacool`는 기록된 사유와
   함께 `501`.
 - 컨테이너에는 픽스처 디렉터리가 없습니다(자체 볼륨만) — 오늘 답한 전부 라이브로 파싱된 것이고, 이것이
   수용 테스트 8의 정신입니다.
@@ -151,9 +219,9 @@ Kodi 21.3으로 측정한 것입니다. 플러그인에서 동작하지 않는 K
 
 ### 추가
 
-- `primary_b` 어댑터(`backend/krstream/adapters/primary_b.py`): 탐색·카테고리 페이지, 에피소드 목록,
+- `nunoo` 어댑터(`backend/krstream/adapters/nunoo.py`): 탐색·카테고리 페이지, 에피소드 목록,
   검색(한국어 입력 포함), 새 항목 피드를 서버 렌더링 HTML에서 실시간으로 파싱합니다. 프론트 도메인은
-  수시로 회전하는 패밀리에 속하므로 base URL은 런타임 설정(`KRSTREAM_PRIMARY_B_BASE_URL`)이고,
+  수시로 회전하는 패밀리에 속하므로 base URL은 런타임 설정(`KRSTREAM_NUNOO_BASE_URL`)이고,
   플랫폼의 백엔드 호스트는 페이지 자체에서 배웁니다. 소스는 익명 클라이언트에 응답합니다 —
   계정·쿠키·키 없음.
 - 재생은 이 네트워크에서 **차단으로 보고**합니다. 측정값과 선택한 옵션은 스파이크 보고서에 있습니다:
@@ -162,7 +230,7 @@ Kodi 21.3으로 측정한 것입니다. 플러그인에서 동작하지 않는 K
   대해 활성으로 남고, 리졸버는 클릭 시점에 계속 답합니다 — 빌드 때 구워진 것은 없습니다.
 - 일자 단위 타임스탬프: 소스는 제목에 온전한 날짜를 적고, 어댑터는 이를 UTC 자정으로 해석합니다 —
   새 항목 피드는 그 사실을 정직하게 다룹니다.
-- 커밋된 정제 픽스처(`fixtures/primary_b/2026-12-01/`)와 그것으로 오프라인 실행되는 parser 테스트
+- 커밋된 정제 픽스처(`fixtures/nunoo/2026-12-01/`)와 그것으로 오프라인 실행되는 parser 테스트
   열세 개.
 - 두 번째 기본 소스의 스파이크 보고서를 영어·한국어·이탈리아어로
   (`docs/{en,ko,it}/spike-provider-b.md`), 그리고 프로바이더 리서치 로그의 첫 기록들
@@ -172,8 +240,8 @@ Kodi 21.3으로 측정한 것입니다. 플러그인에서 동작하지 않는 K
 
 ### 변경
 
-- 어댑터 레지스트리는 이제 다섯 레인을 게시합니다: `primary`, `primary_b`, `viki_api`, `secondary`,
-  그리고 비활성 `kiwidisk` 스텁. 호스트에서 `primary_b`를 켜는 것은 env 줄 하나 — 그 소스의 base URL —
+- 어댑터 레지스트리는 이제 다섯 레인을 게시합니다: `dotoritv`, `nunoo`, `viki`, `dramacool`,
+  그리고 비활성 `kiwidisk` 스텁. 호스트에서 `nunoo`를 켜는 것은 env 줄 하나 — 그 소스의 base URL —
   그리고 기존 `KRSTREAM_MEDIA_PROXY_SOURCES` 항목이 그 미디어를 커버합니다.
 - 세 언어의 README와 문서 사이트가 도형에 두 번째 소스를 그리고 소스 표에 올리며; 로드맵 번호는
   실제를 따릅니다 (9는 이번 릴리스, secondary → 10, kiwidisk → 11, 문서 → 12, 미디어 라우터 → 13).
@@ -347,7 +415,7 @@ Kodi 21.3으로 측정한 것입니다. 플러그인에서 동작하지 않는 K
   플레이어가 돌아와 인증할 수 있도록 `Authorization: Bearer <token>`을 더합니다.
 - `.env.example`: `KRSTREAM_MEDIA_PROXY_URL`과 `KRSTREAM_MEDIA_PROXY_SOURCES`, 자리표시자와 설명만,
   둘 다 기본값은 미설정 — 비워 두면 누구에게도 아무것도 변하지 않습니다.
-- `fixtures/primary/2026-11-29/media-geo-matrix.txt`와 `playlist.m3u8`: 같은 미디어 주소를 여러
+- `fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`와 `playlist.m3u8`: 같은 미디어 주소를 여러
   네트워크에 동시에 물은 결과 — 관측 기록이자 테스트 입력이고, 진실의 원천은 아닙니다.
 - `backend/tests/test_media_proxy.py`: 오프라인 30개 시험 — 주소 왕복, 다시 쓰기, 헤더 허용목록,
   설정의 수락·거부, 프록시 너머의 정직한 식별, 프록시 유무별 resolve 페이로드, 스트리밍, 범위,
@@ -404,7 +472,7 @@ Kodi 21.3으로 측정한 것입니다. 플러그인에서 동작하지 않는 K
 ### 변경
 
 - `backend/krstream/adapters/__init__.py`, `backend/krstream/config.py`, `.env.example`: 레인을 등록했고,
-  `KNOWN_ADAPTERS`는 `primary`, `viki_api`, `secondary`이며, 활성화하려면 `KRSTREAM_SECONDARY_BASE_URL`이
+  `KNOWN_ADAPTERS`는 `dotoritv`, `viki`, `dramacool`이며, 활성화하려면 `KRSTREAM_DRAMACOOL_BASE_URL`이
   필요합니다. 문서에는 자리표시자만 적었습니다.
 - `backend/tests/test_adapters.py`, `backend/tests/test_config.py`, `backend/tests/conftest.py`: 레지스트리는
   이제 레인 셋을 알고, 새 변수에는 설정 테스트 둘이 붙었고, 기록에는 테스트 픽스처가 붙었습니다.
@@ -476,7 +544,7 @@ Kodi 21.3으로 측정한 것입니다. 플러그인에서 동작하지 않는 K
 
 ### 추가
 
-- `backend/krstream/adapters/viki.py`: `viki_api` 어댑터입니다. 탐색 레인은 네 개입니다 — 드라마, 예능,
+- `backend/krstream/adapters/viki.py`: `viki` 어댑터입니다. 탐색 레인은 네 개입니다 — 드라마, 예능,
   영화, 그리고 API가 스스로 주는 최신순 — 익명 클라이언트에게 답하는 엔드포인트인 검색 엔드포인트로
   제공합니다. 이미 메모리에 있는 본문만 읽는 JSON 파서를 써서 오프라인에서 검사할 수 있습니다. 커뮤니티
   애드온 소스에 공개된 공개 클라이언트 값은 그것의 실제 정체대로 다룹니다: 클라이언트 식별자이지 사용자
@@ -497,7 +565,7 @@ Kodi 21.3으로 측정한 것입니다. 플러그인에서 동작하지 않는 K
 
 ### 변경
 
-- 레지스트리는 이제 어댑터 두 개(`primary`, `viki_api`)를 제공합니다. `config.py`는 `viki_api`를 이름으로
+- 레지스트리는 이제 어댑터 두 개(`dotoritv`, `viki`)를 제공합니다. `config.py`는 `viki`를 이름으로
   받고 활성화하면 `KRSTREAM_VIKI_BASE_URL`을 요구합니다. 실제 호스트는 저장소에 남지 않습니다.
   `.env.example`에는 새 변수를 자리표시자로만 문서화했습니다.
 - 이 레인의 해석은 501로 답합니다, 처음부터 끝까지: 어댑터는 해석을 거부하고, API는 그것을 501로 연결하고,
@@ -747,7 +815,7 @@ Pages의 `/krstream/repo` 경로가 Kodi 애드온 저장소가 되었습니다.
 
 - `requirements-dev.txt`가 `backend/requirements.txt`의 런타임 고정 버전(uvicorn 포함)을
   설치하므로, 로컬이나 CI 테스트가 실제 배포되는 버전으로 실행됩니다.
-- `.env.example`이 코드와 일치합니다: `KRSTREAM_ADAPTERS=primary`, 요청 타임아웃과 브레이커 설정,
+- `.env.example`이 코드와 일치합니다: `KRSTREAM_ADAPTERS=dotoritv`, 요청 타임아웃과 브레이커 설정,
   값 뒤 인라인 주석 없음, 배포 시 변수 문서화.
 - primary 파서가 자리표시자 썸네일을 포스터로 저장하지 않고 무시합니다.
 - `/v1/health`가 `status: ok|degraded`를 보고합니다. degraded는 가려진 오류나 열린 브레이커를 뜻하며,
@@ -796,7 +864,7 @@ Pages의 `/krstream/repo` 경로가 Kodi 애드온 저장소가 되었습니다.
 
 ### 변경
 
-- `fixtures/primary/2026-11-29/`의 커밋된 캡처를 완전히 정리했습니다. 제3자 호스트와 브랜드는
+- `fixtures/dotoritv/2026-11-29/`의 커밋된 캡처를 완전히 정리했습니다. 제3자 호스트와 브랜드는
   `source.invalid` / "Primary Source", 업로더 이름은 `channelNN`, 분석 ID·광고 단위 계정 ID·테마
   이름은 중립 값으로 바꿨습니다. 교체 내역은 캡처 README에 기록했습니다.
 
@@ -859,7 +927,7 @@ Pages의 `/krstream/repo` 경로가 Kodi 애드온 저장소가 되었습니다.
 - 기본 소스 리졸버 스파이크 보고서를 영어·한국어·이탈리아어로 작성
   (`docs/en|ko|it/spike-primary-source.md`). 세 가지 열린 질문에 대한 근거 포함: 로그인이 필요한지,
   평범한 HTTP 클라이언트에서 소스를 재생할 수 있는지, URL에 세션에 묶인 토큰이나 만료가 있는지.
-- Docker 호스트에서 실시간으로 캡처한 정제 픽스처(`fixtures/primary/2026-11-29/`): 카테고리 그리드,
+- Docker 호스트에서 실시간으로 캡처한 정제 픽스처(`fixtures/dotoritv/2026-11-29/`): 카테고리 그리드,
   비디오 페이지, 미디어 URL이 담긴 플레이어 페이지, CDN 거부 헤더, 그리고 캡처와 정제 방법을 설명하는
   README.
 

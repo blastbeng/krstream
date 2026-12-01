@@ -54,6 +54,7 @@ sequenceDiagram
 | --- | --- |
 | `krstream/config.py` | Reads and validates the environment once; a missing or placeholder value stops the boot instead of producing requests to nowhere. |
 | `krstream/httpclient.py` | Conditional GET, per-URL single-flight, a TTL cache, one retry with backoff, a per-host circuit breaker and an honest User-Agent. Adapters receive it as a plain `fetch` callable. |
+| `krstream/discovery.py` | Where each source answers today: one rule per lane (the queries and the marker that proves a candidate), candidate ranking and the blocklist of hosts that are never a source, proof by fetching the probe path, one hop into result pages, decoding of the redirects some engines wrap their answers in, a short back-off after a search that found nothing, and the address remembered in the `source_hosts` table so a restart does not pay for a search. |
 | `krstream/mediaproxy.py` | Media traffic for the lanes the operator names, sent through an `http(s)` proxy it configures: the outbound request, the manifest rewriting, the byte-range passthrough. It only serves media addresses this service minted itself. |
 | `krstream/proxypool.py`, `proxysources.py`, `proxyrouter.py` | The media router: a pool of public proxies discovered from keyless lists on a schedule, verified through a neutral endpoint that reveals their exit country, ranked per host, and removed by ban, TTL blacklist and evidence-based deletion. The router walks direct → operator proxy → sticky route → pool and feeds every outcome back. |
 | `krstream/poller.py` | One job per adapter: every category is fetched, parsed and upserted. A failed category is recorded and the good pages are kept; an adapter with no successful category is not marked successful. |
@@ -71,7 +72,7 @@ learn source-specific details:
 
 ```python
 class SourceAdapter(ABC):
-    name: str                     # "primary", "primary_b", "viki_api", "secondary", "kiwidisk"
+    name: str                     # "dotoritv", "nunoo", "viki", "dramacool", "kiwidisk"
     enabled: bool                 # parked adapters ship disabled
 
     def categories(self) -> Sequence[Category]: ...
@@ -91,9 +92,9 @@ capture can never become the answer at runtime.
 
 `resolve()` returns `url`, `headers`, `expires_at`, `is_direct`, `drm` (or `null`) and `subtitles`.
 An adapter that cannot resolve returns an explicit error, never a stale URL and never a guess. The
-contract is implemented in `backend/krstream/adapters/base.py`; the primary source is
-`backend/krstream/adapters/primary.py`, the second primary lane is
-`backend/krstream/adapters/primary_b.py`, the Viki lane is `backend/krstream/adapters/viki.py`, which
+contract is implemented in `backend/krstream/adapters/base.py`; the dotoritv source is
+`backend/krstream/adapters/dotoritv.py`, nunoo lane is
+`backend/krstream/adapters/nunoo.py`, the Viki lane is `backend/krstream/adapters/viki.py`, which
 reads JSON and refuses to resolve, and the parked kiwidisk lane is
 `backend/krstream/adapters/kiwidisk.py`: the interface, implemented by a module that boots disabled,
 asks the network nothing and answers only about the credentials in its environment.

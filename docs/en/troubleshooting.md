@@ -53,9 +53,9 @@ The last command polls synchronously and prints one JSON line per adapter with `
 Browsing and playback answer from different places. The listing host answers this network; the media
 host answers some regions and refuses others, and headers, user agent, cookies, TLS shape and the exact
 headers the source's own player sends change nothing (the matrix is in
-[`fixtures/primary/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/media-geo-matrix.txt),
+[`fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/media-geo-matrix.txt),
 and a refusal looks like
-[`edge-denied.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/edge-denied.txt)). DNS is not the mechanism: every
+[`edge-denied.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/edge-denied.txt)). DNS is not the mechanism: every
 resolver gives the same answers, so the decision is made at the media host, on the address of whoever asks.
 
 So the fix is to make the request come from somewhere the media host answers. Point the service at a
@@ -64,7 +64,7 @@ address instead of the source's:
 
 ```sh
 KRSTREAM_MEDIA_PROXY_URL=http://<proxy-host>:<proxy-port>
-KRSTREAM_MEDIA_PROXY_SOURCES=primary
+KRSTREAM_MEDIA_PROXY_SOURCES=dotoritv
 ```
 
 The add-on needs no change: the payload already tells it which headers to present, and the service's
@@ -107,9 +107,9 @@ instance, which for Noto Sans KR is Thin, and the whole interface ends up hairli
 
 ## Adapter-specific notes
 
-**Primary source.** Listing, search and the new feed work. A resolve may fail because the media host
+**Dotoritv source.** Listing, search and the new feed work. A resolve may fail because the media host
 refuses our network for every path under its media prefix — that is a property of the source from
-this network, not a bug in the resolver. The [spike report](spike-primary-source.md) has the
+this network, not a bug in the resolver. The [spike report](spike-dotoritv.md) has the
 evidence. Options are a different network, or treating this adapter as listing-only.
 
 **Viki.** Browse, search and the novelty feed only; playback is not implemented by design and a resolve

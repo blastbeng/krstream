@@ -87,7 +87,7 @@ def test_new_feed_asks_since_the_cursor_and_moves_it(kodi, addon):
     client.payloads["new"] = {
         "items": [
             {
-                "source": "primary",
+                "source": "dotoritv",
                 "source_id": "a1",
                 "title": "테이블 17-1화",
                 "series_title": "테이블",
@@ -114,11 +114,13 @@ def test_play_hands_a_direct_url_with_headers_to_the_player(kodi, addon):
         "is_direct": True,
         "drm": None,
     }
-    make_plugin("play", client=client, addon=addon, source="primary", id="a1", title="테이블").run()
+    make_plugin(
+        "play", client=client, addon=addon, source="dotoritv", id="a1", title="테이블"
+    ).run()
     handle, succeeded, item = xbmcplugin.RESOLVED[-1]
     assert handle == 7 and succeeded is True
     assert item.path == "http://media.invalid/a.m3u8|Referer=http://source.invalid/"
-    assert client.calls[0] == ("resolve", {"source": "primary", "item_id": "a1"})
+    assert client.calls[0] == ("resolve", {"source": "dotoritv", "item_id": "a1"})
 
 
 def test_a_proxied_address_is_played_from_the_backend_with_the_token_it_asked_for(kodi, addon):
@@ -134,7 +136,9 @@ def test_a_proxied_address_is_played_from_the_backend_with_the_token_it_asked_fo
         "is_direct": True,
         "drm": None,
     }
-    make_plugin("play", client=client, addon=addon, source="primary", id="a1", title="테이블").run()
+    make_plugin(
+        "play", client=client, addon=addon, source="dotoritv", id="a1", title="테이블"
+    ).run()
     _, succeeded, item = xbmcplugin.RESOLVED[-1]
     assert succeeded is True
     assert item.path.startswith("http://backend.invalid:8080/v1/media/")
@@ -216,7 +220,7 @@ def test_subtitles_the_backend_offered_are_attached(kodi, addon):
         "drm": None,
         "subtitles": [{"lang": "it", "url": "https://subs.invalid/it.srt"}],
     }
-    make_plugin("play", client=client, addon=addon, source="primary", id="a1").run()
+    make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
     _, succeeded, item = xbmcplugin.RESOLVED[-1]
     assert succeeded is True
     assert item.subtitles == ["https://subs.invalid/it.srt"]
@@ -226,7 +230,7 @@ def test_unauthorized_play_reports_the_token(kodi, addon):
     _, xbmcgui, xbmcplugin = kodi
     client = FakeClient()
     client.errors["resolve"] = ApiError("unauthorized", status=403)
-    make_plugin("play", client=client, addon=addon, source="primary", id="a1").run()
+    make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
     assert xbmcplugin.RESOLVED[-1][1] is False
     assert (
         xbmcgui.NOTIFICATIONS[-1][1]
@@ -250,13 +254,13 @@ def test_categories_series_episodes_keep_source_and_ids(kodi, addon):
     client = FakeClient()
     client.payloads["categories"] = {
         "sources": [
-            {"source": "primary", "categories": [{"key": "drama", "title": "드라마"}]},
+            {"source": "dotoritv", "categories": [{"key": "drama", "title": "드라마"}]},
         ]
     }
     client.payloads["series"] = {
         "series": [
             {
-                "source": "primary",
+                "source": "dotoritv",
                 "source_id": "abc",
                 "title": "테이블",
                 "category": "drama",
@@ -266,16 +270,16 @@ def test_categories_series_episodes_keep_source_and_ids(kodi, addon):
     }
     client.payloads["episodes"] = {
         "episodes": [
-            {"source": "primary", "source_id": "e1", "title": "테이블 1화", "episode_no": 1},
+            {"source": "dotoritv", "source_id": "e1", "title": "테이블 1화", "episode_no": 1},
         ]
     }
     make_plugin("categories", client=client, addon=addon).run()
     assert "category=drama" in xbmcplugin.DIRECTORIES[-1][1][0][0]
-    make_plugin("series", client=client, addon=addon, category="drama", source="primary").run()
-    assert client.calls[-1] == ("series", {"category": "drama", "source": "primary"})
+    make_plugin("series", client=client, addon=addon, category="drama", source="dotoritv").run()
+    assert client.calls[-1] == ("series", {"category": "drama", "source": "dotoritv"})
     assert "series_id=abc" in xbmcplugin.DIRECTORIES[-1][1][0][0]
-    make_plugin("episodes", client=client, addon=addon, series_id="abc", source="primary").run()
-    assert client.calls[-1] == ("episodes", {"series_id": "abc", "source": "primary"})
+    make_plugin("episodes", client=client, addon=addon, series_id="abc", source="dotoritv").run()
+    assert client.calls[-1] == ("episodes", {"series_id": "abc", "source": "dotoritv"})
     assert xbmcplugin.CONTENTS[-1] == "episodes"
     url, item, folder = xbmcplugin.DIRECTORIES[-1][1][0]
     assert folder is False and item.properties["IsPlayable"] == "true"
@@ -286,7 +290,7 @@ def test_search_uses_the_keyboard_text(kodi, addon):
     xbmc.KEYBOARD_TEXT.update({"value": "테이블", "confirmed": True})
     client = FakeClient()
     client.payloads["search"] = {
-        "items": [{"source": "primary", "source_id": "e1", "title": "테이블 1화"}],
+        "items": [{"source": "dotoritv", "source_id": "e1", "title": "테이블 1화"}],
         "live": [],
     }
     make_plugin("search", client=client, addon=addon).run()
@@ -307,11 +311,11 @@ def test_sources_lists_the_adapters(kodi, addon):
     _, _, xbmcplugin = kodi
     client = FakeClient()
     client.payloads["health"] = {
-        "adapters": [{"name": "primary", "enabled": True, "breaker_state": "closed"}],
+        "adapters": [{"name": "dotoritv", "enabled": True, "breaker_state": "closed"}],
     }
     make_plugin("sources", client=client, addon=addon).run()
     url, item, folder = xbmcplugin.DIRECTORIES[-1][1][0]
-    assert item.label == "primary"
+    assert item.label == "dotoritv"
     assert url == "" and folder is False
 
 

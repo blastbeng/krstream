@@ -47,10 +47,10 @@ report and in the [research log](providers.md):
 
 | Lane | Playback path |
 | --- | --- |
-| `primary` | through the service: the media edge refuses this network, an answered region does not |
-| `primary_b` | **blocked**, and reported as such: the media edge refuses every route this service can reach; browse, search and the novelty feed work, and the resolver keeps answering at click time |
-| `viki_api` | browse, search and the novelty feed only; playback stays in the community Viki add-on on the box, DRM client-side |
-| `secondary` | no playback by design: a resolve answers `501` with the reason; browse, search and the novelty feed are its job |
+| `dotoritv` | through the service: the media edge refuses this network, an answered region does not |
+| `nunoo` | **blocked**, and reported as such: the media edge refuses every route this service can reach; browse, search and the novelty feed work, and the resolver keeps answering at click time |
+| `viki` | browse, search and the novelty feed only; playback stays in the community Viki add-on on the box, DRM client-side |
+| `dramacool` | no playback by design: a resolve answers `501` with the reason; browse, search and the novelty feed are its job |
 | `kiwidisk` | parked stub, disabled, no network |
 
 A lane that lists but cannot play is unfinished work, and this project says so out loud rather than

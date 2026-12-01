@@ -6,7 +6,7 @@ Sfogliare una corsia e riprodurre da quella corsia sono due reti diverse. Il cat
 player rispondono a questa rete; un edge media può decidere, in base alla regione da cui arriva la
 richiesta, di non servirla. Quel rifiuto non è un bug dell'add-on e non è un problema di login: lo
 stesso indirizzo, chiesto tramite un proxy con uscita in una regione che risponde, restituisce la
-playlist (la prova è in `docs/en/spike-primary-source.md` e
+playlist (la prova è in `docs/en/spike-dotoritv.md` e
 `fixtures/media/2026-11-30/proxy-answer.txt`).
 
 Questa pagina descrive cosa fa il servizio: una **scala di rotte** davanti a ogni flusso diretto e un
@@ -171,7 +171,7 @@ Tutte opzionali; i default sono quelli descritti sopra. La tabella completa, con
 | `KRSTREAM_PROXY_BAN_FAILURES` / `KRSTREAM_PROXY_BAN_MINUTES` | `4` / `180` | Quando un proxy viene bannato, e per quanto. |
 | `KRSTREAM_PROXY_BLACKLIST` | *(vuoto)* | Indirizzi da non usare mai: `ip:port`, o un `ip` nudo per tutte le porte di quell'host. Configurazione, non evidenza; vale finché è impostata. |
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | TTL di una voce automatica della blacklist (ritirato o morto). Dopo, l'indirizzo può essere scoperto di nuovo. Sotto 30 viene rifiutato all'avvio. |
-| `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | Regioni note per essere accettate dall'edge media primario. Un suggerimento, non una regola. |
+| `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | Regioni note per essere accettate dall'edge media di dotoritv. Un suggerimento, non una regola. |
 
 ## Vederlo funzionare
 

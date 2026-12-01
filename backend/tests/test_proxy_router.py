@@ -264,7 +264,7 @@ def test_the_operators_proxy_steps_aside_after_failing_repeatedly() -> None:
 
 
 class StubAdapter(SourceAdapter):
-    name = "primary"
+    name = "dotoritv"
 
     def categories(self):
         return [Category("drama", "드라마")]
@@ -288,7 +288,7 @@ class StubAdapter(SourceAdapter):
 
 def item() -> ContentItem:
     return ContentItem(
-        source="primary",
+        source="dotoritv",
         source_id="v91",
         title="가족관계 증명서",
         series_title="가족관계 증명서",
@@ -298,7 +298,7 @@ def item() -> ContentItem:
 
 
 def make_client(router: ProxyRouter) -> TestClient:
-    settings = Settings(api_token=TOKEN, adapters=("primary",), media_proxy_sources=("primary",))
+    settings = Settings(api_token=TOKEN, adapters=("dotoritv",), media_proxy_sources=("dotoritv",))
     storage = Storage(":memory:")
     adapter = StubAdapter("https://source.invalid", lambda path: "")
     storage.ensure_adapter(adapter.name)
@@ -328,7 +328,7 @@ def test_a_routed_lane_is_handed_the_service_address_and_the_stream_comes_throug
     client = make_client(router)
 
     payload = client.post(
-        "/v1/resolve", json={"source": "primary", "id": "v91"}, headers=auth()
+        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
     ).json()
     assert payload["url"] == f"http://testserver{proxy_path(MEDIA_URL)}"
 
@@ -347,7 +347,7 @@ def test_a_stream_no_route_can_carry_is_a_502_that_says_so() -> None:
     wire.routes[None] = (403, {}, b"")
     wire.routes[f"http://{PROXY_A}"] = (403, {}, b"")
     client = make_client(router)
-    client.post("/v1/resolve", json={"source": "primary", "id": "v91"}, headers=auth())
+    client.post("/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth())
     response = client.get(proxy_path(MEDIA_URL), headers=auth())
     assert response.status_code == 502
     detail = response.json()["detail"]
@@ -375,7 +375,7 @@ def test_a_drm_stream_is_never_routed() -> None:
     router, _, wire, _ = build(PROXY_A)
     client = make_client(router)
     payload = client.post(
-        "/v1/resolve", json={"source": "primary", "id": "v91"}, headers=auth()
+        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
     ).json()
     assert payload["drm"] is None
     assert wire.calls == []  # resolve itself never fetches media

@@ -24,10 +24,10 @@ krstream은 직접 운영하는 Docker 호스트에서 돌리는 작은 백엔�
 ```mermaid
 flowchart LR
   subgraph src["제3자 소스 (실시간)"]
-    S1["primary<br/>서버 렌더링 HTML"]
-    S5["primary_b<br/>서버 렌더링 HTML"]
+    S1["dotoritv<br/>서버 렌더링 HTML"]
+    S5["nunoo<br/>서버 렌더링 HTML"]
     S2["Viki 공개 API"]
-    S3["secondary 커뮤니티"]
+    S3["dramacool 커뮤니티"]
     S4["kiwidisk<br/>보류된 스텁"]
   end
 
@@ -62,7 +62,7 @@ flowchart LR
 
 | 요소 | 역할 |
 | --- | --- |
-| 소스 어댑터 | 소스마다 모듈 하나, 런타임에 실시간 동작: primary, primary_b, Viki 검색·탐색, secondary 커뮤니티, 보류된 kiwidisk 스텁 |
+| 소스 어댑터 | 소스마다 모듈 하나, 런타임에 실시간 동작: dotoritv, nunoo, Viki 검색·탐색, dramacool 커뮤니티, 보류된 kiwidisk 스텁 |
 | 폴링 루프 | APScheduler, 어댑터당 10–15분, 조건부 GET, 적극적 캐시, 단일 실행 보장, 지수 백오프, 호스트별 서킷 브레이커 |
 | 저장소 | SQLite: `series`, `items`(`first_seen_at` 포함), `adapters` 레지스트리. 마이그레이션은 추가만 |
 | HTTP API | `/v1/health`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. 공유 토큰 하나 |
@@ -75,16 +75,16 @@ krstream은 릴리스마다 로드맵 한 단계씩 진행합니다. 아래 표�
 
 | 단계 | 범위 | 상태 |
 | --- | --- | --- |
-| 1 | 기본 소스 스파이크, 정제된 픽스처, 보고서 작성 | 완료 — [보고서](spike-primary-source.md) |
+| 1 | dotoritv 스파이크, 정제된 픽스처, 보고서 작성 | 완료 — [보고서](spike-dotoritv.md) |
 | 2 | 저장소 뼈대, CI, 문서 사이트, 영어·한국어·이탈리아어 README와 체인지로그 | 완료 |
-| 3 | 백엔드 코어: 어댑터 인터페이스, 데이터베이스, 픽스처로 테스트한 primary 파서 | 완료 |
+| 3 | 백엔드 코어: 어댑터 인터페이스, 데이터베이스, 픽스처로 테스트한 dotoritv 파서 | 완료 |
 | 4 | 폴링 루프, `/v1` API, 토큰, 헬스, compose 파일, `deploy.sh` | 완료 |
 | 5 | Kodi 애드온 뼈대: 설정, 메뉴, API에서 가져오는 실시간 목록 | 완료 |
 | 6 | 재생: 직접 스트림 먼저, 다음 DRM 패스스루 | 완료 |
 | 7 | 검색, 새 항목 피드 커서, 한국어·이탈리아어 문자열 | 0.5.0에 포함, 다듬기 예정 |
 | 8 | Viki 탐색 어댑터: 탐색, 검색, 신작, 픽스처 먼저 | 완료 |
-| 9 | primary_b 어댑터(두 번째 기본 소스): 파서, 에피소드 목록, 검색; 재생은 차단으로 보고 — 엣지가 우리가 닿는 모든 라우트를 거부 | 완료 — v0.15.0, [보고서](spike-provider-b.md) |
-| 10 | secondary 커뮤니티 어댑터: 탐색, 검색, 새 항목 피드, 실시간 소스 하나 | 완료 |
+| 9 | nunoo 어댑터(nunoo 소스): 파서, 에피소드 목록, 검색; 재생은 차단으로 보고 — 엣지가 우리가 닿는 모든 라우트를 거부 | 완료 — v0.15.0, [보고서](spike-nunoo.md) |
+| 10 | dramacool 커뮤니티 어댑터: 탐색, 검색, 새 항목 피드, 실시간 소스 하나 | 완료 |
 | 11 | kiwidisk 스텁: 인터페이스와 비활성 스텁 | 완료 |
 | 12 | 문서 심화, 스크린샷, 문제 해결 | 완료 — v0.16.0 |
 | 13 | 미디어 라우터: 발견된 프록시 풀, 호스트별 대체 경로, 차단, TTL 블랙리스트, 증거 기반 삭제 | 완료 |

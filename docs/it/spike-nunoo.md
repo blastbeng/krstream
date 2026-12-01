@@ -1,12 +1,12 @@
-# Rapporto di spike — resolver della seconda sorgente primaria
+# Rapporto di spike — resolver della sorgente nunoo
 
-Language: [English](../en/spike-provider-b.md) · [한국어](../ko/spike-provider-b.md) · [Italiano](spike-provider-b.md)
+Language: [English](../en/spike-nunoo.md) · [한국어](../ko/spike-nunoo.md) · [Italiano](spike-nunoo.md)
 
-Passo 9 della roadmap. Obiettivo: risolvere da zero la seconda sorgente primaria — il frontend
+Passo 9 della roadmap. Obiettivo: risolvere da zero la sorgente nunoo — il frontend
 rotante di una piattaforma comunitaria coreana — e rispondere con prove alle tre domande di
 riferimento: (a) serve un login, ed è gratuito; (b) una sorgente è riproducibile direttamente da un
 client HTTP semplice / ffmpeg, senza browser; (c) l'URL porta token legati alla sessione o una
-scadenza. Nulla è trasferito dalla prima sorgente primaria: gira su un'altra piattaforma. Gli utenti
+scadenza. Nulla è trasferito dalla sorgente dotoritv: gira su un'altra piattaforma. Gli utenti
 sono responsabili dei diritti sui contenuti a cui accedono.
 
 ## Metodo
@@ -16,7 +16,7 @@ macchina di sviluppo e dall'host Docker — le due macchine condividono la stess
 quindi la conclusione sulla raggiungibilità è unica e non per macchina. Nessun browser è stato
 coinvolto, e non ne serve nessuno: ogni salto della catena è renderizzato dal server. Le risposte
 sono archiviate come fixture ripulite in
-[`fixtures/primary_b/2026-12-01/`](https://github.com/blastbeng/krstream/tree/main/fixtures/primary_b/2026-12-01);
+[`fixtures/nunoo/2026-12-01/`](https://github.com/blastbeng/krstream/tree/main/fixtures/nunoo/2026-12-01);
 il README di quella directory dice cosa è stato catturato e come è stato ripulito. Il base URL reale
 è configurazione a runtime — il dominio del frontend appartiene a una famiglia che lo ruota, ed è
 esattamente per questo che il repository contiene solo segnaposto.
@@ -38,8 +38,8 @@ embed che stampa l'indirizzo, edge media 403 dalla nostra uscita. Il salto embed
 senza portachiavi di cookie; i cookie di sessione che imposta (`XSRF-TOKEN`, `laravel_session`) non
 servono a nulla.
 
-Due rotte valeva verificarle, e entrambe funzionano senza browser, cosa che la prima sorgente
-primaria non può fare:
+Due rotte valeva verificarle, e entrambe funzionano senza browser, cosa che la sorgente
+dotoritv non può fare:
 
 - **lista**: l'ordine di default è quello che il frontend della sorgente mostra da sé, e le card
   recenti la sorgente le marca da sé; `?genre=<parola coreana>` restringe e `?page=<n>` paginata,
@@ -74,10 +74,10 @@ piattaforma, quando quell'uscita sta su una rete di hosting — quindi il limite
 sola. Tre ulteriori allestimenti sono stati provati e nessuno porta lo stream: uno user agent da
 browser, la pagina del player come `Referer` con il sito come `Origin`, e una richiesta range con
 tutte le intestazioni di un browser. Gli hint di paese del pool erano scritti per l'edge della prima
-sorgente primaria e non dicono nulla di questo.
+sorgente dotoritv e non dicono nulla di questo.
 
 Verdetto, secondo la regola di riproduzione: la corsia è **bloccata** sulla riproduzione, e questa è
-l'opzione scelta. `primary_b` resta abilitata per navigazione, ricerca e feed delle novità — risponde
+l'opzione scelta. `nunoo` resta abilitata per navigazione, ricerca e feed delle novità — risponde
 anonima alla domanda del giorno stesso, e lo fa ogni giorno — mentre `/v1/resolve` continua a
 coniare l'indirizzo del momento del click che ha trovato, così il giorno in cui esisterà una rotta
 che l'edge accetta (un'uscita residenziale nella regione della piattaforma fornita dall'operatore, o
@@ -107,8 +107,8 @@ CDN, non un token.
   porta solo il badge, e solo la pagina programma porta una data; una riga che la consultazione non
   ha raggiunto resta senza data;
 - la ricerca è la rotta della sorgente stessa, chiesta con un GET, perché risponde al coreano in
-  modo nativo — questa corsia risponde alla ricerca in live, a differenza della prima sorgente
-  primaria;
+  modo nativo — questa corsia risponde alla ricerca in live, a differenza della sorgente
+  dotoritv;
 - le date si prendono solo come la sorgente le stampa: giorni assoluti, letti come mezzanotte UTC,
   mai inventati.
 
@@ -125,7 +125,7 @@ CDN, non un token.
 ## Stato della sessione
 
 Fixture e questo rapporto sono committati insieme all'adapter che giustificano
-(`backend/krstream/adapters/primary_b.py`, test in `backend/tests/test_primary_b_adapter.py`):
+(`backend/krstream/adapters/nunoo.py`, test in `backend/tests/test_nunoo_adapter.py`):
 parser testati solo sulle fixture committate, catena rieseguita in live il 2026-12-01 — navigazione,
 pagina programma, pagina embed e un indirizzo media al momento del click per l'episodio del giorno —
 e riproduzione misurata contro ogni rotta che questa rete raggiunge, con l'esito e l'opzione scelta

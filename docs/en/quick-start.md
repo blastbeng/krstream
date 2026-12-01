@@ -41,10 +41,12 @@ be verified with `curl` and `python3` before you touch Kodi.
 
     - `KRSTREAM_API_TOKEN` — any long random string, for example `openssl rand -hex 32`. One shared
       token per household.
-    - `KRSTREAM_PRIMARY_BASE_URL` — the base URL of the primary source you use.
-    - `KRSTREAM_PRIMARY_B_BASE_URL` — the base URL of the second primary source; its front domain
-      rotates, so it is never baked in and comes only from configuration.
     - `KRSTREAM_PORT` — the port on the LAN, `8080` unless you need another one.
+
+    That is the whole list. Source addresses are not configuration: every adapter finds its own
+    current address on the web at runtime (see
+    [Where a source address comes from](configuration.md#where-a-source-address-comes-from)), so
+    there is nothing to fill in when a source rotates its front.
 
     The rest has working defaults; see [Configuration](configuration.md). `deploy.sh` reads the
     file itself (`KEY=VALUE` lines, no shell evaluation) and tightens it to mode 600 if needed.
@@ -100,7 +102,7 @@ be verified with `curl` and `python3` before you touch Kodi.
   currently has items published in the last 24 hours.
 - `POST /v1/resolve` returns a URL and, for a direct source, `is_direct: true`. Whether that URL
   plays depends on the media host: from some networks it answers `403` for every path under its
-  media prefix, as the [spike report](spike-primary-source.md) documents. A refusal is honest and
+  media prefix, as the [spike report](spike-dotoritv.md) documents. A refusal is honest and
   visible; it is never replaced by a stale link.
 - Pressing play resolves that click and hands the answer to the player: the URL with the conditions
   the source asked for, or, for a DRM answer, the manifest and the licence address passed to

@@ -7,6 +7,77 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0] - 2026-12-01
+
+No source address is configuration any more. Every `*_BASE_URL` variable left the service —
+`KRSTREAM_DOTORITV_BASE_URL`, `KRSTREAM_NUNOO_BASE_URL`, `KRSTREAM_DRAMACOOL_BASE_URL`,
+`KRSTREAM_VIKI_BASE_URL`, `KRSTREAM_KIWIDISK_BASE_URL` — and every adapter now finds its own
+address on the public web at runtime, the way a viewer does, so a rotating family is not an outage and
+a new front needs no edit and no restart. `KRSTREAM_SOURCE_HOST_TTL_MINUTES` replaces them: it says
+how long a proved address is trusted (six hours by default, fifteen minutes at the floor).
+
+The sources are also called by their own names. The borrowed stage names are gone from the code, the
+database, the environment and the docs: `dotoritv` (the YouPHPTube lane), `nunoo` (the rotating
+mirror family), `dramacool` (the catalogue lane), `viki` (browse and search only) and `kiwidisk`
+(parked). Migration `0004_rename_sources.sql` renames in place, so an existing catalogue keeps its
+rows, its series, its first-seen timestamps and its polling history instead of being re-polled.
+
+Discovery itself was probed live from our network before it was trusted, and the probing changed it.
+Brave answers `429` on a shared address, Bing answers `200` but hides every result URL inside a base64
+redirect of its own, Naver answers `200` with a full Korean result page, and Mojeek answers `200` with
+a JavaScript challenge whose only links are its own social accounts — which is how the first live run
+produced junk candidates. So the search is now asked in order across four keyless engines, the
+redirect-wrapped answers are decoded, one hop into the result pages is allowed (a Korean address list
+names the front, a search answer does not), and a search that found nothing is not repeated on every
+poll.
+
+### Added
+
+- `krstream/discovery.py`: one rule per lane — the queries to run and the marker that proves a
+  candidate (a YouPHPTube footer on `/`, the browse grid on `/all/program_list.php`, the Korean-drama
+  genre page) — candidate ranking with the family's own name first, a blocklist of hosts that are
+  never a source, proof by fetching the probe path over HTTPS then HTTP, a hop into the top result
+  pages, base64 redirect decoding, a per-lane back-off after a fruitless search, and the proved
+  address remembered in the database.
+- Migration `0005_source_hosts.sql`: the `source_hosts` table, so a restart reuses the address it
+  already proved instead of paying for another search.
+- `/v1/health` reports `sources`: per lane, the address in use, where it came from (`discovery`,
+  `database` or `platform`), when it was last proved, the queries and probe of its rule, plus the
+  discovery statistics. It never triggers a search — a health check stays cheap and offline.
+- `KRSTREAM_SOURCE_HOST_TTL_MINUTES`, floored at `15`, defaulting to `360`.
+- `backend/tests/test_discovery.py`: ranking, marker rejection, impersonators, the HTTP fallback, the
+  cache and its expiry, reuse across a restart, invalidation, refused searches, the redirect
+  decoding, the hop and its budget, and the back-off after a fruitless search.
+- Two tests on `/v1/health` that hold the new `sources` payload: a lane that has never been addressed,
+  one addressed by discovery today, and one read back from the file.
+
+### Changed
+
+- `SourceAdapter.base_url` is a property over a host resolver instead of a stored string;
+  `platform_url` marks the two lanes with one canonical address (the Viki API, the parked kiwidisk
+  stub). A failed fetch forgets the front, so the next request discovers again.
+- Adapter modules, fixtures, tests, registry entries, database rows and every doc page carry the
+  sources' own names.
+- The spike reports are `docs/en/spike-dotoritv.md` and `docs/en/spike-nunoo.md` (and their `ko`/`it`
+  counterparts), with the navigation updated.
+
+### Removed
+
+- Every `*_BASE_URL` setting, from the service, `.env.example`, `scripts/deploy.sh`, CI and the docs.
+  The boot no longer refuses to start because an adapter has no address: an address that cannot be
+  discovered is reported on `/v1/health` and retried, not guessed.
+
+### Verified
+
+- `262` backend tests and `79` add-on tests pass; `ruff check` and `ruff format --check` clean; the
+  private-data scan over the tree is clean.
+- Discovery run live from our network with the shipped rules: all three lanes proved a front — the
+  YouPHPTube instance on `/`, the rotating family on `/all/program_list.php`, the catalogue lane on
+  its Korean-drama page — each address coming out of a search and none out of configuration. The
+  family's front had moved since the previous session recorded it.
+- Not verified on the Docker host this session: the image carrying this change is published by the
+  pipeline, and the next session's acceptance run is where the stack is checked again.
+
 ## [0.18.1] - 2026-12-01
 
 The settings screen is back on a fresh install. 0.18.0 shipped `resources/settings.xml` as categories
@@ -120,7 +191,7 @@ re-readings of the live machine, reported as measured.
 - The provider research log's second entry (`docs/{en,ko,it}/providers.md`): the instance-family twin
   search that surfaced nothing today, the official-channel candidate re-probed live (every route answers
   `302` — the signup region-gate from our exit), the community catalogue candidate re-probed live
-  (`HTTP 500` to a plain client), and the second primary's family chain re-measured (browse `200`,
+  (`HTTP 500` to a plain client), and nunoo's family chain re-measured (browse `200`,
   program page `200`, the embed prints the media address server-side, the pull CDN `403` from our exit).
   Nothing promoted, so nothing built, per the loop's rules.
 
@@ -136,13 +207,13 @@ re-readings of the live machine, reported as measured.
 ### Verified
 
 - Live on the Docker host, shared code untouched: `/v1/health` green with three enabled adapters on
-  staggered poll slots; `/v1/new` over the last 24 h answers 35 rows for the first primary and 2 for the
-  second (both stamped today under the day-granular rule); `secondary` answers 0 — its newest row is
+  staggered poll slots; `/v1/new` over the last 24 h answers 35 rows for dotoritv and 2 for the
+  second (both stamped today under the day-granular rule); `dramacool` answers 0 — its newest row is
   ~17 h old, consistent with the lag committed for that lane, so no action.
-- Resolve on the newest rows: the first primary hands back the service's own media address, which
+- Resolve on the newest rows: dotoritv hands back the service's own media address, which
   answers `200` to a plain HTTP client when sent the token (the proxy covers that lane); the second
   primary hands back a click-time address whose byte pull `502`s — no route reaches the edge, blocked
-  as reported; `secondary` answers `501` with its recorded reason.
+  as reported; `dramacool` answers `501` with its recorded reason.
 - The container carries no fixtures directory — only its named volume — so everything that answered
   today was parsed live (the spirit of acceptance test 8).
 - `mkdocs build --strict` clean, secret scan clean (179 files), `ruff` clean; 237 backend tests and 43
@@ -153,16 +224,16 @@ re-readings of the live machine, reported as measured.
 
 ## [0.15.0] - 2026-12-01
 
-The second primary source joins the service as a first-class lane. It was probed from scratch —
+The nunoo source joins the service as a first-class lane. It was probed from scratch —
 listing, episode list, search, player, playback from our network — before any code depended on it,
 and the answers are in its own spike report; the research loop that framed it is written down too.
 
 ### Added
 
-- `primary_b` adapter (`backend/krstream/adapters/primary_b.py`): browse and category pages, episode
+- `nunoo` adapter (`backend/krstream/adapters/nunoo.py`): browse and category pages, episode
   lists, search — Korean input included — and the novelty feed, parsed live from server-rendered
   HTML. The front domain belongs to a family that rotates it, so the base URL is runtime
-  configuration (`KRSTREAM_PRIMARY_B_BASE_URL`) and the platform's backend host is learned from the
+  configuration (`KRSTREAM_NUNOO_BASE_URL`) and the platform's backend host is learned from the
   pages themselves. The source answers an anonymous client: no account, no cookie, no key.
 - Playback is **reported blocked** on this network, with the measurements and the option chosen in
   the spike report: the platform's pull CDN refuses our exit and the media router's pool exits as
@@ -171,19 +242,19 @@ and the answers are in its own spike report; the research loop that framed it is
   at click time — nothing is baked at build.
 - Day-granular stamps: the source writes full dates in its titles, and the adapter parses them as
   midnight UTC — the novelty feed treats them with that honesty.
-- Committed sanitized fixtures (`fixtures/primary_b/2026-12-01/`) and thirteen parser tests that run
+- Committed sanitized fixtures (`fixtures/nunoo/2026-12-01/`) and thirteen parser tests that run
   offline in CI against them.
-- The spike report for the second primary source in English, Korean and Italian
-  (`docs/{en,ko,it}/spike-provider-b.md`), and the first entries of the provider research log
+- The spike report for the nunoo source in English, Korean and Italian
+  (`docs/{en,ko,it}/spike-nunoo.md`), and the first entries of the provider research log
   (`docs/{en,ko,it}/providers.md`): the candidates checked this session, the evidence for each and
   the verdicts — the platform's backend host and the family's sibling front are covered by this one
-  adapter, while the first primary's instance-family twin and the community indexers are parked with
+  adapter, while dotoritv's instance-family twin and the community indexers are parked with
   reasons.
 
 ### Changed
 
-- The adapter registry publishes five lanes: `primary`, `primary_b`, `viki_api`, `secondary` and the
-  disabled `kiwidisk` stub. Enabling `primary_b` on a host is one env line — its base URL — and the
+- The adapter registry publishes five lanes: `dotoritv`, `nunoo`, `viki`, `dramacool` and the
+  disabled `kiwidisk` stub. Enabling `nunoo` on a host is one env line — its base URL — and the
   existing `KRSTREAM_MEDIA_PROXY_SOURCES` entry covers its media.
 - The READMEs and the docs site in all three languages draw the second source in the diagram and
   list it in the sources tables; the roadmap numbering follows reality now (9 is this release,
@@ -241,7 +312,7 @@ media session is bound to.
 ## [0.14.0] - 2026-11-30
 
 Roadmap step 12: the media router. A lane that lists but cannot play is not finished work, and the
-primary media edge answers some regions and refuses others. This release adds the mechanism that
+dotoritv media edge answers some regions and refuses others. This release adds the mechanism that
 makes every direct stream reachable from this network: a route ladder in front of the passthrough and
 a pool of public proxies the service discovers, verifies, ranks, bans, blacklists and deletes on its
 own. Nothing is baked at build time; a proxy is a runtime candidate, not a configuration constant.
@@ -346,7 +417,7 @@ result. It is not sold as working, and it will not be, without an account the op
 ## [0.12.0] - 2026-11-30
 
 Every stream of the add-on had the same symptom on this network: browsing worked, playback was
-refused the moment the player asked for the media. The cause is the media host of the primary source,
+refused the moment the player asked for the media. The cause is the media host of the dotoritv source,
 which answers some regions and refuses others: the identical media address is served to a plain HTTP
 client in North America, Brazil and India and refused from Europe and most of Asia, whatever the
 client sends. This release adds the media proxy — the operator's two environment lines — so a direct,
@@ -366,7 +437,7 @@ questions with that evidence.
   player, and `Authorization: Bearer <token>` is added there so the player can authenticate back.
 - `.env.example`: `KRSTREAM_MEDIA_PROXY_URL` and `KRSTREAM_MEDIA_PROXY_SOURCES`, placeholders and
   comments only, both unset by default — with them unset nothing changes for anybody.
-- `fixtures/primary/2026-11-29/media-geo-matrix.txt` and `playlist.m3u8`: the same media address asked
+- `fixtures/dotoritv/2026-11-29/media-geo-matrix.txt` and `playlist.m3u8`: the same media address asked
   from many networks at once — a record of observations and a test input, not a source of truth.
 - `backend/tests/test_media_proxy.py`: 30 tests, all offline — addressing, the rewrite, the header
   allowlist, config accept/refuse, honest identification through the proxy, resolve payloads with and
@@ -400,15 +471,15 @@ questions with that evidence.
 
 ## [0.11.0] - 2026-11-30
 
-Roadmap step 9: the secondary lane is a live adapter, not a plan. The source chosen for it is a
+Roadmap step 9: the catalogue lane is a live adapter, not a plan. The source chosen for it is a
 community site that hosts Korean content abroad and that answers an anonymous plain HTTP client — no
 account of yours, no cookie, no key — so browse, search and the novelty feed are all read live. The
-captures committed under `fixtures/secondary/` are test inputs: at runtime the service talks to the
+captures committed under `fixtures/dramacool/` are test inputs: at runtime the service talks to the
 source itself.
 
 ### Added
 
-- `backend/krstream/adapters/secondary.py`: the lane. It answers in two shapes and the adapter uses each
+- `backend/krstream/adapters/dramacool.py`: the lane. It answers in two shapes and the adapter uses each
   only where it is the documented door — browser pages are server-rendered HTML (genre lanes, series
   pages, episode pages), the source's own API is JSON (its feed, its taxonomy, its search endpoint). A
   series name is looked up in the source's own taxonomy, one request for the terms a response points at.
@@ -416,7 +487,7 @@ source itself.
   absolutely are the ones the source's own feed stamps. A response whose shape changed raises, and
   `POST /v1/resolve` answers 501 — an episode page carries no media URL, the player container is empty
   and the bundle that fills it is obfuscated JavaScript.
-- `fixtures/secondary/2026-11-30/` and its README: seven captures (grid, feed, taxonomy, a Latin search,
+- `fixtures/dramacool/2026-11-30/` and its README: seven captures (grid, feed, taxonomy, a Latin search,
   a Korean search, a series page, an episode page) plus the one asset the source refuses, sanitized —
   the source host, the CDN host, the tracking id and the source's own brand name are replaced, and
   nothing session-specific is in a committed byte.
@@ -427,8 +498,8 @@ source itself.
 ### Changed
 
 - `backend/krstream/adapters/__init__.py`, `backend/krstream/config.py`, `.env.example`: the lane is
-  registered, `KNOWN_ADAPTERS` is `primary`, `viki_api`, `secondary`, and enabling it requires
-  `KRSTREAM_SECONDARY_BASE_URL`, documented with a placeholder only.
+  registered, `KNOWN_ADAPTERS` is `dotoritv`, `viki`, `dramacool`, and enabling it requires
+  `KRSTREAM_DRAMACOOL_BASE_URL`, documented with a placeholder only.
 - `backend/tests/test_adapters.py`, `backend/tests/test_config.py`, `backend/tests/conftest.py`: the
   registry now knows three lanes, the new variable has its two config cases, and the captures have
   fixtures of their own.
@@ -503,7 +574,7 @@ committed this release as captures are test inputs: at runtime the service talks
 
 ### Added
 
-- `backend/krstream/adapters/viki.py`: the `viki_api` adapter. Four browse lanes — drama, variety, films
+- `backend/krstream/adapters/viki.py`: the `viki` adapter. Four browse lanes — drama, variety, films
   and the recent order the API gives by itself — served through the search endpoint, because that is the
   endpoint which answers an anonymous client; a JSON parser that reads a body already in memory, so it
   can be exercised offline; and the public client values published in the community add-on's source,
@@ -525,7 +596,7 @@ committed this release as captures are test inputs: at runtime the service talks
 
 ### Changed
 
-- The registry now ships two adapters (`primary`, `viki_api`); `config.py` accepts `viki_api` by name and
+- The registry now ships two adapters (`dotoritv`, `viki`); `config.py` accepts `viki` by name and
   requires `KRSTREAM_VIKI_BASE_URL` when it is enabled, so the real host stays out of the repository, and
   `.env.example` documents the new variable with a placeholder only.
 - A resolve on this lane answers 501 end to end: the adapter refuses to resolve, the API maps that refusal
@@ -615,7 +686,7 @@ follows what the source published, not what the poller happened to notice first.
   `msgctxt` set in all three, English as the source language, Korean and Italian fully translated, most
   Korean strings carrying Hangul; and every English docs page has Korean and Italian twins with a language
   switcher.
-- `docs/en/spike-primary-source.md` (+ `docs/ko/`, `docs/it/`): the search probes in a table and the
+- `docs/en/spike-dotoritv.md` (+ `docs/ko/`, `docs/it/`): the search probes in a table and the
   headless-browser evidence — the source answers a text query only to a browser, so `/v1/search` answers
   from the stored catalogue that live polling fills.
 - The same wording in the READMEs and in the docs (en/ko/it): what the novelty feed compares against, and
@@ -650,7 +721,7 @@ for the licence itself. Nothing is proxied and no URL is baked at build time.
   the player takes the URL as given. A DRM answer without a licence address, or with no way to tell what
   kind of manifest it is, is refused with an explicit message instead of failing inside the player.
 - `resources/lib/krstream/plugin.py`: the subtitles the backend lists are attached to the played item.
-- `backend/krstream/adapters/primary.py`: `media_headers()` returns the conditions the source's own
+- `backend/krstream/adapters/dotoritv.py`: `media_headers()` returns the conditions the source's own
   player sends with a media URL — the player page as `Referer`, the site as `Origin`. The code does not
   claim these change anything for our network, where the media edge answers `403`.
 - `addon/tests/`: four new offline tests (34 in total) covering the direct, DRM, incomplete-DRM and
@@ -748,7 +819,7 @@ Kodi 21 on LibreELEC and Android. Playback (direct first, then DRM passthrough) 
 
 ## [0.4.0] - 2026-11-29
 
-Roadmap step 4: the backend is a running service. One container polls the primary source on a
+Roadmap step 4: the backend is a running service. One container polls the dotoritv source on a
 twelve-minute cadence, stores what it finds in SQLite, and serves the documented `/v1` API behind a
 single shared token. There is still no add-on: step 5 is next.
 
@@ -788,9 +859,9 @@ single shared token. There is still no add-on: step 5 is next.
 
 - `requirements-dev.txt` installs the runtime pins from `backend/requirements.txt`, uvicorn
   included, so a local or CI test run exercises the versions that ship.
-- `.env.example` now matches the code: `KRSTREAM_ADAPTERS=primary`, the request timeout and breaker
+- `.env.example` now matches the code: `KRSTREAM_ADAPTERS=dotoritv`, the request timeout and breaker
   knobs, no inline comments after values, and the deploy-time variables documented.
-- The primary parser ignores placeholder thumbnails instead of storing them as posters.
+- The `dotoritv` parser ignores placeholder thumbnails instead of storing them as posters.
 - `/v1/health` reports `status: ok|degraded`; degraded means a redacted error or an open breaker, and
   the API keeps serving the stored catalogue.
 - README, the documentation site and the status tables in English, Korean and Italian describe step 4
@@ -799,7 +870,7 @@ single shared token. There is still no add-on: step 5 is next.
 ### Verified
 
 - `ruff check`, `ruff format --check` and `python -m pytest -q` pass (76 tests) with no network access.
-- The image was built with Docker 29 and run against the live primary source: one poll stored 660
+- The image was built with Docker 29 and run against the live dotoritv source: one poll stored 660
   items for 296 series, `/v1/health` answered `ok`, `/v1/stats` reported `categories_ok: 5`, and
   `--poll-once` reported `new: 0` on the same rows when re-upserted.
 - `/v1/new?since=<24 h ago>` returned items, 44 stored items were published in the last 24 hours, and
@@ -816,20 +887,20 @@ single shared token. There is still no add-on: step 5 is next.
 ## [0.3.0] - 2026-11-29
 
 Roadmap step 3: the backend core. The adapter contract, the SQLite schema with additive migrations
-and the primary source parser now exist and are exercised by thirty-six offline tests. There is no
+and the dotoritv source parser now exist and are exercised by thirty-six offline tests. There is no
 HTTP server, no poll loop and no container yet — those are step 4.
 
 ### Added
 
 - `backend/krstream/`, a standard-library-only core: `htmltree.py` (a small read-only HTML tree on
   `html.parser`), `models.py` (normalized `ContentItem` and `ResolvedStream`), `adapters/base.py`
-  (the `SourceAdapter` contract with injected `fetch`), `adapters/primary.py` (the parser and the
+  (the `SourceAdapter` contract with injected `fetch`), `adapters/dotoritv.py` (the parser and the
   click-time player path) and `db.py` (storage).
 - `backend/krstream/migrations/0001_initial.sql`, applied in file-name order and recorded in
   `schema_migrations`: `series`, `items`, `adapters`, unique on `(source, source_id)`.
   `first_seen_at` is written once, `last_seen_at` on every poll, and both the raw relative
   timestamp and the absolute value derived from it are stored.
-- `backend/krstream/adapters/primary.py` reads the server-rendered grid (title, episode number,
+- `backend/krstream/adapters/dotoritv.py` reads the server-rendered grid (title, episode number,
   thumbnail, date badge, relative upload time, channel), builds the player path at click time and
   extracts the media URL from the player page. A page whose shape changed raises `SourceGone`
   instead of returning an empty list.
@@ -840,7 +911,7 @@ HTTP server, no poll loop and no container yet — those are step 4.
 
 ### Changed
 
-- The committed captures under `fixtures/primary/2026-11-29/` are now fully sanitized: the
+- The committed captures under `fixtures/dotoritv/2026-11-29/` are now fully sanitized: the
   third-party host and brand became `source.invalid` / "Primary Source", uploader names became
   `channelNN`, and the analytics id, ad-unit account id and theme name were neutralized. The
   capture README documents each replacement.
@@ -854,7 +925,7 @@ HTTP server, no poll loop and no container yet — those are step 4.
   ("오늘"); a live player page returned the HLS playlist URL, as the spike reported. Nothing was
   served from a committed capture, which is what the new regression test asserts.
 - Playback itself is unchanged from the spike: the media host still refuses this network for every
-  path under its media prefix, so the primary adapter remains listing and novelty until that gate is
+  path under its media prefix, so the `dotoritv` adapter remains listing and novelty until that gate is
   explained.
 
 ## [0.2.0] - 2026-11-29
@@ -910,12 +981,12 @@ service code yet.
 
 ### Added
 
-- Spike report for the primary source resolver in English, Korean and Italian
-  (`docs/en|ko|it/spike-primary-source.md`), with evidence for the three open questions:
+- Spike report for the dotoritv source resolver in English, Korean and Italian
+  (`docs/en|ko|it/spike-dotoritv.md`), with evidence for the three open questions:
   whether a login is required, whether a source is playable from a plain HTTP client, and
   whether the URL carries session-bound tokens or an expiry.
 - Sanitized fixtures captured live from the Docker host
-  (`fixtures/primary/2026-11-29/`): the category grid, the video page, the player page that
+  (`fixtures/dotoritv/2026-11-29/`): the category grid, the video page, the player page that
   carries the media URL, and the CDN refusal headers, plus a README describing the capture and
   the sanitization.
 

@@ -53,8 +53,8 @@ Eseguito due volte dentro la finestra di cache riporta `new: 0` e non inserisce 
 Navigazione e riproduzione ricevono risposta da posti diversi. L'host dell'elenco risponde a questa
 rete; l'host dei media risponde ad alcune regioni e ne rifiuta altre, e header, user agent, cookie, forma
 TLS e persino gli header esatti che il player della sorgente stessa invia non cambiano nulla (la matrice
-è in [`fixtures/primary/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/media-geo-matrix.txt),
-e un rifiuto ha l'aspetto di [`edge-denied.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/edge-denied.txt)). Il
+è in [`fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/media-geo-matrix.txt),
+e un rifiuto ha l'aspetto di [`edge-denied.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/edge-denied.txt)). Il
 meccanismo non è il DNS: ogni resolver dà le stesse risposte, quindi la decisione la prende l'host dei
 media, guardando l'indirizzo di chi chiede.
 
@@ -64,7 +64,7 @@ l'indirizzo del servizio invece di quello della sorgente:
 
 ```sh
 KRSTREAM_MEDIA_PROXY_URL=http://<proxy-host>:<proxy-port>
-KRSTREAM_MEDIA_PROXY_SOURCES=primary
+KRSTREAM_MEDIA_PROXY_SOURCES=dotoritv
 ```
 
 L'add-on non deve cambiare nulla: il payload gli dice già quali header presentare, e l'indirizzo del
@@ -107,9 +107,9 @@ sottilissima.
 
 ## Note per adapter
 
-**Sorgente primaria.** Elenco, ricerca e feed novità funzionano. Un resolve può fallire perché l'host
+**Sorgente dotoritv.** Elenco, ricerca e feed novità funzionano. Un resolve può fallire perché l'host
 media rifiuta la nostra rete su ogni percorso sotto il suo prefisso media: è una proprietà della sorgente
-da questa rete, non un bug del resolver. Le prove sono nel [report dello spike](spike-primary-source.md).
+da questa rete, non un bug del resolver. Le prove sono nel [report dello spike](spike-dotoritv.md).
 Le opzioni sono un'altra rete, oppure trattare questo adapter come solo elenco.
 
 **Viki.** Solo browse, ricerca e feed novità; la riproduzione non è implementata per scelta e un resolve

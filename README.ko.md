@@ -30,10 +30,10 @@ krstream은 직접 운영하는 Docker 호스트에서 돌리는 작은 백엔�
 ```mermaid
 flowchart LR
   subgraph src["제3자 소스 (실시간)"]
-    S1["primary<br/>서버 렌더링 HTML"]
-    S5["primary_b<br/>서버 렌더링 HTML"]
+    S1["dotoritv<br/>서버 렌더링 HTML"]
+    S5["nunoo<br/>서버 렌더링 HTML"]
     S2["Viki 공개 API"]
-    S3["secondary 커뮤니티"]
+    S3["dramacool 커뮤니티"]
     S4["kiwidisk<br/>보류된 스텁"]
   end
 
@@ -84,7 +84,7 @@ flowchart LR
 git pull --ff-only
 install -d -m 700 <secrets-dir>/krstream
 install -m 600 /dev/null <secrets-dir>/krstream/krstream.env
-# KRSTREAM_API_TOKEN, KRSTREAM_PRIMARY_BASE_URL, 필요하면 KRSTREAM_PORT를 채웁니다
+# KRSTREAM_API_TOKEN, 필요하면 KRSTREAM_PORT를 채웁니다. 소스 주소는 런타임에 발견됩니다
 KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
 curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 ```
@@ -107,16 +107,16 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 
 | 단계 | 범위 | 상태 |
 | --- | --- | --- |
-| 1 | 기본 소스 스파이크, 정제된 픽스처, 보고서 작성 | 완료 |
+| 1 | dotoritv 스파이크, 정제된 픽스처, 보고서 작성 | 완료 |
 | 2 | 저장소 뼈대, CI, 문서 사이트, en/ko/it README와 체인지로그 | 완료 |
-| 3 | 백엔드 코어: 어댑터 인터페이스, 데이터베이스, 픽스처 기반 primary 파서 | 완료 |
+| 3 | 백엔드 코어: 어댑터 인터페이스, 데이터베이스, 픽스처 기반 dotoritv 파서 | 완료 |
 | 4 | 폴링 루프, `/v1` API, 토큰, 헬스, compose 파일, `deploy.sh` | 완료 |
 | 5 | Kodi 애드온 뼈대: 설정, 메뉴, API에서 가져오는 실시간 목록 | 완료 |
 | 6 | 재생: 직접 스트림 먼저, 다음 DRM 패스스루 | 완료 |
 | 7 | 검색, 새 항목 피드 커서, 한국어·이탈리아어 문자열 | 0.5.0에 포함, 다듬기 예정 |
 | 8 | Viki 탐색 어댑터: 탐색, 검색, 신작, 픽스처 먼저 | 완료 |
-| 9 | primary_b 어댑터(두 번째 기본 소스): 파서, 에피소드 목록, 검색; 재생은 차단으로 보고 — 엣지가 우리가 닿는 모든 라우트를 거부 | 완료 — v0.15.0 |
-| 10 | secondary 커뮤니티 어댑터: 탐색, 검색, 새 항목 피드, 실시간 소스 하나 | 완료 |
+| 9 | nunoo 어댑터(nunoo 소스): 파서, 에피소드 목록, 검색; 재생은 차단으로 보고 — 엣지가 우리가 닿는 모든 라우트를 거부 | 완료 — v0.15.0 |
+| 10 | dramacool 커뮤니티 어댑터: 탐색, 검색, 새 항목 피드, 실시간 소스 하나 | 완료 |
 | 11 | kiwidisk 스텁: 인터페이스와 비활성 스텁 | 완료 |
 | 12 | 문서 심화, 스크린샷, 문제 해결 | 완료 — v0.16.0 |
 
@@ -127,14 +127,14 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 
 | 어댑터 | 제공 | 상태 |
 | --- | --- | --- |
-| `primary` | 카테고리, 시리즈, 에피소드, 검색, 새 항목 피드, 당일 업로드 | 4단계부터 라이브: 폴링, 저장, 새 항목 피드, 해석 |
-| `primary_b` | 카테고리, 시리즈, 에피소드, 검색, 새 항목 피드; 검색 실시간 응답; 일 단위 타임스탬프 | 9단계부터 라이브: 폴링, 저장, 새 항목 피드, 검색, 해석 |
-| `viki_api` | 탐색, 검색, 신작만 — 재생은 박스의 커뮤니티 애드온이 담당 | 8단계부터 라이브 |
-| `secondary` | 해외 호스팅 한국 콘텐츠 커뮤니티 소스: 탐색, 검색, 새 항목 피드 | 10단계부터 라이브 |
+| `dotoritv` | 카테고리, 시리즈, 에피소드, 검색, 새 항목 피드, 당일 업로드 | 4단계부터 라이브: 폴링, 저장, 새 항목 피드, 해석 |
+| `nunoo` | 카테고리, 시리즈, 에피소드, 검색, 새 항목 피드; 검색 실시간 응답; 일 단위 타임스탬프 | 9단계부터 라이브: 폴링, 저장, 새 항목 피드, 검색, 해석 |
+| `viki` | 탐색, 검색, 신작만 — 재생은 박스의 커뮤니티 애드온이 담당 | 8단계부터 라이브 |
+| `dramacool` | 해외 호스팅 한국 콘텐츠 커뮤니티 소스: 탐색, 검색, 새 항목 피드 | 10단계부터 라이브 |
 | `kiwidisk` | 인터페이스와 비활성 스텁, 유료 등급이라 미구현 | 보류 스텁(11단계): 등록됨, 비활성으로 시작, 네트워크 없음 |
 
-[첫 번째 기본 소스 스파이크 보고서](docs/ko/spike-primary-source.md)와 [두 번째 기본 소스 스파이크
-보고서](docs/ko/spike-provider-b.md)에는 각 소스의 요청 체인이 근거와 함께 정리되어 있습니다. 미디어
+[dotoritv 소스 스파이크 보고서](docs/ko/spike-dotoritv.md)와 [nunoo 소스 스파이크
+보고서](docs/ko/spike-nunoo.md)에는 각 소스의 요청 체인이 근거와 함께 정리되어 있습니다. 미디어
 URL은 서버가 렌더링하고 로그인은 관여하지 않으며, 스트림 호스트는 우리 네트워크의 직접 재생을
 거부합니다. 그래서 재생은 미디어 프록시를 통과합니다. [프로바이더 리서치
 로그](docs/ko/providers.md)에는 검토한 모든 후보와 판정이 기록됩니다.

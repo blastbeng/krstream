@@ -112,11 +112,11 @@ def test_resolve_posts_and_is_never_cached():
             FakeResponse(200, {"url": "http://media.invalid/b.m3u8", "is_direct": True}),
         ]
     )
-    first = client.resolve("primary", "item-1")
-    second = client.resolve("primary", "item-1")
+    first = client.resolve("dotoritv", "item-1")
+    second = client.resolve("dotoritv", "item-1")
     assert first["url"].endswith("a.m3u8")
     assert second["url"].endswith("b.m3u8")
     assert len(session.calls) == 2
     method, url, kwargs = session.calls[0]
     assert method == "POST" and url.endswith("/v1/resolve")
-    assert kwargs["json"] == {"source": "primary", "id": "item-1"}
+    assert kwargs["json"] == {"source": "dotoritv", "id": "item-1"}

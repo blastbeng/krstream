@@ -7,7 +7,7 @@ No. It reads pages and APIs that third-party sources already serve publicly, and
 playable URL. Users are responsible for the rights to the content they access.
 
 **Do I need a paid plan?**
-Not for the service, which is MIT and self-hosted. The sources are their own thing: the primary
+Not for the service, which is MIT and self-hosted. The sources are their own thing: the `dotoritv`
 adapter works anonymously, Viki browse works through public client credentials, and the kiwidisk
 lane needs a paid tier and therefore ships as a disabled stub.
 
@@ -52,11 +52,11 @@ server stays untouched.
 Disk on the host is tight and the workload is a few hundred rows every ten minutes for one
 household. One file, no second service, no cache server.
 
-**Why does the primary adapter refuse to play from some networks?**
+**Why does the `dotoritv` adapter refuse to play from some networks?**
 Because the media host has a region policy on the client's address: from some networks the very same
 media address answers 200 and from others it answers 403, plain clients and real browsers alike, for
 every path under its media prefix. Listing works everywhere; playback follows the policy. The evidence
-is in the [spike report](spike-primary-source.md), and the answer is the
+is in the [spike report](spike-dotoritv.md), and the answer is the
 [media proxy](configuration.md#media-proxy).
 
 **Browsing works but playback fails at once: what do I set?**

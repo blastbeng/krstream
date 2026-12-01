@@ -24,7 +24,7 @@ from urllib.parse import quote, urlsplit
 from krstream.adapters.base import AdapterError, AdapterUnsupported, SourceAdapter, SourceGone
 from krstream.models import Category, ContentItem, ResolvedStream
 
-SOURCE = "viki_api"
+SOURCE = "viki"
 
 # The public client values published in the community add-on's source. They identify the client
 # software, not a person, which is why they can live in a public repository at all: a user account,
@@ -154,6 +154,9 @@ class VikiAdapter(SourceAdapter):
     name = SOURCE
     enabled = True
     categories_order = CATEGORIES
+    # The platform's own API endpoint, not a rotating front: there is nothing to discover for it,
+    # and the public app credentials this adapter signs with are published in its catalogue.
+    platform_url = "https://api.viki.io"
 
     def categories(self) -> Sequence[Category]:
         return CATEGORIES

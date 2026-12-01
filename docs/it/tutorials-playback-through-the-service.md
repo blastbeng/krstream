@@ -47,10 +47,10 @@ ogni corsia e nel [registro di ricerca](../it/providers.md):
 
 | Corsia | Percorso di riproduzione |
 | --- | --- |
-| `primary` | attraverso il servizio: l'edge media rifiuta questa rete, e una regione che risponde non c'è |
-| `primary_b` | **bloccata**, e riportata come tale: l'edge media rifiuta ogni rotta che questo servizio può raggiungere; navigazione, ricerca e feed novità funzionano, e il resolver continua a rispondere al click |
-| `viki_api` | navigazione, ricerca e feed novità soltanto; la riproduzione resta nell'add-on Viki community sul box, DRM client-side |
-| `secondary` | nessuna riproduzione di progetto: un resolve risponde `501` con la ragione; navigazione, ricerca e "cosa c'è di nuovo" sono il suo lavoro |
+| `dotoritv` | attraverso il servizio: l'edge media rifiuta questa rete, e una regione che risponde non c'è |
+| `nunoo` | **bloccata**, e riportata come tale: l'edge media rifiuta ogni rotta che questo servizio può raggiungere; navigazione, ricerca e feed novità funzionano, e il resolver continua a rispondere al click |
+| `viki` | navigazione, ricerca e feed novità soltanto; la riproduzione resta nell'add-on Viki community sul box, DRM client-side |
+| `dramacool` | nessuna riproduzione di progetto: un resolve risponde `501` con la ragione; navigazione, ricerca e "cosa c'è di nuovo" sono il suo lavoro |
 | `kiwidisk` | stub parcheggiato — registrato, stub disabilitato, nessuna rete |
 
 Una corsia che elenca ma non riproduce è lavoro finito a metà, e questo progetto lo dice ad alta voce

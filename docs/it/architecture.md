@@ -54,6 +54,7 @@ sequenceDiagram
 | --- | --- |
 | `krstream/config.py` | Legge e valida l'ambiente una volta; un valore mancante o segnaposto ferma l'avvio invece di produrre richieste verso il nulla. |
 | `krstream/httpclient.py` | GET condizionale, single-flight per URL, cache TTL, un retry con backoff, circuit breaker per host e User-Agent onesto. Gli adapter lo ricevono come semplice callable `fetch`. |
+| `krstream/discovery.py` | Dove risponde oggi ogni sorgente: una regola per corsia (le query e il marcatore che dimostra un candidato), il ranking dei candidati e la blocklist degli host che non sono mai una sorgente, la prova scaricando il percorso di sonda, un salto nelle pagine di risultato, la decodifica dei redirect con cui alcuni motori avvolgono le risposte, un breve backoff dopo una ricerca che non ha trovato nulla, e l'indirizzo ricordato nella tabella `source_hosts` così un riavvio non paga una ricerca. |
 | `krstream/mediaproxy.py` | Il traffico media delle corsie che l'operatore nomina, inviato attraverso un proxy `http(s)` che lui configura: la richiesta in uscita, la riscrittura dei manifest, il passthrough dei range di byte. Serve solo indirizzi media che questo servizio ha coniato lui. |
 | `krstream/proxypool.py`, `proxysources.py`, `proxyrouter.py` | Il router media: un pool di proxy pubblici scoperti da liste senza chiave a intervalli, verificati tramite un endpoint neutro che rivela il paese d'uscita, ordinati per host e rimossi con ban, blacklist a TTL e cancellazione basata sull'evidenza. Il router percorre diretto → proxy dell'operatore → rotta fissa → pool e rimanda indietro ogni esito. |
 | `krstream/poller.py` | Un job per adapter: ogni categoria viene scaricata, interpretata e upsertata. Una categoria fallita viene registrata e le pagine buone restano; un adapter senza categorie riuscite non viene segnato come riuscito. |
@@ -71,7 +72,7 @@ polling non conoscono i dettagli di nessuna sorgente:
 
 ```python
 class SourceAdapter(ABC):
-    name: str                     # "primary", "primary_b", "viki_api", "secondary", "kiwidisk"
+    name: str                     # "dotoritv", "nunoo", "viki", "dramacool", "kiwidisk"
     enabled: bool                 # gli adapter parcheggiati arrivano disabilitati
 
     def categories(self) -> Sequence[Category]: ...
@@ -91,9 +92,9 @@ a una cattura committata di diventare la risposta a runtime.
 
 `resolve()` restituisce `url`, `headers`, `expires_at`, `is_direct`, `drm` (o `null`) e `subtitles`.
 Un adapter che non sa risolvere restituisce un errore esplicito: mai un URL vecchio, mai una supposizione.
-Il contratto è implementato in `backend/krstream/adapters/base.py`; la sorgente primaria è
-`backend/krstream/adapters/primary.py`, la seconda sorgente primaria è
-`backend/krstream/adapters/primary_b.py`, la corsia Viki è `backend/krstream/adapters/viki.py`, che legge
+Il contratto è implementato in `backend/krstream/adapters/base.py`; la sorgente dotoritv è
+`backend/krstream/adapters/dotoritv.py`, la sorgente nunoo è
+`backend/krstream/adapters/nunoo.py`, la corsia Viki è `backend/krstream/adapters/viki.py`, che legge
 JSON e rifiuta di risolvere, e la corsia kiwidisk parcheggiata è
 `backend/krstream/adapters/kiwidisk.py`: l'interfaccia, implementata da un modulo che parte
 disabilitato, non chiede nulla alla rete e risponde solo delle credenziali del suo ambiente.

@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from krstream import __version__
 from krstream.adapters.base import AdapterError, AdapterUnsupported, SourceAdapter
 from krstream.config import Settings
+from krstream.discovery import HostResolver
 from krstream.httpclient import CircuitOpen, FetchError, HttpClient, redact
 from krstream.mediaproxy import (
     MANIFEST_CONTENT_TYPE,
@@ -75,6 +76,53 @@ def _content_item(row: Mapping[str, object]) -> ContentItem:
     )
 
 
+def _sources_report(
+    hosts: HostResolver | None,
+    adapters: Mapping[str, SourceAdapter],
+    storage: Storage,
+) -> dict:
+    """Where every source answers right now — read from memory or the file, never guessed.
+
+    A source whose front moves is addressed by discovery: the address shown is the one this process
+    proved last (memory) or the one it proved before the restart (the SQLite file). A platform with
+    one canonical address shows its own. Nothing here triggers a search: the health check stays
+    cheap and offline, and an address is only ever reported after a live page proved it.
+    """
+    entries: list[dict] = []
+    known = hosts.known() if hosts is not None else {}
+    statistics = hosts.statistics() if hosts is not None else {}
+    for name, adapter in sorted(adapters.items()):
+        if getattr(adapter, "platform_url", ""):
+            entries.append(
+                {
+                    "name": name,
+                    "address": adapter.platform_url,
+                    "address_from": "platform",
+                    "last_proved_at": None,
+                }
+            )
+            continue
+        remembered = storage.source_host(name)
+        if name in known:
+            address, origin, proved_at = known[name], "discovery", None
+        elif remembered is not None:
+            address, origin, proved_at = remembered[0], "database", _iso(remembered[1])
+        else:
+            address, origin, proved_at = None, None, None
+        rule = hosts.rules.get(name) if hosts is not None else None
+        entries.append(
+            {
+                "name": name,
+                "address": address,
+                "address_from": origin,
+                "last_proved_at": proved_at,
+                "queries": list(rule.queries) if rule else [],
+                "probe": rule.probe if rule else "",
+            }
+        )
+    return {"sources": entries, "discovery": statistics}
+
+
 def _resolve_payload(stream: ResolvedStream) -> dict:
     return {
         "url": stream.url,
@@ -126,6 +174,8 @@ def create_app(
     client: HttpClient,
     poller: Poller,
     media_proxy: MediaProxy | None = None,
+    *,
+    hosts: HostResolver | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="krstream",
@@ -224,6 +274,7 @@ def create_app(
                 "blacklisted": pool["blacklisted"],
                 "last_discovery_at": pool["last_discovery_at"],
             }
+        payload["sources"] = _sources_report(hosts, adapters, storage)
         return JSONResponse(payload)
 
     # -- catalogue ----------------------------------------------------------

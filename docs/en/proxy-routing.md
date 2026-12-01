@@ -6,7 +6,7 @@ Browsing a lane and playing from it are two different networks. The catalogue an
 answer this network; a media edge may decide, by the region the request comes from, that it will not
 serve it. That refusal is not a bug in the add-on and not a login problem: the same address, asked
 from a proxy with an exit in an answering region, returns the playlist (the evidence is in
-`docs/en/spike-primary-source.md` and `fixtures/media/2026-11-30/proxy-answer.txt`).
+`docs/en/spike-dotoritv.md` and `fixtures/media/2026-11-30/proxy-answer.txt`).
 
 This page describes what the service does about it: a **route ladder** in front of every direct
 stream, and a **pool of proxies** it keeps finding, checking, using, banning, blacklisting and
@@ -169,7 +169,7 @@ other variable, is in [Configuration](configuration.md).
 | `KRSTREAM_PROXY_BAN_FAILURES` / `KRSTREAM_PROXY_BAN_MINUTES` | `4` / `180` | When a proxy is banned, and for how long. |
 | `KRSTREAM_PROXY_BLACKLIST` | *(empty)* | Addresses never to use: `ip:port` or a bare `ip` for every port on that host. Configuration, not evidence; applies while set. |
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | TTL of an automatic blacklist entry (retired or dead). After it, the address may be discovered again. Below 30 is refused at boot. |
-| `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | Regions known to be answered by the primary media edge. A hint, not a rule. |
+| `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | Regions known to be answered by the dotoritv media edge. A hint, not a rule. |
 
 ## Watching it work
 

@@ -1,7 +1,7 @@
 """Primary source adapter: a YouPHPTube v7.8 instance with same-day Korean uploads.
 
 Everything here is derived from the captures committed under the test tree and from the spike
-report in ``docs/en/spike-primary-source.md``. The parser is pure: it takes HTML that is already in
+report in ``docs/en/spike-dotoritv.md``. The parser is pure: it takes HTML that is already in
 memory and returns normalized items, so it can be tested offline and cannot silently fall back to a
 stored page at runtime.
 """
@@ -17,7 +17,7 @@ from krstream.adapters.base import AdapterError, SourceAdapter, SourceGone
 from krstream.htmltree import Node, parse_html
 from krstream.models import Category, ContentItem, ResolvedStream
 
-SOURCE = "primary"
+SOURCE = "dotoritv"
 
 CATEGORIES: tuple[Category, ...] = (
     Category("drama", "드라마"),
@@ -83,7 +83,7 @@ def _absolute(base_url: str, url: str | None) -> str | None:
     return url
 
 
-class PrimaryAdapter(SourceAdapter):
+class DotoritvAdapter(SourceAdapter):
     name = SOURCE
     enabled = True
     categories_order = CATEGORIES

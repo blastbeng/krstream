@@ -26,10 +26,10 @@ libreria standard di Python e `requests`.
 ```mermaid
 flowchart LR
   subgraph src["Sorgenti terze (dal vivo)"]
-    S1["primary<br/>HTML renderizzato dal server"]
-    S5["primary_b<br/>HTML renderizzato dal server"]
+    S1["dotoritv<br/>HTML renderizzato dal server"]
+    S5["nunoo<br/>HTML renderizzato dal server"]
     S2["API pubblica Viki"]
-    S3["secondary community"]
+    S3["dramacool community"]
     S4["kiwidisk<br/>stub parcheggiato"]
   end
 
@@ -64,7 +64,7 @@ un client separato e sottile: il backend non può spingere nulla dentro Kodi.
 
 | Componente | Cosa fa |
 | --- | --- |
-| Adapter di sorgente | Un modulo per sorgente, attivi a runtime: primary, primary_b, Viki browse/search, secondary community, uno stub kiwidisk parcheggiato |
+| Adapter di sorgente | Un modulo per sorgente, attivi a runtime: dotoritv, nunoo, Viki browse/search, dramacool, uno stub kiwidisk parcheggiato |
 | Ciclo di polling | APScheduler, 10–15 minuti per adapter, GET condizionale, cache aggressiva, single-flight, backoff esponenziale, circuit breaker per host |
 | Storage | SQLite: `series`, `items` (con `first_seen_at`), registro `adapters`. Solo migrazioni additive |
 | API HTTP | `/v1/health`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. Un token condiviso |
@@ -77,15 +77,15 @@ krstream avanza un passo di roadmap per release. La tabella è lo stato reale di
 
 | Passo | Ambito | Stato |
 | --- | --- | --- |
-| 1 | Spike sulla sorgente primaria, fixture sanificate, report scritto | fatto — [report](spike-primary-source.md) |
+| 1 | Spike sulla sorgente dotoritv, fixture sanificate, report scritto | fatto — [report](spike-dotoritv.md) |
 | 2 | Scheletro del repository, CI, sito di documentazione, README e changelog in inglese, coreano e italiano | fatto |
-| 3 | Nucleo del backend: interfaccia adapter, database, parser primary testato sulle fixture | fatto |
+| 3 | Nucleo del backend: interfaccia adapter, database, parser dotoritv testato sulle fixture | fatto |
 | 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | fatto |
 | 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | fatto |
 | 6 | Riproduzione: prima diretta, poi passthrough DRM | fatto |
 | 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | incluso nella 0.5.0; rifinitura pianificata |
 | 8 | Adapter Viki browse: browse, ricerca e novità, fixture prima | fatto |
-| 9 | Adapter primary_b (la seconda sorgente primaria): parser, lista episodi, ricerca; riproduzione riportata come bloccata — l'edge rifiuta ogni rotta raggiungibile | fatto — v0.15.0, [report](spike-provider-b.md) |
+| 9 | Adapter nunoo (la sorgente nunoo): parser, lista episodi, ricerca; riproduzione riportata come bloccata — l'edge rifiuta ogni rotta raggiungibile | fatto — v0.15.0, [report](spike-nunoo.md) |
 | 10 | Adapter community secondario: browse, ricerca e feed novità, una sorgente live | fatto |
 | 11 | Stub kiwidisk: interfaccia più uno stub disabilitato | fatto |
 | 12 | Approfondimento della documentazione, screenshot, risoluzione problemi | fatto — v0.16.0 |

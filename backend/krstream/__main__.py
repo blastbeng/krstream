@@ -12,6 +12,7 @@ import json
 import logging
 import re
 import sys
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -19,9 +20,10 @@ import uvicorn
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from krstream import __version__, db
-from krstream.adapters import AdapterError, build_adapters
+from krstream.adapters import AdapterError, SourceAdapter, build_adapters
 from krstream.api import create_app
 from krstream.config import ConfigError, Settings
+from krstream.discovery import HostResolver
 from krstream.httpclient import HONEST_HEADERS, HttpClient, make_fetcher, redact
 from krstream.mediaproxy import MediaProxy, _default_transport
 from krstream.poller import Poller, PollResult
@@ -59,7 +61,18 @@ def configure_logging(level: str) -> None:
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
 
 
-def build_runtime(settings: Settings) -> tuple[Storage, HttpClient, dict, Poller]:
+@dataclass(frozen=True, slots=True)
+class Runtime:
+    """Everything one process needs, built once at boot and handed to the API."""
+
+    storage: Storage
+    client: HttpClient
+    adapters: dict[str, SourceAdapter]
+    poller: Poller
+    hosts: HostResolver
+
+
+def build_runtime(settings: Settings) -> Runtime:
     storage = Storage(settings.db_path)
     client = HttpClient(
         user_agent=settings.user_agent,
@@ -68,17 +81,24 @@ def build_runtime(settings: Settings) -> tuple[Storage, HttpClient, dict, Poller
         breaker_failures=settings.breaker_failures,
         breaker_reset_seconds=settings.breaker_reset_seconds,
     )
-    adapters = build_adapters(
-        settings.base_urls,
-        make_fetcher(client),
-        enabled=settings.adapters,
+    # No source's address is configured: the resolver asks a public search for the source's own
+    # name and proves the host against the platform's marker. Search pages are read uncached, so a
+    # rotation is picked up on the next cycle; a failed fetch forgets the front and forces a fresh
+    # discovery (see SourceAdapter.get).
+    hosts = HostResolver(
+        fetch=make_fetcher(client),
+        search_fetch=lambda url: client.get(url, cache_seconds=0),
+        store=storage,
+        ttl_minutes=settings.source_host_ttl_minutes,
+        log=LOGGER.info,
     )
+    adapters = build_adapters(settings.adapters, make_fetcher(client), hosts)
     for name in adapters:
         # A parked adapter is registered disabled: the registry's flag is the truth, so a lane that
         # was named on purpose still reports itself as not running in /v1/health.
         storage.ensure_adapter(name, enabled=adapters[name].enabled)
     poller = Poller(storage, adapters, client)
-    return storage, client, adapters, poller
+    return Runtime(storage, client, adapters, poller, hosts)
 
 
 def _probe_via(proxy_url: str, url: str, timeout: int) -> tuple[int, str]:
@@ -202,7 +222,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"migrations applied: {applied or 'none (already up to date)'}")
         return 0
 
-    storage, client, adapters, poller = build_runtime(settings)
+    runtime = build_runtime(settings)
+    storage, client, adapters, poller = (
+        runtime.storage,
+        runtime.client,
+        runtime.adapters,
+        runtime.poller,
+    )
     media_proxy, discovery = build_media_router(settings, storage, client)
     try:
         if args.poll_once:
@@ -249,7 +275,15 @@ def main(argv: list[str] | None = None) -> int:
             ", ".join(sorted(adapters)),
             settings.poll_interval_minutes,
         )
-        app = create_app(settings, storage, adapters, client, poller, media_proxy)
+        app = create_app(
+            settings,
+            storage,
+            adapters,
+            client,
+            poller,
+            media_proxy,
+            hosts=runtime.hosts,
+        )
         try:
             uvicorn.run(
                 app,

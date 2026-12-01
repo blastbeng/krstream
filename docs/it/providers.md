@@ -11,6 +11,31 @@ configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-01 — la sessione dei nomi e della scoperta degli indirizzi
+
+Il lavoro di roadmap di questa sessione cambia il modo in cui ogni corsia viene indirizzata. Due cose
+sono uscite dall'albero: i nomi di scena presi in prestito (`primary`, `primary_b`, `secondary`) e ogni
+variabile d'ambiente `*_BASE_URL`. Ora ogni adapter porta il nome della sorgente stessa — `dotoritv`,
+`nunoo`, `dramacool`, `viki` — e trova da sé il proprio indirizzo sul web a runtime, quindi non c'è
+nulla da riempire quando un frontend ruota (vedi
+[Da dove viene l'indirizzo di una sorgente](configuration.md#da-dove-viene-lindirizzo-di-una-sorgente)).
+Il database è stato migrato sul posto: un catalogo esistente conserva righe, serie e storico di polling.
+
+La fetta di ricerca è andata sullo strumento stesso, perché un servizio che si scrapa i propri
+indirizzi vive o muore di questo. Sondato dal vivo dalla nostra rete oggi:
+
+| Candidato (piattaforma e ruolo) | Prove | Verdetto |
+| --- | --- | --- |
+| Il frontend della famiglia rotante, e le altre due corsie, riverificati attraverso la scoperta | Scoperta eseguita dal vivo con le regole distribuite per tutte e tre le corsie: l'istanza YouPHPTube ha risposto `200` su `/` con il footer della piattaforma, la famiglia rotante ha risposto `200` su `/all/program_list.php` con la sua griglia di navigazione, la corsia di catalogo ha dimostrato la sua pagina di genere coreana. Tutti e tre gli indirizzi sono usciti da una ricerca, nessuno dalla configurazione. Il frontend della famiglia si era spostato rispetto a quanto registrato la sessione precedente, che è esattamente il caso che una costante non sopravvive | **Coperto** — una piattaforma, un adapter; l'indirizzo si scopre a ogni finestra di richiesta e non viene mai memorizzato come un fatto |
+| I motori di ricerca come strumento (Brave, Bing, Naver, Mojeek) | Interrogati dal vivo con lo user agent onesto: Brave risponde `429` su un indirizzo condiviso, Bing risponde `200` ma nasconde ogni URL di risultato dentro un proprio redirect in base64, Naver risponde `200` con una pagina di risultati coreana completa, Mojeek risponde `200` con una sfida JavaScript e nessun risultato. Un lettore ingenuo della pagina di Mojeek prende i link social del motore per candidati: è così che è fallita la prima esecuzione dal vivo | **Implementato** — tutti e quattro vengono interrogati in ordine, le risposte con redirect vengono decodificate, e un salto nelle pagine di risultato è ammesso: un elenco di indirizzi coreano nomina il frontend, una risposta di ricerca no |
+| Un motore che risponderebbe bene con un browser | Google risponde `200` senza link di risultato dalla nostra rete; DuckDuckGo risponde `202` con una sfida | **Parcheggiato** — questo backend resta `python:3.12-slim` senza browser; un motore che ne ha bisogno non è uno strumento che possa avere |
+
+Nessuna nuova sorgente è stata promossa questa sessione: la quota di un adapter è andata a rendere reale
+l'indirizzamento delle corsie esistenti, che è la precondizione per aggiungere qualunque provider. Lo
+stack non è stato ricontrollato sull'host Docker in questa sessione — l'immagine che porta questa
+modifica è pubblicata dalla pipeline, e la tornata di accettazione della prossima sessione è dove viene
+verificata sulla macchina.
+
 ## 2026-12-01 — la sessione dell'updater dell'add-on
 
 Il lavoro di roadmap di questa sessione è lato client: l'add-on ora si aggiorna da solo all'avvio, dal
@@ -26,18 +51,18 @@ Candidati verificati in questa sessione:
 | Catalogo VOD gratuito di un'emittente (episodi pubblicati dall'emittente stessa) | Sondato dal vivo dalla nostra rete: la pagina VOD gratuita risponde `200 text/html` (~10 KB) ma è una shell Next.js — il `__NEXT_DATA__` incorporato è di 992 byte, non contiene catalogo, e l'HTML servito non ha alcun indirizzo `.m3u8`/`.mp4` | **Parcheggiato** — nulla da analizzare in codice e nessun indirizzo senza browser nella risposta così com'è servita; promuoverlo richiede l'API di catalogo che la pagina chiama dopo l'idratazione, che questa fetta non ha individuato |
 | Corsia drama coreano di una piattaforma panasiatica (piattaforma app-first) | `302` a un client semplice dalla nostra rete, zero byte serviti | **Parcheggiato** — gate di registrazione/app; nessun elenco anonimo e nessun resolver proprio |
 | Famiglia di rotte player/on-air di un'emittente | Due rotte provate: il percorso player sul dominio principale risponde `404`, la radice on-air risponde `302` con corpo vuoto | **Parcheggiato** — porta con sé il motivo del gate regionale già registrato; oggi non è emersa alcuna rotta senza browser |
-| Una seconda istanza pubblica della piattaforma della prima sorgente primaria (gemello della famiglia di istanze) | Non ri-sondato: l'ultima ricerca di gemelli non ha fatto emergere una seconda istanza pubblica e non è comparso nulla di nuovo | **Parcheggiato** — riportato, motivo invariato; un secondo base URL vivo sul modulo `primary` è più di una fetta di sessione |
+| Una seconda istanza pubblica della piattaforma della sorgente dotoritv (gemello della famiglia di istanze) | Non ri-sondato: l'ultima ricerca di gemelli non ha fatto emergere una seconda istanza pubblica e non è comparso nulla di nuovo | **Parcheggiato** — riportato, motivo invariato; un secondo base URL vivo sul modulo `dotoritv` è più di una fetta di sessione |
 
 Lo stack è stato ri-verificato dal vivo, perché è la stessa macchina con cui parla l'add-on: `/v1/health`
-è verde con tre adapter attivi (`primary`, `primary_b`, `secondary`), ognuno con un `last_ok_at` nella
+è verde con tre adapter attivi (`dotoritv`, `nunoo`, `dramacool`), ognuno con un `last_ok_at` nella
 fascia di polling di oggi e tutti i breaker chiusi; 1543 elementi e 446 serie nell'unico file SQLite; il
 media router attivo con pool 240 e nulla bandito. `/v1/new` sulle ultime 24 ore risponde 40 righe — 35
-per la prima primaria, 5 per la seconda, 0 per `secondary`, che è il ritardo previsto per quella corsia e
-non un guasto. Il resolve è stato rieseguito sulla riga più recente di ciascuna primaria: la prima
+per dotoritv, 5 per la seconda, 0 per `dramacool`, che è il ritardo previsto per quella corsia e
+non un guasto. Il resolve è stato rieseguito sulla riga più recente di dotoritv e nunoo:
 restituisce l'indirizzo media del servizio stesso, e un client semplice che manda il token riceve `200`
 con un manifest HLS reale (280 byte letti); la seconda restituisce il suo indirizzo al click attraverso
 il media router, il cui prelievo di byte risponde `502` — bloccata come registra
-[il suo spike report](spike-provider-b.md), invariata oggi. `secondary` non è stata risolta in questa
+[il suo spike report](spike-nunoo.md), invariata oggi. `dramacool` non è stata risolta in questa
 sessione; il suo feed non aveva righe nella finestra.
 
 ## 2026-12-01 — la sessione della documentazione approfondita
@@ -52,20 +77,20 @@ Candidati controllati in questa sessione:
 
 | Candidato (piattaforma e ruolo) | Prove | Verdetto |
 | --- | --- | --- |
-| Una seconda istanza pubblica della piattaforma della prima primaria (candidato istanza-famiglia) | La ricerca del gemello è corsa in live dall'host Docker oggi e non ha trovato nessuna seconda istanza pubblica: le liste di istanze che rispondono, a un client semplice rispondono vuote o non rispondono | **Parcheggiato** — portato avanti; non c'è nulla da sondare finché un'istanza non si presenta, e la ragione della sessione precedente resta (un secondo base URL live sul modulo `primary` è più della fetta di una sessione) |
+| Una seconda istanza pubblica della piattaforma deldotoritv (candidato istanza-famiglia) | La ricerca del gemello è corsa in live dall'host Docker oggi e non ha trovato nessuna seconda istanza pubblica: le liste di istanze che rispondono, a un client semplice rispondono vuote o non rispondono | **Parcheggiato** — portato avanti; non c'è nulla da sondare finché un'istanza non si presenta, e la ragione della sessione precedente resta (un secondo base URL live sul modulo `dotoritv` è più della fetta di una sessione) |
 | Canali ufficiali di emittenti/studi che pubblicano gli episodi da sé | Sondato in live oggi: ogni rotta della corsia di distribuzione risponde `302` — il cancello regionale di registrazione, dalla nostra uscita | **Parcheggiato** — portato avanti; un client HTTP semplice non supera il cancello, quindi il test «risolvibile in codice, senza browser» fallisce ancora per il backend |
 | Un catalogo di contenuti coreani mantenuto dalla comunità, nuovo per questo registro | Sondato in live oggi: `HTTP 500` a un client semplice dall'host Docker — non raggiungibile per il backend, così com'è | **Parcheggiato** — oggi fallisce «risolvibile in codice, senza browser» e resta di soli metadati: nessun resolver proprio, nessuno slot di polling |
-| Il frontend della famiglia della seconda primaria e la sua catena (riverifica) | Riverificato in live oggi: root del frontend `302` → corsia di navigazione `200` (41 KB serviti), pagina programma `200`; l'host di backend della piattaforma risponde a un client anonimo e stampa l'indirizzo media lato server — il campo nomina un indirizzo hls, e il commento dell'embed stesso dice che in realtà l'ottanta per cento è MP4 — mentre il CDN pull risponde `403` dalla nostra uscita e ffmpeg rifiuta | **Coperto** — una piattaforma, un adapter; lo stato di riproduzione bloccata è invariato, come riporta il suo report di spike |
+| Il frontend della famiglia delnunoo e la sua catena (riverifica) | Riverificato in live oggi: root del frontend `302` → corsia di navigazione `200` (41 KB serviti), pagina programma `200`; l'host di backend della piattaforma risponde a un client anonimo e stampa l'indirizzo media lato server — il campo nomina un indirizzo hls, e il commento dell'embed stesso dice che in realtà l'ottanta per cento è MP4 — mentre il CDN pull risponde `403` dalla nostra uscita e ffmpeg rifiuta | **Coperto** — una piattaforma, un adapter; lo stato di riproduzione bloccata è invariato, come riporta il suo report di spike |
 
 La macchina è stata ricontrollata per quanto riguarda la salute — il codice condiviso non è stato
 toccato. `/v1/health` è verde con tre adapter abilitati su slot di polling scaglionati. `/v1/new`
-sulle ultime 24 ore risponde 35 righe per la prima primaria e 2 per la seconda (timbrate entrambe oggi
-secondo la regola a granularità di giorno); `secondary` risponde 0, la sua riga più nuova è di ~17 ore
+sulle ultime 24 ore risponde 35 righe per dotoritv e 2 per la seconda (timbrate entrambe oggi
+secondo la regola a granularità di giorno); `dramacool` risponde 0, la sua riga più nuova è di ~17 ore
 fa, coerente con il ritardo committato per quella corsia, quindi nessuna azione. Resolve sulle righe
-più nuove: la prima primaria restituisce l'indirizzo media del servizio stesso, che risponde `200` a un
-client semplice quando gli mandi il token (il proxy copre quella corsia); la seconda primaria restituisce
+più nuove: dotoritv restituisce l'indirizzo media del servizio stesso, che risponde `200` a un
+client semplice quando gli mandi il token (il proxy copre quella corsia); nunoo restituisce
 un indirizzo al click la cui lettura di byte `502` — nessuna rotta raggiunge l'edge, bloccata come
-rapportato; `secondary` risponde `501` con la sua ragione registrata. Il container non porta nessuna
+rapportato; `dramacool` risponde `501` con la sua ragione registrata. Il container non porta nessuna
 directory di fixture — solo il suo volume nome — quindi tutto quanto sopra è stato parsato in live,
 ed è tutto il senso del test di accettazione 8.
 
@@ -73,15 +98,15 @@ Screenshot: l'asset nostro esistente resta, verificato pulito in questa sessione
 nostra UI vuole una mano al pannello frontale del box — JSON-RPC sa fare lo screenshot ma non sa
 camminare per la GUI fino all'add-on — e un capture sintetico sarebbe peggio di niente.
 
-## 2026-12-01 — la sessione della seconda sorgente primaria
+## 2026-12-01 — la sessione della sorgente nunoo
 
-Passo 9 della roadmap: la seconda sorgente primaria — il frontend rotante di una piattaforma
+Passo 9 della roadmap: la sorgente nunoo — il frontend rotante di una piattaforma
 comunitaria coreana — ha avuto il suo spike e il suo adapter. La catena completa, le tre risposte
-dello spike e le fixture sono nel [rapporto di spike](spike-provider-b.md); questa voce registra solo
+dello spike e le fixture sono nel [rapporto di spike](spike-nunoo.md); questa voce registra solo
 la fetta di ricerca attorno ad esso.
 
-**Promossa e implementata (quella di questa sessione):** la seconda sorgente primaria stessa, come
-pianificato. Il suo adapter (`primary_b`) legge in live corsie di navigazione, pagine programma,
+**Promossa e implementata (quella di questa sessione):** la sorgente nunoo stessa, come
+pianificato. Il suo adapter (`nunoo`) legge in live corsie di navigazione, pagine programma,
 embed del player e ricerca su HTTP semplice, e risolve l'indirizzo media dalla pagina embed al click.
 La riproduzione è **bloccata** su questa rete ed è riportata come tale: il CDN pull della piattaforma
 rifiuta la nostra uscita, le uscite del pool del proxy media sono rifiutate nelle regioni dei suoi
@@ -90,20 +115,20 @@ tre allestimenti di intestazioni non cambiano nulla. L'opzione scelta è scritta
 rapporto di spike: la corsia resta abilitata per navigazione, ricerca e feed delle novità,
 `/v1/resolve` continua a coniare l'indirizzo al click, e la correzione è del passo del router media.
 Fixture ripulite committate:
-[`fixtures/primary_b/2026-12-01/`](https://github.com/blastbeng/krstream/tree/main/fixtures/primary_b/2026-12-01).
+[`fixtures/nunoo/2026-12-01/`](https://github.com/blastbeng/krstream/tree/main/fixtures/nunoo/2026-12-01).
 
 Candidati controllati in questa sessione:
 
 | Candidato (piattaforma e ruolo) | Prove | Verdetto |
 | --- | --- | --- |
-| L'host di backend della piattaforma della seconda primaria, trattato come sorgente a sé (gemello di piattaforma) | È già il passo 3 della catena che l'adapter percorre: risponde a un client HTTP anonimo e stampa l'indirizzo media lato server. Una "sorgente" la cui lista si raggiunge solo attraverso una pagina programma è lo stesso database dietro i frontend rotanti | **Coperta** — una piattaforma, un adapter; il base URL di qualunque frontend della famiglia è configurazione, non un nuovo modulo |
-| Un frontend rotante fratello della famiglia della seconda primaria (candidato famiglia-mirror) | La famiglia ruota spesso il dominio del frontend; il base URL dell'adapter è configurazione a runtime per progettazione, quindi qualunque frontend della famiglia che è su serve le stesse rotte e la stessa catena. Riverificato in live il 2026-12-01: griglia 200, pagina programma 200, embed che stampa l'indirizzo, edge media 403 dalla nostra uscita (fixture) | **Coperto** — unirsi a questa famiglia significa cambiare il base URL configurato, non aggiungere un adapter; non matura uno slot di polling separato |
-| Un'altra istanza pubblica della piattaforma della prima primaria (candidato istanza-famiglia) | Stessa piattaforma della prima sorgente primaria, quindi la stessa forma di richiesta: griglie di categorie renderizzate dal server, una pagina player che stampa l'indirizzo media, e la stessa politica CDN sul media edge. Nulla è stato sondato in questa sessione oltre a ciò che lo spike della prima primaria aveva già registrato | **Parcheggiato** — promuovere significherebbe un secondo base URL live sul modulo `primary` (uno slot di registro e una decisione di budget di polling per la regola per-adapter), che è più della fetta-di-un-adapter di questa sessione; prossima sessione |
+| L'host di backend della piattaforma delnunoo, trattato come sorgente a sé (gemello di piattaforma) | È già il passo 3 della catena che l'adapter percorre: risponde a un client HTTP anonimo e stampa l'indirizzo media lato server. Una "sorgente" la cui lista si raggiunge solo attraverso una pagina programma è lo stesso database dietro i frontend rotanti | **Coperta** — una piattaforma, un adapter; il base URL di qualunque frontend della famiglia è configurazione, non un nuovo modulo |
+| Un frontend rotante fratello della famiglia delnunoo (candidato famiglia-mirror) | La famiglia ruota spesso il dominio del frontend; il base URL dell'adapter è configurazione a runtime per progettazione, quindi qualunque frontend della famiglia che è su serve le stesse rotte e la stessa catena. Riverificato in live il 2026-12-01: griglia 200, pagina programma 200, embed che stampa l'indirizzo, edge media 403 dalla nostra uscita (fixture) | **Coperto** — unirsi a questa famiglia significa cambiare il base URL configurato, non aggiungere un adapter; non matura uno slot di polling separato |
+| Un'altra istanza pubblica della piattaforma deldotoritv (candidato istanza-famiglia) | Stessa piattaforma della sorgente dotoritv, quindi la stessa forma di richiesta: griglie di categorie renderizzate dal server, una pagina player che stampa l'indirizzo media, e la stessa politica CDN sul media edge. Nulla è stato sondato in questa sessione oltre a ciò che lo spike deldotoritv aveva già registrato | **Parcheggiato** — promuovere significherebbe un secondo base URL live sul modulo `dotoritv` (uno slot di registro e una decisione di budget di polling per la regola per-adapter), che è più della fetta-di-un-adapter di questa sessione; prossima sessione |
 | Canali ufficiali di emittenti/studi che pubblicano gli episodi da sé | Pubblicano in una grande piattaforma video cui il backend non può soddisfare senza browser o senza stack DRM: non esiste un resolver browser-free per il backend, e il DRM resta client-side. Il box esegue già l'add-on di quella piattaforma per questi canali | **Parcheggiato** — fallisce il test «risolvibile in codice, senza browser» per il backend; la corsia resta servita sul box dall'add-on della piattaforma |
-| Cataloghi e indici di contenuti coreani mantenuti dalla comunità | Rispondono ad anonimi e si parsano in codice, ma sono cataloghi: puntano a player che non controllano, quindi non c'è un URL di stream che il backend possa risolvere al click; una corsia così esiste già nel registro come `secondary`, e quello slot se l'è guadagnato con un resolver vero | **Parcheggiato** — nessun percorso di riproduzione browser-free proprio; i sorgenti di soli metadati non maturano uno slot di polling |
+| Cataloghi e indici di contenuti coreani mantenuti dalla comunità | Rispondono ad anonimi e si parsano in codice, ma sono cataloghi: puntano a player che non controllano, quindi non c'è un URL di stream che il backend possa risolvere al click; una corsia così esiste già nel registro come `dramacool`, e quello slot se l'è guadagnato con un resolver vero | **Parcheggiato** — nessun percorso di riproduzione browser-free proprio; i sorgenti di soli metadati non maturano uno slot di polling |
 
 Nessun altro candidato è stato promosso in questa sessione, quindi nulla d'altro è stato costruito:
-la seconda sorgente primaria è l'adapter di questa sessione, e il resto della tabella è parcheggiato
+la sorgente nunoo è l'adapter di questa sessione, e il resto della tabella è parcheggiato
 con la ragione dichiarata, come dicono le regole del loop.
 
 ## Come si legge questo registro

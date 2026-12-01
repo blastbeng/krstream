@@ -125,7 +125,7 @@ def test_browse_lane_parses_a_whole_response(adapter: VikiAdapter, viki_drama: s
     items = adapter.parse_listing(viki_drama, "drama")
     assert len(items) == 8
     first = items[0]
-    assert first.source == "viki_api"
+    assert first.source == "viki"
     assert first.source_id == "41795c"
     assert first.title == "Sample title 01"
     assert first.series_title == "Sample title 01"
@@ -136,7 +136,7 @@ def test_browse_lane_parses_a_whole_response(adapter: VikiAdapter, viki_drama: s
     assert first.episode_no is None
     assert first.episode_label is None
     assert first.uploader is None
-    assert first.series_key == series_key("viki_api", first.series_title)
+    assert first.series_key == series_key("viki", first.series_title)
 
 
 def test_rows_the_source_will_not_serve_are_not_offered(
@@ -286,7 +286,7 @@ def test_the_poll_loop_can_drive_this_lane(
             "videos.json": viki_recent,
         }
     )
-    adapter = build_adapters({lane.SOURCE: BASE_URL}, fetch, enabled=[lane.SOURCE])[lane.SOURCE]
+    adapter = build_adapters(enabled=[lane.SOURCE], fetch=fetch)[lane.SOURCE]
     storage = Storage(":memory:")
     storage.ensure_adapter(adapter.name)
     poller = Poller(storage, {adapter.name: adapter}, HttpClient(user_agent="krstream/test"))
@@ -315,7 +315,6 @@ def test_the_api_answers_for_this_lane_end_to_end(viki_drama: str) -> None:
     settings = Settings(
         api_token=TOKEN,
         adapters=(adapter.name,),
-        base_urls={adapter.name: BASE_URL},
     )
     client = TestClient(create_app(settings, storage, {adapter.name: adapter}, http, poller))
 

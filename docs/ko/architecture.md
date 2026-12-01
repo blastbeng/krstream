@@ -53,6 +53,7 @@ sequenceDiagram
 | --- | --- |
 | `krstream/config.py` | 환경 변수를 한 번 읽고 검증합니다. 값이 없거나 자리표시자이면 아무 데도 요청하지 않고 기동을 멈춥니다. |
 | `krstream/httpclient.py` | 조건부 GET, URL별 단일 실행, TTL 캐시, 백오프를 둔 재시도 한 번, 호스트별 서킷 브레이커, 정직한 User-Agent. 어댑터에는 평범한 `fetch` 호출로 주입됩니다. |
+| `krstream/discovery.py` | 오늘 각 소스가 응답하는 주소. 레인마다 규칙 하나(질의와 후보를 증명하는 표식), 후보 순위와 소스가 될 수 없는 호스트 블록리스트, 프로브 경로를 가져와 증명하기, 결과 페이지 한 단계 진입, 일부 엔진이 응답을 감싸는 리디렉션 해독, 아무것도 못 찾은 검색 뒤의 짧은 백오프, 그리고 재시작이 검색 값을 치르지 않도록 `source_hosts` 테이블에 기억되는 주소. |
 | `krstream/mediaproxy.py` | 운영자가 지정한 레인의 미디어 트래픽이 그 `http(s)` 프록시로 나가게 합니다: 나가는 요청, 재생 목록 다시 쓰기, 바이트 범위 통과. 이 서비스가 직접 만들어 준 미디어 주소만 취급합니다. |
 | `krstream/proxypool.py`, `proxysources.py`, `proxyrouter.py` | 미디어 라우터: 일정에 따라 키 없는 목록에서 발견한 공개 프록시 풀. 중립 엔드포인트로 확인해 출구 국가를 알아내고, 호스트별로 순위를 매기며, 차단·TTL 블랙리스트·증거 기반 삭제로 걷어냅니다. 라우터는 직행 → 운영자 프록시 → 고정 경로 → 풀 순으로 걷고 모든 결과를 다시 기록합니다. |
 | `krstream/poller.py` | 어댑터별 작업 하나: 카테고리마다 가져오고 파싱해 upsert합니다. 실패한 카테고리는 기록하고 정상 페이지는 유지하며, 성공한 카테고리가 없는 어댑터는 성공으로 기록하지 않습니다. |
@@ -70,7 +71,7 @@ sequenceDiagram
 
 ```python
 class SourceAdapter(ABC):
-    name: str                     # "primary", "primary_b", "viki_api", "secondary", "kiwidisk"
+    name: str                     # "dotoritv", "nunoo", "viki", "dramacool", "kiwidisk"
     enabled: bool                 # 보류 어댑터는 비활성으로 배포
 
     def categories(self) -> Sequence[Category]: ...
@@ -90,8 +91,8 @@ class SourceAdapter(ABC):
 
 `resolve()`는 `url`, `headers`, `expires_at`, `is_direct`, `drm`(없으면 `null`), `subtitles`를
 반환합니다. 해석할 수 없는 어댑터는 명시적 오류를 반환합니다. 낡은 URL도, 추측도 반환하지 않습니다.
-계약은 `backend/krstream/adapters/base.py`에, 기본 소스는 `backend/krstream/adapters/primary.py`에,
-두 번째 기본 소스는 `backend/krstream/adapters/primary_b.py`에,
+계약은 `backend/krstream/adapters/base.py`에, dotoritv 소스는 `backend/krstream/adapters/dotoritv.py`에,
+nunoo 소스는 `backend/krstream/adapters/nunoo.py`에,
 Viki 레인은 `backend/krstream/adapters/viki.py`에 구현되어 있습니다. Viki 어댑터는 JSON을 읽고 해석은
 거부합니다. 보류된 kiwidisk 레인은 `backend/krstream/adapters/kiwidisk.py`입니다 — 비활성으로 시작하고,
 네트워크에 아무것도 물지 않고, 자기 환경의 자격 증명에 대해서만 답하는 모듈이 인터페이스를 구현한

@@ -10,7 +10,7 @@ REPO_ROOT = BACKEND_DIR.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-FIXTURES = REPO_ROOT / "fixtures" / "primary" / "2026-11-29"
+FIXTURES = REPO_ROOT / "fixtures" / "dotoritv" / "2026-11-29"
 
 
 def read_fixture(name: str) -> str:
@@ -40,6 +40,25 @@ def media_playlist() -> str:
 @pytest.fixture(scope="session")
 def geo_matrix() -> str:
     return read_fixture("media-geo-matrix.txt")
+
+
+class FixedHosts:
+    """A resolver that always answers with one address, for tests about wiring, not discovery."""
+
+    def __init__(self, address: str = "https://source.invalid") -> None:
+        self.address = address
+        self.forgotten: list[tuple[str, str]] = []
+
+    def host_for(self, name: str) -> str:
+        return self.address
+
+    def invalidate(self, name: str, reason: str = "") -> None:
+        self.forgotten.append((name, reason))
+
+
+@pytest.fixture()
+def hosts() -> FixedHosts:
+    return FixedHosts()
 
 
 # -- Viki lane --------------------------------------------------------------
@@ -81,74 +100,74 @@ def viki_episodes() -> str:
     return read_viki_fixture("series-episodes.json")
 
 
-# -- Secondary lane ---------------------------------------------------------
+# -- Dramacool lane ---------------------------------------------------------
 
-SECONDARY_FIXTURES = REPO_ROOT / "fixtures" / "secondary" / "2026-11-30"
-
-
-def read_secondary_fixture(name: str) -> str:
-    return (SECONDARY_FIXTURES / name).read_text(encoding="utf-8")
+DRAMACOOL_FIXTURES = REPO_ROOT / "fixtures" / "dramacool" / "2026-11-30"
 
 
-@pytest.fixture(scope="session")
-def secondary_grid() -> str:
-    return read_secondary_fixture("genre-korean-drama.html")
+def read_dramacool_fixture(name: str) -> str:
+    return (DRAMACOOL_FIXTURES / name).read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="session")
-def secondary_latest() -> str:
-    return read_secondary_fixture("latest.json")
+def dramacool_grid() -> str:
+    return read_dramacool_fixture("genre-korean-drama.html")
 
 
 @pytest.fixture(scope="session")
-def secondary_taxonomy() -> str:
-    return read_secondary_fixture("taxonomy.json")
+def dramacool_latest() -> str:
+    return read_dramacool_fixture("latest.json")
 
 
 @pytest.fixture(scope="session")
-def secondary_search_latin() -> str:
-    return read_secondary_fixture("search-latin.json")
+def dramacool_taxonomy() -> str:
+    return read_dramacool_fixture("taxonomy.json")
 
 
 @pytest.fixture(scope="session")
-def secondary_search_korean() -> str:
-    return read_secondary_fixture("search-korean-input.json")
+def dramacool_search_latin() -> str:
+    return read_dramacool_fixture("search-latin.json")
 
 
 @pytest.fixture(scope="session")
-def secondary_series_page() -> str:
-    return read_secondary_fixture("series-page.html")
+def dramacool_search_korean() -> str:
+    return read_dramacool_fixture("search-korean-input.json")
 
 
 @pytest.fixture(scope="session")
-def secondary_watch_page() -> str:
-    return read_secondary_fixture("watch-page.html")
+def dramacool_series_page() -> str:
+    return read_dramacool_fixture("series-page.html")
+
+
+@pytest.fixture(scope="session")
+def dramacool_watch_page() -> str:
+    return read_dramacool_fixture("watch-page.html")
 
 
 # -- Primary B lane ---------------------------------------------------------
 
-PRIMARY_B_FIXTURES = REPO_ROOT / "fixtures" / "primary_b" / "2026-12-01"
+NUNOO_FIXTURES = REPO_ROOT / "fixtures" / "nunoo" / "2026-12-01"
 
 
-def read_primary_b_fixture(name: str) -> str:
-    return (PRIMARY_B_FIXTURES / name).read_text(encoding="utf-8")
-
-
-@pytest.fixture(scope="session")
-def primary_b_listing() -> str:
-    return read_primary_b_fixture("listing-latest.html")
+def read_nunoo_fixture(name: str) -> str:
+    return (NUNOO_FIXTURES / name).read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="session")
-def primary_b_program_page() -> str:
-    return read_primary_b_fixture("program-page.html")
+def nunoo_listing() -> str:
+    return read_nunoo_fixture("listing-latest.html")
 
 
 @pytest.fixture(scope="session")
-def primary_b_embed_page() -> str:
-    return read_primary_b_fixture("embed-page.html")
+def nunoo_program_page() -> str:
+    return read_nunoo_fixture("program-page.html")
 
 
 @pytest.fixture(scope="session")
-def primary_b_search_korean() -> str:
-    return read_primary_b_fixture("search-korean-input.html")
+def nunoo_embed_page() -> str:
+    return read_nunoo_fixture("embed-page.html")
+
+
+@pytest.fixture(scope="session")
+def nunoo_search_korean() -> str:
+    return read_nunoo_fixture("search-korean-input.html")

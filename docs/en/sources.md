@@ -12,15 +12,15 @@ Users are responsible for the rights to the content they access.
 
 | Adapter | Provides | Playback | State |
 | --- | --- | --- | --- |
-| `primary` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Resolver implemented; the stream host refuses our network (see below) | Live from step 4: poll, store, novelty feed, resolve |
-| `primary_b` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, day-granular stamps from the source's own titles. | Reported blocked: the platform's pull CDN refuses our exit and every media-proxy exit we can reach (see the spike report) | Live from step 9: poll, store, novelty feed, search, resolve |
-| `viki_api` | Browse, search, new releases via the public API | Not ours: playback stays in the reference add-on on the box | Live from step 8 |
-| `secondary` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours: an episode page carries no media URL (`resolve` answers 501) | Live from step 10 |
+| `dotoritv` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Resolver implemented; the stream host refuses our network (see below) | Live from step 4: poll, store, novelty feed, resolve |
+| `nunoo` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, day-granular stamps from the source's own titles. | Reported blocked: the platform's pull CDN refuses our exit and every media-proxy exit we can reach (see the spike report) | Live from step 9: poll, store, novelty feed, search, resolve |
+| `viki` | Browse, search, new releases via the public API | Not ours: playback stays in the reference add-on on the box | Live from step 8 |
+| `dramacool` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours: an episode page carries no media URL (`resolve` answers 501) | Live from step 10 |
 | `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked stub shipped at step 11 |
 
-## Primary adapter
+## dotoritv adapter
 
-The [spike report](spike-primary-source.md) documents the whole request chain with evidence and
+The [spike report](spike-dotoritv.md) documents the whole request chain with evidence and
 sanitized fixtures. The short version:
 
 - Category pages are server-rendered and list same-day uploads; the resolver is a single `GET` on
@@ -34,7 +34,7 @@ sanitized fixtures. The short version:
   listing lane works from here, the media does not, whatever the client sends. It is a policy of the
   media host, not of the site — the same address asked from a node in North America, Brazil or India
   returns the playlist (the matrix is in
-  [`fixtures/primary/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/primary/2026-11-29/media-geo-matrix.txt)).
+  [`fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/media-geo-matrix.txt)).
 
 So the adapter delivers categories, series, episodes, search and the novelty feed today, and a
 `resolve` that hands back a playable address — its own, when the operator has set a proxy for media
@@ -42,19 +42,20 @@ traffic, and the source's own when it has not (see
 [Configuration](configuration.md)). What it never does is quietly serve a stored copy when the source
 refuses: a play that cannot happen is reported as a play that cannot happen.
 
-## Primary B adapter
+## nunoo adapter
 
-The [spike report for this lane](spike-provider-b.md) documents the whole chain with evidence and
-sanitized fixtures. The short version — and the reason this lane is a first-class primary, not a
-secondary: it answers a running service end to end, browser-free, from one anonymous client.
+The [spike report for this lane](spike-nunoo.md) documents the whole chain with evidence and
+sanitized fixtures. The short version — and the reason this lane is a first-class source, not a
+catalogue extra: it answers a running service end to end, browser-free, from one anonymous client.
 
-- the front rotates its domain, so the base URL is runtime configuration and the platform's backend
-  host is not configured at all — the adapter learns it from the program page, from the iframe the
-  source itself serves;
+- the front rotates its domain, so nothing about its address is configured: it is discovered on the
+  web and proven against the browse grid (see
+  [where a source address comes from](configuration.md#where-a-source-address-comes-from));
+  the platform's backend host is learned from the program page, from the iframe the source serves;
 - browse lanes, program pages and search are all server-rendered HTML; the media address is printed
   in the body of the platform's own embed page, so the resolver is two page fetches and no browser;
 - no login, anywhere; free, because there is nothing to sign up for;
-- unlike the first primary source, this lane answers a text query itself — its own search route
+- unlike the dotoritv source, this lane answers a text query itself — its own search route
   answers Korean natively — so `/v1/search` can answer for it live;
 - dates are the source's own absolute days (the grid carries a badge, not a date), read as midnight
   UTC; a bounded number of program-page lookups per poll stamps the cards on the lane the source
@@ -66,12 +67,12 @@ secondary: it answers a running service end to end, browser-free, from one anony
   the moment one exists; the media address itself carries no token and no expiry, so nothing is
   kept alive.
 
-Nothing here reads a committed file at runtime: the captures under `fixtures/primary_b/` exist so the
+Nothing here reads a committed file at runtime: the captures under `fixtures/nunoo/` exist so the
 tests can feed the parsers offline, and a parser that no longer recognises a response says so loudly.
 
 ## Viki adapter
 
-Viki is a secondary lane on purpose. Its public catalogue no longer carries the same-day Korean
+Viki is a catalogue lane on purpose. Its public catalogue no longer carries the same-day Korean
 lineup: the KOCOWA catalogue left Viki at the end of 2025, so "new on Viki" is not "new Korean TV
 tonight". The adapter therefore provides **browse, search and new releases only**.
 
@@ -106,7 +107,7 @@ Attribution: the signature scheme and endpoint shapes were taken from the public
 implementation of the documented request shape and copies no code from it; if that ever changes,
 the licence of the copied part comes with it.
 
-## Secondary adapter
+## dramacool adapter
 
 A community source that hosts Korean content abroad, chosen per roadmap step 10 — and it answers an
 anonymous plain HTTP client: no account of yours, no cookie, no key. What it does today, every bit of
@@ -127,10 +128,10 @@ it fetched live:
   instead of guessing. Browse, search and "what is new" are this lane's job; the player stays the
   source's own.
 
-Nothing here reads a committed file at runtime: the captures under `fixtures/secondary/` exist so the
+Nothing here reads a committed file at runtime: the captures under `fixtures/dramacool/` exist so the
 tests can feed the parsers offline, and a parser that no longer recognises a response says so loudly.
 The newest thing this source had on 2026-11-30 was published on 2026-11-13, so it is not the same-day
-lane — the primary adapter is. This lane is for the catalogue.
+lane — the `dotoritv` adapter is. This lane is for the catalogue.
 
 ## kiwidisk
 

@@ -32,10 +32,10 @@ LibreELEC and Android with the Python standard library and `requests` only.
 ```mermaid
 flowchart LR
   subgraph src["Third-party sources (live)"]
-    S1["primary<br/>server-rendered HTML"]
-    S5["primary_b<br/>server-rendered HTML"]
+    S1["dotoritv<br/>server-rendered HTML"]
+    S5["nunoo<br/>server-rendered HTML"]
     S2["Viki public API"]
-    S3["secondary community"]
+    S3["the dramacool lane"]
     S4["kiwidisk<br/>parked stub"]
   end
 
@@ -87,7 +87,7 @@ flowchart LR
 git pull --ff-only
 install -d -m 700 <secrets-dir>/krstream
 install -m 600 /dev/null <secrets-dir>/krstream/krstream.env
-# fill in KRSTREAM_API_TOKEN, KRSTREAM_PRIMARY_BASE_URL and, if needed, KRSTREAM_PORT
+# fill in KRSTREAM_API_TOKEN and, if needed, KRSTREAM_PORT; source addresses are discovered at runtime
 KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
 curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 ```
@@ -110,16 +110,16 @@ One roadmap step per release; this table is the honest state of `main`.
 
 | Step | Scope | State |
 | --- | --- | --- |
-| 1 | Spike on the primary source, sanitized fixtures, written report | done |
+| 1 | Spike on the dotoritv source, sanitized fixtures, written report | done |
 | 2 | Repository skeleton, CI, docs site, README and changelog in en/ko/it | done |
-| 3 | Backend core: adapter interface, database, primary parser on fixtures | done |
+| 3 | Backend core: adapter interface, database, `dotoritv` parser on fixtures | done |
 | 4 | Poll loop, `/v1` API, token, health, compose file, `deploy.sh` | done |
 | 5 | Kodi add-on skeleton: settings, menus, live list from the API | done |
 | 6 | Playback: direct first, then DRM passthrough | done |
 | 7 | Search, new-feed cursor, Korean and Italian strings | shipped inside 0.5.0; refinement planned |
 | 8 | Viki browse adapter: browse, search and new releases, fixtures first | done |
-| 9 | primary_b adapter (the second primary source): parser, episode list, search; playback reported blocked — the edge refuses every route we reach | done — v0.15.0 |
-| 10 | Secondary community adapter: browse, search and the novelty feed, one live source | done |
+| 9 | nunoo adapter (the nunoo source): parser, episode list, search; playback reported blocked — the edge refuses every route we reach | done — v0.15.0 |
+| 10 | Dramacool adapter: browse, search and the novelty feed, one live source | done |
 | 11 | kiwidisk stub: interface plus a disabled stub | done |
 | 12 | Documentation depth, screenshots, troubleshooting | done — v0.16.0 |
 
@@ -131,14 +131,14 @@ published.
 
 | Adapter | Provides | State |
 | --- | --- | --- |
-| `primary` | Categories, series, episodes, search, novelty feed; same-day uploads | live from step 4: poll, store, novelty feed, resolve |
-| `primary_b` | Categories, series, episodes, search, novelty feed; search answered live; day-granular stamps | live from step 9: poll, store, novelty feed, search, resolve |
-| `viki_api` | Browse, search, new releases only — playback stays in the community add-on on the box | live from step 8 |
-| `secondary` | Community sources for Korean content hosted abroad: browse, search, novelty feed | live from step 10 |
+| `dotoritv` | Categories, series, episodes, search, novelty feed; same-day uploads | live from step 4: poll, store, novelty feed, resolve |
+| `nunoo` | Categories, series, episodes, search, novelty feed; search answered live; day-granular stamps | live from step 9: poll, store, novelty feed, search, resolve |
+| `viki` | Browse, search, new releases only — playback stays in the community add-on on the box | live from step 8 |
+| `dramacool` | Community sources for Korean content hosted abroad: browse, search, novelty feed | live from step 10 |
 | `kiwidisk` | Interface plus a disabled stub; paid tier, not implemented | parked stub from step 11: registered, boots disabled, no network |
 
-The [spike report on the first primary](docs/en/spike-primary-source.md) and the [spike report on the
-second](docs/en/spike-provider-b.md) document each source's request chain with evidence: media URLs
+The [spike report on dotoritv](docs/en/spike-dotoritv.md) and the [spike report on the
+second](docs/en/spike-nunoo.md) document each source's request chain with evidence: media URLs
 are rendered by the server, no login is involved, and the stream hosts refuse our network for direct
 playback — which is why playback runs through the media proxy. The [provider research
 log](docs/en/providers.md) records every candidate checked and its verdict.

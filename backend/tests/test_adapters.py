@@ -6,9 +6,28 @@ import pytest
 
 import krstream
 from krstream.adapters import ADAPTERS, AdapterError, AdapterUnsupported, build_adapters
-from krstream.adapters.primary import PrimaryAdapter
-from krstream.adapters.secondary import SecondaryAdapter
+from krstream.adapters.dotoritv import DotoritvAdapter
+from krstream.adapters.dramacool import DramacoolAdapter
+from krstream.adapters.nunoo import NunooAdapter
 from krstream.adapters.viki import VikiAdapter
+
+
+class StubHosts:
+    """The resolver, as the adapters see it: one address per source, and a way to forget it."""
+
+    def __init__(self, addresses: dict[str, str] | None = None) -> None:
+        self.addresses = dict(addresses or {})
+        self.forgotten: list[tuple[str, str]] = []
+
+    def host_for(self, name: str) -> str:
+        return self.addresses.get(name, "https://source.invalid")
+
+    def invalidate(self, name: str, reason: str = "") -> None:
+        self.forgotten.append((name, reason))
+
+
+def _fetch(url: str) -> str:  # pragma: no cover - never called in these tests
+    return ""
 
 
 def test_runtime_package_never_reads_the_committed_fixtures() -> None:
@@ -19,79 +38,67 @@ def test_runtime_package_never_reads_the_committed_fixtures() -> None:
 
 
 def test_registry_knows_the_shipped_adapters() -> None:
-    assert set(ADAPTERS) == {"primary", "primary_b", "viki_api", "secondary", "kiwidisk"}
+    assert set(ADAPTERS) == {"dotoritv", "nunoo", "viki", "dramacool", "kiwidisk"}
 
 
 def test_the_parked_lane_is_in_the_registry_without_joining_the_default_set() -> None:
     """Registry membership is the interface; the default build is what ships enabled."""
+    built = build_adapters(fetch=_fetch, hosts=StubHosts())
+    assert set(built) == {"dotoritv", "nunoo", "viki", "dramacool"}
 
-    def fetch(url: str) -> str:  # pragma: no cover - never called here
-        return ""
-
-    built = build_adapters(
-        {
-            "primary": "https://source.invalid",
-            "primary_b": "https://source.invalid",
-            "viki_api": "https://api.invalid",
-            "secondary": "https://source.invalid",
-            "kiwidisk": "https://lane.invalid",
-        },
-        fetch,
-    )
-    assert set(built) == {"primary", "primary_b", "viki_api", "secondary"}
-
-    named = build_adapters({"kiwidisk": "https://lane.invalid"}, fetch, enabled=["kiwidisk"])
+    named = build_adapters(enabled=["kiwidisk"], fetch=_fetch, hosts=StubHosts())
     assert named["kiwidisk"].enabled is False
 
 
-def test_the_viki_lane_is_buildable_from_the_registry() -> None:
-    def fetch(url: str) -> str:  # pragma: no cover - never called here
-        return ""
-
-    built = build_adapters({"viki_api": "https://api.invalid/"}, fetch, enabled=["viki_api"])
-    adapter = built["viki_api"]
+def test_a_platform_with_its_own_address_needs_no_resolver() -> None:
+    built = build_adapters(enabled=["viki"], fetch=_fetch)
+    adapter = built["viki"]
     assert isinstance(adapter, VikiAdapter)
-    assert adapter.base_url == "https://api.invalid"
+    assert adapter.base_url == "https://api.viki.io"
     assert adapter.enabled
 
 
-def test_the_secondary_lane_is_buildable_from_the_registry() -> None:
-    def fetch(url: str) -> str:  # pragma: no cover - never called here
-        return ""
-
-    built = build_adapters({"secondary": "https://source.invalid/"}, fetch, enabled=["secondary"])
-    adapter = built["secondary"]
-    assert isinstance(adapter, SecondaryAdapter)
+def test_a_rotating_source_is_addressed_through_the_resolver() -> None:
+    hosts = StubHosts({"nunoo": "https://source.invalid"})
+    adapter = build_adapters(enabled=["nunoo"], fetch=_fetch, hosts=hosts)["nunoo"]
+    assert isinstance(adapter, NunooAdapter)
     assert adapter.base_url == "https://source.invalid"
-    assert adapter.enabled
-
-
-def test_build_adapters_wires_base_url_and_fetcher() -> None:
-    def fetch(url: str) -> str:  # pragma: no cover - never called here
-        return ""
-
-    built = build_adapters({"primary": "https://source.invalid/"}, fetch, enabled=["primary"])
-    adapter = built["primary"]
-    assert isinstance(adapter, PrimaryAdapter)
-    assert adapter.base_url == "https://source.invalid"
-    assert (
-        adapter.absolute_url("//source.invalid/thumbs/a.jpg")
-        == "https://source.invalid/thumbs/a.jpg"
+    assert adapter.absolute_url("/all/program_list.php") == (
+        "https://source.invalid/all/program_list.php"
     )
 
 
-def test_enabling_an_adapter_without_a_base_url_fails_loudly() -> None:
+def test_the_address_is_read_at_request_time_so_a_rotation_is_picked_up() -> None:
+    hosts = StubHosts({"dotoritv": "https://first.invalid"})
+    adapter = build_adapters(enabled=["dotoritv"], fetch=_fetch, hosts=hosts)["dotoritv"]
+    assert adapter.base_url == "https://first.invalid"
+    hosts.addresses["dotoritv"] = "https://second.invalid"
+    assert adapter.base_url == "https://second.invalid"
+
+
+def test_a_failed_fetch_forgets_the_front() -> None:
+    def failing(url: str) -> str:
+        raise AdapterError("network error: name does not resolve")
+
+    hosts = StubHosts({"dotoritv": "https://first.invalid"})
+    adapter = build_adapters(enabled=["dotoritv"], fetch=failing, hosts=hosts)["dotoritv"]
     with pytest.raises(AdapterError):
-        build_adapters({}, None, enabled=["primary"])
+        adapter.get("/cat/drama")
+    assert hosts.forgotten and hosts.forgotten[0][0] == "dotoritv"
+
+
+def test_building_a_rotating_source_without_a_resolver_fails_loudly() -> None:
+    with pytest.raises(AdapterError, match="neither an address nor a discovery rule"):
+        build_adapters(enabled=["dotoritv"], fetch=_fetch)
 
 
 def test_unknown_adapter_name_fails_loudly() -> None:
     with pytest.raises(AdapterError):
-        build_adapters({"nope": "https://example.invalid"}, None, enabled=["nope"])
+        build_adapters(enabled=["nope"], fetch=_fetch, hosts=StubHosts())
 
 
 def test_categories_and_listing_paths() -> None:
-    adapter = PrimaryAdapter("https://source.invalid")
+    adapter = DotoritvAdapter("https://source.invalid")
     assert [category.key for category in adapter.categories()] == [
         "drama",
         "variety",
@@ -103,6 +110,12 @@ def test_categories_and_listing_paths() -> None:
 
 
 def test_search_is_unsupported_until_its_step() -> None:
-    adapter = PrimaryAdapter("https://source.invalid")
+    adapter = DotoritvAdapter("https://source.invalid")
     with pytest.raises(AdapterUnsupported):
         adapter.search("테이블")
+
+
+def test_dramacool_is_built_from_the_same_contract() -> None:
+    adapter = build_adapters(enabled=["dramacool"], fetch=_fetch, hosts=StubHosts())["dramacool"]
+    assert isinstance(adapter, DramacoolAdapter)
+    assert adapter.name == "dramacool"

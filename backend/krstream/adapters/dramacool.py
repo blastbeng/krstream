@@ -27,7 +27,7 @@ from krstream.adapters.base import AdapterError, AdapterUnsupported, SourceAdapt
 from krstream.htmltree import Node, parse_html
 from krstream.models import Category, ContentItem, ResolvedStream
 
-SOURCE = "secondary"
+SOURCE = "dramacool"
 
 GRID = "grid"
 ROWS = "rows"
@@ -319,7 +319,7 @@ def term_ids(body: str) -> tuple[int, ...]:
     return tuple(dict.fromkeys(found))
 
 
-class SecondaryAdapter(SourceAdapter):
+class DramacoolAdapter(SourceAdapter):
     name = SOURCE
     enabled = True
     categories_order = CATEGORIES
