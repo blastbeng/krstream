@@ -85,10 +85,10 @@ krstream avanza un passo di roadmap per release. La tabella è lo stato reale di
 | 6 | Riproduzione: prima diretta, poi passthrough DRM | fatto |
 | 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | incluso nella 0.5.0; rifinitura pianificata |
 | 8 | Adapter Viki browse: browse, ricerca e novità, fixture prima | fatto |
-| 9 | Adapter primary_b (la seconda sorgente primaria): parser, lista episodi, ricerca; riproduzione riportata come bloccata — l'edge rifiuta ogni rotta raggiungibile | fatto — questa release, [report](spike-provider-b.md) |
+| 9 | Adapter primary_b (la seconda sorgente primaria): parser, lista episodi, ricerca; riproduzione riportata come bloccata — l'edge rifiuta ogni rotta raggiungibile | fatto — v0.15.0, [report](spike-provider-b.md) |
 | 10 | Adapter community secondario: browse, ricerca e feed novità, una sorgente live | fatto |
 | 11 | Stub kiwidisk: interfaccia più uno stub disabilitato | fatto |
-| 12 | Approfondimento della documentazione, screenshot, risoluzione problemi | pianificato |
+| 12 | Approfondimento della documentazione, screenshot, risoluzione problemi | fatto — v0.16.0 |
 | 13 | Media router: pool di proxy scoperti, fallback per host, ban, blacklist TTL, cancellazione basata sulle prove | fatto |
 
 L'immagine del backend, lo stack compose e `scripts/deploy.sh` esistono dal passo 4 e sono verificati su

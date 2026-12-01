@@ -119,10 +119,10 @@ Un passo di roadmap per release; la tabella è lo stato reale di `main`.
 | 6 | Riproduzione: prima diretta, poi passthrough DRM | fatto |
 | 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | incluso nella 0.5.0; rifinitura pianificata |
 | 8 | Adapter Viki browse: browse, ricerca e novità, fixture prima | fatto |
-| 9 | Adapter primary_b (la seconda sorgente primaria): parser, lista episodi, ricerca; riproduzione riportata come bloccata — l'edge rifiuta ogni rotta raggiungibile | fatto — questa release |
+| 9 | Adapter primary_b (la seconda sorgente primaria): parser, lista episodi, ricerca; riproduzione riportata come bloccata — l'edge rifiuta ogni rotta raggiungibile | fatto — v0.15.0 |
 | 10 | Adapter community secondario: browse, ricerca e feed novità, una sorgente live | fatto |
 | 11 | Stub kiwidisk: interfaccia più uno stub disabilitato | fatto |
-| 12 | Approfondimento della documentazione, screenshot, risoluzione problemi | fatto — questa release |
+| 12 | Approfondimento della documentazione, screenshot, risoluzione problemi | fatto — v0.16.0 |
 
 Il container del backend, il compose file, lo script di deploy e l'add-on esistono oggi. Lo screenshot
 qui sopra è la nostra UI su un box Kodi 21; non viene mai pubblicata una cattura di un sito o di un'app

@@ -118,10 +118,10 @@ One roadmap step per release; this table is the honest state of `main`.
 | 6 | Playback: direct first, then DRM passthrough | done |
 | 7 | Search, new-feed cursor, Korean and Italian strings | shipped inside 0.5.0; refinement planned |
 | 8 | Viki browse adapter: browse, search and new releases, fixtures first | done |
-| 9 | primary_b adapter (the second primary source): parser, episode list, search; playback reported blocked — the edge refuses every route we reach | done — this release |
+| 9 | primary_b adapter (the second primary source): parser, episode list, search; playback reported blocked — the edge refuses every route we reach | done — v0.15.0 |
 | 10 | Secondary community adapter: browse, search and the novelty feed, one live source | done |
 | 11 | kiwidisk stub: interface plus a disabled stub | done |
-| 12 | Documentation depth, screenshots, troubleshooting | done — this release |
+| 12 | Documentation depth, screenshots, troubleshooting | done — v0.16.0 |
 
 The backend container, the compose file, the deploy script and the add-on exist today. The
 screenshot above is our own UI on a Kodi 21 box; no capture of a third-party site or app is ever
