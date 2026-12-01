@@ -7,6 +7,56 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.21.0] - 2026-12-01
+
+Una corsia è stata rifiutata perché non rispondeva a nulla di ciò che dichiarava di rispondere, e la
+regola che la rifiuta è ora la stessa con cui ogni corsia si prova: un front è la sorgente solo quando la
+pagina porta il markup che l'adapter vi parsa, mai perché stampa il nome della corsia. Il front della
+corsia sopravvive alla regola più severa; la shell scambiata per esso no.
+
+Resta la metà onesta del lavoro. Respinta la shell, il finder è andato a cercare il front vero e non l'ha
+trovato: i motori interrogabili senza chiave hanno risposto con shell, gemelli morti e blog sosia, e
+Brave — l'unico endpoint che indicizza davvero questa famiglia — ha rifiutato il nostro indirizzo con
+`429` per tutta la sessione. Il front, intanto, rispondeva al nostro adapter con le sue 25 card. Una
+corsia non può restare viva in un servizio che non sa indirizzarla, quindi la corsia del catalogo
+comunitario è **disattivata nella configurazione dello stack**, con la condizione di ritorno scritta nel
+log di ricerca: torna attiva appena una risposta di ricerca nomina un front che onora il suo percorso
+korean-drama. Nulla è stato cancellato — adapter, catture e test restano nell'albero.
+
+### Fixed
+
+- Un marcatore di scoperta deve provare il contenuto, non il nome della corsia. Un front che risponde a
+  ogni percorso con la stessa shell porta lo slug della corsia nel proprio URL, quindi lo slug da solo non
+  poteva mai distinguere un elenco da una shell; la regola della corsia comunitaria chiede ora la corsia
+  **e** il markup delle card che l'adapter vi parsa. Entrambe le risposte sono committate sanificate come
+  fixture, così le due forme si provano offline.
+- Un elenco che risponde *senza* la corsia ora dimentica il front, come fa un fetch fallito: un front che
+  serve `200` e nessuna card è un front spostato, non un guasto. Dimenticare elimina anche la riga
+  ricordata nel file SQLite, così un riavvio non può restituire il front morto.
+- `/v1/health` non diventa più un `500` quando una corsia non ha ancora un indirizzo: la riporta come
+  `degraded`, con le risposte tentate in `last_error`, e l'healthcheck resta onesto invece di bloccare
+  ogni deploy.
+
+### Changed
+
+- La corsia del catalogo comunitario è disattivata nello stack distribuito (`KRSTREAM_ADAPTERS`); adapter,
+  fixture e test del parser restano, e `docs/*/providers.md` registra le prove del verdetto e la
+  condizione che la riattiva.
+
+### Verified
+
+- Box, tre corsie ancora alimentate: `/v1/new` ha restituito episodi del giorno per `dotoritv` (caricato
+  nel pomeriggio stesso), `nunoo` e `viki` — test di accettazione 3 per ogni corsia attiva.
+- Box, test di accettazione 8: con le fixture committate rinominate fuori portata, tutte e tre le corsie
+  hanno interrogato in live dentro il container (660 / 60 / 121 elementi visti, zero errori), e l'immagine
+  non contiene fixture, quindi a runtime non c'è nulla da leggere lì.
+- Box, Kodi 21.3: `Settings.SetSettingValue` risponde `true` e si rilegge per `network.usehttpproxy`,
+  `network.httpproxyserver`, `network.httpproxyport` e `network.httpproxytype` — il meccanismo che
+  `kodiproxy` prende in prestito — e i valori del box sono stati ripristinati dopo la prova.
+- Box, rotta di riproduzione: `/v1/resolve` ha nominato un proxy del pool per un episodio `dotoritv` del
+  giorno, l'host media ha rifiutato il client semplice con `403` e ha risposto `200` con un manifest reale
+  attraverso il proxy nominato, dall'host Docker.
+
 ## [0.20.0] - 2026-12-01
 
 Il servizio ha smesso di trasportare i media. `POST /v1/resolve` risponde ora con l'indirizzo della

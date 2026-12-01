@@ -7,6 +7,56 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.0] - 2026-12-01
+
+A lane was refused because it answered nothing it claimed to answer, and the rule that refuses it is
+now the same rule every lane proves itself with: a front is the source only when the page carries the
+markup the adapter parses there, never because it prints the name of the lane. The lane's own front
+survives the stronger rule; the shell that had been mistaken for it does not.
+
+That left the honest half of the work. With the shell refused, the finder went looking for the lane's
+real front and did not find it: the engines this service can ask without a key answered with shells,
+dead twins and lookalike blogs, and Brave — the one endpoint that indexes this family properly —
+refused our address with `429` for the whole session. The front itself answered our adapter with its
+25 cards throughout. A lane cannot stay live in a service that cannot address it, so the community
+catalogue lane is **disabled in the stack configuration**, with its return condition written in the
+research log: it goes back on as soon as a search answer names a front that honours its Korean-drama
+route. Nothing was deleted — adapter, captures and tests stay in the tree.
+
+### Fixed
+
+- A discovery marker must prove content, not the lane's name. A front that answers every path with one
+  and the same shell carries the lane's slug in its own URL, so the slug alone could never tell a list
+  from a shell; the community lane's rule now asks for the lane and the card markup the adapter parses
+  there. Both answers are committed sanitized as fixtures, so the two shapes are tested offline.
+- A listing that answers *without* the lane now forgets the front, the way a failed fetch does: a
+  front serving `200` and no cards is a moved front, not an outage. Forgetting drops the remembered
+  row in the SQLite file too, so a restart cannot hand the dead front back.
+- `/v1/health` no longer turns into a `500` when a lane has no address yet: it reports that lane as
+  `degraded` with the answers it tried in `last_error`, and the healthcheck stays honest instead of
+  blocking every deploy.
+
+### Changed
+
+- The community catalogue lane is disabled in the deployed stack (`KRSTREAM_ADAPTERS`); its adapter,
+  fixtures and parser tests remain, and `docs/*/providers.md` records the evidence for the verdict and
+  the condition that re-enables it.
+
+### Verified
+
+- Box, three lanes still feeding: `/v1/new` returned same-day episodes for `dotoritv` (uploaded the
+  same afternoon), `nunoo` and `viki` — acceptance test 3 for every enabled lane.
+- Box, acceptance test 8: with the committed fixtures renamed out of reach, all three lanes polled
+  live in the container (660 / 60 / 121 items seen, zero errors), and the image carries no fixtures at
+  all, so nothing can be read from them at runtime.
+- Box, Kodi 21.3: `Settings.SetSettingValue` answers `true` and reads back for
+  `network.usehttpproxy`, `network.httpproxyserver`, `network.httpproxyport` and
+  `network.httpproxytype` — the mechanism `kodiproxy` borrows — and the box's own values were restored
+  afterwards.
+- Box, playback route: `/v1/resolve` named a pool proxy for a same-day `dotoritv` episode, the media
+  host refused the plain client with `403` and answered `200` with a real manifest through the named
+  proxy, from the Docker host.
+
 ## [0.20.0] - 2026-12-01
 
 The service stopped carrying media. `POST /v1/resolve` now answers with the source's own address and,
