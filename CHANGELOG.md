@@ -26,6 +26,8 @@ and no session record lives in the tree.
   names, with the workflow's own `GITHUB_TOKEN`; the Docker Hub credentials leave the repository. A
   release still publishes exactly `:<version>` and `:latest` from one build, the same digest.
 - `.env.example` no longer pins the user agent to an old version; unset, the service sends its own.
+- A release attaches the add-on zip, its sha256 and the Kodi repository index, and its notes name the
+  image, the version tag, `latest` and the digest that CI published.
 
 ### Removed
 

@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  packages: read
 
 env:
   PYTHON_VERSION: "3.12"
@@ -40,15 +41,63 @@ jobs:
           echo "--- release notes ---"
           cat "$RUNNER_TEMP/notes.md"
 
-      - name: package the Kodi add-on when it exists
+      - name: package the Kodi add-on and the repository index
         id: addon
         run: |
-          if [ -f addon/plugin.video.krstream/addon.xml ]; then
-            python3 scripts/build_addon.py
-            echo "asset=$(ls dist/plugin.video.krstream-*.zip | head -1)" >> "$GITHUB_OUTPUT"
-          else
-            echo "No add-on to package yet: it arrives with roadmap step 5."
+          set -euo pipefail
+          version="${{ inputs.version }}"
+          python3 scripts/build_addon.py
+          zip="$(ls dist/plugin.video.krstream-*.zip | head -1)"
+          python3 - "$zip" <<'PY'
+          import hashlib, pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          digest = hashlib.sha256(path.read_bytes()).hexdigest()
+          checksum = path.with_suffix(path.suffix + ".sha256")
+          checksum.write_text(f"{digest}  {path.name}\n", encoding="utf-8")
+          print(checksum)
+          PY
+          python3 scripts/build_kodi_repo.py --out repo-out
+          echo "asset=${zip}" >> "$GITHUB_OUTPUT"
+          echo "checksum=${zip}.sha256" >> "$GITHUB_OUTPUT"
+          echo "index=repo-out/addons.xml" >> "$GITHUB_OUTPUT"
+          echo "index_gz=repo-out/addons.xml.gz" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: name the image and the digest the release ships
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/blastbeng/krstream-backend"
+          digest="$(gh api "/users/${OWNER}/packages/container/krstream-backend/versions" \
+            --paginate --jq ".[] | select(.metadata.container.tags | index(\"${VERSION}\")) | .name" \
+            2>/dev/null | head -1 || true)"
+          if [ -z "${digest}" ]; then
+            echo "::error::no image tag ${VERSION} is published; tag the commit and let the image workflow finish first (§7.6)"
+            exit 1
           fi
+          checksum="$(cut -d' ' -f1 "${{ steps.addon.outputs.checksum }}")"
+          {
+            echo ""
+            echo "## Artifacts"
+            echo ""
+            echo "All artifacts were produced by GitHub Actions for this tag, not on a developer machine."
+            echo ""
+            echo "| Artifact | Value |"
+            echo "| --- | --- |"
+            echo "| Backend image | \`${image}\` |"
+            echo "| Version tag | \`${VERSION}\` |"
+            echo "| Floating tag | \`latest\` (same build, same digest) |"
+            echo "| Digest | \`${digest}\` |"
+            echo "| Kodi add-on zip | \`$(basename "${{ steps.addon.outputs.asset }}")\` |"
+            echo "| sha256 | \`${checksum}\` |"
+            echo "| Kodi repository index | \`addons.xml\` and \`addons.xml.gz\` |"
+            echo ""
+            echo "Repository index for Kodi: <https://blastbeng.github.io/krstream/repo/>"
+          } >> "${RUNNER_TEMP}/notes.md"
+          echo "release names ${image}:${VERSION} at ${digest}"
 
       - name: create the release
         uses: softprops/action-gh-release@v2
@@ -57,5 +106,9 @@ jobs:
           name: krstream ${{ inputs.version }}
           body_path: ${{ runner.temp }}/notes.md
           draft: ${{ inputs.draft }}
-          files: ${{ steps.addon.outputs.asset }}
-          fail_on_unmatched_files: false
+          files: |
+            ${{ steps.addon.outputs.asset }}
+            ${{ steps.addon.outputs.checksum }}
+            ${{ steps.addon.outputs.index }}
+            ${{ steps.addon.outputs.index_gz }}
+          fail_on_unmatched_files: true

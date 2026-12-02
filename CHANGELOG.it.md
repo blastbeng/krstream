@@ -29,6 +29,8 @@ contratto nomina e nessuna registrazione di sessione vive nell'albero.
   lo stesso digest.
 - `.env.example` non fissa più lo user agent a una versione vecchia; senza valore il servizio invia
   la propria.
+- Una release allega lo zip dell'add-on, il suo sha256 e l'indice del repository Kodi, e le sue note
+  nominano l'immagine, il tag di versione, `latest` e il digest pubblicato dalla CI.
 
 ### Rimosso
 
