@@ -323,6 +323,35 @@ def auth() -> dict[str, str]:
     return {"Authorization": f"Bearer {TOKEN}"}
 
 
+def test_a_host_with_an_unverifiable_certificate_is_flaggd_to_the_player() -> None:
+    # The edge serves a certificate that expired; the probe that carries our content works only
+    # without verification, and the player must be told the same thing or Kodi refuses to open it.
+    router, _, wire, _ = build(PROXY_A)
+    wire.tls_routes[(None, True)] = CERTIFICATE_REJECTED
+    wire.tls_routes[(None, False)] = (200, {}, b"ok")
+    router.fetch(MEDIA_URL, {})
+    assert router.tls_relaxed(HOST) is True
+
+    client = make_client(router)
+    payload = client.post(
+        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
+    ).json()
+    assert all(method["tls"] == {"verify": False} for method in payload["methods"])
+
+
+def test_a_host_whose_certificate_is_fine_is_not_flagged() -> None:
+    router, _, wire, _ = build(PROXY_A)
+    wire.routes[None] = (200, {}, b"ok")
+    router.fetch(MEDIA_URL, {})
+    assert router.tls_relaxed(HOST) is False
+
+    client = make_client(router)
+    payload = client.post(
+        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
+    ).json()
+    assert all(method["tls"] is None for method in payload["methods"])
+
+
 def test_a_lane_is_offered_its_own_address_first_and_a_pool_route_after_it() -> None:
     router, _, wire, _ = build(PROXY_A)
     client = make_client(router)

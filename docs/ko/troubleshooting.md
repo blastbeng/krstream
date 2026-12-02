@@ -34,6 +34,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | 죽은 주소가 계속 돌아옵니다 | TTL이 만료됐는데 목록이 여전히 그 주소를 싣습니다. 설계대로입니다 | 거슬리면 `KRSTREAM_PROXY_BLACKLIST`에 넣거나 `KRSTREAM_PROXY_BLACKLIST_MINUTES`를 낮추세요 |
 | `deploy.sh`가 항목이 없다고 경고 | 첫 폴링이 실패했거나 소스가 비어 있음 | `/v1/health`와 `/v1/stats`가 이유를 보여 줍니다. 다음 폴링은 설정된 주기로 실행됩니다 |
 | 애드온에 **설정(Configure)** 화면이 없거나 서비스 주소를 넣을 수 없습니다 | 0.18.0이 Kodi 21이 읽지 못하는 모양의 `settings.xml`을 실었습니다. Kodi는 설정을 하나도 읽지 않고 화면에는 아무 말도 하지 않습니다 | 애드온을 0.18.1 이상으로 업데이트하세요(실행할 때 스스로 업데이트합니다). 디버그 로그를 켜면 예전 증상은 `requested setting (backend_url) was not found`로 보입니다 |
+| 첫 메뉴 전에 `ImportError: cannot import name 'UTC'` 또는 트레이스백 | 0.21.4 이전 빌드가 `datetime.UTC`를 가져왔는데, Windows용 Kodi에 포함된 Python에는 그 이름이 없습니다 | [애드온 페이지](install-addon.md)에서 현재 릴리스를 설치하세요. 가져오기 단계에서 실패한 빌드는 자체 업데이터에 도달하지 못하므로 첫 재설치는 직접 해야 하고, 그다음 버전부터는 다시 스스로 업데이트합니다 |
 
 ## 배포 확인
 

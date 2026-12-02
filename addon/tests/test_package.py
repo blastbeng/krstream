@@ -94,3 +94,21 @@ def test_the_runtime_needs_no_python_newer_than_kodi_ships():
             if line.startswith("from datetime import"):
                 assert " UTC" not in line and "UTC," not in line, f"{module}: {line}"
             assert "datetime.now(UTC)" not in line, f"{module}: {line}"
+
+
+def test_a_build_that_cannot_import_explains_itself_instead_of_dying_silently(monkeypatch):
+    """The entry point is the last place able to speak when the package itself will not import."""
+    import runpy
+    import sys
+
+    import pytest
+
+    dialogs = sys.modules["xbmcgui"].DIALOGS
+    dialogs.clear()
+    monkeypatch.setitem(sys.modules, "krstream.plugin", None)  # nothing importable behind it
+    with pytest.raises(SystemExit) as stopped:
+        runpy.run_path(str(ADDON / "default.py"), run_name="not_main")
+    assert stopped.value.code == 1
+    heading, message = dialogs[-1]
+    assert heading == ADDON_ID
+    assert "ModuleNotFoundError" in message

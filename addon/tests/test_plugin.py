@@ -574,6 +574,71 @@ def test_a_dead_route_is_replaced_with_the_next_one_without_a_word(kodi, addon, 
     assert outcomes[-1]["ok"] is True and outcomes[-1]["proxy"] == "203.0.113.8:3128"
 
 
+def test_a_direct_route_that_never_starts_falls_through_to_the_next_one(kodi, addon, monkeypatch):
+    xbmc, xbmcgui, _ = kodi
+    player = _Sequence(playing=False)
+    monkeypatch.setattr(xbmc, "Player", lambda: player, raising=False)
+    monkeypatch.setattr(xbmc, "sleep", lambda ms: None, raising=False)
+    monkeypatch.setattr(sys.modules["krstream.plugin"], "PLAYBACK_WATCH_SECONDS", 0.01)
+    xbmc.KODI_SETTINGS.update(
+        {
+            "network.usehttpproxy": False,
+            "network.httpproxytype": 0,
+            "network.httpproxyserver": "",
+            "network.httpproxyport": 8080,
+        }
+    )
+    direct = {
+        "kind": "direct",
+        "url": "https://e8.source.invalid/A/20261130/direct.m3u8",
+        "headers": {},
+        "is_direct": True,
+        "drm": None,
+        "proxy": None,
+        "via": "direct",
+        "subtitles": [],
+        "tls": None,
+    }
+    client = FakeClient()
+    client.payloads["resolve"] = _answer(
+        direct,
+        _method(proxy=("203.0.113.8", 3128), label="pool", via="proxy:pool"),
+    )
+    make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
+
+    # The source's own address was tried first and did not play; the next way needed no question
+    # to the service, because the answer had already carried it.
+    assert [item.path for item in player.played] == ["https://e8.source.invalid/A/20261130/x.m3u8"]
+    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == "203.0.113.8"
+    assert xbmcgui.NOTIFICATIONS == []
+    assert not [call for call in client.calls if call[0] == "playback_failed"]
+
+
+def test_a_certificate_the_service_could_not_verify_is_skipped_for_that_address(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["resolve"] = {
+        "methods": [
+            {
+                "kind": "direct",
+                "url": "https://e8.source.invalid/A/20261130/x.m3u8",
+                "headers": {"Referer": "https://source.invalid/view/PLAY.php"},
+                "is_direct": True,
+                "drm": None,
+                "proxy": None,
+                "via": "direct",
+                "subtitles": [],
+                "tls": {"verify": False},
+            }
+        ]
+    }
+    make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
+    _, succeeded, item = xbmcplugin.RESOLVED[-1]
+    assert succeeded is True
+    assert item.path.endswith("verifypeer=false")
+    assert "Referer=https://source.invalid/view/PLAY.php" in item.path
+
+
 def test_when_every_route_is_dead_the_message_names_them(kodi, addon, monkeypatch):
     xbmc, xbmcgui, _ = kodi
     player = _Sequence(playing=False)

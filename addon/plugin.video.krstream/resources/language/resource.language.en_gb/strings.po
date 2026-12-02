@@ -219,3 +219,7 @@ msgstr ""
 msgctxt "#30053"
 msgid "Next page"
 msgstr ""
+
+msgctxt "#30054"
+msgid "This build cannot start on this Kodi. Install the current release from the krstream site: a build that fails at startup cannot update itself."
+msgstr ""

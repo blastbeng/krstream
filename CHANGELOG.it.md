@@ -7,6 +7,32 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.21.5] - 2026-12-02
+
+Una via diretta che la sorgente rifiuta non chiude più il clic: l'add-on osserva anche quel tentativo
+e passa al metodo successivo. Dove il servizio ha provato che un host media presenta un certificato
+che questa macchina non accetta, la risposta di resolve lo dice e il player salta solo quel controllo.
+Una versione che non parte ora spiega il perché a schermo invece di lasciare solo un traceback nel log.
+
+### Added
+
+- `tls: {"verify": false}` su un metodo di resolve quando le prove non hanno potuto verificare il
+  certificato di quell'host media; l'add-on passa a Kodi `verifypeer=false` solo per quell'indirizzo.
+- Il punto d'ingresso spiega un errore d'avvio in una finestra (en/ko/it) che nomina l'indirizzo della
+  release corrente, poi esce: una versione che fallisce durante l'import non arriva al suo aggiornatore.
+
+### Fixed
+
+- Un metodo diretto che non parte ora passa alla via successiva invece di chiudere il clic; solo le
+  vie nominate dal servizio vengono riportate al pool.
+- Il guasto Windows `cannot import name 'UTC'` è nella risoluzione dei problemi (en/ko/it) con la
+  reinstallazione manuale una tantum che richiede, perché le versioni colpite non si aggiornano da sole.
+
+### Verified
+
+- Offline: suite backend 281 passati, suite add-on 116 passati, ruff, controllo segreti e build della
+  documentazione puliti, versione 0.21.5 in tutti e quattro i posti.
+
 ## [0.21.4] - 2026-12-02
 
 Il menu News ora mostra ciò che il nome promette. "Ultime novità" elenca i media più recenti di ogni

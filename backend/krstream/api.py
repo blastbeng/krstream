@@ -147,7 +147,7 @@ def _sources_report(
     return {"sources": entries, "discovery": statistics}
 
 
-def _method(stream: ResolvedStream, name: str | None = None) -> dict:
+def _method(stream: ResolvedStream, name: str | None = None, *, relaxed_tls: bool = False) -> dict:
     """One way to play an item, in the one shape every stream uses — DRM or not.
 
     A method that reaches the player through a proxy carries the named route in ``proxy``; the name
@@ -171,6 +171,7 @@ def _method(stream: ResolvedStream, name: str | None = None) -> dict:
         "is_direct": stream.is_direct,
         "via": stream.via,
         "proxy": proxy,
+        "tls": {"verify": False} if relaxed_tls else None,
         "drm": dict(stream.drm) if stream.drm else None,
         "subtitles": [asdict(subtitle) for subtitle in stream.subtitles],
     }
@@ -319,20 +320,21 @@ def create_app(
         again, and when the router already knows direct is refused for this host the ladder starts
         below it.
         """
-        single = [_method(stream)]
+        host = urlsplit(stream.url).netloc
+        relaxed = bool(router is not None and router.tls_relaxed(host))
+        single = [_method(stream, relaxed_tls=relaxed)]
         if not stream.is_direct:
             return single
-        host = urlsplit(stream.url).netloc
         methods = []
         for route in routes_for(host, failed_routes.labels(key)):
             if route.address is None:
-                methods.append(_method(stream))
+                methods.append(_method(stream, relaxed_tls=relaxed))
                 continue
             hint = route.hint()
             if hint is None:
                 continue
             handed = replace(stream, proxy=hint, via=f"proxy:{route.label}")
-            methods.append(_method(handed, route.describe()))
+            methods.append(_method(handed, route.describe(), relaxed_tls=relaxed))
         return methods or single
 
     def require_token(request: Request) -> None:

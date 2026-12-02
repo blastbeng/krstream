@@ -190,6 +190,11 @@ def _build_xbmcgui() -> types.ModuleType:
         def notification(self, heading, message, icon=None, time=5000):
             module.NOTIFICATIONS.append((heading, message, icon))
 
+        def ok(self, heading, message):
+            module.DIALOGS.append((heading, message))
+
+    module.DIALOGS = []
+
     module.ListItem = ListItem
     module.VideoInfoTag = VideoInfoTag
     module.Dialog = Dialog

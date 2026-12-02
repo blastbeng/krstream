@@ -7,6 +7,32 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.5] - 2026-12-02
+
+A direct route the source refuses no longer ends the click: the add-on watches that attempt too and
+falls through to the next method. Where the service proved a media host presents a certificate this
+box will not accept, the resolve answer says so and the player skips that one check. A build that
+cannot start now says why on screen instead of leaving only a traceback in the log.
+
+### Added
+
+- `tls: {"verify": false}` on a resolve method when the probes could not verify that media host's
+  certificate, and the add-on hands Kodi `verifypeer=false` for that address alone.
+- The entry point explains a start-up failure in a dialog (en/ko/it) that names the current release
+  address, then exits: a build that fails while importing never reaches its own updater.
+
+### Fixed
+
+- A direct method that does not start now falls through to the next route instead of ending the
+  click; only routes the service named are reported back to the pool.
+- The Windows `cannot import name 'UTC'` failure is in troubleshooting (en/ko/it) with the one-time
+  manual reinstall it needs, because the affected builds cannot update themselves.
+
+### Verified
+
+- Offline: backend suite 281 passed, add-on suite 116 passed, ruff, secret check and docs build
+  clean, version 0.21.5 in all four places.
+
 ## [0.21.4] - 2026-12-02
 
 The News menu now shows what its name promises. "Latest additions" lists the newest media of every

@@ -85,6 +85,13 @@ di Kodi su quell'host e porta per il clic — Kodi 21 non ha un proxy per singol
 l'unico posto dove nominarlo — e rimette a posto le impostazioni della macchina al successivo avvio
 dell'add-on.
 
+Un metodo può anche portare `"tls": {"verify": false}` quando le sonde hanno dimostrato che il
+certificato di quell'host è uno che la macchina non accetta (tipicamente scaduto). L'add-on aggiunge
+`verifypeer=false` a quel solo indirizzo, perché altrimenti Kodi si rifiuterebbe di aprirlo qualunque
+sia la rotta; un host con un certificato valido non porta alcun blocco `tls`. Ogni metodo viene
+tenuto d'occhio dopo la consegna, diretto compreso: un indirizzo diretto che non parte passa al
+metodo successivo nella stessa risposta.
+
 "È il player a scaricarlo attraverso la rotta" sono due cose su Kodi 21.3, misurate sulla macchina.
 Kodi usa due stack di rete per un solo flusso: il suo livello HTTP legge le impostazioni globali del
 proxy, e il player stesso è ffmpeg, che non le legge e prende il proxy da `http_proxy` nell'ambiente

@@ -387,14 +387,13 @@ class Plugin:
             if handed is None:
                 return
             hint, url = handed
-            if not hint:
-                # Nothing was borrowed for this way, so there is no route to watch: the player has
-                # what the service gave it and only a later report could say it did not work.
-                return
             started = self._playback_started()
             if started is None:
                 return
-            self._report_outcome(source, url, hint, started=started)
+            if hint:
+                # Only a route the service named can be judged: a direct address is the source's
+                # own, and the pool learns nothing from a source refusing its own URL.
+                self._report_outcome(source, url, hint, started=started)
             if started:
                 return
             label = _method_label(method)
@@ -433,7 +432,14 @@ class Plugin:
             self._notify(30031)
             self._fail()
             return None
-        headers = method.get("headers") if isinstance(method.get("headers"), dict) else {}
+        headers = (
+            dict(method.get("headers") or {}) if isinstance(method.get("headers"), dict) else {}
+        )
+        tls = method.get("tls") if isinstance(method.get("tls"), dict) else None
+        if tls is not None and tls.get("verify") is False:
+            # The service proved this media host serves a certificate this box will not accept;
+            # Kodi can be told to skip that check for this one address, and nothing else.
+            headers["verifypeer"] = "false"
         drm = method.get("drm") if isinstance(method.get("drm"), dict) else None
         hint = method.get("proxy") if isinstance(method.get("proxy"), dict) else None
         # A named route means the service expects the player to ask the source itself, through a

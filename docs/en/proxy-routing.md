@@ -83,6 +83,12 @@ clients that predate the list:
 that host and port for the click — Kodi 21 has no per-stream proxy setting, so this is the only place
 a proxy can be named — and puts the box's own settings back the next time the add-on starts.
 
+A method may also carry `"tls": {"verify": false}` when the probes proved that host's certificate is
+one the box will not accept (an expired certificate, typically). The add-on adds `verifypeer=false`
+to that single address, because Kodi would otherwise refuse to open it whatever the route; a host
+whose certificate is fine carries no `tls` block. Every method is watched once handed over, direct
+included: a direct address that never starts moves on to the next method in the same answer.
+
 "The player fetches it through the route" is two things on Kodi 21.3, measured on the box. Kodi uses
 two network stacks for one stream: its own HTTP layer reads the global proxy settings, and the player
 itself is ffmpeg, which never reads them and takes its proxy from `http_proxy` in the process

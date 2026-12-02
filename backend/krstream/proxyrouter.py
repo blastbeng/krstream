@@ -543,6 +543,14 @@ class ProxyRouter:
         with self._lock:
             self._tls_relaxed[host] = self._clock() + timedelta(seconds=TLS_RELAXED_SECONDS)
 
+    def tls_relaxed(self, host: str) -> bool:
+        """Whether this host's certificate was proven unusable and the probes skip checking it.
+
+        The player needs the same fact: Kodi refuses a certificate it cannot verify, so a route for
+        such a host has to say so or the stream never opens, whatever the proxy does.
+        """
+        return self._tls_relaxed_now(host)
+
     def _tls_relaxed_now(self, host: str) -> bool:
         now = self._clock()
         with self._lock:

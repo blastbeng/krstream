@@ -34,6 +34,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | Un indirizzo morto continua a tornare | il TTL è scaduto e la lista lo pubblica ancora, esattamente come progettato | Se dà fastidio mettilo in `KRSTREAM_PROXY_BLACKLIST`, o abbassa `KRSTREAM_PROXY_BLACKLIST_MINUTES` |
 | `deploy.sh` avvisa che non sono arrivati elementi | Il primo polling è fallito o la sorgente è vuota | `/v1/health` e `/v1/stats` spiegano perché; il polling successivo segue la cadenza configurata |
 | L'add-on non ha la schermata **Impostazioni**, o l'indirizzo del servizio non si può inserire | La 0.18.0 spediva `settings.xml` in una forma che Kodi 21 non legge: Kodi non caricava nessuna impostazione e a schermo non diceva nulla | Aggiorna l'add-on alla 0.18.1 o successiva (si aggiorna da solo all'avvio); con il log di debug attivo il sintomo di prima è `requested setting (backend_url) was not found` |
+| `ImportError: cannot import name 'UTC'`, o un traceback prima del primo menu | Una versione precedente alla 0.21.4 importava `datetime.UTC`, che il Python incluso in Kodi su Windows non ha | Installa la release corrente dalla [pagina dell'add-on](install-addon.md): una versione che fallisce durante l'import non arriva mai al proprio aggiornatore, quindi la prima reinstallazione è manuale — le versioni successive si aggiornano di nuovo da sole |
 
 ## Verificare un deploy
 
