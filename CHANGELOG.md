@@ -7,6 +7,34 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.3] - 2026-12-02
+
+The service now answers the two questions the contract names. `GET /v1/news` walks the newest media of
+every provider a page at a time and groups the page by source; `GET /v1/sources` names the enabled
+sources with the address each answers on right now and where it came from. The add-on's News entry
+reads `/v1/news` — the saved cursor still turns it into "new since last visit" — and a source's
+display name comes from the backend instead of a label written into the client.
+
+### Added
+
+- `GET /v1/news?limit=&offset=&since=` — the newest media across every provider, newest first,
+  paginated, with `items` flat and `sources` grouped under the backend's display name.
+- `GET /v1/sources` — the enabled sources by real name, with the address each answers on and its
+  origin (`primary` / `research` / `api`).
+- Every adapter declares `display_name` and `origin`; `/v1/health` reports them with the address it
+  already listed.
+
+### Changed
+
+- The add-on's News menu calls `/v1/news`, and its first visit shows the newest catalogue instead of an
+  empty window; the cursor still narrows the same feed.
+
+### Verified
+
+- Offline, on the development box: backend suite 279 passed, add-on suite 110 passed, `ruff check` and
+  `ruff format --check` clean, `mkdocs build --strict` clean, `scripts/check_no_secrets.py --all`
+  clean, version 0.21.3 consistent across `addon.xml`, the repository add-on and both `__init__.py`.
+
 ## [0.21.2] - 2026-12-02
 
 The last way this service could carry media is gone. The mode that answered a client with an address

@@ -10,7 +10,7 @@ from __future__ import annotations
 import sys
 import time
 from contextlib import suppress
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from urllib.parse import parse_qsl, quote_plus, urlencode, urlsplit
 
 import xbmc
@@ -26,7 +26,6 @@ from krstream.selfupdate import Updater
 from krstream.state import Cursor
 
 ADDON_ID = "plugin.video.krstream"
-NEW_WINDOW_DAYS = 7
 
 # Kodi's own interface for a DRM stream, so the names below are not ours to invent: the manifest is
 # handed to inputstream.adaptive, which asks for the licence itself. The backend never proxies DRM.
@@ -43,11 +42,6 @@ PLAYBACK_WATCH_SECONDS = 5.0
 
 def _now_iso() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat()
-
-
-def _default_since() -> str:
-    moment = datetime.now(UTC) - timedelta(days=NEW_WINDOW_DAYS)
-    return moment.replace(microsecond=0).isoformat()
 
 
 def _header_pairs(headers: dict, *, encode: bool = False) -> str:
@@ -274,8 +268,10 @@ class Plugin:
         self.root()
 
     def show_new(self) -> None:
-        since = self.cursor.get("new_since") or _default_since()
-        payload = self.client.new(since=since, limit=self._page_size())
+        # The feed is the whole catalogue's newest first, and the saved cursor is what turns it
+        # into "new since last visit": no cursor means a first visit, which should show something.
+        since = self.cursor.get("new_since") or None
+        payload = self.client.news(since=since, limit=self._page_size())
         rows = views.new_rows(payload)
         self.cursor.set(new_since=_now_iso(), last_visit=_now_iso())
         if not rows:

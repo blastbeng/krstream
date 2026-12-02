@@ -176,9 +176,11 @@ Tutte le risposte sono JSON. Ogni richiesta richiede il token, tranne l'health.
 | Metodo | Percorso | Scopo |
 | --- | --- | --- |
 | `GET` | `/v1/health` | Stato degli adapter, ultimo polling, circuit breaker. Nessun token, nessun dato esposto. |
+| `GET` | `/v1/sources` | Le sorgenti abilitate con il loro nome reale, l'indirizzo su cui rispondono ora e l'origine (`primary` / `research` / `api`). |
 | `GET` | `/v1/categories` | Categorie raggruppate per adapter. |
 | `GET` | `/v1/series?category=&source=` | Elenco serie, con filtri. |
 | `GET` | `/v1/series/{id}/episodes` | Episodi di una serie, dal più recente. |
+| `GET` | `/v1/news?limit=&offset=&since=` | I media più recenti di ogni provider, paginati e raggruppati per sorgente; `since` li limita a ciò che è più nuovo. |
 | `GET` | `/v1/new?since=<iso>&source=` | Feed novità: gli elementi pubblicati dalla sorgente dopo `since`, dal più recente. |
 | `GET` | `/v1/search?q=` | Ricerca testuale sui titoli, input coreano accettato. |
 | `POST` | `/v1/resolve` | `{source, id}` → `{methods:[{kind,url,headers{},expires_at,via,proxy,drm,subtitles[]}, …]}`: l'elenco ordinato dei modi per riprodurre. `proxy` nomina la rotta da usare, oppure è `null`; le chiavi piatte ripetono il primo metodo per i client più vecchi. |
@@ -189,8 +191,10 @@ Tutte le risposte sono JSON. Ogni richiesta richiede il token, tranne l'health.
 `/v1/resolve` è l'unico endpoint che parla con una sorgente al momento della richiesta. Restituisce un
 URL che funziona adesso e un `expires_at` affidabile per un paio di minuti; l'add-on lo richiama alla
 riproduzione successiva. Una sorgente che non riesce a rispondere dà `502`; un breaker aperto per
-quell'host dà `503` con `Retry-After`, mai una supposizione e mai un URL vecchio. `/v1/new` senza
-`since` restituisce gli ultimi sette giorni, così la prima esecuzione è utile invece che vuota.
+quell'host dà `503` con `Retry-After`, mai una supposizione e mai un URL vecchio. `/v1/news` percorre
+l'intero catalogo una pagina alla volta; `/v1/new` è il feed a cursore sul tempo di pubblicazione della
+sorgente e, senza `since`, restituisce gli ultimi sette giorni, così la prima esecuzione è utile
+invece che vuota.
 `/v1/search` interroga il catalogo salvato e, quando un adapter lo supporta, anche la sorgente live;
 in questa release `dotoritv` è solo catalogo. Lo è perché la sorgente, senza un browser, non risponde
 proprio a una query di testo: il modulo di ricerca posta alla homepage, che rende una griglia vuota, e

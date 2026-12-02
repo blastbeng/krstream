@@ -65,7 +65,7 @@ thin client: the backend cannot push anything into Kodi.
 | Source adapters | One module per source, live at runtime: `dotoritv`, `nunoo`, Viki browse/search, `dramacool`, a parked kiwidisk stub. |
 | Poll loop | APScheduler, 10–15 minutes per adapter, conditional GET, aggressive cache, single-flight, exponential backoff, per-host circuit breaker. |
 | Storage | SQLite: `series`, `items` (with `first_seen_at`), `adapters` registry. Additive migrations only. |
-| HTTP API | `/v1/health`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. One shared token. |
+| HTTP API | `/v1/health`, `/v1/sources`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/news?limit=&offset=`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. One shared token. |
 | Resolver | Called on click: returns a playable URL now, or a manifest plus license URL when the stream is DRM. Never a URL baked at build time. |
 | Kodi add-on | Menus: new since last visit, categories, series, search, sources. Plays direct streams itself and hands DRM to `inputstream.adaptive`. |
 

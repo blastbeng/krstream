@@ -145,6 +145,9 @@ def test_health_names_the_address_each_source_answers_on() -> None:
     assert body["sources"]["sources"] == [
         {
             "name": "stub",
+            "display_name": "stub",
+            "origin": "research",
+            "enabled": True,
             "address": None,
             "address_from": None,
             "last_proved_at": None,
@@ -261,6 +264,34 @@ def test_new_feed_accepts_an_iso_cursor(client: TestClient) -> None:
 
 def test_new_feed_rejects_a_bad_cursor(client: TestClient) -> None:
     assert client.get("/v1/new", params={"since": "yesterday"}, headers=auth()).status_code == 422
+
+
+def test_news_walks_the_catalogue_newest_first_and_groups_by_source(client: TestClient) -> None:
+    first = client.get("/v1/news", params={"limit": 1, "offset": 0}, headers=auth()).json()
+    assert first["total"] == 2
+    assert first["count"] == 1
+    assert [row["source_id"] for row in first["items"]] == ["v1"]
+    assert [group["source"] for group in first["sources"]] == ["stub"]
+
+    second = client.get("/v1/news", params={"limit": 1, "offset": 1}, headers=auth()).json()
+    assert [row["source_id"] for row in second["items"]] == ["v2"]
+
+
+def test_news_takes_a_cursor_and_rejects_a_bad_one(client: TestClient) -> None:
+    since = (NOW - timedelta(minutes=5)).isoformat()
+    body = client.get("/v1/news", params={"since": since}, headers=auth()).json()
+    assert [row["source_id"] for row in body["items"]] == ["v1"]
+    assert body["since"] == since
+    assert client.get("/v1/news", params={"since": "soon"}, headers=auth()).status_code == 422
+
+
+def test_sources_are_named_by_what_they_are(client: TestClient) -> None:
+    body = client.get("/v1/sources", headers=auth()).json()
+    entry = body["sources"][0]
+    assert entry["name"] == "stub"
+    assert entry["display_name"] == "stub"
+    assert entry["origin"] == "research"
+    assert entry["enabled"] is True
 
 
 def test_search_accepts_korean_input(client: TestClient) -> None:

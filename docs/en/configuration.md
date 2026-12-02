@@ -173,9 +173,11 @@ All responses are JSON. Every request needs the token.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/v1/health` | Adapter states, last poll, circuit breaker state. No token needed, no data leaked. |
+| `GET` | `/v1/sources` | The enabled sources by their real names, with the address each answers on now and its origin (`primary` / `research` / `api`). |
 | `GET` | `/v1/categories` | Categories grouped by adapter. |
 | `GET` | `/v1/series?category=&source=` | Series list, filtered. |
 | `GET` | `/v1/series/{id}/episodes` | Episodes of one series, newest first. |
+| `GET` | `/v1/news?limit=&offset=&since=` | The newest media across every provider, paginated and grouped by source; `since` narrows it to what is newer. |
 | `GET` | `/v1/new?since=<iso>&source=` | The novelty feed: items the source published after `since`, newest first. |
 | `GET` | `/v1/search?q=` | Text search over titles, Korean input accepted. |
 | `POST` | `/v1/resolve` | `{source, id}` → `{methods:[{kind,url,headers{},expires_at,via,proxy,drm,subtitles[]}, …]}`: the ordered ways to play. `proxy` names the route the player should use, or is `null`; the flat keys repeat the first method for older clients. |
@@ -187,7 +189,9 @@ All responses are JSON. Every request needs the token.
 works now, and an `expires_at` you can trust for a couple of minutes; the add-on calls it again the
 next time you press play. A source that cannot answer is reported as `502`; a breaker that is open
 for that host answers `503` with `Retry-After`, never a guess and never a stale URL.
-`/v1/new` without `since` returns the last seven days, so a first run is useful instead of empty.
+`/v1/news` walks the whole catalogue, a page at a time; `/v1/new` is the cursor feed over the source's
+own publish time and, without `since`, returns the last seven days, so a first run is useful instead
+of empty.
 `/v1/search` queries the stored catalogue and, when an adapter supports it, the live source too;
 `dotoritv` is catalogue-only in this release. It is catalogue-only because the source answers a text
 query with nothing at all without a browser: its search form posts to the homepage, which renders an

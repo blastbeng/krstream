@@ -61,6 +61,22 @@ def _iso(moment: datetime) -> str:
     return moment.astimezone(UTC).replace(microsecond=0).isoformat()
 
 
+def _label(adapter: SourceAdapter) -> str:
+    """The source's real name for the client; a stub that declares none answers with its id."""
+    return getattr(adapter, "label", "") or getattr(adapter, "name", "")
+
+
+def _since_moment(value: str | None) -> datetime | None:
+    """The instant a client asked from, or nothing when it did not ask for one."""
+    if not value:
+        return None
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail="since must be ISO-8601") from error
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
 def _content_item(row: Mapping[str, object]) -> ContentItem:
     """Rebuild the adapter's value object from the stored row, without trusting extra columns."""
     return ContentItem(
@@ -98,6 +114,9 @@ def _sources_report(
             entries.append(
                 {
                     "name": name,
+                    "display_name": _label(adapter),
+                    "origin": getattr(adapter, "origin", "research"),
+                    "enabled": adapter.enabled,
                     "address": adapter.platform_url,
                     "address_from": "platform",
                     "last_proved_at": None,
@@ -115,6 +134,9 @@ def _sources_report(
         entries.append(
             {
                 "name": name,
+                "display_name": _label(adapter),
+                "origin": getattr(adapter, "origin", "research"),
+                "enabled": adapter.enabled,
                 "address": address,
                 "address_from": origin,
                 "last_proved_at": proved_at,
@@ -376,6 +398,16 @@ def create_app(
         payload["sources"] = _sources_report(hosts, adapters, storage)
         return JSONResponse(payload)
 
+    @app.get("/v1/sources", dependencies=guard)
+    def sources() -> dict:
+        """The enabled sources, by their real names, with where each answers right now.
+
+        The client builds no label of its own: it renders ``display_name`` and the address this
+        answer carries, so a rotation changes the menu without a client release.
+        """
+        report = _sources_report(hosts, adapters, storage)
+        return {"sources": report["sources"], "discovery": report["discovery"]}
+
     # -- catalogue ----------------------------------------------------------
 
     @app.get("/v1/categories", dependencies=guard)
@@ -421,20 +453,46 @@ def create_app(
             raise HTTPException(status_code=404, detail="unknown series")
         return {"source": chosen, "series_id": series_id, "episodes": rows}
 
+    @app.get("/v1/news", dependencies=guard)
+    def news(
+        since: str | None = None,
+        limit: int = Query(60, ge=1, le=200),
+        offset: int = Query(0, ge=0),
+    ) -> dict:
+        """The newest media across every provider, paginated, grouped by source.
+
+        ``items`` is the flat page in publish order, which is what a client walks; ``sources``
+        groups the same rows under their source with the name the backend reports, so the menu
+        can badge each entry without knowing a source by heart.
+        """
+        moment = _since_moment(since)
+        rows = storage.list_latest(since=moment, limit=limit, offset=offset)
+        total = storage.count_latest(since=moment)
+        groups: dict[str, list[dict]] = {}
+        for row in rows:
+            groups.setdefault(str(row["source"]), []).append(row)
+        names = {name: _label(adapter) for name, adapter in adapters.items()}
+        return {
+            "since": _iso(moment) if moment else None,
+            "limit": limit,
+            "offset": offset,
+            "count": len(rows),
+            "total": total,
+            "items": rows,
+            "sources": [
+                {"source": name, "display_name": names.get(name, name), "items": grouped}
+                for name, grouped in groups.items()
+            ],
+        }
+
     @app.get("/v1/new", dependencies=guard)
     def new(
         since: str | None = None,
         source: str | None = None,
         limit: int = Query(200, ge=1, le=500),
     ) -> dict:
-        if since:
-            try:
-                moment = datetime.fromisoformat(since)
-            except ValueError as error:
-                raise HTTPException(status_code=422, detail="since must be ISO-8601") from error
-            if moment.tzinfo is None:
-                moment = moment.replace(tzinfo=UTC)
-        else:
+        moment = _since_moment(since)
+        if moment is None:
             moment = datetime.now(UTC) - timedelta(days=DEFAULT_NEW_WINDOW_DAYS)
         rows = storage.list_new(moment, source=source, limit=limit)
         return {"since": _iso(moment), "count": len(rows), "items": rows}

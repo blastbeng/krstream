@@ -85,6 +85,8 @@ def _absolute(base_url: str, url: str | None) -> str | None:
 
 class DotoritvAdapter(SourceAdapter):
     name = SOURCE
+    display_name = "dotoritv.com"
+    origin = "primary"
     enabled = True
     categories_order = CATEGORIES
 

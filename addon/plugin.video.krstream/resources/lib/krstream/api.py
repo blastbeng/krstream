@@ -168,6 +168,23 @@ class Client:
             params["source"] = source
         return self.get(f"/v1/series/{series_id}/episodes", params)
 
+    def news(
+        self,
+        *,
+        since: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> dict:
+        """The newest media across every provider, a page at a time.
+
+        ``since`` narrows the same feed to what appeared after the saved cursor, which is what the
+        "new since last visit" entry asks for; without it the first page is simply the newest.
+        """
+        params: dict[str, Any] = {"limit": limit, "offset": offset}
+        if since:
+            params["since"] = since
+        return self.get("/v1/news", params)
+
     def new(self, *, since: str | None = None, source: str | None = None, limit: int = 50) -> dict:
         params: dict[str, Any] = {"limit": limit}
         if since:

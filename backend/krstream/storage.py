@@ -78,6 +78,20 @@ class Storage:
         with self._lock:
             return db.list_new(self._conn, since, source=source, limit=limit)
 
+    def list_latest(
+        self,
+        *,
+        since: datetime | None = None,
+        limit: int = 60,
+        offset: int = 0,
+    ) -> list[dict]:
+        with self._lock:
+            return db.list_latest(self._conn, since=since, limit=limit, offset=offset)
+
+    def count_latest(self, *, since: datetime | None = None) -> int:
+        with self._lock:
+            return db.count_latest(self._conn, since=since)
+
     def list_series(
         self,
         *,

@@ -28,8 +28,8 @@ sequenceDiagram
     Poll->>DB: upsert series + items (first_seen_at)
   end
 
-  Addon->>API: GET /v1/new?since=<last visit>
-  API->>DB: select items by first_seen_at
+  Addon->>API: GET /v1/news?since=<last visit>
+  API->>DB: select the newest items, paginated
   API-->>Addon: JSON list
   Addon->>API: POST /v1/resolve {source, id}
   API->>Src: fetch the page that carries the media URL

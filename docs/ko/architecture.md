@@ -27,8 +27,8 @@ sequenceDiagram
     Poll->>DB: series + items upsert (first_seen_at)
   end
 
-  Addon->>API: GET /v1/new?since=<마지막 방문>
-  API->>DB: first_seen_at 기준 조회
+  Addon->>API: GET /v1/news?since=<마지막 방문>
+  API->>DB: 최신 항목을 페이지 단위로 조회
   API-->>Addon: JSON 목록
   Addon->>API: POST /v1/resolve {source, id}
   API->>Src: 미디어 URL이 있는 페이지 조회

@@ -7,6 +7,35 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.21.3] - 2026-12-02
+
+Il servizio ora risponde alle due domande che il contratto nomina. `GET /v1/news` percorre i media più
+recenti di ogni provider una pagina alla volta e raggruppa la pagina per sorgente; `GET /v1/sources`
+nomina le sorgenti abilitate con l'indirizzo su cui rispondono adesso e la loro origine. La voce News
+dell'add-on legge `/v1/news` — il cursore salvato la trasforma ancora in "nuovo dall'ultima visita" — e
+il nome visibile di una sorgente arriva dal backend invece che da un'etichetta scritta nel client.
+
+### Added
+
+- `GET /v1/news?limit=&offset=&since=` — i media più recenti di ogni provider, dal più recente,
+  paginati, con `items` piatto e `sources` raggruppate sotto il nome che il backend riporta.
+- `GET /v1/sources` — le sorgenti abilitate con il nome reale, l'indirizzo su cui rispondono e
+  l'origine (`primary` / `research` / `api`).
+- Ogni adapter dichiara `display_name` e `origin`; `/v1/health` li riporta insieme all'indirizzo che
+  già elencava.
+
+### Changed
+
+- Il menu News dell'add-on chiama `/v1/news`, e la prima visita mostra il catalogo più recente invece
+  di una finestra vuota; il cursore restringe lo stesso feed.
+
+### Verified
+
+- Offline, sulla macchina di sviluppo: suite backend 279 passati, suite add-on 110 passati, `ruff
+  check` e `ruff format --check` puliti, `mkdocs build --strict` pulito,
+  `scripts/check_no_secrets.py --all` pulito, versione 0.21.3 coerente tra `addon.xml`, l'add-on del
+  repository e i due `__init__.py`.
+
 ## [0.21.2] - 2026-12-02
 
 L'ultimo modo in cui questo servizio poteva trasportare media non c'è più. La modalità che rispondeva

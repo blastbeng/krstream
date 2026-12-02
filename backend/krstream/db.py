@@ -297,6 +297,53 @@ def list_new(
     return [dict(row) for row in conn.execute(sql, params)]
 
 
+LATEST_SQL = """
+    SELECT i.id, i.source, i.source_id, i.title, i.episode_no, i.episode_label,
+           i.published_at, i.published_hint, i.first_seen_at, i.last_seen_at,
+           i.thumb_url, i.page_path,
+           s.source_id AS series_id, s.title AS series_title, s.category
+    FROM items AS i
+    JOIN series AS s ON s.id = i.series_id
+"""
+
+
+def list_latest(
+    conn: sqlite3.Connection,
+    *,
+    since: datetime | None = None,
+    limit: int = 60,
+    offset: int = 0,
+) -> list[dict]:
+    """Everything the catalogue has, newest first: the news feed and nothing else.
+
+    The novelty feed (:func:`list_new`) answers "what appeared since my last visit" and is
+    windowed by the source's own publish time. This one answers "what is newest", paginated, so
+    the client can walk the whole catalogue when it asks for more; an item with no publish time
+    is placed by the moment the poll first saw it, never hidden.
+    """
+    sql = LATEST_SQL
+    params: list[object] = []
+    if since is not None:
+        sql += " WHERE COALESCE(i.published_at, i.first_seen_at) > ?"
+        params.append(iso(since))
+    sql += " ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC, i.id DESC LIMIT ? OFFSET ?"
+    params.extend((limit, offset))
+    return [dict(row) for row in conn.execute(sql, params)]
+
+
+def count_latest(conn: sqlite3.Connection, *, since: datetime | None = None) -> int:
+    """How many rows :func:`list_latest` would walk, so pagination can say where the end is."""
+    sql = """
+    SELECT COUNT(*) FROM items AS i
+    JOIN series AS s ON s.id = i.series_id
+    """
+    params: list[object] = []
+    if since is not None:
+        sql += " WHERE COALESCE(i.published_at, i.first_seen_at) > ?"
+        params.append(iso(since))
+    return int(conn.execute(sql, params).fetchone()[0])
+
+
 def find_item(conn: sqlite3.Connection, source: str, source_id: str) -> dict | None:
     row = conn.execute(
         """

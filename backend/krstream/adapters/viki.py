@@ -152,6 +152,8 @@ def _api_path(entry: Mapping[str, Any]) -> str:
 
 class VikiAdapter(SourceAdapter):
     name = SOURCE
+    display_name = "viki"
+    origin = "api"
     enabled = True
     categories_order = CATEGORIES
     # The platform's own API endpoint, not a rotating front: there is nothing to discover for it,

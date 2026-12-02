@@ -321,6 +321,8 @@ def term_ids(body: str) -> tuple[int, ...]:
 
 class DramacoolAdapter(SourceAdapter):
     name = SOURCE
+    display_name = "dramacool"
+    origin = "research"
     enabled = True
     categories_order = CATEGORIES
 

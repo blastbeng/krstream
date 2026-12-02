@@ -61,10 +61,20 @@ class SourceAdapter(ABC):
     """
 
     name: str = ""
+    # What the source is called in public, as the client labels it: the identifier is a slug, the
+    # display name is the real one (§9.1).
+    display_name: str = ""
+    # Where the source came from: a committed primary, a lane promoted by research, an official API.
+    origin: str = "research"
     enabled: bool = True
     # A platform with one canonical address of its own carries it here: there is nothing to discover
     # for an official API endpoint, and no environment variable names it either.
     platform_url: str = ""
+
+    @property
+    def label(self) -> str:
+        """The human-visible name: the real one when declared, the identifier otherwise."""
+        return self.display_name or self.name
 
     def __init__(self, base_url: str | HostSource, fetch: Fetcher | None = None) -> None:
         if isinstance(base_url, str):

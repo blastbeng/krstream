@@ -227,6 +227,8 @@ def parse_embed_page(html: str) -> ResolvedStream:
 
 class NunooAdapter(SourceAdapter):
     name = SOURCE
+    display_name = "nooo42.tv"
+    origin = "primary"
     enabled = True
     categories_order = CATEGORIES
 

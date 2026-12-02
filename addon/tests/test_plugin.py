@@ -40,6 +40,9 @@ class FakeClient:
     def episodes(self, series_id, **kwargs):
         return self._answer("episodes", series_id=series_id, **kwargs)
 
+    def news(self, **kwargs):
+        return self._answer("news", **kwargs)
+
     def new(self, **kwargs):
         return self._answer("new", **kwargs)
 
@@ -90,7 +93,7 @@ def test_new_feed_asks_since_the_cursor_and_moves_it(kodi, addon):
     cursor = Cursor(PROFILE)
     cursor.set(new_since="2026-11-20T00:00:00+00:00")
     client = FakeClient()
-    client.payloads["new"] = {
+    client.payloads["news"] = {
         "items": [
             {
                 "source": "dotoritv",
@@ -101,7 +104,10 @@ def test_new_feed_asks_since_the_cursor_and_moves_it(kodi, addon):
         ]
     }
     make_plugin("new", client=client, addon=addon, cursor=cursor).run()
-    assert client.calls[0] == ("new", {"since": "2026-11-20T00:00:00+00:00", "limit": 50})
+    assert client.calls[0] == (
+        "news",
+        {"since": "2026-11-20T00:00:00+00:00", "limit": 50},
+    )
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
     assert items[0][1].label == "테이블 17-1화"
     assert items[0][2] is False  # playable

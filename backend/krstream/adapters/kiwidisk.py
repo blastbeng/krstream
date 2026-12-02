@@ -47,6 +47,8 @@ class KiwidiskAdapter(SourceAdapter):
     """The lane, present in the registry and disabled on purpose."""
 
     name = SOURCE
+    display_name = "kiwidisk"
+    origin = "api"
     enabled = False
     # A paid platform with one address of its own. The stub never sends anything to it: this is
     # where a future implementation would talk, and it is not a rotating front.
