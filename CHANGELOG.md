@@ -7,6 +7,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.1] - 2026-12-02
+
+`deploy.sh` accepts the registry path the release now names.
+
+### Fixed
+
+- The image-reference guard used a character class busybox ash reads differently, so
+  `ghcr.io/blastbeng/krstream-backend:latest` was refused as "not an image name with a tag" on the
+  host while the same check passed under bash. The dash is last in the class now, both shells agree,
+  and the guard is exercised on both the registry path and a digest pin.
+
 ## [0.24.0] - 2026-12-02
 
 The build gate the contract requires now exists, the image is published where the contract names it,

@@ -7,6 +7,18 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.24.1] - 2026-12-02
+
+`deploy.sh` accetta il percorso del registro che la release ora nomina.
+
+### Corretto
+
+- La guardia sul riferimento dell'immagine usava una classe di caratteri che busybox ash legge in
+  modo diverso, quindi `ghcr.io/blastbeng/krstream-backend:latest` veniva rifiutato come "non è un
+  nome di immagine con un tag" sull'host mentre lo stesso controllo passava in bash. Ora il trattino
+  è in fondo alla classe, le due shell concordano, e la guardia è provata sia sul percorso del
+  registro sia su un pin con digest.
+
 ## [0.24.0] - 2026-12-02
 
 Il gate di build che il contratto richiede ora esiste, l'immagine è pubblicata nel registro che il

@@ -119,7 +119,9 @@ if [ -n "$IMAGE" ]; then
     # stronger pin: the operator can name exactly the artifact CI published and nothing else can
     # answer under that reference.
     case "$IMAGE" in
-        *[!A-Za-z0-9._/-:@]*) die "KRSTREAM_IMAGE must be an image name with a tag or a digest" ;;
+        # The character class keeps the dash last: busybox ash reads an inner range differently
+        # and would reject a valid registry path such as ghcr.io/<owner>/<name>:latest.
+        *[!A-Za-z0-9._:@/-]*) die "KRSTREAM_IMAGE must be an image name with a tag or a digest" ;;
     esac
     case "$IMAGE" in
         *@sha256:*)
