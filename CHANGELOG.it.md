@@ -7,6 +7,23 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.21.13] - 2026-12-02
+
+Chiudendo sul box l'audit della 0.21.12 è emerso che Kodi teneva un proxy di terzi che l'add-on credeva
+di aver restituito. Kodi salva le impostazioni `network.*` solo quando si spegne, quindi una sessione
+finita mentre uno stream prendeva in prestito la rotta l'ha scritta su disco, e la sessione successiva
+ha scambiato quella rotta in prestito per il valore del box e l'ha ripristinata fedelmente. Ora il
+ripristino rilegge ogni impostazione e, se Kodi non l'ha presa, lascia il debito sul file: una rotta non
+viene mai dichiarata restituita mentre è ancora in vigore.
+
+### Corretto
+
+- `KodiProxy.restore()` verifica con una rilettura ognuna delle quattro impostazioni; se Kodi tiene il
+  valore preso in prestito l'istantanea resta, la corsa successiva riprova e il log dice quale
+  impostazione è bloccata invece di dichiarare il box ripristinato.
+- `KodiProxy.apply()` fa la stessa rilettura prima di prestare la rotta al player: una scrittura che
+  Kodi accetta e scarta non è un prestito, e nemmeno l'ambiente resta puntato a una rotta.
+
 ## [0.21.12] - 2026-12-02
 
 Lo script di deploy accettava solo `<image>:<tag>`, quindi il digest che la release nomina non poteva

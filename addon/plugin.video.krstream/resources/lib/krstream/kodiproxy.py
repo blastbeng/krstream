@@ -51,6 +51,18 @@ def _iso_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
+def _same(left, right) -> bool:
+    """Whether Kodi is holding the value we meant to put there.
+
+    The four settings do not come back in one type: the switch is a boolean, the type and the port
+    are numbers, the server is a string. Comparing their text would call ``True`` and ``"true"``
+    different, so booleans are compared as booleans and everything else as trimmed text.
+    """
+    if isinstance(left, bool) or isinstance(right, bool):
+        return bool(left) is bool(right)
+    return str(left).strip().lower() == str(right).strip().lower()
+
+
 class KodiProxy:
     """Applies a named route to Kodi's proxy settings and environment, and gives both back."""
 
@@ -107,6 +119,11 @@ class KodiProxy:
             "network.httpproxyport": port,
         }
         written = all(self._set(name, values[name]) for name in SETTINGS)
+        # A write Kodi accepts but does not hold is not a borrowed route: the player would still go
+        # out on the box's own proxy while the snapshot says a route is owed. Read it back.
+        if written and not all(_same(self._get(name), values[name]) for name in SETTINGS):
+            self._log("Kodi did not hold the route it accepted; nothing borrowed", 2)
+            written = False
         if not written:
             self.restore()
             return False
@@ -125,6 +142,18 @@ class KodiProxy:
             if name in settings:
                 self._set(name, settings[name])
         self._restore_environment(saved.get("environment") or {})
+        # Only a read-back that agrees settles the debt. A restore Kodi accepted and then dropped
+        # would leave the box on a third-party route while the file says nothing is owed — the one
+        # state from which the next session could mistake a borrowed route for the box's own. The
+        # snapshot stays, so the next run tries again.
+        stuck = [
+            name
+            for name in SETTINGS
+            if name in settings and not _same(self._get(name), settings[name])
+        ]
+        if stuck:
+            self._log(f"Kodi did not take back {', '.join(stuck)}; still owed", 2)
+            return False
         self._cursor.set(**{SNAPSHOT_KEY: None})
         self._log("Kodi's own proxy settings restored")
         return True

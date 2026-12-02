@@ -139,6 +139,40 @@ def test_a_setting_kodi_refuses_leaves_nothing_borrowed(xbmc) -> None:
     assert proxy.saved() is None
 
 
+def test_a_route_kodi_accepts_and_does_not_hold_is_not_a_borrow(xbmc) -> None:
+    """On the box a write can be accepted and dropped; the player would then go out on the box's own
+    proxy while the file claims a route is owed. The read-back is what decides."""
+    make(xbmc)
+
+    def rpc(method, params):
+        if method == "Settings.GetSettingValue":
+            return {"result": {"value": BOX[params["setting"]]}}
+        return {"result": True}
+
+    dropped = KodiProxy(Cursor(PROFILE), rpc=rpc)
+    assert dropped.apply(HINT) is False
+    assert dropped.saved() is None
+    assert "http_proxy" not in os.environ
+
+
+def test_a_restore_kodi_does_not_keep_stays_owed_for_the_next_run(xbmc) -> None:
+    proxy = make(xbmc)
+    proxy.apply(HINT)
+    borrowed = dict(xbmc.KODI_SETTINGS)
+
+    def stubborn(method, params):
+        if method == "Settings.GetSettingValue":
+            return {"result": {"value": borrowed[params["setting"]]}}
+        return {"result": True}
+
+    stuck = KodiProxy(Cursor(PROFILE), rpc=stubborn)
+    assert stuck.restore() is False
+    assert stuck.saved() is not None
+    assert stuck.saved()["settings"] == BOX
+    # the environment is given back even when Kodi keeps the settings: ffmpeg must not inherit a route
+    assert "http_proxy" not in os.environ
+
+
 def test_an_unreadable_answer_from_kodi_is_a_refusal_not_a_crash(xbmc) -> None:
     xbmc.KODI_SETTINGS.update(BOX)
     proxy = KodiProxy(Cursor(PROFILE), rpc=lambda method, params: {"error": {"message": "no"}})

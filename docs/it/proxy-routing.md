@@ -138,6 +138,16 @@ add-on finché krstream non viene eseguito di nuovo — il prezzo che Kodi 21 no
 singolo elemento. Le chiamate dell'add-on a questo servizio ignorano l'ambiente, così l'API è sempre
 raggiunta in diretta.
 
+Kodi scrive le impostazioni `network.*` in `guisettings.xml` quando si spegne, non quando cambiano: una
+rotta ancora in prestito quando il box si spegne torna al successivo avvio. L'istantanea è ciò che rende
+recuperabile la cosa — la corsa successiva dell'add-on rimette i valori del box — ma solo una rilettura
+prova che sia successo. Un ripristino che Kodi accetta e scarta lascerebbe il box su una rotta di terzi
+mentre l'istantanea dice che non si deve nulla, e la sessione dopo scambierebbe quella rotta in prestito
+per il valore del box. `restore()` rilegge quindi le quattro impostazioni dopo averle scritte e tiene
+l'istantanea se una non è stata presa: la corsa successiva riprova e il log nomina l'impostazione invece
+di dichiarare il box ripristinato. `apply()` tiene un prestito allo stesso standard, così una rotta che
+Kodi accetta e scarta non conta come prestata.
+
 Poiché i media non tornano qui, il servizio non può vedere se una rotta ha funzionato, quindi lo dice
 l'add-on: `POST /v1/proxy_outcome` con `{host, proxy, ok, source?, reason?}` alimenta la stessa
 memoria del pool che usa la scala. Una rotta riportata come funzionante diventa sticky per quell'host;

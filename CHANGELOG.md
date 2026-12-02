@@ -7,6 +7,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.13] - 2026-12-02
+
+Closing the 0.21.12 audit on the box found Kodi holding a third-party proxy the add-on believed it had
+given back. Kodi keeps its `network.*` settings only when it shuts down, so a session that ended while
+a stream was borrowing the route persisted it, and the next session took that borrowed route for the
+box's own value and restored it faithfully. The restore now reads every setting back and keeps the
+debt on file when Kodi did not take it, so a route is never reported as given back while it is still
+in force.
+
+### Fixed
+
+- `KodiProxy.restore()` verifies each of the four settings through a read-back; when Kodi keeps the
+  borrowed value the snapshot stays, the next run retries, and the log says which setting is stuck
+  instead of claiming the box was restored.
+- `KodiProxy.apply()` does the same read-back before it lends the route to the player: a write Kodi
+  accepts and drops is not a borrow, and the environment is not left pointing at a route either.
+
 ## [0.21.12] - 2026-12-02
 
 The deploy script accepted only `<image>:<tag>`, so the digest the release names could not be the

@@ -133,6 +133,16 @@ at the next start of the add-on. A borrowed route therefore reaches other add-on
 again — the price of Kodi 21 having no per-item proxy. The add-on's own calls to this service ignore
 the environment, so the API is always reached directly.
 
+Kodi writes its `network.*` settings to `guisettings.xml` when it shuts down, not when they change: a
+route that is still borrowed when the box goes down comes back on the next start. The snapshot is what
+makes that recoverable — the next run of the add-on puts the box's own values back — but only a
+read-back proves it happened. A restore Kodi accepted and dropped would leave the box on a third-party
+route while the snapshot said nothing was owed, and the session after that would take the borrowed
+route for the box's own value. `restore()` therefore reads the four settings back after writing them
+and keeps the snapshot when one did not take: the next run retries, and the log names the setting
+instead of claiming the box was restored. `apply()` holds a borrow to the same standard, so a route
+Kodi accepts and drops never counts as lent.
+
 Because the media never comes back here, the service cannot see whether a route worked, so the add-on
 says so: `POST /v1/proxy_outcome` with `{host, proxy, ok, source?, reason?}` feeds the same pool
 memory the ladder uses. A route reported to work becomes sticky for that host; one reported to fail
