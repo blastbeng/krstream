@@ -18,7 +18,9 @@ riavvio di Kodi. Questa pagina dice esattamente cosa succede e come disattivarlo
    identica byte per byte dalla
    [cartella `/repo/`](https://blastbeng.github.io/krstream/repo/) del sito della documentazione:
    stesso file, stesso checksum, stessa validazione.
-3. Verifica il checksum, controlla che l'installer si chiami krstream e che la sua versione sia
+3. Verifica il checksum, controlla che il pacchetto sia l'installer di krstream — il manifest di
+   radice deve essere `plugin.video.krstream.installer` (una build più vecchia che lo pubblicava con
+   l'id dell'add-on è ancora accettata) — che la sua versione sia
    strettamente più nuova, poi estrae **solo** il payload `plugin.video.krstream` incluso in
    `resources/payload/`. L'installer stesso non viene mai installato. L'`addon.xml` del payload deve
    dichiarare la stessa versione e lo stesso id dell'add-on; le voci di percorso che uscirebbero dalla

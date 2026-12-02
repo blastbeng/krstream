@@ -30,8 +30,8 @@ your krstream backend over HTTP.
    once).
 3. Go to **Add-ons → Install from zip file**, pick `krstream-installer.zip`, and wait for the
    notification that the add-on is installed.
-4. Open **krstream** once: the installer writes the add-on bundled inside the zip and hands over to
-   it. Nothing is downloaded at this point.
+4. Open **krstream** once: the installer writes the add-on bundled inside the zip into its own add-on
+   folder, beside itself, and hands over to it. Nothing is downloaded at this point.
 5. Open **Add-ons → Program add-ons → krstream → Configure**.
 
 ## Point it at your backend

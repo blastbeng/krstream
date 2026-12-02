@@ -18,8 +18,10 @@ says exactly what happens and how to turn it off.
    byte-identical copy from the documentation site's
    [`/repo/` directory](https://blastbeng.github.io/krstream/repo/) instead: same file, same
    checksum, same validation.
-3. It verifies the checksum, checks that the installer names krstream and that its version is
-   strictly newer, then extracts **only** the `plugin.video.krstream` payload bundled at
+3. It verifies the checksum, checks that the package is krstream's own installer — the root manifest
+   must be `plugin.video.krstream.installer` (an older build that shipped it under the add-on's id
+   is still accepted) — that its version is strictly newer, then extracts **only** the
+   `plugin.video.krstream` payload bundled at
    `resources/payload/`. The installer itself is never installed. The payload's `addon.xml` must
    declare the same version and the same add-on id; path entries that would escape the add-on
    directory are refused.

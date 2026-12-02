@@ -29,7 +29,8 @@ fa per la prima volta. La versione di riferimento degli stessi passi è
    notifica quando è fatto. Non serve installare altro prima: l'add-on non dichiara moduli esterni e
    usa solo la libreria standard di Python che Kodi ha già.
 4. **Apri l'add-on una volta.** **Add-on → Add-on programma → krstream**. L'installer valida l'add-on
-   incluso nello zip, lo scrive al suo posto e lo abilita; non viene scaricato nulla. I menu sono:
+   incluso nello zip, lo scrive nella propria cartella add-on accanto a sé e lo abilita; non viene
+   scaricato nulla. I menu sono:
    Nuove dall'ultima visita, Canali, Cerca, Impostazioni.
 5. **Smetti di installare aggiornamenti a mano.** Da ora l'add-on controlla la release più recente
    all'avvio di Kodi e ogni volta che lo apri; vedi

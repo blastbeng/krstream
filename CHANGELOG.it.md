@@ -7,6 +7,32 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.28.0] - 2026-12-03
+
+L'installer si installa su Windows, e la cartella navigabile è soltanto una cartella.
+
+### Modificato
+
+- **L'installer è un add-on con un id proprio** (`plugin.video.krstream.installer`). Kodi lo
+  installa nella sua cartella, quindi installare `krstream-installer.zip` non deve più sostituire la
+  cartella di un add-on `plugin.video.krstream` in esecuzione — il passo che Windows rifiuta quando
+  quei file sono caricati. L'add-on incluso viene scritto accanto all'installer, in
+  `plugin.video.krstream`, che è anche la cartella in cui scrive l'updater dell'add-on.
+- **`/repo/` è una semplice cartella di file.** Contiene `krstream-installer.zip`, il suo `.sha256`
+  e una pagina in stile autoindex — nome, ultima modifica, dimensione — dove il nome del file è il
+  link. Il testo discorsivo, la riga separata "Link diretto" e le copie `/ko/repo/` e `/it/repo/`
+  non ci sono più.
+- **Lo zip è un normale albero di cartelle:** una voce esplicita per ogni cartella e attributi
+  MS-DOS, così Kodi su Windows e gli estrattori desktop aprono lo stesso albero che Kodi legge
+  altrove.
+- **Gli installer pubblicati prima di questa versione restano leggibili.** L'updater accetta sia il
+  vecchio sia il nuovo id, quindi un add-on 0.27 già installato può aggiornarsi da una release 0.28.
+
+### Corretto
+
+- Aprire l'installer dopo che ha già fatto il suo lavoro passa il clic all'add-on vero, invece di
+  disegnare il menu del payload con l'id dell'installer.
+
 ## [0.27.4] - 2026-12-03
 
 L'add-on può aggiornarsi dal sito della documentazione quando GitHub non risponde.

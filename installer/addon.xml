@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <!--
-  The installer bootstrap. ``scripts/build_installer.py`` replaces the version below with the
-  version of the release being built and bundles that same release inside the zip, so installing
-  needs no network. The bootstrap writes the bundled add-on over itself once and then no-ops.
+  The installer is an add-on of its own, with its own id. ``scripts/build_installer.py`` replaces
+  the version below with the version of the release being built and bundles that same release
+  inside the zip, so installing needs no network. Keeping a distinct id means installing the zip
+  never has to replace the directory of the add-on it installs — the step Kodi cannot do on
+  Windows while that add-on is loaded. The bootstrap writes the bundled add-on beside itself once
+  and then no-ops.
 -->
-<addon id="plugin.video.krstream" name="krstream" version="0.0.0" provider-name="krstream">
+<addon id="plugin.video.krstream.installer" name="krstream installer" version="0.0.0" provider-name="krstream">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
     </requires>
@@ -16,9 +19,9 @@
         <summary lang="en_GB">Install krstream and keep it current</summary>
         <summary lang="ko_KR">krstream을 설치하고 최신 상태로 유지합니다</summary>
         <summary lang="it_IT">Installa krstream e lo mantiene aggiornato</summary>
-        <description lang="en_GB">This installer carries the current krstream release inside it, installs the bundled copy without fetching anything, and then hands over to the add-on. From then on the add-on updates itself when Kodi starts and whenever you open it. You are responsible for the rights to the content you access.</description>
-        <description lang="ko_KR">이 설치 프로그램은 현재 krstream 릴리스를 안에 품고 있으며, 아무것도 내려받지 않고 동봉된 사본을 설치한 뒤 애드온에 넘깁니다. 이후에는 Kodi가 시작될 때와 애드온을 열 때마다 스스로 업데이트합니다. 접근하는 콘텐츠의 저작권 책임은 사용자 본인에게 있습니다.</description>
-        <description lang="it_IT">Questo installer contiene al suo interno la release corrente di krstream, installa la copia inclusa senza scaricare nulla e poi passa all'add-on. Da quel momento l'add-on si aggiorna all'avvio di Kodi e ogni volta che lo apri. Sei responsabile dei diritti sui contenuti a cui accedi.</description>
+        <description lang="en_GB">This installer carries the current krstream release inside it, installs the bundled copy next to itself without fetching anything, and then hands over to the add-on. From then on the add-on updates itself when Kodi starts and whenever you open it. You are responsible for the rights to the content you access.</description>
+        <description lang="ko_KR">이 설치 프로그램은 현재 krstream 릴리스를 안에 품고 있으며, 아무것도 내려받지 않고 동봉된 사본을 자기 옆에 설치한 뒤 애드온에 넘깁니다. 이후에는 Kodi가 시작될 때와 애드온을 열 때마다 스스로 업데이트합니다. 접근하는 콘텐츠의 저작권 책임은 사용자 본인에게 있습니다.</description>
+        <description lang="it_IT">Questo installer contiene al suo interno la release corrente di krstream, installa la copia inclusa accanto a sé senza scaricare nulla e poi passa all'add-on. Da quel momento l'add-on si aggiorna all'avvio di Kodi e ogni volta che lo apri. Sei responsabile dei diritti sui contenuti a cui accedi.</description>
         <platform>all</platform>
         <license>MIT</license>
         <source>https://github.com/blastbeng/krstream</source>

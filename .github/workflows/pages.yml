@@ -54,15 +54,17 @@ jobs:
           gh release download --repo "$GITHUB_REPOSITORY" \
             --pattern 'krstream-installer.zip' \
             --pattern 'krstream-installer.zip.sha256' \
-            --pattern 'version.txt' \
             --dir "$RUNNER_TEMP/release"
           python3 scripts/publish_installer_dir.py \
             --assets "$RUNNER_TEMP/release" --site site
-          # The directory is a plain file directory: the zip, its checksum and the listing pages
-          # (contract §7.15, §17). No addons.xml, no version.txt, no second zip.
+          # The directory is a plain file directory: the zip, its checksum and one listing page
+          # (contract §7.15, §17). No addons.xml, no version.txt, no second zip, no localized copies.
           test "$(find site/repo -maxdepth 1 -type f -printf '%f\n' | sort | tr '\n' ' ')" = \
             "index.html krstream-installer.zip krstream-installer.zip.sha256 "
-          test "$(find site/ko/repo site/it/repo -name index.html | wc -l)" -eq 2
+          test ! -e site/ko/repo
+          test ! -e site/it/repo
+          # The listing must not grow prose back: the file name is the link.
+          ! grep -q 'Direct link' site/repo/index.html
       - name: refuse private data in the published artefact
         run: |
           if grep -rIEn '(10\.[0-9]+\.[0-9]+\.[0-9]+|192\.168\.|/home/[a-z]|PHPSESSID=)' site; then

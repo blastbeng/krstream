@@ -27,7 +27,8 @@ this one just holds your hand.
    notification lands when it is done. Nothing else has to be installed first: the add-on declares
    no module dependency and uses only the Python standard library that Kodi already ships.
 4. **Open the add-on once.** **Add-ons → Program add-ons → krstream**. The installer validates the
-   add-on bundled in the zip, writes it in place and enables it; nothing is downloaded. The menus are
+   add-on bundled in the zip, writes it into its own add-on folder beside itself and enables it;
+   nothing is downloaded. The menus are
    New since last visit, Channels, Search and Settings.
 5. **Stop installing updates by hand.** From now on the add-on checks the newest release when Kodi
    starts and every time you open it; see [the add-on updates itself](self-update.md).
