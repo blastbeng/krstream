@@ -228,6 +228,12 @@ def build(out_dir: Path) -> list[str]:
             for stale in destination.glob("*.zip"):
                 stale.unlink()
             shutil.copy2(zip_path, destination / zip_path.name)
+            # The folder is also where Kodi resolves the <icon> the manifest names: without the
+            # file beside the zip it asks for /repo/<addon-id>/icon.png and gets a 404 in the log.
+            for art in ("icon.png", "fanart.jpg"):
+                source = PLUGIN_DIR / art
+                if source.is_file():
+                    shutil.copy2(source, destination / art)
 
         addons = render_addons(
             [(PLUGIN_DIR / "addon.xml", PLUGIN_ID), (REPO_ADDON_DIR / "addon.xml", REPO_ADDON_ID)]

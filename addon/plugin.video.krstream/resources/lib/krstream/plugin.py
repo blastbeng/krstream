@@ -10,7 +10,7 @@ from __future__ import annotations
 import sys
 import time
 from contextlib import suppress
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from urllib.parse import parse_qsl, quote_plus, urlencode, urlsplit
 
 import xbmc
@@ -41,7 +41,7 @@ PLAYBACK_WATCH_SECONDS = 5.0
 
 
 def _now_iso() -> str:
-    return datetime.now(UTC).replace(microsecond=0).isoformat()
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
 def _header_pairs(headers: dict, *, encode: bool = False) -> str:
@@ -212,6 +212,7 @@ class Plugin:
         handlers = {
             "": self.root,
             "new": self.show_new,
+            "new_since": self.show_new_since,
             "categories": self.show_categories,
             "series": self.show_series,
             "episodes": self.show_episodes,
@@ -237,7 +238,8 @@ class Plugin:
 
     def root(self) -> None:
         rows = [
-            views.Row(label=self._string(30001), params={"action": "new"}),
+            views.Row(label=self._string(30052), params={"action": "new"}),
+            views.Row(label=self._string(30001), params={"action": "new_since"}),
             views.Row(label=self._string(30002), params={"action": "categories"}),
             views.Row(label=self._string(30003), params={"action": "search"}),
             views.Row(label=self._string(30004), params={"action": "sources"}),
@@ -245,7 +247,7 @@ class Plugin:
         ]
         last_visit = self.cursor.get("last_visit")
         if last_visit:
-            rows[0].info["plot"] = self._string(30036) % last_visit
+            rows[1].info["plot"] = self._string(30036) % last_visit
         self._end(rows)
         # After the listing: the menu is already on screen, so an update can never cost the user a
         # menu, however the check ends.
@@ -268,15 +270,40 @@ class Plugin:
         self.root()
 
     def show_new(self) -> None:
-        # The feed is the whole catalogue's newest first, and the saved cursor is what turns it
-        # into "new since last visit": no cursor means a first visit, which should show something.
-        since = self.cursor.get("new_since") or None
+        """The latest additions across every provider, a page at a time.
+
+        The saved cursor does not narrow this list: it is the whole catalogue's newest first, so a
+        first visit shows something. The cursor drives :meth:`show_new_since`, the filter.
+        """
+        offset = self._offset()
+        payload = self.client.news(limit=self._page_size(), offset=offset)
+        rows = views.new_rows(payload)
+        total = payload.get("total") if isinstance(payload.get("total"), int) else 0
+        if offset + len(rows) < total:
+            rows.append(
+                views.Row(
+                    label=self._string(30053),
+                    params={"action": "new", "offset": str(offset + len(rows))},
+                )
+            )
+        self.cursor.set(new_since=_now_iso(), last_visit=_now_iso())
+        if not rows:
+            self._notify(30006)
+        self._end(rows, content="episodes")
+
+    def show_new_since(self) -> None:
+        """The same feed narrowed to what appeared after the saved cursor."""
+        since = self.cursor.get("new_since")
         payload = self.client.news(since=since, limit=self._page_size())
         rows = views.new_rows(payload)
         self.cursor.set(new_since=_now_iso(), last_visit=_now_iso())
         if not rows:
             self._notify(30006)
         self._end(rows, content="episodes")
+
+    def _offset(self) -> int:
+        raw = self.params.get("offset", "")
+        return int(raw) if raw.isdigit() else 0
 
     def show_categories(self) -> None:
         rows = views.category_rows(self.client.categories())

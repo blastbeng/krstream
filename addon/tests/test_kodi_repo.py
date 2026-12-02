@@ -55,6 +55,9 @@ def test_repository_layout(tmp_path):
     for addon_id in (PLUGIN_ID, REPO_ADDON_ID):
         zip_path = tmp_path / addon_id / f"{addon_id}-{version}.zip"
         assert zip_path.is_file(), f"{zip_path} is missing: Kodi looks in <addon-id>/ for the zip"
+        # The manifest names <icon>icon.png</icon>, which Kodi resolves beside the zip: a missing
+        # file there is a 404 in every user's log, and a blank tile in the repository listing.
+        assert (tmp_path / addon_id / "icon.png").is_file(), f"{addon_id} icon is missing"
         with zipfile.ZipFile(zip_path) as archive:
             names = archive.namelist()
             assert f"{addon_id}/addon.xml" in names, f"{addon_id} zip must hold its folder"

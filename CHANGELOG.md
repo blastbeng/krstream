@@ -7,6 +7,36 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.4] - 2026-12-02
+
+The News menu now shows what its name promises. "Latest additions" lists the newest media of every
+provider, a page at a time, and "New since last visit" is a separate entry driven by the saved cursor:
+browsing the latest no longer hides itself behind the filter. A page that is not the last ends with a
+"Next page" row carrying the offset.
+
+### Added
+
+- Two News entries — "Latest additions" (the whole catalogue, newest first, paginated) and "New since
+  last visit" (the cursor filter) — with strings in en/ko/it and a next-page row.
+
+### Changed
+
+- The latest list no longer narrows itself with the cursor; the filter has its own action, and both
+  still move the cursor forward.
+
+### Fixed
+
+- The add-on imported `datetime.UTC`, which Kodi's bundled Python on Windows does not have: the
+  plugin failed at import with `cannot import name 'UTC'` before any menu appeared. Every add-on
+  module uses `timezone.utc` now, and a test keeps `datetime.UTC` out of the runtime.
+- The published Kodi repository folder carries `icon.png` beside each zip. Kodi resolves the
+  `<icon>` the manifest names against that folder, so its absence was a 404 in the log and a blank
+  tile in the repository listing.
+
+### Verified
+
+- Offline: backend suite 279 passed, add-on suite 113 passed, ruff and docs clean, version 0.21.4.
+
 ## [0.21.3] - 2026-12-02
 
 The service now answers the two questions the contract names. `GET /v1/news` walks the newest media of

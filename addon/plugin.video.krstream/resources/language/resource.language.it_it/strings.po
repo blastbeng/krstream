@@ -211,3 +211,11 @@ msgstr "Alcune sorgenti rifiutano questa rete per i file multimediali. Per quell
 msgctxt "#30051"
 msgid "Playback stopped: every route failed (%s)"
 msgstr "Riproduzione interrotta: tutte le vie hanno fallito (%s)"
+
+msgctxt "#30052"
+msgid "Latest additions"
+msgstr "Ultime novità"
+
+msgctxt "#30053"
+msgid "Next page"
+msgstr "Pagina successiva"

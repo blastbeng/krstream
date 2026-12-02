@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import json
 from contextlib import suppress
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from os import environ
 
 import xbmc
@@ -48,7 +48,7 @@ ENV_NAMES = ("http_proxy", "https_proxy")
 
 
 def _iso_now() -> str:
-    return datetime.now(UTC).replace(microsecond=0).isoformat()
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
 class KodiProxy:

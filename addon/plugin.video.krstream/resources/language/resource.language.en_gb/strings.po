@@ -211,3 +211,11 @@ msgstr ""
 msgctxt "#30051"
 msgid "Playback stopped: every route failed (%s)"
 msgstr ""
+
+msgctxt "#30052"
+msgid "Latest additions"
+msgstr ""
+
+msgctxt "#30053"
+msgid "Next page"
+msgstr ""

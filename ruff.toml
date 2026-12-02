@@ -8,6 +8,11 @@ extend-exclude = ["docs", "site", "dist"]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 ignore = ["E501"]
 
+[lint.per-file-ignores]
+# The add-on runs on the Python Kodi ships, which on Windows lacks ``datetime.UTC`` (3.11): the
+# alias would break the import on that box, so the explicit ``timezone.utc`` stays.
+"addon/**" = ["UP017"]
+
 [format]
 quote-style = "double"
 indent-style = "space"

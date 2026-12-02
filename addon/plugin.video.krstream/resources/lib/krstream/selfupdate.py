@@ -27,7 +27,7 @@ import shutil
 import zipfile
 from collections.abc import Callable
 from contextlib import suppress
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
 from xml.etree import ElementTree
 
@@ -231,7 +231,7 @@ class Updater:
         self.cursor = cursor
         self._fetch = fetch or _fetch
         self._log = log or (lambda *_args, **_kwargs: None)
-        self._now = now or (lambda: datetime.now(UTC).replace(tzinfo=None))
+        self._now = now or (lambda: datetime.now(timezone.utc).replace(tzinfo=None))
         self._rescan = rescan or (lambda: xbmc.executebuiltin("UpdateLocalAddons"))
         self.manifest_url = manifest_url
         self.interval = interval

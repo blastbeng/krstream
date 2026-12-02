@@ -83,3 +83,14 @@ def test_docs_are_trilingual_and_offer_the_switcher():
                 assert "Language:" in text, path
                 for marker in ("[English]", "[한국어]", "[Italiano]"):
                     assert marker in text, f"{path} lost the {marker} link"
+
+
+def test_the_runtime_needs_no_python_newer_than_kodi_ships():
+    """Kodi on Windows bundles a Python without ``datetime.UTC`` (3.11): importing it breaks."""
+    lib = ADDON / "resources" / "lib" / "krstream"
+    for module in lib.rglob("*.py"):
+        text = module.read_text(encoding="utf-8")
+        for line in text.splitlines():
+            if line.startswith("from datetime import"):
+                assert " UTC" not in line and "UTC," not in line, f"{module}: {line}"
+            assert "datetime.now(UTC)" not in line, f"{module}: {line}"

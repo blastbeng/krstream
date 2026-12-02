@@ -7,6 +7,37 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.21.4] - 2026-12-02
+
+Il menu News ora mostra ciò che il nome promette. "Ultime novità" elenca i media più recenti di ogni
+provider, una pagina alla volta, e "Novità dall'ultima visita" è una voce separata guidata dal cursore
+salvato: guardare gli ultimi arrivi non si nasconde più dietro il filtro. Una pagina che non è
+l'ultima termina con una riga "Pagina successiva" che porta l'offset.
+
+### Added
+
+- Due voci News — "Ultime novità" (tutto il catalogo, dal più recente, paginato) e "Novità dall'ultima
+  visita" (il filtro a cursore) — con stringhe in en/ko/it e una riga per la pagina successiva.
+
+### Changed
+
+- L'elenco degli ultimi arrivi non si restringe più con il cursore; il filtro ha la sua azione, ed
+  entrambi fanno avanzare il cursore.
+
+### Fixed
+
+- L'add-on importava `datetime.UTC`, che il Python incluso in Kodi su Windows non ha: il plugin
+  falliva all'import con `cannot import name 'UTC'` prima di mostrare qualsiasi menu. Ora ogni modulo
+  dell'add-on usa `timezone.utc`, e un test tiene `datetime.UTC` fuori dal runtime.
+- La cartella del repository Kodi pubblicata porta `icon.png` accanto a ogni zip. Kodi risolve
+  l'`<icon>` nominata dal manifest proprio lì: senza il file era un 404 nel log e una tile vuota
+  nell'elenco del repository.
+
+### Verified
+
+- Offline: suite backend 279 passati, suite add-on 113 passati, ruff e documentazione puliti, versione
+  0.21.4.
+
 ## [0.21.3] - 2026-12-02
 
 Il servizio ora risponde alle due domande che il contratto nomina. `GET /v1/news` percorre i media più

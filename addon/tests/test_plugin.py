@@ -72,14 +72,15 @@ def make_plugin(action="", *, client, addon, cursor=None, **params):
     )
 
 
-def test_root_lists_the_four_menus_and_settings(kodi, addon):
+def test_root_lists_the_menus_and_settings(kodi, addon):
     _, _, xbmcplugin = kodi
     client = FakeClient()
     make_plugin("", client=client, addon=addon).run()
     handle, items, total = xbmcplugin.DIRECTORIES[-1]
-    assert handle == 7 and total == 5
+    assert handle == 7 and total == 6
     urls = [url for url, _, _ in items]
     assert any("action=new" in url for url in urls)
+    assert any("action=new_since" in url for url in urls)
     assert any("action=categories" in url for url in urls)
     assert any("action=search" in url for url in urls)
     assert any("action=sources" in url for url in urls)
@@ -87,7 +88,7 @@ def test_root_lists_the_four_menus_and_settings(kodi, addon):
     assert xbmcplugin.END_OF_DIRECTORY[-1] == (7, True)
 
 
-def test_new_feed_asks_since_the_cursor_and_moves_it(kodi, addon):
+def test_news_lists_the_latest_and_moves_the_cursor(kodi, addon):
     xbmcplugin = kodi[2]
     xbmcvfs = sys.modules["xbmcvfs"]
     cursor = Cursor(PROFILE)
@@ -101,13 +102,11 @@ def test_new_feed_asks_since_the_cursor_and_moves_it(kodi, addon):
                 "title": "테이블 17-1화",
                 "series_title": "테이블",
             }
-        ]
+        ],
+        "total": 1,
     }
     make_plugin("new", client=client, addon=addon, cursor=cursor).run()
-    assert client.calls[0] == (
-        "news",
-        {"since": "2026-11-20T00:00:00+00:00", "limit": 50},
-    )
+    assert client.calls[0] == ("news", {"limit": 50, "offset": 0})
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
     assert items[0][1].label == "테이블 17-1화"
     assert items[0][2] is False  # playable
@@ -115,6 +114,30 @@ def test_new_feed_asks_since_the_cursor_and_moves_it(kodi, addon):
     assert stored["new_since"] > "2026-11-20"
     assert "last_visit" in stored
     assert Cursor(PROFILE).path in xbmcvfs.FILES
+
+
+def test_the_new_since_filter_asks_since_the_cursor(kodi, addon):
+    cursor = Cursor(PROFILE)
+    cursor.set(new_since="2026-11-20T00:00:00+00:00")
+    client = FakeClient()
+    client.payloads["news"] = {"items": [], "total": 0}
+    make_plugin("new_since", client=client, addon=addon, cursor=cursor).run()
+    assert client.calls[0] == ("news", {"since": "2026-11-20T00:00:00+00:00", "limit": 50})
+
+
+def test_news_offers_the_next_page_when_there_is_more(kodi, addon):
+    xbmcplugin = kodi[2]
+    client = FakeClient()
+    client.payloads["news"] = {
+        "items": [
+            {"source": "dotoritv", "source_id": f"a{i}", "title": f"t{i}"} for i in range(50)
+        ],
+        "total": 120,
+    }
+    make_plugin("new", client=client, addon=addon).run()
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    assert len(items) == 51
+    assert "offset=50" in items[-1][0]
 
 
 def test_play_hands_a_direct_url_with_headers_to_the_player(kodi, addon):
