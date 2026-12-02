@@ -103,6 +103,7 @@ allegato a ogni [release](https://github.com/blastbeng/krstream/releases) come `
 - [Configurazione](https://blastbeng.github.io/krstream/it/configuration/) · [Architettura](https://blastbeng.github.io/krstream/it/architecture/)
 - [Sorgenti e adapter](https://blastbeng.github.io/krstream/it/sources/) · [Risoluzione dei problemi](https://blastbeng.github.io/krstream/it/troubleshooting/)
 - [Installare con l'installer](https://github.com/blastbeng/krstream/releases/latest/download/krstream-installer.zip) — un solo `krstream-installer.zip`; dopo, l'add-on si aggiorna all'avvio di Kodi e ogni volta che lo apri
+- [Cartella installabile navigabile](https://blastbeng.github.io/krstream/repo/) — lo stesso zip, copiato dalla Release per *Installa da file zip* di Kodi; non è un repository Kodi e Kodi non si aggiorna da lì
 - Inizia da qui: [installare l'add-on dallo zip](https://blastbeng.github.io/krstream/it/tutorials-install-from-zip/), [l'add-on si aggiorna da solo](https://blastbeng.github.io/krstream/it/self-update/), [i titoli coreani sullo schermo](https://blastbeng.github.io/krstream/it/tutorials-korean-title-rendering/), [quando la riproduzione diretta non funziona](https://blastbeng.github.io/krstream/it/tutorials-when-direct-playback-fails/)
 
 ## Stato

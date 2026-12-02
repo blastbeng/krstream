@@ -99,6 +99,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 - [설정](https://blastbeng.github.io/krstream/ko/configuration/) · [아키텍처](https://blastbeng.github.io/krstream/ko/architecture/)
 - [소스와 어댑터](https://blastbeng.github.io/krstream/ko/sources/) · [문제 해결](https://blastbeng.github.io/krstream/ko/troubleshooting/)
 - [설치 프로그램으로 설치](https://github.com/blastbeng/krstream/releases/latest/download/krstream-installer.zip) — `krstream-installer.zip` 하나면 되고, 그 뒤 애드온은 Kodi가 시작될 때와 열 때마다 스스로 업데이트합니다
+- [탐색 가능한 설치 디렉터리](https://blastbeng.github.io/krstream/repo/) — 같은 zip을 릴리스에서 복사해 둔 곳으로, Kodi의 *zip 파일로 설치*에서 쓸 수 있습니다. Kodi 저장소가 아니며 여기서 업데이트하지 않습니다
 - 여기서 시작: [zip에서 애드온 설치](https://blastbeng.github.io/krstream/ko/tutorials-install-from-zip/), [애드온이 스스로 업데이트합니다](https://blastbeng.github.io/krstream/ko/self-update/), [한국어 제목 화면에 표시](https://blastbeng.github.io/krstream/ko/tutorials-korean-title-rendering/), [직접 재생이 실패할 때](https://blastbeng.github.io/krstream/ko/tutorials-when-direct-playback-fails/)
 
 ## 상태
