@@ -49,6 +49,33 @@ docker compose run --rm --no-deps backend python -m krstream --poll-once
 마지막 명령은 동기로 폴링하고 어댑터마다 `seen`, `new`, `updated`가 담긴 JSON 한 줄을 출력합니다.
 캐시 구간 안에서 두 번 실행하면 `new: 0`이며 아무것도 삽입하지 않습니다.
 
+## 호스트에서는 열리는데 다른 기기에서는 열리지 않습니다
+
+증상: 호스트에서 `curl http://127.0.0.1:8787/web/login`은 `200`인데, LAN이나 VPN 너머의 다른
+기기에서는 타임아웃입니다. 같은 호스트의 다른 서비스는 응답합니다.
+
+게시된 포트는 Docker의 것이므로, 다른 기기의 패킷은 호스트의 `FORWARD` 체인과 Docker가 컨테이너용으로
+쓰는 브리지별 규칙을 지납니다. 컨테이너를 여러 번 다시 만들었거나 VPN 인터페이스용 `FORWARD` 규칙을
+손으로 넣은 호스트는, 컨테이너가 루프백에서 게시 포트에 계속 응답하는데 다른 곳에서 온 패킷은 응답
+없이 버려지는 규칙 집합이 될 수 있습니다. 백엔드는 출발지 주소를 보지 않습니다. API는 어느 주소에서든
+익명 호출에 `401`로 답하고, 웹 페이지는 누구에게나 응답합니다.
+
+코드가 아니라 호스트를 확인하십시오:
+
+```sh
+iptables -S FORWARD | head            # DROP 정책은 정상입니다. DOCKER-FORWARD와 DOCKER-BRIDGE를 보십시오
+docker inspect -f '{{json .NetworkSettings.Ports}}' krstream-backend
+KRSTREAM_ENV_FILE=<secrets-file> ./scripts/deploy.sh
+```
+
+컨테이너를 다시 만들면 브리지 규칙이 다시 설치되며, 그것이 해결책입니다. 호스트가 VPN도 돌린다면
+정책을 넓히지 말고 그 인터페이스만 허용하십시오(`-A FORWARD -i <vpn-interface> -j ACCEPT`).
+이런 변경 뒤에 의미 있는 시험은 다른 기기에서 하는 것입니다:
+
+```sh
+curl -i -m 8 http://<host>:<port>/web/login     # 200과 로그인 폼을 기대합니다
+```
+
 ## 다른 기기에서 웹 인터페이스가 열리지 않습니다
 
 세션 없이 응답하는 페이지는 `/web/login` 하나뿐입니다. `/web`는 그곳으로 넘기고 `/v1/*`는 자격

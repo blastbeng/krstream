@@ -49,6 +49,36 @@ docker compose run --rm --no-deps backend python -m krstream --poll-once
 L'ultimo comando fa polling sincrono e stampa una riga JSON per adapter con `seen`, `new` e `updated`.
 Eseguito due volte dentro la finestra di cache riporta `new: 0` e non inserisce nulla.
 
+## La porta risponde sull'host ma non da un'altra macchina
+
+Sintomo: sull'host `curl http://127.0.0.1:8787/web/login` risponde `200`, mentre un'altra macchina
+sulla LAN o dietro una VPN va in timeout — anche se altri servizi dello stesso host rispondono.
+
+La porta pubblicata è di Docker, quindi i pacchetti di un'altra macchina attraversano la catena
+`FORWARD` dell'host e le regole per bridge che Docker scrive per il container. Un host che ha
+ricreato il container molte volte, o che porta regole `FORWARD` scritte a mano per un'interfaccia
+VPN, può finire con un insieme di regole in cui il container risponde ancora sulla porta pubblicata
+in loopback mentre i pacchetti da altrove vengono scartati senza risposta. Nel backend nulla guarda
+l'indirizzo sorgente: l'API rifiuta una chiamata anonima con `401` da qualunque indirizzo, e le
+pagine web rispondono a chiunque.
+
+Controlla l'host, non il codice:
+
+```sh
+iptables -S FORWARD | head            # una policy DROP è normale; cerca DOCKER-FORWARD e DOCKER-BRIDGE
+docker inspect -f '{{json .NetworkSettings.Ports}}' krstream-backend
+KRSTREAM_ENV_FILE=<secrets-file> ./scripts/deploy.sh
+```
+
+Ricreare il container reinstalla le regole del bridge, e quella è la soluzione. Se l'host esegue
+anche una VPN, consenti esplicitamente la sua interfaccia (`-A FORWARD -i <vpn-interface> -j ACCEPT`)
+invece di allargare la policy. Dopo un cambiamento del genere, il test che conta è quello dall'altra
+macchina:
+
+```sh
+curl -i -m 8 http://<host>:<port>/web/login     # attesi 200 e il modulo di accesso
+```
+
 ## L'interfaccia web non si apre da un altro dispositivo
 
 `/web/login` è l'unica pagina che risponde senza sessione; `/web` rimanda lì e `/v1/*` chiede una

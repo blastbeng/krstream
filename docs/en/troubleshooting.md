@@ -50,6 +50,34 @@ docker compose run --rm --no-deps backend python -m krstream --poll-once
 The last command polls synchronously and prints one JSON line per adapter with `seen`, `new` and
 `updated`. Running it twice inside the cache window reports `new: 0` and inserts nothing.
 
+## The port answers on the host but not from another machine
+
+Symptom: on the host, `curl http://127.0.0.1:8787/web/login` answers `200`, while another machine
+on the LAN or behind a VPN times out — even though other services on the same host answer.
+
+The published port is Docker's, so packets from another machine cross the host's `FORWARD` chain and
+the per-bridge rules Docker writes for the container. A host that has gone through many container
+recreations, or that carries hand-written `FORWARD` rules for a VPN interface, can end up with a rule
+set where the container still answers its published port on loopback while packets from elsewhere
+are dropped without a reply. Nothing in the backend looks at the source address: the API refuses an
+anonymous caller with `401` from any address, and the web pages answer anyone.
+
+Check the host, not the code:
+
+```sh
+iptables -S FORWARD | head            # a DROP policy is normal; look for DOCKER-FORWARD and DOCKER-BRIDGE
+docker inspect -f '{{json .NetworkSettings.Ports}}' krstream-backend
+KRSTREAM_ENV_FILE=<secrets-file> ./scripts/deploy.sh
+```
+
+Recreating the container reinstalls the bridge rules, and that is the fix. If the host also runs a
+VPN, allow its interface explicitly (`-A FORWARD -i <vpn-interface> -j ACCEPT`) instead of widening
+the policy. After any such change, the test that matters is the one from the other machine:
+
+```sh
+curl -i -m 8 http://<host>:<port>/web/login     # expect 200 and the sign-in form
+```
+
 ## The web interface does not open from another device
 
 `/web/login` is the only page that answers without a session; `/web` redirects to it and `/v1/*`
