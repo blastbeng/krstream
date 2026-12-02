@@ -303,3 +303,19 @@ msgstr "Il nome dell'account registrato nella dashboard di krstream."
 msgctxt "#30074"
 msgid "The password you registered on the krstream dashboard."
 msgstr "La password registrata nella dashboard di krstream."
+
+msgctxt "#30075"
+msgid "Request timeout (seconds)"
+msgstr "Timeout richiesta (secondi)"
+
+msgctxt "#30076"
+msgid "How long the add-on waits for the backend. A click can take a while when the backend has to prove a new route on the stream; 60 seconds covers it."
+msgstr "Quanto l'add-on attende il backend. Un clic puo richiedere tempo quando il backend deve provare una nuova rotta sullo stream; 60 secondi bastano."
+
+msgctxt "#30077"
+msgid "Retries"
+msgstr "Tentativi"
+
+msgctxt "#30078"
+msgid "How many times a failed catalogue read is retried. A click is never retried: the player asks the backend for the next way to play instead."
+msgstr "Quante volte viene ripetuta la lettura di un elenco fallita. Un clic non viene mai ripetuto: il player chiede al backend il modo successivo di riprodurre."

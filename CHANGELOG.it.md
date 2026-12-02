@@ -7,6 +7,28 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.25.1] - 2026-12-02
+
+Un clic aspetta quanto serve al backend per provare un percorso, così uno stream riproducibile non
+si perde più per un timeout del client.
+
+### Corretto
+
+- **Un clic non fallisce più con "unreachable: timed out" mentre il backend sta ancora provando il
+  percorso.** L'add-on smetteva di attendere dopo 15 secondi, ma rispondere a un clic richiede più
+  tempo: il backend sonda lo stream direttamente e, quando non c'è un percorso provato, scansiona il
+  pool. Ora l'attesa predefinita è di 60 secondi, e un valore più breve è una scelta deliberata, non
+  un bug.
+- **Una lettura di elenco senza alcuna risposta viene ritentata una volta**, così una connessione
+  caduta non svuota un menu; un clic non viene mai ritentato, perché il player ha già il modo
+  successivo di riprodurre.
+
+### Aggiunto
+
+- `request_timeout` e `request_retries` nelle impostazioni dell'add-on, con testo di aiuto in
+  inglese, coreano e italiano, documentati nel riferimento di configurazione e nella guida
+  all'installazione.
+
 ## [0.25.0] - 2026-12-02
 
 Il clic riceve la risposta che Kodi aspetta, e un flusso che smette di portare l'immagine viene

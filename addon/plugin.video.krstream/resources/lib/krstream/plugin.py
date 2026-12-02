@@ -103,6 +103,14 @@ class Plugin:
                 cache_ttl = int(self._setting("cache_ttl", "300") or 300)
             except (TypeError, ValueError):
                 cache_ttl = 300
+            try:
+                request_timeout = int(self._setting("request_timeout", "60") or 60)
+            except (TypeError, ValueError):
+                request_timeout = 60
+            try:
+                request_retries = int(self._setting("request_retries", "1") or 1)
+            except (TypeError, ValueError):
+                request_retries = 1
             # ``api_token`` is the 0.22 setting name, read directly (not through ``_setting``) so a
             # migration can see the value an upgrade left behind without advertising a setting the
             # screen no longer shows.
@@ -114,6 +122,8 @@ class Plugin:
                 username=self._setting("username"),
                 password=self._setting("password"),
                 auth_method=self._setting("auth_method", "api_key") or "api_key",
+                timeout=request_timeout,
+                retries=request_retries,
                 cache_ttl=cache_ttl,
             )
         return self._client

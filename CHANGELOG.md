@@ -7,6 +7,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.1] - 2026-12-02
+
+A click waits long enough for the backend to prove a route, so a playable stream is no longer lost
+to a client-side timeout.
+
+### Fixed
+
+- **A click no longer fails with "unreachable: timed out" while the backend is still proving the
+  route.** The add-on stopped waiting after 15 seconds, but answering a click legitimately takes
+  longer: the backend probes the stream directly and, when nothing is proven, sweeps the pool. The
+  wait is now 60 seconds by default, and a shorter value is a deliberate setting rather than a bug.
+- **A catalogue read that gets no answer at all is retried once**, so a dropped connection does not
+  empty a menu; a click is never retried, because the player already holds the next way to play.
+
+### Added
+
+- `request_timeout` and `request_retries` in the add-on settings, with help text in English, Korean
+  and Italian, documented in the configuration reference and the install guide.
+
 ## [0.25.0] - 2026-12-02
 
 A click is answered to Kodi, and a stream that stops carrying the picture is repaired by the

@@ -770,3 +770,19 @@ def test_choosing_the_source_that_has_the_item_plays_it(kodi, addon):
         "from", client=client, addon=addon, source="dotoritv", id="a1", title="테이블 17-1화"
     ).run()
     assert any(call[0] == "resolve" for call in client.calls)
+
+
+def test_the_click_waits_as_long_as_the_settings_allow(kodi, addon):
+    """60 s by default: a route is proven on the stream before the answer comes back."""
+    addon.setSetting("request_timeout", "75")
+    addon.setSetting("request_retries", "2")
+    plugin = make_plugin("", client=None, addon=addon)
+    assert plugin.client.timeout == 75
+    assert plugin.client.retries == 2
+
+
+def test_an_empty_setting_falls_back_to_the_working_default(kodi, addon):
+    addon.setSetting("request_timeout", "")
+    plugin = make_plugin("", client=None, addon=addon)
+    assert plugin.client.timeout == 60
+    assert plugin.client.retries == 1

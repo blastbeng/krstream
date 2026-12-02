@@ -132,10 +132,12 @@ def test_status_codes_map_to_kinds():
 
 
 def test_transport_errors_are_unreachable():
-    client, _ = client_with([TransportError("no route")])
+    client, session = client_with([TransportError("no route")])
+    client.retries = 0  # the retry itself is covered below
     with pytest.raises(ApiError) as error:
         client.get("/v1/health")
     assert error.value.kind == "unreachable"
+    assert len(session.calls) == 1
 
 
 def test_resolve_posts_and_is_never_cached():
@@ -175,3 +177,29 @@ def test_the_clients_own_transport_ignores_a_borrowed_proxy(monkeypatch) -> None
         isinstance(handler, urllib.request.ProxyHandler) and handler.proxies == {}
         for handler in handlers
     )
+
+
+def test_a_catalogue_read_is_retried_when_no_answer_arrives():
+    """A refused catalogue read costs one quiet retry; the user never sees it."""
+    client, session = client_with(
+        [TransportError("connection refused"), FakeResponse(200, {"ok": 1})]
+    )
+    assert client.get("/v1/health") == {"ok": 1}
+    assert len(session.calls) == 2
+
+
+def test_a_click_is_not_retried_so_the_next_way_to_play_comes_sooner():
+    """The plugin already holds the next method: waiting twice for a dead click only hurts."""
+    client, session = client_with([TransportError("timed out")])
+    with pytest.raises(ApiError) as error:
+        client.resolve("dotoritv", "abc")
+    assert error.value.kind == "unreachable"
+    assert len(session.calls) == 1
+
+
+def test_the_click_waits_long_enough_for_a_route_to_be_proven():
+    """The backend probes direct then sweeps the pool; the client must outwait that, not cut it."""
+    client, session = client_with([FakeResponse(200, {"methods": []})])
+    client.resolve("dotoritv", "abc")
+    assert session.calls[0][2]["timeout"] >= 45
+    assert session.calls[0][2]["timeout"] == client.timeout

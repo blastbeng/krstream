@@ -37,6 +37,8 @@ backend krstream via HTTP.
 | Chiave API | la chiave creata su `/web` | Creala nella dashboard e incollala qui. Mostrata una sola volta. |
 | Nome utente / Password | l'account approvato | Usati quando il metodo è nome utente e password. |
 | TTL cache | secondi, default `300` | Per quanto tempo le liste dei menu vengono riusate prima di richiedere di nuovo al backend. |
+| Timeout richiesta | secondi, default `60` | Quanto l'add-on attende il backend. Lascia il default: il backend prova il percorso sullo stream prima di rispondere a un clic. |
+| Tentativi | default `1` | Letture ripetute degli elenchi quando il backend non risponde. I clic non vengono mai ripetuti. |
 | Dimensione pagina novità | default `50` | Quanti elementi mostra "Novità dall'ultima visita" per richiesta. |
 | Lingua | default `auto` | La lingua dei menu e dei messaggi dell'add-on. `auto` segue la lingua dell'interfaccia di Kodi e ripiega sull'inglese; `en`, `ko`, `it` la fissano. |
 

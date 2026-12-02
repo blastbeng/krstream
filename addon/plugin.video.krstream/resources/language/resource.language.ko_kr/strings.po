@@ -303,3 +303,19 @@ msgstr "krstream 대시보드에서 등록한 계정 이름입니다."
 msgctxt "#30074"
 msgid "The password you registered on the krstream dashboard."
 msgstr "krstream 대시보드에서 등록한 비밀번호입니다."
+
+msgctxt "#30075"
+msgid "Request timeout (seconds)"
+msgstr "요청 제한 시간(초)"
+
+msgctxt "#30076"
+msgid "How long the add-on waits for the backend. A click can take a while when the backend has to prove a new route on the stream; 60 seconds covers it."
+msgstr "애드온이 백엔드 응답을 기다리는 시간입니다. 백엔드가 스트림에서 새 경로를 확인해야 할 때 재생 클릭이 오래 걸릴 수 있으며, 60초면 충분합니다."
+
+msgctxt "#30077"
+msgid "Retries"
+msgstr "재시도 횟수"
+
+msgctxt "#30078"
+msgid "How many times a failed catalogue read is retried. A click is never retried: the player asks the backend for the next way to play instead."
+msgstr "실패한 목록 요청을 다시 시도하는 횟수입니다. 재생 클릭은 재시도하지 않으며, 플레이어가 백엔드에 다음 재생 방법을 요청합니다."

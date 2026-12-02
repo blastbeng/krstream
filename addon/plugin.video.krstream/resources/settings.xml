@@ -74,6 +74,30 @@
                     <default>true</default>
                     <control type="toggle"/>
                 </setting>
+                <setting id="request_timeout" type="integer" label="30075" help="30076">
+                    <level>0</level>
+                    <default>60</default>
+                    <constraints>
+                        <minimum>10</minimum>
+                        <maximum>180</maximum>
+                        <step>5</step>
+                    </constraints>
+                    <control type="spinner" format="integer">
+                        <heading>30075</heading>
+                    </control>
+                </setting>
+                <setting id="request_retries" type="integer" label="30077" help="30078">
+                    <level>0</level>
+                    <default>1</default>
+                    <constraints>
+                        <minimum>0</minimum>
+                        <maximum>3</maximum>
+                        <step>1</step>
+                    </constraints>
+                    <control type="spinner" format="integer">
+                        <heading>30077</heading>
+                    </control>
+                </setting>
             </group>
         </category>
         <category id="catalogue" label="30015">

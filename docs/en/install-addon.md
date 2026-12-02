@@ -38,6 +38,8 @@ your krstream backend over HTTP.
 | API key | the key from `/web` | Create it on the dashboard and paste it here. Shown once. |
 | Username / Password | the approved account | Used when the method is username and password. |
 | Cache TTL | seconds, default `300` | How long menu lists are reused before asking the backend again. |
+| Request timeout | seconds, default `60` | How long the add-on waits for the backend. Leave it: the backend proves the route on the stream before answering a click. |
+| Retries | default `1` | Repeated catalogue reads when the backend sends no answer. Clicks are never retried. |
 | New-feed page size | default `50` | How many items "New since last visit" shows per request. |
 | Language | default `auto` | The language of the add-on's own menus and messages. `auto` follows the Kodi interface language and falls back to English; `en`, `ko`, `it` pin it. |
 

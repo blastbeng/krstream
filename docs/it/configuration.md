@@ -169,6 +169,8 @@ nulla d'altro, quindi c'è poco da sbagliare:
 | `username` | vuoto | Il nome dell'account registrato su `/web`. Usato quando `auth_method` è `password`. |
 | `password` | vuoto | La password di quell'account, inviata come HTTP Basic. Mascherata. |
 | `cache_ttl` | `300` | Secondi di riuso di una lista prima di richiedere di nuovo al backend. |
+| `request_timeout` | `60` | Secondi di attesa di una risposta. Un clic può durare: prima di rispondere il backend prova il percorso sullo stream stesso (sonda diretta, poi una scansione del pool), quindi accorciarlo trasforma uno stream riproducibile in un errore. |
+| `request_retries` | `1` | Quante volte viene ripetuta la lettura di un elenco quando il backend non risponde affatto. Un clic non viene ripetuto: il player chiede il modo successivo di riprodurre. |
 | `use_proxy` | `true` | Segue il percorso che `/v1/resolve` indica per questo stream: prende in prestito le impostazioni del proxy HTTP globale di Kodi e la variabile `http_proxy` che il player stesso legge mentre riproduce, e restituisce entrambe ai valori del box al successivo avvio. Disattivato, la riproduzione va sempre diretta. |
 | `page_size` | `50` | Elementi per pagina in "Novità dall'ultima visita" e nelle altre liste. |
 | `language` | `auto` | La lingua dei menu, delle etichette e delle notifiche dell'add-on: `auto` segue la lingua dell'interfaccia di Kodi e ripiega sull'inglese quando quella lingua non è una delle tre incluse; `en`, `ko`, `it` la fissano. La schermata delle impostazioni segue la lingua di Kodi. |

@@ -15,7 +15,15 @@ from krstream import __version__
 from krstream.transport import Session, TransportError
 
 USER_AGENT = f"krstream-addon/{__version__} (+https://github.com/blastbeng/krstream)"
-DEFAULT_TIMEOUT = 15
+# A click asks the backend to prove a route on the content itself (a direct probe, then a sweep of
+# the pool), which takes tens of seconds when the pool holds nothing proven yet. The catalogue
+# answers are cheap; only the resolve call needs the long wait, and cutting it short is what used
+# to turn a playable stream into "unreachable: timed out".
+DEFAULT_TIMEOUT = 60
+# Catalogue reads are idempotent, so a transport failure (no answer at all) is retried once. A
+# click is not retried: the plugin already has the next method to try, and retrying would only
+# make the user wait twice as long for the same failure.
+DEFAULT_RETRIES = 1
 CACHE_LIMIT = 64
 
 
@@ -67,6 +75,7 @@ class Client:
         password: str = "",
         auth_method: str = "api_key",
         timeout: int = DEFAULT_TIMEOUT,
+        retries: int = DEFAULT_RETRIES,
         cache_ttl: int = 300,
         session: Any | None = None,
         clock=time.monotonic,
@@ -77,6 +86,7 @@ class Client:
         self.password = (password or "").strip()
         self.auth_method = (auth_method or "api_key").strip().lower()
         self.timeout = timeout
+        self.retries = max(0, int(retries))
         self.cache_ttl = int(cache_ttl)
         self._session = session
         self._clock = clock
@@ -118,17 +128,21 @@ class Client:
         payload: dict[str, Any] | None = None,
     ) -> Any:
         url = self.base_url + path
-        try:
-            response = self.session.request(
-                method,
-                url,
-                params=params,
-                json=payload,
-                headers=self.headers(),
-                timeout=self.timeout,
-            )
-        except TransportError as error:
-            raise ApiError("unreachable", detail=str(error)) from error
+        attempts = 1 + (self.retries if method.upper() == "GET" else 0)
+        for attempt in range(attempts):
+            try:
+                response = self.session.request(
+                    method,
+                    url,
+                    params=params,
+                    json=payload,
+                    headers=self.headers(),
+                    timeout=self.timeout,
+                )
+                break
+            except TransportError as error:
+                if attempt + 1 >= attempts:
+                    raise ApiError("unreachable", detail=str(error)) from error
         status = response.status_code
         if status in (401, 403):
             raise ApiError("unauthorized", status=status)

@@ -164,6 +164,8 @@ nothing else, so there is little to misconfigure:
 | `username` | empty | The account name registered on `/web`. Used when `auth_method` is `password`. |
 | `password` | empty | That account's password, sent as HTTP Basic. Masked on screen. |
 | `cache_ttl` | `300` | Seconds a menu list is reused before asking the backend again. |
+| `request_timeout` | `60` | Seconds the add-on waits for an answer. A click can take a while: before replying, the backend proves the route on the stream itself (a direct probe, then a sweep of the pool), so cutting it short turns a playable stream into an error. |
+| `request_retries` | `1` | How many times a catalogue read is retried when the backend sends no answer at all. A click is never retried: the player asks for the next way to play instead. |
 | `use_proxy` | `true` | Honour the route `/v1/resolve` names for this stream: borrow Kodi's global HTTP proxy settings and the `http_proxy` the player itself reads while it plays, and hand both back to the box's own values at the next start. Off means playback always goes direct. |
 | `page_size` | `50` | Items per page in "New since last visit" and in the other lists. |
 | `language` | `auto` | Language for the add-on's own menus, labels and notifications: `auto` follows the Kodi interface language and falls back to English when that language is not one of the three shipped; `en`, `ko`, `it` pin it. The settings screen itself follows Kodi's language. |
