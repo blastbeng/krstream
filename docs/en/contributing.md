@@ -8,11 +8,11 @@ public, so treat every byte as public.
 ## Ground rules
 
 - **No secrets, ever.** No credentials, tokens, cookies, session files, hostnames, LAN addresses or
-  personal paths in code, docs, tests, fixtures, logs or screenshots. `scripts/check_no_secrets.py`
+  personal paths in code, docs, tests, logs or screenshots. `scripts/check_no_secrets.py`
   runs in CI and fails the build on a match.
-- **Fixtures are sanitized.** Captured pages are welcome as test input, but they must be cleaned:
-  session ids, cookies, account identifiers and callback tokens removed, structure preserved.
-- **Fixtures are tests, not data.** Nothing is ever served from a committed file at runtime.
+- **No captured pages in the tree.** Test input is built in code (`backend/tests/pages.py`): a
+  sanitized capture is what you read while writing the generator, not what you commit.
+- **Tests are tests, not data.** Nothing is ever served from a stored page at runtime.
 - **Politeness is a feature.** No poll faster than ten minutes per adapter, no retry storms, no
   bypassing a source's access controls.
 - **Neutral language.** This project deals with unofficial community sources: no words like
@@ -39,14 +39,16 @@ mkdocs serve
 ```
 
 Everything CI lints or tests must pass locally first. CI never touches the network: parser tests run
-against committed fixtures only.
+against pages generated in code.
 
 ## Tests
 
-- Unit tests for parsers, using fixtures; a parser test must fail when the fixture stops matching.
+- Unit tests for parsers, using the in-code pages; a parser test must fail when the generated page
+  stops matching the parser.
 - One live smoke test per adapter is run by hand on a machine that is allowed to reach the source,
   and its result is reported in the pull request, not replayed in CI.
-- Every bug fix for a parser comes with the smallest fixture that reproduces the break.
+- Every bug fix for a parser comes with the smallest change to the in-code page that reproduces the
+  break.
 
 ## Layout
 
@@ -55,7 +57,6 @@ against committed fixtures only.
 | `backend/` | FastAPI service, adapters, poll loop, database, tests |
 | `addon/` | Kodi add-on, packaged as a zip by CI |
 | `scripts/` | Deployment, release and repository hygiene scripts |
-| `fixtures/` | Sanitized captures used by tests |
 | `docs/` | Documentation site, English / Korean / Italian |
 | `.github/workflows/` | Lint, tests, image build, image publish, add-on packaging, Pages, release draft |
 

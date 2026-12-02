@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import threading
 
-from conftest import read_fixture
+import pages
 
 from krstream.adapters.dotoritv import DotoritvAdapter
 from krstream.discovery import DiscoveryError
@@ -37,7 +37,7 @@ def build(body: str | None) -> tuple[Poller, Storage, Probe]:
 
 
 def test_one_page_fills_the_catalogue_and_a_second_poll_changes_nothing() -> None:
-    poller, storage, probe = build(read_fixture("drama-grid.html"))
+    poller, storage, probe = build(pages.dotoritv_grid())
 
     first = poller.poll("dotoritv")
     assert first.ok is True
@@ -81,7 +81,7 @@ def test_a_poll_of_an_unaddressable_source_is_reported_not_raised() -> None:
 
 
 def test_a_partial_failure_is_reported_without_losing_the_good_page() -> None:
-    poller, storage, _ = build(read_fixture("drama-grid.html"))
+    poller, storage, _ = build(pages.dotoritv_grid())
     poller.poll("dotoritv")
 
     row = {entry["name"]: entry for entry in storage.stats()["adapters"]}["dotoritv"]
@@ -104,7 +104,7 @@ def test_a_dead_source_is_not_recorded_as_a_successful_poll() -> None:
 
 
 def test_concurrent_polls_of_one_adapter_do_not_duplicate_rows() -> None:
-    body = read_fixture("drama-grid.html")
+    body = pages.dotoritv_grid()
     poller, storage, _ = build(body)
     results = []
 

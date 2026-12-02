@@ -361,16 +361,19 @@ def test_the_real_updater_runs_from_the_menu(kodi, tmp_path):
     assert xbmcplugin.END_OF_DIRECTORY == [(7, True)]
 
 
-def test_the_catalogue_is_fetched_without_the_streams_borrowed_proxy(monkeypatch) -> None:
-    """``_fetch`` runs on a launch that may follow a stream: it must not inherit the route."""
+def test_the_catalogue_is_fetched_through_the_addons_own_transport(monkeypatch) -> None:
+    """``_fetch`` runs on a launch that may follow a stream, and never borrows its route.
+
+    The transport is the one place proxies are excluded (``krstream.transport``), so the check that
+    matters here is that the catalogue goes through it and not through anything that follows the
+    environment.
+    """
     seen = {}
 
-    class Session:
-        trust_env = None
-
+    class FakeSession:
         def get(self, url, timeout=None, headers=None):
-            seen["trust_env"] = self.trust_env
             seen["url"] = url
+            seen["user_agent"] = headers["User-Agent"]
 
             class Answer:
                 status_code = 200
@@ -378,6 +381,7 @@ def test_the_catalogue_is_fetched_without_the_streams_borrowed_proxy(monkeypatch
 
             return Answer()
 
-    monkeypatch.setattr(selfupdate.requests, "Session", Session)
+    monkeypatch.setattr(selfupdate, "Session", FakeSession)
     assert real_fetch("https://example.invalid/addons.xml") == b"<addons/>"
-    assert seen == {"trust_env": False, "url": "https://example.invalid/addons.xml"}
+    assert seen["url"] == "https://example.invalid/addons.xml"
+    assert seen["user_agent"].startswith("krstream-addon/")

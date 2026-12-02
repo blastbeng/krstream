@@ -58,12 +58,14 @@ Perché l'host media applica una politica di regione sull'indirizzo del client: 
 indirizzo media risponde 200 e da altre risponde 403, client semplici e browser reali allo stesso modo, su
 ogni percorso sotto il suo prefisso media. L'elenco funziona ovunque; la riproduzione segue la politica. Le
 prove sono nel [report dello spike](spike-dotoritv.md), e la risposta è il
-[proxy media](configuration.md#proxy-per-i-media).
+[routing dei media](configuration.md#routing-dei-media).
 
 **La navigazione funziona ma la riproduzione fallisce subito: cosa imposto?**
-Imposta le due righe del proxy media sull'host del backend, come spiega la
-[guida alla configurazione](configuration.md#proxy-per-i-media). La navigazione parla con la sorgente e funziona;
-la riproduzione è una decisione dell'host media, e il proxy ti dà un indirizzo cui quello risponde.
+Lascia `KRSTREAM_MEDIA_ROUTER=auto` perché il pool consegni al player una rotta cui l'host media
+risponde, oppure metti un tuo proxy in testa alla scala con `KRSTREAM_MEDIA_PROXY_URL`, come spiega la
+[guida alla configurazione](configuration.md#routing-dei-media). La navigazione parla con la sorgente e
+funziona; la riproduzione è una decisione dell'host media, e il servizio risolve una rotta che quello
+accetta. Il servizio non trasporta mai i media.
 
 **Devo trovarmi i proxy da solo?**
 No. Il servizio legge alcuni elenchi pubblici a ciclo, verifica cosa trova e tiene ciò che risponde; se

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pages
 import pytest
 
 import krstream
@@ -33,11 +34,13 @@ def _fetch(url: str) -> str:  # pragma: no cover - never called in these tests
     return ""
 
 
-def test_runtime_package_never_reads_the_committed_fixtures() -> None:
-    """Fixtures are test inputs only: renaming one must not change what the service serves."""
+def test_the_runtime_package_carries_no_stored_page() -> None:
+    """The service reads the source live: neither a capture nor the test page builder reaches it."""
     package = Path(krstream.__file__).parent
     for module in package.rglob("*.py"):
-        assert "fixtures" not in module.read_text(encoding="utf-8"), module
+        text = module.read_text(encoding="utf-8")
+        assert "fixtures/" not in text, module
+        assert "import pages" not in text and "from pages import" not in text, module
 
 
 def test_registry_knows_the_shipped_adapters() -> None:
@@ -92,9 +95,7 @@ def test_a_failed_fetch_forgets_the_front() -> None:
 
 def test_a_listing_that_answers_without_the_lane_forgets_the_front() -> None:
     """The shell front answers every path; what it never does is serve the lane's own cards."""
-    shell = (REPO_ROOT / "fixtures" / "dramacool" / "2026-12-01" / "lane-name-only.html").read_text(
-        encoding="utf-8"
-    )
+    shell = pages.dramacool_lane_name_only()
     hosts = StubHosts({"dramacool": "https://shell.invalid"})
     adapter = build_adapters(enabled=["dramacool"], fetch=lambda url: shell, hosts=hosts)[
         "dramacool"
@@ -105,9 +106,7 @@ def test_a_listing_that_answers_without_the_lane_forgets_the_front() -> None:
 
 
 def test_a_listing_that_serves_the_lane_keeps_the_front() -> None:
-    cards = (REPO_ROOT / "fixtures" / "dramacool" / "2026-12-01" / "lane-cards.html").read_text(
-        encoding="utf-8"
-    )
+    cards = pages.dramacool_lane_cards()
     hosts = StubHosts({"dramacool": "https://front.invalid"})
     adapter = build_adapters(enabled=["dramacool"], fetch=lambda url: cards, hosts=hosts)[
         "dramacool"

@@ -23,8 +23,8 @@ this one just holds your hand.
 2. **Let Kodi read outside its own folders.** **Settings → System → Add-ons**, enable
    **Unknown sources**. Kodi asks for this once per install and forgets it after; that is normal.
 3. **Install the zip.** **Add-ons → Install from zip file**, pick the file. A notification lands when
-   it is done. If Kodi complains about a missing `script.module.requests`, install that module from
-   an add-on repository first, then run the install again.
+   it is done. Nothing else has to be installed first: the add-on declares no module dependency and
+   uses only the Python standard library that Kodi already ships.
 4. **Open the add-on.** **Add-ons → Program add-ons → krstream**. The menus are New since last
    visit, Categories, Series, Search and Sources.
 

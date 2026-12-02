@@ -1,16 +1,17 @@
 from __future__ import annotations
 
 import sys
+import urllib.request
 from pathlib import Path
 
 import pytest
-import requests
 
 sys.path.insert(
     0, str(Path(__file__).resolve().parent.parent / "plugin.video.krstream" / "resources" / "lib")
 )
 
-from krstream.api import ApiError, Client, normalize_base_url  # noqa: E402
+from krstream.api import ApiError, Client, normalize_base_url  # noqa: E402, I001
+from krstream.transport import TransportError  # noqa: E402
 
 
 class FakeResponse:
@@ -99,7 +100,7 @@ def test_status_codes_map_to_kinds():
 
 
 def test_transport_errors_are_unreachable():
-    client, _ = client_with([requests.ConnectionError("no route")])
+    client, _ = client_with([TransportError("no route")])
     with pytest.raises(ApiError) as error:
         client.get("/v1/health")
     assert error.value.kind == "unreachable"
@@ -122,8 +123,23 @@ def test_resolve_posts_and_is_never_cached():
     assert kwargs["json"] == {"source": "dotoritv", "id": "item-1"}
 
 
-def test_the_clients_own_session_ignores_a_borrowed_proxy(monkeypatch) -> None:
+def test_the_clients_own_transport_ignores_a_borrowed_proxy(monkeypatch) -> None:
     """A stream borrows ``http_proxy`` while it plays; the service must still be reached direct."""
     monkeypatch.setenv("http_proxy", "http://203.0.113.7:8080")
+    handlers = []
+    build = urllib.request.build_opener
+
+    def spy(*given):
+        handlers.extend(given)
+        return build(*given)
+
+    monkeypatch.setattr(urllib.request, "build_opener", spy)
     client = Client("http://127.0.0.1:8787")
-    assert client.session.trust_env is False
+    session = client.session  # the client's own transport, built on first use
+    assert session is not None
+
+    # an empty ProxyHandler is what keeps the environment's proxy out of the add-on's own calls
+    assert any(
+        isinstance(handler, urllib.request.ProxyHandler) and handler.proxies == {}
+        for handler in handlers
+    )

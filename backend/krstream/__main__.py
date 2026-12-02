@@ -25,7 +25,7 @@ from krstream.api import create_app
 from krstream.config import ConfigError, Settings
 from krstream.discovery import HostResolver
 from krstream.httpclient import HONEST_HEADERS, HttpClient, make_fetcher, redact
-from krstream.mediaproxy import MediaProxy, _default_transport
+from krstream.mediaproxy import _default_transport
 from krstream.poller import Poller, PollResult
 from krstream.proxypool import ProxyPool
 from krstream.proxyrouter import ProxyRouter
@@ -113,17 +113,17 @@ def _probe_via(proxy_url: str, url: str, timeout: int) -> tuple[int, str]:
 
 def build_media_router(
     settings: Settings, storage: Storage, client: HttpClient
-) -> tuple[MediaProxy, ProxyDiscovery | None]:
-    """The media passthrough, with the route ladder when an operator asked for it.
+) -> tuple[ProxyRouter | None, ProxyDiscovery | None]:
+    """The route ladder the clients are handed, and the pool that feeds it.
 
-    The router exists only when a lane is named in ``KRSTREAM_MEDIA_PROXY_SOURCES`` and the mode is
-    ``auto``: a router with nothing to route is a pool nobody asked for. The static proxy, when set,
-    keeps working as it did — it is simply the first proxy in the ladder.
+    The router exists unless it is switched off: which lane needs a proxy is decided by probes, not
+    by configuration, so there is no per-source switch to name here. The static proxy, when set, is
+    simply the first proxy in the ladder.
     """
     pool: ProxyPool | None = None
     router: ProxyRouter | None = None
     discovery: ProxyDiscovery | None = None
-    if settings.media_router == "auto" and settings.media_proxy_sources:
+    if settings.media_router == "auto":
         pool = ProxyPool(
             limit=settings.proxy_pool_max,
             ban_failures=settings.proxy_ban_failures,
@@ -154,18 +154,8 @@ def build_media_router(
             probe=_probe_via,
             store=storage,
         )
-        LOGGER.info(
-            "media router: %s lane(s) routed, %s proxy(ies) remembered",
-            ", ".join(settings.media_proxy_sources),
-            loaded,
-        )
-    media_proxy = MediaProxy(
-        settings.media_proxy_url,
-        user_agent=settings.user_agent,
-        timeout_seconds=settings.request_timeout_seconds,
-        router=router,
-    )
-    return media_proxy, discovery
+        LOGGER.info("media router: %s proxy(ies) remembered", loaded)
+    return router, discovery
 
 
 def _report(results: list[PollResult]) -> int:
@@ -229,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
         runtime.adapters,
         runtime.poller,
     )
-    media_proxy, discovery = build_media_router(settings, storage, client)
+    router, discovery = build_media_router(settings, storage, client)
     try:
         if args.poll_once:
             return _report(poller.poll_all())
@@ -281,7 +271,7 @@ def main(argv: list[str] | None = None) -> int:
             adapters,
             client,
             poller,
-            media_proxy,
+            router,
             hosts=runtime.hosts,
         )
         try:

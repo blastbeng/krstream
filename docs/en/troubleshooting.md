@@ -23,11 +23,11 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | Playback starts and stops | The resolved URL expired before the player used it | Keep the resolve cache short; the add-on re-resolves on every play |
 | Playback stops at once on a DRM stream | `inputstream.adaptive` is disabled, or no Widevine CDM is installed on the box | Enable the inputstream add-on and let `inputstreamhelper` fetch the CDM; the backend hands over the manifest and the licence address and never proxies DRM |
 | Boxes instead of Korean text in Kodi | A font pack replaced the default font | Restore the Kodi default font, or install Noto with Hangul coverage |
-| `Install from zip` fails: missing dependency | `script.module.requests` is not installed | Install that module package first, then the add-on zip |
+| `Install from zip` fails: missing dependency | An older release declared `script.module.requests`; since 0.21.2 the add-on declares nothing | Install the zip of the current release: no external module is needed |
 | `deploy.sh` stops with `configuration error` | A required variable is missing, too short, or still the example | Compare the secrets file with `.env.example`; the message names the variable |
 | `deploy.sh` cannot reach the stack unit | No rights for `systemctl`, or the unit name is not the one in `KRSTREAM_STACK_NAME` | Run it with the rights the host uses for that unit, or pass `--compose` |
-| Playback fails at once, browsing works | The media host answers some regions and refuses ours, whatever the client sends | Set `KRSTREAM_MEDIA_PROXY_URL` + `KRSTREAM_MEDIA_PROXY_SOURCES` so media comes through the service |
-| The resolved address answers `401` when you paste it into a browser or a bare player | On a proxied lane the address from `/v1/resolve` is the service's own `/v1` address, behind the same shared token as the rest of the API | Play through the add-on — it sends the headers the resolve payload hands it, `Authorization` included — or test with `Authorization: Bearer <token>` yourself |
+| Playback fails at once, browsing works | The media host answers some regions and refuses ours, whatever the client sends | Leave `KRSTREAM_MEDIA_ROUTER=auto` so the pool supplies the route, or set the operator's own `KRSTREAM_MEDIA_PROXY_URL`; see [media routing](proxy-routing.md) |
+| The resolved address answers `401` when you paste it into a browser or a bare player | The `/v1/resolve` answer carries the headers the media host expects, and they only travel with the client that asked | Play through the add-on — it applies the headers the resolve payload hands it — rather than pasting the bare address |
 | The pool is empty in `/v1/health` | The discovery cycle has not run yet, or no list is reachable from this network | `python -m krstream --discover-once` on the host; the [proxy routing page](proxy-routing.md) lists the lists and the rules |
 | A proxy you expected is not being used | It is banned, retired, or in the blacklist — an automatic entry until its TTL lapses, an operator one while it is set | `/v1/stats` shows pool, bans and blacklist; a blacklisted address is a candidate again after the TTL (one day by default) |
 | Playback fails and the `502` detail says `certificate has expired` | The media edge serves a certificate this box will not accept, decided per exit node | `KRSTREAM_MEDIA_TLS_VERIFY=auto` (the default) retries those hosts without verification and remembers them for six hours; the [proxy routing page](proxy-routing.md) explains the three modes |
@@ -52,18 +52,18 @@ The last command polls synchronously and prints one JSON line per adapter with `
 
 Browsing and playback answer from different places. The listing host answers this network; the media
 host answers some regions and refuses others, and headers, user agent, cookies, TLS shape and the exact
-headers the source's own player sends change nothing (the matrix is in
-[`fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/media-geo-matrix.txt),
-and a refusal looks like
-[`edge-denied.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/edge-denied.txt)). DNS is not the mechanism: every
-resolver gives the same answers, so the decision is made at the media host, on the address of whoever asks.
+headers the source's own player sends change nothing (the origin matrix and a sample refusal are in the
+[dotoritv spike report](spike-dotoritv.md#answered-from-an-allowed-network-2026-11-30)). DNS is not the
+mechanism: every resolver gives the same answers, so the decision is made at the media host, on the
+address of whoever asks.
 
-So the fix is to make the request come from somewhere the media host answers. Put a proxy in the
-service's pool and name the lane (or let the router find and verify pool routes), then restart:
+So the fix is to make the request come from somewhere the media host answers. Nothing is named per
+lane: leave the router on its default (`KRSTREAM_MEDIA_ROUTER=auto`, which lets the pool supply the
+route) or set the operator's own proxy, then restart:
 
 ```sh
-KRSTREAM_MEDIA_PROXY_SOURCES=dotoritv
 KRSTREAM_MEDIA_ROUTER=auto
+# or: KRSTREAM_MEDIA_PROXY_URL=http://<proxy-host>:<proxy-port>
 ```
 
 `POST /v1/resolve` then answers with the source's own address plus the `proxy` the player should use
@@ -83,6 +83,16 @@ proxy. Check that the add-on is 0.21.0 or newer (earlier versions borrowed only 
 ffmpeg ignores), that the add-on's `use_proxy` setting is on, and that the hand-off line
 `proxy handed to the player: <host>:<port>` is in the log. Nothing is served from a cache here — if the
 route is not in an answered region, playback fails, loudly, exactly as it should.
+
+When the log instead says
+
+```
+[krstream 0.21.2] route did not play for dotoritv (a497782): proxy:sticky 203.0.113.7:8080
+```
+
+the route was handed over and died under the player: the add-on asked the service for the next way to
+play and handed that over, so there is nothing to do. A message appears only when every route has
+failed, and it names the ones that were tried.
 
 ## Korean titles render as empty boxes
 

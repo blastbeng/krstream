@@ -5,7 +5,7 @@ Language: [English](providers.md) · [한국어](../ko/providers.md) · [Italian
 krstream feeds from more than one source, and the list grows through the research loop, never from
 memory: each session checks candidates, records the evidence, and states a verdict — implement, or
 park with a reason. At most one candidate is promoted per session; a promotion means a real
-adapter: its own module, fixtures, tests and poll slot. Candidates are named by platform and role,
+adapter: its own module, its own tests and poll slot. Candidates are named by platform and role,
 not by brand; hostnames here are the configured placeholders, never the real ones.
 
 Users are responsible for the rights to the content they access.
@@ -27,12 +27,12 @@ Research slice, probed live from our exit today:
 | Candidate (platform and role) | Evidence | Verdict |
 | --- | --- | --- |
 | The mirror family's own canonical name (the twin lane of the second source) | The family's hyphenated name answers `301` to a live front serving 875 KB of markup — but that front is a blog, and the lane's own route answers `404` there | **Parked** — same family, different platform: the finder may record it as a lead, never as the lane's address; sharing a name is not sharing a platform |
-| The community catalogue lane's parseable front (the lane promoted at step 10) | Two fresh queries today, English and Korean, five phrasings, named official platforms only; no answer carried the lane | **Still disabled** — the return condition written last session has not been met; the adapter, captures and tests stay in the tree |
+| The community catalogue lane's parseable front (the lane promoted at step 10) | Two fresh queries today, English and Korean, five phrasings, named official platforms only; no answer carried the lane | **Still disabled** — the return condition written last session has not been met; the adapter and its tests stay in the tree |
 | Community list pages of Korean streaming sites (the indexer lane) | A five-site list page honours a plain client and names brands, but sends readers to a search engine for every address | **Parked** — a list that names no host cannot feed the finder, and the addresses it would name rotate anyway |
 | Official ad-supported Korean platform (the signup lane) | The home route answers `302` to a plain client from our exit | **Parked** — carried: nothing to parse before the gate, and still no browser-free resolver |
 | The YouPHPTube family's second public instance (the twin of the first source) | Search answers still name no second instance | **Parked** — carried; nothing new to probe |
 
-No candidate was promoted, so the session's one-adapter slice is unused and no fixtures were added.
+No candidate was promoted, so the session's one-adapter slice is unused and no page generator changed.
 
 ## 2026-12-01 — the session a lane was refused for answering nothing
 
@@ -40,14 +40,14 @@ This session's roadmap work is the rule that decides which front of a family a l
 from, and that rule is shared, so this page speaks for every lane: on the box run the community
 catalogue lane — the one promoted at roadmap step 10 — failed live, `no series cards on the
 korean-drama listing`, and failed loudly, which is what it is for. The parser was not at fault: its
-offline tests on the committed captures still pass, and the lane answered live the session that
+offline tests on the in-code pages still pass, and the lane answered live the session that
 promoted it. What had moved is the address. Today the family answers on two fronts at the same route:
 one serves the lane with its cards — twenty-five of them, the markup the adapter parses; the other
 answers every path with one and the same shell, and on the lane's own route it answers a `302` to its
 homepage. The rule had accepted any page that *mentioned* the lane's name — and a page carries that
 name in its own URL, which is how the shell was taken for the lane. The rule now asks for the lane's
-slug **and** the markup the adapter itself parses there, and the parser keeps a committed capture of
-each answer, so both shapes are tested offline and a shell can no longer pass for a list. A stronger
+slug **and** the markup the adapter itself parses there, and the tests reproduce each answer in code,
+so both shapes are tested offline and a shell can no longer pass for a list. A stronger
 rule alone would not have healed the lane, though: the address was already remembered, so a listing
 that answers *without* the lane now forgets it as well — a front serving HTTP 200 and no cards is a
 moved front, not an outage — and the row in the same SQLite file goes with it, so a restart cannot
@@ -57,7 +57,7 @@ Research slice, probed live from our exit today:
 
 | Candidate (platform and role) | Evidence | Verdict |
 | --- | --- | --- |
-| The community catalogue lane's parseable front (the lane promoted at step 10) | The lane route answers `200` and 127 KB, and 25 of its cards parse in the adapter's own code — today, live, from our exit | **Not addressable** — the front is live and parseable, but no search answer this service can read names it, so the finder cannot reach it; the lane is disabled in the stack configuration until one does, and its adapter, captures and tests stay in the tree |
+| The community catalogue lane's parseable front (the lane promoted at step 10) | The lane route answers `200` and 127 KB, and 25 of its cards parse in the adapter's own code — today, live, from our exit | **Not addressable** — the front is live and parseable, but no search answer this service can read names it, so the finder cannot reach it; the lane is disabled in the stack configuration until one does, and its adapter and tests stay in the tree |
 | The same platform's second front (the one answering shells) | The same route answers a redirect to that front's own homepage — a `301` today, a `302` when the lane was promoted — and what it serves carries the lane's name in a link and nothing the parser reads | **Parked** — a front that needs a browser to yield a list is a documented exception, and this backend stays `python:3.12-slim`; it stays a lead for the finder, never the answer |
 | Community metadata indexers of Korean content (the airing/catalogue lane) | The browse route answered `200` today — seven times the size of a gate page | **Parked** — carried, on the reason it has always had: it is metadata only, no resolver of its own, no poll slot; reachability improving does not change that |
 | Community catalogue with a public index page (the drama-index lane) | `403` today, the gate page, same as the last two sessions | **Parked** — carried; reachable-for-the-backend still fails |
@@ -65,9 +65,9 @@ Research slice, probed live from our exit today:
 | The platform family's own reference instance (the twin lane of the first source) | No DNS answer from our network | **Parked** — carried; there is still no second public instance to probe |
 
 No candidate was promoted, so no adapter was built and the one-adapter slice of the session is
-unused; what was built is the verification rule itself, on its captured answers: the two lane
-responses above are committed sanitized under the community lane's fixtures (hosts replaced with
-placeholders, cards and counts intact), together with the search answer that named both fronts.
+unused; what was built is the verification rule itself, on its recorded answers: the community lane's
+tests reproduce those two responses in code (hosts replaced with placeholders, cards and counts
+intact), together with the search answer that named both fronts.
 
 Proving the rule was the easy half; the second half is the honest one. With the shell refused, the
 finder went looking for the lane's real front and did not find it. The engines this service can ask
@@ -80,7 +80,7 @@ answered our adapter with its 25 cards throughout. A lane cannot stay live in a 
 address it, so the community catalogue lane is **disabled in the stack configuration**, and this
 page is where its return condition is written: it goes back on as soon as a search answer names a
 front that honours its Korean-drama route — exactly the check the rule now performs. Nothing was
-deleted to make that true: the adapter, its captures and its tests stay in the tree, and the poller
+deleted to make that true: the adapter and its tests stay in the tree, and the poller
 simply no longer asks for it.
 
 What did come out of the run is a service that says so instead of failing: `/v1/health` now reports a
@@ -94,17 +94,16 @@ open, and the self-update of this release — is reported at the top of the chan
 This session's roadmap work changes the shape of playback for every lane that needs an exit in an
 answering region: resolve now **names the proxy** — address, port, type — beside the source's own
 address, and the client applies Kodi's own proxy settings at play time and puts them back on the
-next run. The service stops carrying bytes it does not have to carry; its media mount stays as the
-explicit fallback, and the operator picks between the two with `KRSTREAM_MEDIA_PROXY_MODE`
-(`client`, the default, or `service`). The client reports the outcome through
+next run. The service carries no bytes at all: a stream is either handed over as the source's own
+address or handed over with the proxy the player must use. The client reports the outcome through
 `POST /v1/proxy_outcome`, so the pool keeps learning which proxy works for which host even when the
 bytes never pass through us.
 
-The evidence for it is committed: [`fixtures/media/2026-12-01/proxy-form-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/media/2026-12-01/proxy-form-matrix.txt).
-Headline, from 72 candidates of the shipped discovery lists, each asked twice: as a real forward
+The evidence for it is recorded here. Headline, from 72 candidates of the shipped discovery lists,
+each asked twice: as a real forward
 proxy **15 answered**, as a URL in the path **1** — and that one refused the proxy form; no
 candidate answered both. A playable URL that simply prefixes a public proxy is not a thing public
-proxies do, so the client has to be *told*. The same file records the live check of the discovery
+proxies do, so the client has to be *told*. The same run records the live check of the discovery
 lists from our exit — all shipped defaults answer, and the plain-text list with geography and the
 two family twins that no longer answer are written down so nobody adds them from memory; the
 geonode rows for the other answering regions (CA, BR, IN) join the defaults, because the answering
@@ -120,7 +119,7 @@ Research slice, probed live from our exit today:
 | The platform family's own reference instance (the twin lane of the first source) | The reference host no longer resolves from our network — no DNS answer at all | **Parked** — carried; there is no second public instance to probe, and a second live base URL on that module is more than a session's slice |
 
 No candidate was promoted, so no adapter was built and the one-adapter slice of the session is
-unused. Two things are honestly open, and both are in the fixture: `Settings.SetSettingValue` on the
+unused. Two things are honestly open, and both are in the recorded answers: `Settings.SetSettingValue` on the
 proxy settings, and streaming through a public proxy end-to-end, have not been run on a real box —
 this session had no SSH route from the development machine — so they are checked on the box before
 the hand-off is the only path.
@@ -200,9 +199,9 @@ for `dotoritv` and 2 for `nunoo` (both stamped today under the day-granular rule
 so no action. Resolve on the newest rows: dotoritv hands back the service's own media address,
 which answers `200` to a plain client when it is sent the token (the proxy covers that lane); `nunoo`
 hands back a click-time address whose byte pull `502`s — no route reaches the edge, blocked as
-reported; `dramacool` answers `501` with its recorded reason. The container carries no fixtures
-directory — only its named volume — so everything above was parsed live, which is acceptance test 8's
-whole point.
+reported; `dramacool` answers `501` with its recorded reason. The container carries no stored pages —
+only its named volume — so everything above was parsed live, which is acceptance test 8's whole
+point.
 
 Screenshots: the existing OUR-UI asset stays, verified clean this session. A fresh capture of our UI
 needs a hand at the box's front panel — JSON-RPC can take the screenshot but cannot walk the GUI to the
@@ -211,7 +210,7 @@ add-on — and a synthetic capture would be worse than none.
 ## 2026-12-01 — the session of the nunoo source
 
 Roadmap step 9: the nunoo source — the rotating front of a Korean community platform —
-got its spike and its adapter. The full chain, the three spike answers and the fixtures are in the
+got its spike and its adapter. The full chain and the three spike answers are in the
 [spike report](spike-nunoo.md); this entry records only the research slice around it.
 
 **Promoted and implemented (the one this session):** the nunoo source itself, as planned.
@@ -222,15 +221,15 @@ pool exits are refused in the regions its hints favour, a Korean exit on a hosti
 refused too (the denial names its country, KR), and three header stagings change nothing. The
 option chosen is written in the spike report's section (b): the lane stays enabled for browse,
 search and the novelty feed, `/v1/resolve` keeps minting the click-time address, and the media
-router step owns the fix. Committed sanitized fixtures:
-[`fixtures/nunoo/2026-12-01/`](https://github.com/blastbeng/krstream/tree/main/fixtures/nunoo/2026-12-01).
+router step owns the fix. The pages the parser handles are reproduced in code, in
+`backend/tests/pages.py`.
 
 Candidates checked this session:
 
 | Candidate (platform and role) | Evidence | Verdict |
 | --- | --- | --- |
 | The nunoo platform's own backend host, treated as a source in its own right (platform twin) | It is already hop 3 of the chain the adapter walks: it answers an anonymous plain HTTP client and prints the media address server-side. A "source" whose list you can only reach through a program page is the same database behind the rotating fronts | **Covered** — one platform, one adapter; the base URL of any front of the family is configuration, not a new module |
-| A sibling rotating front of nunoo's family (mirror-family candidate) | The family rotates its front domain; the adapter's base URL is runtime configuration by design, so any front of the family that is up serves the same routes and the same chain. Re-probed live on 2026-12-01: browse 200, program page 200, embed printing the address, media edge 403 from our exit (fixtures) | **Covered** — joining this family is changing the configured base URL, not adding an adapter; no separate poll slot earned |
+| A sibling rotating front of nunoo's family (mirror-family candidate) | The family rotates its front domain; the adapter's base URL is runtime configuration by design, so any front of the family that is up serves the same routes and the same chain. Re-probed live on 2026-12-01: browse 200, program page 200, embed printing the address, media edge 403 from our exit (reproduced in the tests) | **Covered** — joining this family is changing the configured base URL, not adding an adapter; no separate poll slot earned |
 | Another public instance of dotoritv's platform (instance-family candidate) | Same platform as the dotoritv source, so the same request shape: server-rendered category grids, a player page that prints the media address, and the same CDN policy at the media edge. Nothing was probed this session beyond what dotoritv's spike already recorded | **Parked** — promotion would mean a second live base URL on the `dotoritv` module (a registry slot and a poll budget decision per the per-adapter budget rule), which is more than this session's one-adapter slice; next session |
 | Official broadcaster/studio channels that publish episodes themselves | They publish into a large video platform whose player the backend cannot satisfy without a browser or a DRM stack: no browser-free resolver exists for the backend, and DRM stays client-side. The box already runs that platform's add-on for these channels | **Parked** — fails the "reachable and resolvable in code, browser-free" test for the backend; the lane stays served on the box by the platform's own add-on |
 | Community-maintained catalogues and indexers of Korean content | They answer anonymously and parse in code, but they are catalogues: they point at players they do not control, so there is no stream URL for the backend to resolve at click time; one such lane already exists in the registry as `dramacool`, which does earn its slot with a real resolver | **Parked** — no browser-free playback path of their own; metadata-only sources do not earn a poll slot |
@@ -242,8 +241,9 @@ rules.
 ## How to read this log
 
 - newest entry first; entries are dated by session;
-- every claim needs evidence committed with it — a fixture, a probe response, a route that answered;
-- **implement** means: spike report → adapter module → fixtures → parser tests → acceptance tests 3,
+- every claim needs evidence with it — a probe response, a route that answered, a page reproduced in
+  the tests;
+- **implement** means: spike report → adapter module → in-code pages → parser tests → acceptance tests 3,
   4 and 8 run;
 - **parked** states why the candidate cannot pass as it stands, or what it would take;
 - a base URL is always runtime configuration; the log names platforms and roles, the machine holds

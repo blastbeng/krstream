@@ -47,8 +47,8 @@ open instead of showing nothing.
 3. **Settings → Add-ons → Update automatically** — **Always** is what makes the update arrive by
    itself. Kodi compares the version in the catalogue with the one it has installed.
 
-The add-on needs `script.module.requests`. Kodi installs dependencies it can reach, so if the module is
-not in any repository you have enabled, install it first and then install krstream again.
+The add-on needs no module dependency: it runs on the Python standard library that Kodi ships, so
+nothing else has to be present in your repositories for the install to succeed.
 
 ## What updates without you
 

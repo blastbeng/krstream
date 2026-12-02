@@ -16,29 +16,17 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
 from krstream import __version__
 from krstream.adapters.base import AdapterError, AdapterUnsupported, SourceAdapter
 from krstream.config import Settings
 from krstream.discovery import HostResolver
 from krstream.httpclient import CircuitOpen, FetchError, HttpClient, redact
-from krstream.mediaproxy import (
-    MANIFEST_CONTENT_TYPE,
-    MAX_BUFFERED_BYTES,
-    MOUNT,
-    MediaProxy,
-    MediaProxyError,
-    is_manifest,
-    pick_response_headers,
-    proxy_path,
-    rewrite_manifest,
-    split_proxy_path,
-    stream_from,
-)
 from krstream.models import ContentItem, ResolvedStream
 from krstream.poller import Poller
+from krstream.proxyrouter import ProxyRouter, Route
 from krstream.storage import Storage
 
 DEFAULT_NEW_WINDOW_DAYS = 7
@@ -59,14 +47,18 @@ class ProxyOutcomeRequest(BaseModel):
     reason: str | None = None
 
 
+class PlaybackFailedRequest(BaseModel):
+    """The method a player reported dead, so the next way to play the same item can be named."""
+
+    source: str
+    id: str
+    method_tried: str = ""
+    tried: list[str] = Field(default_factory=list)
+    error: str | None = None
+
+
 def _iso(moment: datetime) -> str:
     return moment.astimezone(UTC).replace(microsecond=0).isoformat()
-
-
-def _router_of(media_proxy: MediaProxy):
-    """The route ladder, when this service was booted with one."""
-    router = getattr(media_proxy, "router", None)
-    return router if router is not None else None
 
 
 def _content_item(row: Mapping[str, object]) -> ContentItem:
@@ -133,17 +125,103 @@ def _sources_report(
     return {"sources": entries, "discovery": statistics}
 
 
-def _resolve_payload(stream: ResolvedStream) -> dict:
+def _method(stream: ResolvedStream, name: str | None = None) -> dict:
+    """One way to play an item, in the one shape every stream uses — DRM or not.
+
+    A method that reaches the player through a proxy carries the named route in ``proxy``; the name
+    is what the client reports back when that route does not play, so the service can tell which
+    address it has already offered.
+    """
+    proxy = dict(stream.proxy) if stream.proxy else None
+    if proxy is not None:
+        proxy["name"] = name or ""
+    if stream.drm:
+        kind = "drm"
+    elif proxy is not None:
+        kind = "proxy"
+    else:
+        kind = "direct"
     return {
+        "kind": kind,
         "url": stream.url,
         "headers": dict(stream.headers),
         "expires_at": _iso(stream.expires_at) if stream.expires_at else None,
         "is_direct": stream.is_direct,
+        "via": stream.via,
+        "proxy": proxy,
         "drm": dict(stream.drm) if stream.drm else None,
         "subtitles": [asdict(subtitle) for subtitle in stream.subtitles],
-        "proxy": dict(stream.proxy) if stream.proxy else None,
-        "via": stream.via,
     }
+
+
+def _resolve_payload(methods: list[dict]) -> dict:
+    """The resolve answer: the ordered ways to play this item, first one also at the top level.
+
+    ``methods`` is the contract: the client plays the first and takes the next one when it fails.
+    The flat keys repeat the first method so a client that only knows the older answer keeps
+    playing until it has been updated; they carry nothing the list does not.
+    """
+    first = methods[0]
+    return {**first, "subtitles": first["subtitles"], "methods": methods}
+
+
+def _route_label(route) -> str:
+    """A route as the client names it back to us: the label alone would not say which address."""
+    return f"proxy:{route.label} {route.address}" if route.address else "direct"
+
+
+def _address_in_label(label: str) -> str:
+    """The proxy address inside a route label, or nothing when the label names no proxy."""
+    _, _, rest = (label or "").partition(":")
+    _, _, address = rest.partition(" ")
+    return address.strip()
+
+
+def _label_of(method: Mapping[str, object]) -> str:
+    """A way to play as the client names it back: its route label, or the kind when direct."""
+    proxy = method.get("proxy")
+    name = proxy.get("name") if isinstance(proxy, Mapping) else None
+    if isinstance(name, str) and name:
+        return f"proxy:{name}"
+    return str(method.get("kind") or "")
+
+
+class MethodMemory:
+    """Which routes a player has already reported dead, per item, for a short window.
+
+    The pool's own strikes need several failures before a proxy steps aside, but a user only says
+    once that a route did not play: what came back from the player is skipped here, on the next
+    resolve as well, so pressing play again cannot be handed the same dead address.
+    """
+
+    def __init__(self, ttl_seconds: int = 900, *, limit: int = 2048) -> None:
+        self.ttl_seconds = max(0, ttl_seconds)
+        self.limit = limit
+        self._entries: dict[tuple[str, str], dict[str, float]] = {}
+        self._lock = threading.Lock()
+
+    def add(self, key: tuple[str, str], label: str) -> None:
+        if not label or self.ttl_seconds <= 0:
+            return
+        now = time.monotonic()
+        with self._lock:
+            for stored_key, labels in list(self._entries.items()):
+                fresh = {name: until for name, until in labels.items() if until > now}
+                if fresh:
+                    self._entries[stored_key] = fresh
+                else:
+                    self._entries.pop(stored_key, None)
+            if len(self._entries) >= self.limit and key not in self._entries:
+                oldest = min(self._entries, key=lambda item: max(self._entries[item].values()))
+                self._entries.pop(oldest, None)
+            labels = self._entries.setdefault(key, {})
+            labels[label] = now + self.ttl_seconds
+
+    def labels(self, key: tuple[str, str]) -> set[str]:
+        now = time.monotonic()
+        with self._lock:
+            labels = self._entries.get(key) or {}
+            return {name for name, until in labels.items() if until > now}
 
 
 class ResolveCache:
@@ -185,7 +263,7 @@ def create_app(
     adapters: Mapping[str, SourceAdapter],
     client: HttpClient,
     poller: Poller,
-    media_proxy: MediaProxy | None = None,
+    router: ProxyRouter | None = None,
     *,
     hosts: HostResolver | None = None,
 ) -> FastAPI:
@@ -198,42 +276,42 @@ def create_app(
     )
     started = time.monotonic()
     resolve_cache = ResolveCache(settings.resolve_cache_seconds)
-    media_proxy = media_proxy or MediaProxy(
-        settings.media_proxy_url,
-        user_agent=settings.user_agent,
-        timeout_seconds=settings.request_timeout_seconds,
-    )
 
-    def proxied(source: str, stream: ResolvedStream, base_url: str) -> ResolvedStream:
-        """A direct stream the player cannot reach itself is handed the route that can reach it.
+    failed_routes = MethodMemory(settings.resolve_cache_seconds or 900)
 
-        Only the lanes the operator named are touched, and only non-DRM direct streams: the player
-        is told a proxy route and asks the source for its own address through it, so the media never
-        passes through this service. When no route can be named — no router on this service, or no
-        candidate — the address of this service is the remaining answer, and the stream is fetched
-        here after all.
+    def routes_for(host: str, avoid: set[str] | None = None) -> list[Route]:
+        """The ladder worth offering for this host, in order, without the routes already dead."""
+        if router is None:
+            return [Route("direct")] if "direct" not in (avoid or set()) else []
+        skip = avoid or set()
+        return [route for route in router.plan(host) if _route_label(route) not in skip]
+
+    def ways_to_play(stream: ResolvedStream, key: tuple[str, str]) -> list[dict]:
+        """Every way this item can be played, in order: the source's own address, then a proxy.
+
+        A stream that the source already answered with somebody else's address has exactly one way
+        to play. Everything else — DRM or not, there is no difference here beyond the ``drm`` block
+        each method carries — starts direct and continues down the pool's ladder: the player is told
+        a proxy route and asks the source for its own address through it, so no byte of media passes
+        through this service. A route the player already reported dead for this item is not offered
+        again, and when the router already knows direct is refused for this host the ladder starts
+        below it.
         """
-        if not media_proxy.enabled or source not in settings.media_proxy_sources:
-            return stream
-        if stream.drm is not None or not stream.is_direct:
-            return stream
-        local = proxy_path(stream.url)
-        if not local:
-            return stream
+        single = [_method(stream)]
+        if not stream.is_direct:
+            return single
         host = urlsplit(stream.url).netloc
-        if settings.media_proxy_mode == "client":
-            router = _router_of(media_proxy)
-            route = router.named_route(host) if router is not None else None
-            hint = route.hint() if route is not None else None
-            if hint is not None and route is not None:
-                return replace(stream, proxy=hint, via=f"proxy:{route.label}")
-        media_proxy.remember(host, stream.headers)
-        return replace(
-            stream,
-            url=f"{base_url}{local}",
-            headers=dict(stream.headers, Authorization=f"Bearer {settings.api_token}"),
-            via="service",
-        )
+        methods = []
+        for route in routes_for(host, failed_routes.labels(key)):
+            if route.address is None:
+                methods.append(_method(stream))
+                continue
+            hint = route.hint()
+            if hint is None:
+                continue
+            handed = replace(stream, proxy=hint, via=f"proxy:{route.label}")
+            methods.append(_method(handed, route.describe()))
+        return methods or single
 
     def require_token(request: Request) -> None:
         header = request.headers.get("Authorization", "")
@@ -285,12 +363,10 @@ def create_app(
             "newest_first_seen": report["newest_first_seen"],
             "adapters": entries,
         }
-        router = _router_of(media_proxy)
         if router is not None:
             pool = router.stats()["pool"]
             payload["media_router"] = {
                 "enabled": router.enabled,
-                "mode": settings.media_proxy_mode,
                 "pool": pool["usable"],
                 "pool_size": pool["pool"],
                 "banned": pool["banned"],
@@ -407,11 +483,10 @@ def create_app(
         item = storage.find_item(payload.source, payload.id)
         if item is None:
             raise HTTPException(status_code=404, detail="unknown item")
-        base_url = str(http_request.base_url).rstrip("/")
         key = (payload.source, payload.id)
         cached = resolve_cache.get(key)
         if cached is not None:
-            return _resolve_payload(proxied(payload.source, cached, base_url))
+            return _resolve_payload(ways_to_play(cached, key))
         try:
             stream = adapter.resolve(_content_item(item))
         except AdapterUnsupported as error:
@@ -429,7 +504,64 @@ def create_app(
                 status_code=502, detail=f"{type(error).__name__}: {redact(str(error))}"
             ) from error
         resolve_cache.put(key, stream)
-        return _resolve_payload(proxied(payload.source, stream, base_url))
+        return _resolve_payload(ways_to_play(stream, key))
+
+    @app.post("/v1/playback/failed", dependencies=guard)
+    def playback_failed(payload: PlaybackFailedRequest) -> dict:
+        """The next way to play the SAME item, after the way the player was handed did not play.
+
+        The stream never passes through this service, so the player is the only witness that a
+        route is dead: the route it names is counted against the pool, remembered for this item,
+        and the next route that can carry it is handed back. When every route has been tried the
+        answer says so, with the list of what was tried, instead of naming a route that already
+        failed.
+        """
+        adapter = adapters.get(payload.source)
+        if adapter is None:
+            raise HTTPException(status_code=404, detail=f"unknown source {payload.source!r}")
+        item = storage.find_item(payload.source, payload.id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="unknown item")
+        key = (payload.source, payload.id)
+        stream = resolve_cache.get(key)
+        if stream is None:
+            try:
+                stream = adapter.resolve(_content_item(item))
+            except AdapterUnsupported as error:
+                raise HTTPException(status_code=501, detail=str(error)) from error
+            except CircuitOpen as error:
+                raise HTTPException(
+                    status_code=503,
+                    detail="source is backing off; retry shortly",
+                    headers={"Retry-After": "60"},
+                ) from error
+            except (FetchError, AdapterError) as error:
+                raise HTTPException(status_code=502, detail=redact(str(error))) from error
+            except Exception as error:  # noqa: BLE001 - a broken page must be a clean 502
+                raise HTTPException(
+                    status_code=502, detail=f"{type(error).__name__}: {redact(str(error))}"
+                ) from error
+            resolve_cache.put(key, stream)
+        tried = [
+            label.strip() for label in payload.tried if isinstance(label, str) and label.strip()
+        ]
+        if payload.method_tried and payload.method_tried.strip() not in tried:
+            tried.append(payload.method_tried.strip())
+        for label in tried:
+            failed_routes.add(key, label)
+        host = urlsplit(stream.url).netloc
+        if router is not None:
+            for label in tried:
+                address = _address_in_label(label)
+                if address:
+                    router.note_outcome(host, address, ok=False)
+        methods = ways_to_play(stream, key)
+        methods = [method for method in methods if _label_of(method) not in tried]
+        if not methods:
+            # A stream the source already answered with somebody else's address has no second
+            # route to swap in, and saying otherwise would only loop the player.
+            return {"exhausted": True, "tried": tried, "methods": [], "reason": "no route left"}
+        return {"exhausted": False, "tried": tried, **_resolve_payload(methods)}
 
     @app.post("/v1/proxy_outcome", dependencies=guard)
     def proxy_outcome(payload: ProxyOutcomeRequest) -> dict:
@@ -443,7 +575,6 @@ def create_app(
         address = payload.proxy.strip().removeprefix("http://").removeprefix("https://").rstrip("/")
         if not host or not address:
             raise HTTPException(status_code=422, detail="host and proxy are required")
-        router = _router_of(media_proxy)
         if router is None:
             return JSONResponse(
                 {"recorded": False, "reason": "this service has no media router"}, status_code=202
@@ -452,79 +583,12 @@ def create_app(
         reason = None if recorded else "unknown proxy: this service never named that address"
         return {"recorded": recorded, "host": host, "proxy": address, "reason": reason}
 
-    # -- the media passthrough ---------------------------------------------
-
-    @app.api_route(
-        f"{MOUNT}/{{full_path:path}}",
-        methods=["GET", "HEAD"],
-        dependencies=guard,
-    )
-    def media(full_path: str, http_request: Request) -> Response:
-        """Stream one media address of a lane the operator put behind the proxy.
-
-        A playlist is rewritten so the player's next request comes back here too; everything else,
-        including a byte range in the middle of a video, is passed through as it arrives. A refusal
-        from the source is reported as a refusal, never smoothed over.
-        """
-        target = split_proxy_path(f"{MOUNT}/{full_path}")
-        if target is None:
-            raise HTTPException(status_code=404, detail="not an address this service minted")
-        if http_request.url.query:
-            target = replace(target, query=http_request.url.query)
-        if not media_proxy.knows(target.host):
-            raise HTTPException(status_code=404, detail="this service never handed out that host")
-        try:
-            response = media_proxy.open(
-                target.url, media_proxy.request_headers(target.host, dict(http_request.headers))
-            )
-        except MediaProxyError as error:
-            raise HTTPException(status_code=502, detail=redact(str(error))) from error
-        except Exception as error:  # noqa: BLE001 - a dead proxy must be a clean 502
-            raise HTTPException(
-                status_code=502, detail=f"{type(error).__name__}: {redact(str(error))}"
-            ) from error
-
-        out = pick_response_headers(response.headers)
-        status = response.status
-        if status >= 400:
-            body = response.read(MAX_BUFFERED_BYTES)
-            response.close()
-            content = body or f"the media host answered HTTP {status}".encode()
-            out.pop("content-length", None)
-            return Response(content=content, status_code=status, headers=out)
-
-        content_type = out.get("content-type")
-        if http_request.method == "HEAD":
-            response.close()
-            return Response(status_code=status, headers=out, media_type=content_type)
-
-        if "range" not in {key.lower() for key in http_request.headers} and is_manifest(
-            target.url, content_type
-        ):
-            text = response.read(MAX_BUFFERED_BYTES).decode("utf-8", errors="replace")
-            response.close()
-            rewritten = rewrite_manifest(text, target.url)
-            out.pop("content-length", None)
-            return Response(
-                content=rewritten.encode("utf-8"),
-                status_code=status,
-                headers=out,
-                media_type=MANIFEST_CONTENT_TYPE,
-            )
-        return StreamingResponse(
-            stream_from(response),
-            status_code=status,
-            headers=out,
-            media_type=content_type,
-        )
-
     # -- stats --------------------------------------------------------------
 
     @app.get("/v1/stats", dependencies=guard)
     def stats() -> dict:
         report = storage.stats()
         report["db_bytes"] = storage.size_bytes()
-        router = _router_of(media_proxy)
         if router is not None:
             hosts = tuple(sorted(router.pool.known_hosts()))[:20]
             report["media_router"] = router.stats(hosts=hosts)

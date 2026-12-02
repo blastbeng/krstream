@@ -23,11 +23,11 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | La riproduzione parte e si ferma | L'URL risolto è scaduto prima che il player lo usasse | Tieni breve la cache di resolve; l'add-on risolve a ogni riproduzione |
 | La riproduzione si ferma subito su un flusso DRM | `inputstream.adaptive` è disabilitato, o sul box non c'è nessun CDM Widevine | Abilita l'add-on inputstream e lascia che `inputstreamhelper` scarichi il CDM; il backend passa il manifest e l'indirizzo della licenza e non proxya mai il DRM |
 | Quadratini invece del coreano in Kodi | Un font pack ha sostituito il font predefinito | Ripristina il font predefinito di Kodi, o installa Noto con copertura Hangul |
-| `Installa da zip` fallisce: dipendenza mancante | `script.module.requests` non installato | Installa prima quel modulo, poi lo zip dell'add-on |
+| `Installa da zip` fallisce: dipendenza mancante | Una versione vecchia dell'add-on dichiarava `script.module.requests`; dalla 0.21.2 non dichiara più nulla | Reinstalla lo zip della release corrente: non serve alcun modulo esterno |
 | `deploy.sh` si ferma con `configuration error` | Una variabile obbligatoria manca, è troppo corta o è ancora l'esempio | Confronta il file dei segreti con `.env.example`; il messaggio nomina la variabile |
 | `deploy.sh` non raggiunge l'unità dello stack | Mancano i diritti per `systemctl`, o il nome non è quello in `KRSTREAM_STACK_NAME` | Eseguilo con i diritti che l'host usa per quell'unità, o passa `--compose` |
-| La riproduzione fallisce subito, la navigazione funziona | L'host dei media risponde ad alcune regioni e rifiuta la nostra, qualunque cosa il client invii | Imposta `KRSTREAM_MEDIA_PROXY_URL` + `KRSTREAM_MEDIA_PROXY_SOURCES` così i media passano dal servizio |
-| L'indirizzo risolto risponde `401` se lo incolli in un browser o in un player nudo | Su una corsia proxy, l'indirizzo di `/v1/resolve` è l'indirizzo `/v1` del servizio stesso, dietro lo stesso token condiviso dell'API | Riproduci attraverso l'add-on — manda gli header che il payload di resolve gli consegna, `Authorization` incluso — oppure prova tu con `Authorization: Bearer <token>` |
+| La riproduzione fallisce subito, la navigazione funziona | L'host dei media risponde ad alcune regioni e rifiuta la nostra, qualunque cosa il client invii | Lascia `KRSTREAM_MEDIA_ROUTER=auto` così il pool fornisce la rotta, oppure imposta il proxy dell'operatore `KRSTREAM_MEDIA_PROXY_URL`; vedi [Routing dei media](proxy-routing.md) |
+| L'indirizzo risolto risponde `401` se lo incolli in un browser o in un player nudo | La risposta di `/v1/resolve` porta gli header che l'host dei media si aspetta, e viaggiano solo con il client che li ha chiesti | Riproduci attraverso l'add-on — applica gli header che il payload di resolve gli consegna — invece di incollare l'indirizzo nudo |
 | Il pool in `/v1/health` è vuoto per un po' | Il ciclo di scoperta non è ancora partito, o nessun elenco è raggiungibile da questa rete | `python -m krstream --discover-once` sull'host; gli elenchi e le regole sono nella pagina [Routing dei media e pool di proxy](proxy-routing.md) |
 | Un proxy che sai funzionare non viene usato | È bannato, ritirato o in blacklist — una voce automatica fino alla scadenza del TTL, una dell'operatore finché è impostata | `/v1/stats` mostra pool, ban e blacklist; un indirizzo in blacklist torna candidato dopo il TTL (un giorno per default) |
 | La riproduzione fallisce e il dettaglio del `502` dice `certificate has expired` | L'edge media presenta un certificato che questa macchina non accetta, deciso per singolo nodo d'uscita | `KRSTREAM_MEDIA_TLS_VERIFY=auto` (il default) ritenta quegli host senza verifica e li ricorda per sei ore; le tre modalità sono nella pagina [Routing dei media e pool di proxy](proxy-routing.md) |
@@ -53,18 +53,18 @@ Eseguito due volte dentro la finestra di cache riporta `new: 0` e non inserisce 
 Navigazione e riproduzione ricevono risposta da posti diversi. L'host dell'elenco risponde a questa
 rete; l'host dei media risponde ad alcune regioni e ne rifiuta altre, e header, user agent, cookie, forma
 TLS e persino gli header esatti che il player della sorgente stessa invia non cambiano nulla (la matrice
-è in [`fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/media-geo-matrix.txt),
-e un rifiuto ha l'aspetto di [`edge-denied.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/edge-denied.txt)). Il
+delle uscite e un rifiuto di esempio sono nel
+[report dello spike dotoritv](spike-dotoritv.md#risposto-da-una-rete-consentita-2026-11-30)). Il
 meccanismo non è il DNS: ogni resolver dà le stesse risposte, quindi la decisione la prende l'host dei
 media, guardando l'indirizzo di chi chiede.
 
-La soluzione è dunque far arrivare la richiesta da un posto cui l'host dei media risponde. Metti un proxy
-nel pool del servizio e nomina la corsia (o lascia che il router trovi e verifichi le rotte del pool),
-poi riavvia:
+La soluzione è dunque far arrivare la richiesta da un posto cui l'host dei media risponde. Nulla è
+nominato per corsia: lascia il router sul suo default (`KRSTREAM_MEDIA_ROUTER=auto`, che lascia al pool
+il compito di fornire la rotta) oppure imposta il proxy dell'operatore, poi riavvia:
 
 ```sh
-KRSTREAM_MEDIA_PROXY_SOURCES=dotoritv
 KRSTREAM_MEDIA_ROUTER=auto
+# oppure: KRSTREAM_MEDIA_PROXY_URL=http://<proxy-host>:<porta-proxy>
 ```
 
 `POST /v1/resolve` risponde allora con l'indirizzo della sorgente più il `proxy` che il player deve usare
@@ -84,6 +84,16 @@ un proxy. Controlla che l'add-on sia 0.21.0 o più recente (le versioni preceden
 solo le impostazioni di Kodi, che ffmpeg ignora), che l'impostazione `use_proxy` dell'add-on sia attiva e
 che nel log ci sia la riga `proxy handed to the player: <host>:<port>`. Qui niente viene servito da una
 cache: se la rotta non è in una regione cui viene risposto, la riproduzione fallisce, e lo dice forte.
+
+Quando invece il log dice
+
+```
+[krstream 0.21.2] route did not play for dotoritv (a497782): proxy:sticky 203.0.113.7:8080
+```
+
+la via era stata passata ed è morta sotto al player: l'add-on ha chiesto al servizio la via successiva
+e l'ha passata, quindi non c'è nulla da fare. Un messaggio compare solo quando ogni via ha fallito, e
+nomina quelle provate.
 
 ## I titoli coreani appaiono come rettangoli vuoti
 

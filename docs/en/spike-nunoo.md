@@ -14,9 +14,9 @@ rights to the content they access.
 Probes were run with a plain HTTP client (`curl`) and an honest `User-Agent`, from the development
 machine and the Docker host — both boxes share the same egress, so a reachability conclusion is
 stated once, not per box. No browser was involved anywhere, and none is needed anywhere: every hop
-of the chain is server-rendered. The responses are committed as sanitized fixtures under
-[`fixtures/nunoo/2026-12-01/`](https://github.com/blastbeng/krstream/tree/main/fixtures/nunoo/2026-12-01);
-see the README in that directory for what was captured and how it was cleaned. The real base URL is
+of the chain is server-rendered. No response is committed as a file: the shapes the adapter has to
+recognise are reproduced in code by the test suite (`backend/tests/pages.py`), and the sanitized
+findings live in this report. The real base URL is
 runtime configuration — the front domain belongs to a family that rotates it, which is exactly why
 the repository carries only placeholders.
 
@@ -31,8 +31,8 @@ the repository carries only placeholders.
 
 Step 3 is the resolver. It is a plain server render, not an XHR: the address arrives in the HTML of
 the embed page, so the whole chain is two `GET`s on pages plus one on the media, no browser, no
-session, nothing kept alive. The chain was re-run live on 2026-12-01 and answered the same as the
-committed fixtures — browse grid 200, program page 200, embed page printing the media address, and
+session, nothing kept alive. The chain was re-run live on 2026-12-01 and answered the same way —
+browse grid 200, program page 200, embed page printing the media address, and
 the media edge answering 403 from our exit. The embed hop answers in full when no cookie jar is
 used; its session cookies (`XSRF-TOKEN`, `laravel_session`) are set on the response and needed by
 nothing.
@@ -42,14 +42,14 @@ Two routes needed mentioning and both work browser-free, which the dotoritv sour
 - **listing**: the default order is the source's own front, which stamps its recent cards itself;
   `?genre=<korean word>` narrows it and `?page=<n>` paginates it, all server-rendered;
 - **search**: `GET <front>/family/search.php?stx=<query>` (the route the platform's family uses;
-  the committed capture shows the shape) answers a Korean query natively — results with titles, the
+  the recorded pages show the shape) answers a Korean query natively — results with titles, the
   source's own genre labels and synopses — in server-rendered HTML, no JavaScript.
 
 ## (a) Is a login required, and is it free?
 
 No login, anywhere in the chain, and it is free because there is nothing to sign up for: listing,
-program page, embed page and media address all answered an anonymous plain HTTP client. The capture
-was made without a cookie jar and every hop answered in full.
+program page, embed page and media address all answered an anonymous plain HTTP client. The run
+used no cookie jar and every hop answered in full.
 
 ## (b) Is a source directly playable from a plain HTTP client / ffmpeg?
 
@@ -76,9 +76,9 @@ Verdict, per the playback rule: the lane is reported **blocked** on playback, an
 chosen. `nunoo` stays enabled for browse, search and the novelty feed — it answers the same-day
 question anonymously and does so daily — while `/v1/resolve` keeps minting the click-time address
 it found, so the day a route the edge accepts exists (an operator-supplied residential exit in the
-platform's region, or a change on the edge) the lane plays without touching the adapter. The lane's
-`KRSTREAM_MEDIA_PROXY_SOURCES` entry stays too, so a route that answers is used the moment one
-exists; nothing is proxied silently. What this lane proves today is listing and resolution, not
+platform's region, or a change on the edge) the lane plays without touching the adapter. The lane
+stays enabled for that reason, so a route that answers is used the moment one exists; nothing is
+proxied silently. What this lane proves today is listing and resolution, not
 playback: the research log says so, and the media router step owns the fix.
 
 ## (c) Session-bound tokens / expiry
@@ -91,8 +91,8 @@ per-request id on the CDN's 403 is CDN bookkeeping, not a token.
 
 ## What the adapter therefore needs
 
-- the front base URL from the environment — the one place the rotating domain is allowed to live;
-  the backend host is not configured at all, because the adapter learns it from the program page,
+- the current front address from the discovery step, at runtime — no per-source setting exists; the
+  backend host is not configured at all either, because the adapter learns it from the program page,
   from the iframe the source itself serves;
 - no headers beyond the honest user agent, no cookies, no session; conditional GET through the
   shared client, so repeat polls answer `304`;
@@ -111,13 +111,14 @@ per-request id on the CDN's 403 is CDN bookkeeping, not a token.
    session problem — the backend holds no session for this lane — and it is reported as blocked, per
    the playback rule, with the option chosen in (b).
 2. **No new account, ever, for this lane**: anonymous works end to end.
-3. **Nothing is baked:** the media address is read from the embed page at click time; the fixtures
-   exist so the parsers can be tested offline, and the service never reads them.
+3. **Nothing is baked:** the media address is read from the embed page at click time; the tests
+   reproduce the pages in code so the parsers can be tested offline, and the service never reads a
+   stored page.
 
 ## Session state
 
-Fixtures and this report are committed with the adapter they justify
+Adapter and this report are committed together
 (`backend/krstream/adapters/nunoo.py`, tests in `backend/tests/test_nunoo_adapter.py`):
-parsers exercised on the committed fixtures only, the live chain re-run on 2026-12-01 — browse,
+parsers exercised on the in-code pages only, the live chain re-run on 2026-12-01 — browse,
 program page, embed page and a click-time media address for the day's episode — and playback
 measured against every route this network can reach, with the outcome and the option chosen in (b).

@@ -14,9 +14,9 @@ Probes were run from the Docker host with a plain HTTP client (`curl`) and `ffpr
 the browser comparison — with headless Chrome on the development machine. Both boxes share the
 same egress, so a reachability conclusion is stated once, not per box.
 
-The responses are committed as sanitized fixtures under
-[`fixtures/dotoritv/2026-11-29/`](https://github.com/blastbeng/krstream/tree/main/fixtures/dotoritv/2026-11-29); see the README in that
-directory for what was captured and how it was cleaned.
+No response is committed as a file. The shapes the adapter has to recognise are reproduced in code
+by the test suite (`backend/tests/pages.py`), so CI parses pages without a network and without a
+stored capture; the sanitized findings themselves live in this report.
 
 ## What the request chain looks like
 
@@ -158,8 +158,8 @@ Consequences, all three stated once here and mirrored in the user documentation:
   ago, `어제` = yesterday, `방금` = just now), not
   on `first_seen_at`: a first poll sees a whole grid at once, and a six-year-old clip sitting on a
   category's top row is not news;
-- no new fixture was needed: the committed grid, video page and player page already carry the shapes
-  the tests parse, and CI stays offline.
+- no new capture was needed: the grid, video page and player page are already reproduced in code by
+  the tests, and CI stays offline.
 
 ## Decision points before step 3
 
@@ -169,17 +169,17 @@ Consequences, all three stated once here and mirrored in the user documentation:
    block is network-based by testing from an allowed network, (ii) test the member path with an
    account the operator owns, (iii) treat the dotoritv source as a *listing-only* lane and resolve
    playback elsewhere.
-2. **Parser can be written from the committed fixtures** — the grid, the video page and the player
-   page are enough to build and test the adapter for step 3 without touching the network.
+2. **Parser can be written from the recorded shapes** — the grid, the video page and the player page,
+   reproduced in code by the tests, are enough to build and test the adapter for step 3 without
+   touching the network.
 3. **No self-service account**: registration sits behind an interactive challenge, so the project
    must never depend on creating accounts automatically.
 
 ## Answered, from an allowed network (2026-11-30)
 
 The three questions were closed by the method the report itself asked for: the same media address,
-requested from many networks at once. The table below is reproduced from
-`fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`, which is a record of observations, not a source
-of truth — the service polls live.
+requested from many networks at once. The table below is a record of observations, not a source of
+truth — the service polls live.
 
 | Where the request came from | Answer |
 | --- | --- |
@@ -203,10 +203,12 @@ answered regions, not the content's own.
 
 The decision point is therefore closed in favour of option (i): the media host applies a network
 policy, the listing lane is unaffected, and the media lane can be routed through an `http(s)` proxy
-the operator places in an answered region — implemented as
-[the media proxy](configuration.md#media-proxy), with the address served by the service itself.
+placed in an answered region — implemented as
+[media routing](configuration.md#media-routing), where resolve answers with an ordered list of ways
+and a proxied route is one of them; the service names the route and never carries the bytes.
 
 ## Session state
 
-Fixtures and this report are committed; the release for this step is published from that commit.
+This report and the tests that reproduce those shapes in code are committed; the release for this
+step is published from that commit.
 No feature code was written — this is the stop-and-report point required before step 3.

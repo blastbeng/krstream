@@ -15,9 +15,8 @@ HTTP로 백엔드에서 가져옵니다.
 - 같은 네트워크에서 백엔드가 응답해야 합니다: `http://<host>:<port>/v1/health`가 JSON을 반환해야
   합니다.
 - Kodi 21 "Omega". Android는 Play 스토어 버전, LibreELEC는 21.x 이미지.
-- 애드온은 `requests`를 사용합니다. 설치 중 `script.module.requests` 의존성 오류가 나면 해당 모듈
-  패키지를 애드온 저장소에서 먼저 설치한 뒤 krstream을 다시 설치하세요. zip에는 컴파일된 코드가
-  들어가지 않습니다.
+- 설치할 의존성이 없습니다. 애드온은 Kodi가 함께 제공하는 Python과 표준 라이브러리만으로
+  동작합니다. zip에는 컴파일된 코드도, 외부 모듈 선언도 들어가지 않습니다.
 
 ## zip으로 설치
 

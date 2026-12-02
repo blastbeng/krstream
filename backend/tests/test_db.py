@@ -81,7 +81,7 @@ def test_first_seen_at_is_written_once(conn, parsed_items) -> None:
 def test_new_feed_only_reports_what_arrived_after_the_cursor(conn, parsed_items) -> None:
     """The cursor is checked against the source's publish time, not against the poll time."""
     upsert_items(conn, parsed_items, now=NOW)
-    # the fixture's newest card is stamped "4 시간 전", so a one-minute-old cursor is news to none
+    # the newest card is stamped "4 시간 전", so a one-minute-old cursor is news to none
     assert list_new(conn, NOW - timedelta(minutes=1)) == []
     hours = list_new(conn, NOW - timedelta(hours=5))
     assert [row["published_hint"] for row in hours] == ["4 시간 전"]

@@ -27,5 +27,5 @@ In breve: usalo, modificalo, ridistribuiscilo, conserva l'avviso di copyright. N
 
 Le dipendenze di backend e add-on sono pacchetti open source ordinari, fissati da lock file o intervallo di
 versione, ciascuno con la propria licenza. L'add-on dipende di proposito solo dalla libreria standard di
-Python più `requests`, così la superficie di licenza resta piccola e si installa senza compilatore su un box
-TV.
+Python, così la superficie di licenza resta piccola e si installa senza compilatore e senza scaricare
+nessun modulo su un box TV.

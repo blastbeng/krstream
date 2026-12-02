@@ -31,10 +31,10 @@ from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 from xml.etree import ElementTree
 
-import requests
 import xbmc
 
 from krstream import __version__
+from krstream.transport import Session, TransportError
 
 ADDON_ID = "plugin.video.krstream"
 # Our own published repository, rebuilt from every release by the docs workflow. Public by design.
@@ -194,10 +194,11 @@ def install(files: dict[str, bytes], target: str) -> int:
 
 def _fetch(url: str) -> bytes:
     # The catalogue is public and is fetched directly: a borrowed proxy in the environment (see
-    # ``kodiproxy``) belongs to a stream, never to this check.
-    session = requests.Session()
-    session.trust_env = False
-    response = session.get(url, timeout=TIMEOUT, headers={"User-Agent": USER_AGENT})
+    # ``kodiproxy``) belongs to a stream, never to this check, and the transport ignores it.
+    try:
+        response = Session().get(url, timeout=TIMEOUT, headers={"User-Agent": USER_AGENT})
+    except TransportError as error:
+        raise SelfUpdateError(f"{url} could not be read: {error}") from error
     if response.status_code != 200:
         raise SelfUpdateError(f"{url} answered {response.status_code}")
     return response.content

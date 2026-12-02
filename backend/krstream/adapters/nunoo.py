@@ -8,9 +8,9 @@ browser is needed anywhere in the chain and nothing needs to be kept alive: the 
 carries no signature, no query string and no expiry, and the same request answered the same
 address every time it was asked.
 
-Both hosts are runtime configuration. The front rotates its domain often and the backend host
-sits behind that front, so this module takes the front base URL from the environment and learns
-the backend host from the pages themselves — never from a constant.
+Both hosts are runtime data. The front rotates its domain often and the backend host sits behind
+that front, so the discovery step finds the front address and this module learns the backend host
+from the pages themselves — never from a constant, never from a per-source setting.
 
 What the request budget looks like per poll: one request per browse lane, plus up to
 ``STAMP_BUDGET`` lookups on the lane the source itself marks as new, because only the program
@@ -19,9 +19,9 @@ the source itself puts on its newest episode entry, and only that date; a row th
 reach stays undated. The repeats answer ``304`` through the shared client's conditional GET.
 
 Playback is direct. The media edge refuses this network the same way the primary source's does —
-it answers some regions and not ours — so the operator names this lane in
-``KRSTREAM_MEDIA_PROXY_SOURCES`` and the media proxy carries it; the adapter itself asks for no
-headers, no cookie and no session.
+it answers some regions and not ours — so resolve hands the player an ordered list of ways and the
+proxy pool supplies a route this edge accepts; the adapter itself asks for no headers, no cookie and
+no session.
 """
 
 from __future__ import annotations
@@ -249,7 +249,7 @@ class NunooAdapter(SourceAdapter):
             raise AdapterError(f"{SOURCE}: item {item.source_id} has no page path")
         return item.page_path
 
-    # -- pure parsing (the committed captures are test inputs, never a fallback) -----
+    # -- pure parsing (the body in memory is the only input, never a stored page) ---
 
     def parse_listing(
         self,

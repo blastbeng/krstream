@@ -10,9 +10,8 @@ import time
 from typing import Any
 from urllib.parse import urlsplit
 
-import requests
-
 from krstream import __version__
+from krstream.transport import Session, TransportError
 
 USER_AGENT = f"krstream-addon/{__version__} (+https://github.com/blastbeng/krstream)"
 DEFAULT_TIMEOUT = 15
@@ -48,7 +47,7 @@ def normalize_base_url(value: str) -> str:
     return text.rstrip("/")
 
 
-def _excerpt(response: requests.Response) -> str:
+def _excerpt(response) -> str:
     try:
         return response.text[:200]
     except Exception:  # noqa: BLE001 - a broken body must not mask the status code
@@ -65,7 +64,7 @@ class Client:
         *,
         timeout: int = DEFAULT_TIMEOUT,
         cache_ttl: int = 300,
-        session: requests.Session | None = None,
+        session: Any | None = None,
         clock=time.monotonic,
     ) -> None:
         self.base_url = normalize_base_url(base_url)
@@ -77,13 +76,11 @@ class Client:
         self._cache: dict[tuple[str, tuple[tuple[str, str], ...]], tuple[float, Any]] = {}
 
     @property
-    def session(self) -> requests.Session:
+    def session(self) -> Any:
         if self._session is None:
-            session = requests.Session()
             # A stream borrows ``http_proxy`` for ffmpeg while it plays (see ``kodiproxy``), and this
             # client must keep talking to the service directly: it never goes through the pool.
-            session.trust_env = False
-            self._session = session
+            self._session = Session()
         return self._session
 
     def headers(self) -> dict[str, str]:
@@ -112,7 +109,7 @@ class Client:
                 headers=self.headers(),
                 timeout=self.timeout,
             )
-        except requests.RequestException as error:
+        except TransportError as error:
             raise ApiError("unreachable", detail=str(error)) from error
         status = response.status_code
         if status in (401, 403):
@@ -194,6 +191,29 @@ class Client:
             "/v1/resolve",
             payload={"source": source, "id": item_id},
         )
+
+    def playback_failed(
+        self,
+        source: str,
+        item_id: str,
+        *,
+        method_tried: str = "",
+        tried: list[str] | None = None,
+        error: str | None = None,
+    ) -> dict:
+        """Ask for the next way to play the same item, naming the route that did not play.
+
+        The service answers with another resolve payload (``exhausted`` being false) or says that
+        every route it had has been used. Nothing here decides what to try next: only it knows.
+        """
+        payload: dict[str, Any] = {"source": source, "id": item_id}
+        if method_tried:
+            payload["method_tried"] = method_tried
+        if tried:
+            payload["tried"] = list(tried)
+        if error:
+            payload["error"] = error
+        return self._request("POST", "/v1/playback/failed", payload=payload)
 
     def proxy_outcome(
         self,

@@ -27,5 +27,5 @@ In short: use it, change it, redistribute it, keep the copyright notice. No warr
 
 Backend and add-on dependencies are ordinary open-source packages pinned by lock file or version
 range, each under its own licence. The add-on deliberately depends on the Python standard library
-plus `requests` only, so its licence surface stays small and it installs on a TV box without a
-compiler.
+only, so its licence surface stays small and it installs on a TV box without a compiler and without
+a single module to download.

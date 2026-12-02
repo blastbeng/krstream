@@ -32,10 +32,8 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_BREAKER_FAILURES` | `3` | Consecutive failures after which the per-host breaker opens. |
 | `KRSTREAM_BREAKER_RESET_SECONDS` | `60` | First cool-down of the breaker; it doubles on each reopening, capped at 15 minutes. |
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+repository URL)` | Honest User-Agent sent to every source. Do not disguise the client. |
-| `KRSTREAM_MEDIA_PROXY_URL` | *(empty)* | Proxy for media traffic, for the lanes named below. An `http(s)` proxy address, set by the operator, never committed. Empty means every request goes direct. |
-| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(empty)* | Which enabled lanes may be given a proxy route. Direct streams only: DRM stays client-side. `all` covers every enabled lane. |
-| `KRSTREAM_MEDIA_PROXY_MODE` | `client` | How a named route reaches the player: `client` answers with the source's own address plus the proxy the player must use (the stream never passes through the service), `service` hands back an address of this service instead. |
-| `KRSTREAM_MEDIA_ROUTER` | `auto` | With a lane named above, `auto` adds the route ladder and the discovered proxy pool; `off` keeps every request direct (the static proxy above is still used when set). See [Media routing and the proxy pool](proxy-routing.md). |
+| `KRSTREAM_MEDIA_PROXY_URL` | *(empty)* | The operator's own proxy: the first proxy in the ladder every stream is handed. An `http(s)` proxy address, set by the operator, never committed. Empty means the ladder starts with the discovered pool (or, with the router off, with the source's own address only). |
+| `KRSTREAM_MEDIA_ROUTER` | `auto` | `auto` builds the route ladder and the discovered proxy pool for every enabled lane; `off` hands out the source's own address only (the static proxy above is still used when set). Nothing is named per lane: which stream needs a route is decided by the probe and by what the player reports. See [Media routing and the proxy pool](proxy-routing.md). |
 | `KRSTREAM_PROXY_DISCOVERY_INTERVAL_MINUTES` | `60` | Cadence of the discovery cycle that reads the public lists and checks candidates. Below `15` is refused. |
 | `KRSTREAM_PROXY_LIST_URLS` | five public lists | Where candidates come from, semicolon-separated, **https only**. |
 | `KRSTREAM_PROXY_POOL_MAX` | `240` | How many candidates the pool keeps. |
@@ -88,8 +86,8 @@ a rotation is a discovery bug, not a reason to configure a hostname — and it i
 `/v1/health` under `sources`, with the address in use, where it came from (`discovered`, `cached` or
 `platform`), when it was last proved, and the discovery statistics. Second: because nothing names a
 host, a source that disappears from the search results is reported as such instead of being served
-from a stale constant. Nothing here reads a committed page at runtime: the sanitized captures under
-`fixtures/` exist for the tests only.
+from a stale constant. Nothing here reads a file at runtime, and no captured page lives in the tree: the tests build their
+inputs in code under `backend/tests/`.
 
 The Viki lane and the parked kiwidisk stub are the exception, and they say why in code: a published
 API address and a deliberately disabled stub do not rotate, so those two carry a `platform_url`
@@ -98,9 +96,9 @@ constant instead of a search rule.
 Rules of thumb:
 
 - **Never** put a value in `.env.example`, in compose, in docs or in tests. Only placeholders.
-- A media proxy left at the example value, a media proxy that is not a plain `http(s)` address, and
-  a proxy naming an adapter that is not enabled all stop the boot. A proxy configured for nothing is
-  a decision you meant to make, so the service asks rather than guessing.
+- A media proxy left at the example value, or a media proxy that is not a plain `http(s)` address,
+  stops the boot. A proxy configured for nothing is a decision you meant to make, so the service
+  asks rather than guessing.
 - The service refuses to start when `KRSTREAM_API_TOKEN` is missing, shorter than 16 characters or
   still holds the example value, when `KRSTREAM_POLL_INTERVAL_MINUTES` is below `10`, or when an
   `KRSTREAM_ADAPTERS` names a lane the build does not publish. A loud failure at boot beats a
@@ -111,53 +109,28 @@ Rules of thumb:
 - The database path must stay inside the volume. Migrations are additive and run at start-up (and
   once more from `deploy.sh`), so a restart after an update never drops the catalogue.
 
-## Media proxy
+## Media routing
 
-The listing lane and the media of the dotoritv source answer from different places, and the media host
-answers some regions and refuses others. From a network it refuses, a playlist request comes back
-refused whatever the client sends — headers, user agent, cookies, TLS shape (the evidence is
-[`fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/media-geo-matrix.txt)).
+The listing lane and the media of a source can answer from different places, and a media edge may
+answer some regions and refuse others. From a network it refuses, a playlist request comes back
+refused whatever the client sends — headers, user agent, cookies, TLS shape (measured on 2026-11-29;
+the matrix of exits is in the [spike report](spike-dotoritv.md)).
 
-When your network is one of those, the answer is a proxy that sits in a region the media host answers,
-and only media traffic goes through it:
+The service never carries a byte of media. `POST /v1/resolve` answers with an **ordered list of ways
+to play** (`methods`): the source's own address first, then the same stream handed over through a
+proxy route the player itself will use. The player fetches the media from the source or through the
+named proxy; the service only names the route and remembers what worked. DRM and non-DRM streams take
+this one path — a DRM method differs only by carrying a `drm` block.
 
-- `KRSTREAM_MEDIA_PROXY_URL` — the proxy, an `http(s)` address, on the host, never committed;
-- `KRSTREAM_MEDIA_PROXY_SOURCES` — the enabled lanes whose media it carries.
+The routes come from a pool the service discovers and keeps: with `KRSTREAM_MEDIA_ROUTER=auto` it
+reads public proxy lists on a schedule, checks candidates, keeps what answers, bans and blacklists
+what does not, and forgets the dead after their TTL. `KRSTREAM_MEDIA_PROXY_URL` adds the operator's
+own proxy at the front of the ladder. Nothing is drained through the service either way.
 
-Then `POST /v1/resolve` answers with the source's own address plus a `proxy` object naming the route,
-and the player fetches the stream itself through it: the media never passes through this service, and
-the payload carries no extra credential. Because the service cannot see the result, the add-on reports
-it back with `POST /v1/proxy_outcome`, which is how a working route becomes sticky for that host.
-
-"The player fetches it through the route" is two things on Kodi 21.3, measured on the box. Kodi uses
-two network stacks for one stream: its own HTTP layer reads the global proxy settings, and the player
-itself is ffmpeg, which never reads them and takes its proxy from `http_proxy` in the process
-environment. With only the settings borrowed, the playlists came back through the route and playback
-then failed with `OpenDemuxStream - Error creating demuxer`; with the same route in `http_proxy` the
-stream played. So the add-on writes a named route in both places, snapshots both, and gives both back
-at the next start of the add-on. A borrowed route therefore reaches other add-ons until krstream runs
-again — the price of Kodi 21 having no per-item proxy. The add-on's own calls to this service ignore
-the environment, so the API is always reached directly.
-
-`KRSTREAM_MEDIA_PROXY_MODE=service` changes that: the player gets an address of this service instead,
-the fetch leaves through the proxy with the honest user agent and the headers the source's own player
-sends, and a playlist comes back rewritten so the player's next request comes back here too. That path
-needs the token, so the payload includes it in `headers` — the same token the add-on already presents
-on every call.
-
-A single fixed proxy is a single point of failure, so the service can also run its own pool: with
-`KRSTREAM_MEDIA_ROUTER=auto` and a lane named in `KRSTREAM_MEDIA_PROXY_SOURCES`, every media request
-walks a ladder — direct, the static proxy above, the route that last worked for that host, then a
-ranked pool of public proxies discovered and verified on a schedule. Failing proxies are banned while
-they fail, blacklisted for a TTL (one day by default) when they never answer, and deleted only when
-the evidence says they are dead; a media request fails loudly when no route answers. The whole
-mechanism, including `KRSTREAM_PROXY_BLACKLIST`, is described in
+When the first way does not play, the add-on reports it with `POST /v1/playback/failed` and is handed
+the next way for the same item; only when every way has been tried does a message appear, naming what
+was tried. The whole mechanism is described in
 [Media routing and the proxy pool](proxy-routing.md).
-
-Two things this deliberately is not. It is not a proxy for DRM: a DRM manifest and its licence stay
-between Kodi's inputstream add-on and the source, which is why the payload's `drm` field never gets
-rewritten. And it is not a cache: every play is fetched live, and a refusal from the media host is
-reported as a refusal, so a broken play never quietly becomes a stored copy.
 
 ## Deploy-time variables
 
@@ -205,9 +178,9 @@ All responses are JSON. Every request needs the token.
 | `GET` | `/v1/series/{id}/episodes` | Episodes of one series, newest first. |
 | `GET` | `/v1/new?since=<iso>&source=` | The novelty feed: items the source published after `since`, newest first. |
 | `GET` | `/v1/search?q=` | Text search over titles, Korean input accepted. |
-| `POST` | `/v1/resolve` | `{source, id}` → `{url, headers{}, expires_at, is_direct, drm, subtitles[], proxy, via}`. `proxy` names the route the player should use, or is `null`. |
+| `POST` | `/v1/resolve` | `{source, id}` → `{methods:[{kind,url,headers{},expires_at,via,proxy,drm,subtitles[]}, …]}`: the ordered ways to play. `proxy` names the route the player should use, or is `null`; the flat keys repeat the first method for older clients. |
+| `POST` | `/v1/playback/failed` | `{source, id, method_tried, tried[], error?}` → the next way to play the same item, or `{exhausted:true, tried:[…]}` when every route failed. |
 | `POST` | `/v1/proxy_outcome` | `{host, proxy, ok, source?, reason?}` — the player's verdict on a route it was handed. Returns `{recorded, host, proxy, reason}`; an address the service never named is not recorded. |
-| `GET` | `/v1/media/<host>/<path>` | One media address of a lane the operator put behind the proxy: the request leaves through it, a playlist comes back rewritten. GET and HEAD, streaming, byte ranges passed through. |
 | `GET` | `/v1/stats` | Counts per adapter, database size, last poll durations. |
 
 `/v1/resolve` is the only endpoint that talks to a source at request time. It returns a URL that

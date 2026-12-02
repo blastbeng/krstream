@@ -9,8 +9,8 @@ without a single network call.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
+import pages
 import pytest
 
 from krstream.adapters.base import AdapterError
@@ -26,16 +26,23 @@ from krstream.discovery import (
 )
 from krstream.storage import Storage
 
-DISCOVERY_FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "discovery" / "2026-12-02"
-DRAMACOOL_CAPTURES = Path(__file__).resolve().parents[2] / "fixtures" / "dramacool" / "2026-12-01"
-
 MARKED = "<html><body>YouPHPTube v7.8 footer</body></html>"
 MARKED_GRID = "<html><body><div class='movie-list'></div></body></html>"
 UNMARKED = "<html><body>a different site entirely</body></html>"
 
 
+CAPTURES = {
+    "search-nunoo.html": pages.discovery_search_nunoo,
+    "search-dotoritv.html": pages.discovery_search_dotoritv,
+    "search-dramacool.html": pages.discovery_search_dramacool,
+    "search-bing-redirect.html": pages.discovery_bing_redirect,
+    "search-nunoo-trackers.html": pages.discovery_search_nunoo_trackers,
+    "tracker-address-list.html": pages.discovery_tracker_address_list,
+}
+
+
 def read_capture(name: str) -> str:
-    return (DISCOVERY_FIXTURES / name).read_text(encoding="utf-8")
+    return CAPTURES[name]()
 
 
 def searcher(pages: dict[str, str], calls: list[str]):
@@ -142,7 +149,10 @@ def test_an_impersonator_is_skipped_and_the_next_candidate_is_proved() -> None:
 
 
 def read_dramacool_capture(name: str) -> str:
-    return (DRAMACOOL_CAPTURES / name).read_text(encoding="utf-8")
+    return {
+        "lane-name-only.html": pages.dramacool_lane_name_only,
+        "lane-cards.html": pages.dramacool_lane_cards,
+    }[name]()
 
 
 def test_a_page_that_only_names_the_lane_is_not_the_source() -> None:

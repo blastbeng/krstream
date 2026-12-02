@@ -19,7 +19,7 @@ La maggior parte degli add-on Kodi per contenuti coreani è o una playlist fatta
 o uno stack di automazione del browser che non può girare su un box TV. krstream tiene la parte
 difficile su una macchina in grado di farla — un container che interroga, interpreta, mette in cache
 e risolve — e lascia l'add-on abbastanza sottile da girare su LibreELEC e Android con la sola
-libreria standard di Python e `requests`.
+libreria standard di Python.
 
 ## Come si incastra
 
@@ -77,14 +77,14 @@ krstream avanza un passo di roadmap per release. La tabella è lo stato reale di
 
 | Passo | Ambito | Stato |
 | --- | --- | --- |
-| 1 | Spike sulla sorgente dotoritv, fixture sanificate, report scritto | fatto — [report](spike-dotoritv.md) |
+| 1 | Spike sulla sorgente dotoritv, report scritto, prove registrate | fatto — [report](spike-dotoritv.md) |
 | 2 | Scheletro del repository, CI, sito di documentazione, README e changelog in inglese, coreano e italiano | fatto |
-| 3 | Nucleo del backend: interfaccia adapter, database, parser dotoritv testato sulle fixture | fatto |
+| 3 | Nucleo del backend: interfaccia adapter, database, parser dotoritv testato su pagine in codice | fatto |
 | 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | fatto |
 | 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | fatto |
 | 6 | Riproduzione: prima diretta, poi passthrough DRM | fatto |
 | 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | incluso nella 0.5.0; rifinitura pianificata |
-| 8 | Adapter Viki browse: browse, ricerca e novità, fixture prima | fatto |
+| 8 | Adapter Viki browse: browse, ricerca e novità | fatto |
 | 9 | Adapter nunoo (la sorgente nunoo): parser, lista episodi, ricerca; riproduzione riportata come bloccata — l'edge rifiuta ogni rotta raggiungibile | fatto — v0.15.0, [report](spike-nunoo.md) |
 | 10 | Adapter community secondario: browse, ricerca e feed novità, una sorgente live | fatto |
 | 11 | Stub kiwidisk: interfaccia più uno stub disabilitato | fatto |

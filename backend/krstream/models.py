@@ -67,8 +67,7 @@ class ResolvedStream:
 
     ``proxy`` is a route the *client* is told to use, never a rewrite of ``url``: the player asks
     the source for its own address through that proxy, so the stream never passes through this
-    service. ``via`` says how the answer travels — the source directly, a named proxy route, or the
-    service itself when a lane could not be handed off.
+    service. ``via`` says how the answer travels — the source directly, or a named proxy route.
     """
 
     url: str

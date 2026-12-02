@@ -5,7 +5,7 @@ Language: [English](../en/providers.md) · [한국어](../ko/providers.md) · [I
 krstream si alimenta da più di una sorgente, e l'elenco cresce attraverso il loop di ricerca, non a
 memoria: ogni sessione controlla dei candidati, registra le prove ed esprime un verdetto —
 implementare, o parcheggiare con una ragione. Al massimo un candidato viene promosso per sessione;
-promuovere significa un adapter vero: modulo proprio, fixture, test e slot di polling proprio. I
+promuovere significa un adapter vero: modulo proprio, test e slot di polling proprio. I
 candidati si nominano per piattaforma e ruolo, non per marchio; gli hostname qui sono i segnaposto
 configurati, mai quelli reali.
 
@@ -29,13 +29,13 @@ Fetta di ricerca, sondata in live dalla nostra uscita oggi:
 | Candidato (piattaforma e ruolo) | Prove | Verdetto |
 | --- | --- | --- |
 | Il nome canonico della famiglia mirror (la corsia gemella della seconda sorgente) | Il nome con trattino della famiglia risponde `301` verso un front vivo che serve 875 KB di markup — ma quel front è un blog, e la rotta della corsia lì risponde `404` | **Parcheggiato** — stessa famiglia, piattaforma diversa: il finder può registrarlo come pista, mai come indirizzo della corsia; condividere il nome non è condividere la piattaforma |
-| Il front parsabile della corsia del catalogo comunitario (promossa allo step 10) | Due query nuove oggi, in inglese e in coreano, cinque formulazioni, hanno nominato solo piattaforme ufficiali; nessuna risposta portava la corsia | **Ancora disattivata** — la condizione di ritorno scritta la scorsa sessione non è stata soddisfatta; adapter, catture e test restano nell'albero |
+| Il front parsabile della corsia del catalogo comunitario (promossa allo step 10) | Due query nuove oggi, in inglese e in coreano, cinque formulazioni, hanno nominato solo piattaforme ufficiali; nessuna risposta portava la corsia | **Ancora disattivata** — la condizione di ritorno scritta la scorsa sessione non è stata soddisfatta; adapter e test restano nell'albero |
 | Le pagine-elenco comunitarie di siti di streaming coreani (la corsia indexer) | Una pagina che elenca cinque siti risponde a un client semplice e nomina marchi, ma manda i lettori a un motore di ricerca per ogni indirizzo | **Parcheggiato** — un elenco che non nomina host non può alimentare il finder, e gli indirizzi che nominerebbe ruotano comunque |
 | Piattaforma coreana ufficiale sostenuta dalla pubblicità (la corsia con registrazione) | La rotta home risponde `302` a un client semplice dalla nostra uscita | **Parcheggiato** — portato avanti: nulla da parsare prima del cancello, e nessun resolver senza browser |
 | La seconda istanza pubblica della famiglia YouPHPTube (il gemello della prima sorgente) | Le risposte di ricerca non nominano ancora una seconda istanza | **Parcheggiato** — portato avanti; nulla di nuovo da sondare |
 
-Nessun candidato è stato promosso, quindi lo slot adapter della sessione resta inutilizzato e non
-sono state aggiunte fixture.
+Nessun candidato è stato promosso, quindi lo slot adapter della sessione resta inutilizzato e nessuna
+pagina generata è stata toccata.
 
 ## 2026-12-01 — la sessione in cui una corsia è stata rifiutata per non rispondere nulla
 
@@ -43,14 +43,14 @@ Il lavoro di roadmap di questa sessione è la regola che decide da quale front d
 corsia può essere servita, e quella regola è condivisa, quindi questa pagina parla per ogni corsia:
 sul box, la corsia del catalogo comunitario — quella promossa al passo 10 della roadmap — ha fallito
 in live, `no series cards on the korean-drama listing`, e ha fallito rumorosamente, che è ciò per cui
-esiste. Il parser non ha colpe: i suoi test offline sulle capture committate passano ancora, e la
+esiste. Il parser non ha colpe: i suoi test offline sulle pagine in codice passano ancora, e la
 corsia rispondeva in live nella sessione che l'ha promossa. Ciò che si è mosso è l'indirizzo. Oggi la
 famiglia risponde su due front allo stesso percorso: uno serve la corsia con le sue card —
 venticinque, il markup che il parser dell'adapter legge lì — e l'altro risponde a ogni percorso con la
 stessa shell, e sul percorso della corsia stessa risponde un `302` alla sua home. La regola accettava
 qualunque pagina che *menzionasse* il nome della corsia — e una pagina porta quel nome nel proprio
 URL, ed è così che la shell è stata presa per la corsia. La regola ora chiede lo slug della corsia
-**e** il markup che il parser dell'adapter legge lì, e ogni risposta ha una capture committata, così
+**e** il markup che il parser dell'adapter legge lì, e i test riproducono ogni risposta in codice, così
 entrambe le forme sono testate offline e una shell non può più passare per un elenco. Una regola più
 severa da sola, però, non avrebbe guarito la corsia: l'indirizzo era già ricordato, quindi ora anche
 un elenco che risponde *senza* la corsia lo dimentica — un frontend che serve HTTP 200 e nessuna card
@@ -61,7 +61,7 @@ Fetta di ricerca, sondata dal vivo dalla nostra uscita oggi:
 
 | Candidato (piattaforma e ruolo) | Prove | Verdetto |
 | --- | --- | --- |
-| Il front parsabile della corsia del catalogo comunitario (la corsia promossa al passo 10) | Il percorso della corsia risponde `200` e 127 KB, e 25 delle sue card vengono parsate dal codice dell'adapter stesso — oggi, in live, dalla nostra uscita | **Non indirizzabile** — il front è vivo e parsabile, ma nessuna risposta di ricerca che questo servizio possa leggere lo nomina, quindi il finder non lo raggiunge; la corsia resta disattivata nella configurazione dello stack finché una la nomina, e il suo adapter, le sue catture e i suoi test restano nell'albero |
+| Il front parsabile della corsia del catalogo comunitario (la corsia promossa al passo 10) | Il percorso della corsia risponde `200` e 127 KB, e 25 delle sue card vengono parsate dal codice dell'adapter stesso — oggi, in live, dalla nostra uscita | **Non indirizzabile** — il front è vivo e parsabile, ma nessuna risposta di ricerca che questo servizio possa leggere lo nomina, quindi il finder non lo raggiunge; la corsia resta disattivata nella configurazione dello stack finché una la nomina, e il suo adapter e i suoi test restano nell'albero |
 | Il secondo front della stessa piattaforma (quello che risponde con shell) | Lo stesso percorso risponde con un redirect alla home di quel front — oggi un `301`, un `302` quando la corsia fu promossa — e ciò che serve porta il nome della corsia in un link e nulla che il parser legga | **Parcheggiato** — un front che ha bisogno di un browser per dare un elenco è un'eccezione documentata, e questo backend resta `python:3.12-slim`; resta un indizio per il finder, mai la risposta |
 | Indici di metadati della comunità per contenuti coreani (la corsia messa in onda/catalogo) | Il percorso di navigazione ha risposto `200` oggi — sette volte la dimensione di una pagina gate | **Parcheggiato** — portato avanti, per la ragione che ha sempre avuto: sono solo metadati, nessun resolver proprio, nessuno slot di polling; che la raggiungibilità migliori non cambia quello |
 | Catalogo comunitario con una pagina di indice pubblica (la corsia indice-drama) | `403` oggi, la pagina gate, come nelle ultime due sessioni | **Parcheggiato** — portato avanti; «raggiungibile per il backend» fallisce ancora |
@@ -70,9 +70,9 @@ Fetta di ricerca, sondata dal vivo dalla nostra uscita oggi:
 
 Nessun candidato è stato promosso, quindi nessun adapter è stato costruito e la fetta-di-un-adapter
 della sessione non è usata; ciò che è stato costruito è la regola di verifica stessa, sulle sue
-risposte catturate: le due risposte della corsia qui sopra sono committate sanificate sotto le fixture
-della corsia comunitaria (host sostituiti dai segnaposto, card e conteggi intatti), insieme alla
-risposta di ricerca che nominava entrambi i front.
+risposte registrate: i test riproducono in codice le due risposte della corsia qui sopra (host
+sostituiti dai segnaposto, card e conteggi intatti), insieme alla risposta di ricerca che nominava
+entrambi i front.
 
 Provare la regola era la metà facile; la seconda metà è quella onesta. Respinta la shell, il finder è
 andato a cercare il front vero della corsia e non l'ha trovato. I motori che questo servizio può
@@ -86,7 +86,7 @@ corsia non può restare viva in un servizio che non sa indirizzarla, quindi la c
 comunitario è **disattivata nella configurazione dello stack**, e questa pagina è dove sta scritta la
 sua condizione di ritorno: torna attiva appena una risposta di ricerca nomina un front che onora il
 suo percorso korean-drama — esattamente il controllo che la regola ora esegue. Nulla è stato cancellato
-per renderlo vero: l'adapter, le sue catture e i suoi test restano nell'albero, e il poller
+per renderlo vero: l'adapter e i suoi test restano nell'albero, e il poller
 semplicemente non la chiede più.
 
 Quello che è uscito dalla corsa è un servizio che lo dice invece di fallire: `/v1/health` ora riporta
@@ -101,19 +101,17 @@ riportata in cima al changelog.
 Il lavoro di roadmap di questa sessione cambia la forma della riproduzione per ogni corsia che ha
 bisogno di un'uscita in una regione che risponde: resolve ora **nomina il proxy** — indirizzo, porta,
 tipo — accanto all'indirizzo della sorgente stessa, e il client applica le impostazioni proxy di Kodi
-al momento della riproduzione e le rimette com'erano alla corsa successiva. Il servizio smette di
-portare byte che non deve portare; il suo mount media resta il ripiego esplicito, e l'operatore sceglie
-tra i due con `KRSTREAM_MEDIA_PROXY_MODE` (`client`, il default, o `service`). Il client riporta
-l'esito tramite `POST /v1/proxy_outcome`, così la pool continua a imparare quale proxy funziona per
-quale host anche quando i byte non passano da noi.
+al momento della riproduzione e le rimette com'erano alla corsa successiva. Il servizio non porta
+alcun byte: un flusso o viene consegnato con l'indirizzo della sorgente stessa o viene consegnato con
+il proxy che il player deve usare. Il client riporta l'esito tramite `POST /v1/proxy_outcome`, così la
+pool continua a imparare quale proxy funziona per quale host anche quando i byte non passano da noi.
 
-Le prove sono committate:
-[`fixtures/media/2026-12-01/proxy-form-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/media/2026-12-01/proxy-form-matrix.txt).
+Le prove sono registrate qui.
 In sintesi, su 72 candidati delle liste di scoperta distribuite, chiesti due volte: come vero proxy
 forward **15 hanno risposto**, come URL nel percorso **1** — e quello ha rifiutato la forma proxy;
 nessun candidato ha risposto a entrambe. Un URL riproducibile che si limita a prefissare un proxy
 pubblico non è una cosa che i proxy pubblici fanno, quindi al client il proxy va **detto**. Lo stesso
-file registra il controllo dal vivo delle liste di scoperta dalla nostra uscita — tutte le liste
+giro registra il controllo dal vivo delle liste di scoperta dalla nostra uscita — tutte le liste
 predefinite distribuite rispondono, e la lista testuale con la geografia e i due gemelli di famiglia
 che non rispondono più sono scritti perché nessuno li aggiunga a memoria; le righe geonode per le
 altre regioni che rispondono (CA, BR, IN) entrano nelle predefinite, perché l'insieme che risponde è
@@ -129,7 +127,7 @@ Fetta di ricerca, sondata dal vivo dalla nostra uscita oggi:
 | L'istanza di riferimento della famiglia di piattaforma della prima sorgente (la corsia gemella) | L'host di riferimento non risolve più dalla nostra rete — nessuna risposta DNS | **Parcheggiato** — ripreso; non c'è una seconda istanza pubblica da sondare, e un secondo base URL dal vivo su quel modulo è più di una fetta di sessione |
 
 Nessun candidato è stato promosso, quindi nessun adapter è stato costruito e la quota di un adapter
-della sessione resta non usata. Due cose sono onestamente aperte, e sono entrambe nella fixture:
+della sessione resta non usata. Due cose sono onestamente aperte, e sono entrambe nelle risposte registrate:
 `Settings.SetSettingValue` sulle impostazioni proxy, e lo streaming attraverso un proxy pubblico
 end-to-end, non sono state eseguite su una macchina reale — questa sessione non aveva una rotta SSH
 dalla macchina di sviluppo — quindi si verificano sulla macchina prima che il passaggio di consegne
@@ -215,18 +213,18 @@ più nuove: dotoritv restituisce l'indirizzo media del servizio stesso, che risp
 client semplice quando gli mandi il token (il proxy copre quella corsia); nunoo restituisce
 un indirizzo al click la cui lettura di byte `502` — nessuna rotta raggiunge l'edge, bloccata come
 rapportato; `dramacool` risponde `501` con la sua ragione registrata. Il container non porta nessuna
-directory di fixture — solo il suo volume nome — quindi tutto quanto sopra è stato parsato in live,
+directory di pagine salvate — solo il suo volume nome — quindi tutto quanto sopra è stato parsato in live,
 ed è tutto il senso del test di accettazione 8.
 
 Screenshot: l'asset nostro esistente resta, verificato pulito in questa sessione. Un capture nuovo della
 nostra UI vuole una mano al pannello frontale del box — JSON-RPC sa fare lo screenshot ma non sa
-camminare per la GUI fino all'add-on — e un capture sintetico sarebbe peggio di niente.
+camminare per la GUI fino all'add-on — e uno screenshot sintetico sarebbe peggio di niente.
 
 ## 2026-12-01 — la sessione della sorgente nunoo
 
 Passo 9 della roadmap: la sorgente nunoo — il frontend rotante di una piattaforma
 comunitaria coreana — ha avuto il suo spike e il suo adapter. La catena completa, le tre risposte
-dello spike e le fixture sono nel [rapporto di spike](spike-nunoo.md); questa voce registra solo
+dello spike sono nel [rapporto di spike](spike-nunoo.md); questa voce registra solo
 la fetta di ricerca attorno ad esso.
 
 **Promossa e implementata (quella di questa sessione):** la sorgente nunoo stessa, come
@@ -238,15 +236,13 @@ hint, un'uscita coreana su rete di hosting è rifiutata anch'essa (il rifiuto no
 tre allestimenti di intestazioni non cambiano nulla. L'opzione scelta è scritta nella sezione (b) del
 rapporto di spike: la corsia resta abilitata per navigazione, ricerca e feed delle novità,
 `/v1/resolve` continua a coniare l'indirizzo al click, e la correzione è del passo del router media.
-Fixture ripulite committate:
-[`fixtures/nunoo/2026-12-01/`](https://github.com/blastbeng/krstream/tree/main/fixtures/nunoo/2026-12-01).
 
 Candidati controllati in questa sessione:
 
 | Candidato (piattaforma e ruolo) | Prove | Verdetto |
 | --- | --- | --- |
 | L'host di backend della piattaforma delnunoo, trattato come sorgente a sé (gemello di piattaforma) | È già il passo 3 della catena che l'adapter percorre: risponde a un client HTTP anonimo e stampa l'indirizzo media lato server. Una "sorgente" la cui lista si raggiunge solo attraverso una pagina programma è lo stesso database dietro i frontend rotanti | **Coperta** — una piattaforma, un adapter; il base URL di qualunque frontend della famiglia è configurazione, non un nuovo modulo |
-| Un frontend rotante fratello della famiglia delnunoo (candidato famiglia-mirror) | La famiglia ruota spesso il dominio del frontend; il base URL dell'adapter è configurazione a runtime per progettazione, quindi qualunque frontend della famiglia che è su serve le stesse rotte e la stessa catena. Riverificato in live il 2026-12-01: griglia 200, pagina programma 200, embed che stampa l'indirizzo, edge media 403 dalla nostra uscita (fixture) | **Coperto** — unirsi a questa famiglia significa cambiare il base URL configurato, non aggiungere un adapter; non matura uno slot di polling separato |
+| Un frontend rotante fratello della famiglia delnunoo (candidato famiglia-mirror) | La famiglia ruota spesso il dominio del frontend; il base URL dell'adapter è configurazione a runtime per progettazione, quindi qualunque frontend della famiglia che è su serve le stesse rotte e la stessa catena. Riverificato in live il 2026-12-01: griglia 200, pagina programma 200, embed che stampa l'indirizzo, edge media 403 dalla nostra uscita (riprodotto nei test) | **Coperto** — unirsi a questa famiglia significa cambiare il base URL configurato, non aggiungere un adapter; non matura uno slot di polling separato |
 | Un'altra istanza pubblica della piattaforma deldotoritv (candidato istanza-famiglia) | Stessa piattaforma della sorgente dotoritv, quindi la stessa forma di richiesta: griglie di categorie renderizzate dal server, una pagina player che stampa l'indirizzo media, e la stessa politica CDN sul media edge. Nulla è stato sondato in questa sessione oltre a ciò che lo spike deldotoritv aveva già registrato | **Parcheggiato** — promuovere significherebbe un secondo base URL live sul modulo `dotoritv` (uno slot di registro e una decisione di budget di polling per la regola per-adapter), che è più della fetta-di-un-adapter di questa sessione; prossima sessione |
 | Canali ufficiali di emittenti/studi che pubblicano gli episodi da sé | Pubblicano in una grande piattaforma video cui il backend non può soddisfare senza browser o senza stack DRM: non esiste un resolver browser-free per il backend, e il DRM resta client-side. Il box esegue già l'add-on di quella piattaforma per questi canali | **Parcheggiato** — fallisce il test «risolvibile in codice, senza browser» per il backend; la corsia resta servita sul box dall'add-on della piattaforma |
 | Cataloghi e indici di contenuti coreani mantenuti dalla comunità | Rispondono ad anonimi e si parsano in codice, ma sono cataloghi: puntano a player che non controllano, quindi non c'è un URL di stream che il backend possa risolvere al click; una corsia così esiste già nel registro come `dramacool`, e quello slot se l'è guadagnato con un resolver vero | **Parcheggiato** — nessun percorso di riproduzione browser-free proprio; i sorgenti di soli metadati non maturano uno slot di polling |
@@ -258,10 +254,10 @@ con la ragione dichiarata, come dicono le regole del loop.
 ## Come si legge questo registro
 
 - la voce più recente per prima; le voci sono datate per sessione;
-- ogni affermazione ha bisogno di prove committate insieme a essa — una fixture, una risposta di
-  sondo, una rotta che ha risposto;
-- **implementare** significa: rapporto di spike → modulo adapter → fixture → test dei parser → prove
-  di accettazione 3, 4 e 8 eseguite;
+- ogni affermazione ha bisogno di prove committate insieme a essa — una risposta di sondo, una rotta
+  che ha risposto, una pagina riprodotta nei test;
+- **implementare** significa: rapporto di spike → modulo adapter → pagine in codice → test dei parser
+  → prove di accettazione 3, 4 e 8 eseguite;
 - **parcheggiato** dice perché il candidato non può passare com'è, o cosa servirebbe;
 - un base URL è sempre configurazione a runtime; il registro nomina piattaforme e ruoli, la macchina
   tiene gli hostname.

@@ -48,9 +48,8 @@ sorgente elenca cartelle che si aprono invece di sembrare vuota.
 3. **Impostazioni → Add-on → Aggiorna automaticamente** — **Sempre** è quello che fa arrivare
    l'aggiornamento da solo. Kodi confronta la versione scritta nel catalogo con quella installata.
 
-L'add-on ha bisogno di `script.module.requests`. Kodi installa le dipendenze che riesce a raggiungere,
-quindi se il modulo non è in nessun repository che hai abilitato, installa prima quello e poi reinstalla
-krstream.
+L'add-on non ha bisogno di alcun modulo esterno: gira sulla libreria standard di Python che Kodi porta
+con sé, quindi non serve nient'altro nei repository che hai abilitato perché l'installazione riesca.
 
 ## Cosa si aggiorna da solo
 

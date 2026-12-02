@@ -353,9 +353,3 @@ def test_the_api_answers_for_this_lane_end_to_end(
     )
     assert resolve.status_code == 501
     assert "obfuscated" in resolve.json()["detail"]
-
-
-def _body(name: str) -> str:
-    from conftest import read_dramacool_fixture  # noqa: PLC0415 - a test helper, not runtime code
-
-    return read_dramacool_fixture(name)

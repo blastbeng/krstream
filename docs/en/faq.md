@@ -56,13 +56,15 @@ household. One file, no second service, no cache server.
 Because the media host has a region policy on the client's address: from some networks the very same
 media address answers 200 and from others it answers 403, plain clients and real browsers alike, for
 every path under its media prefix. Listing works everywhere; playback follows the policy. The evidence
-is in the [spike report](spike-dotoritv.md), and the answer is the
-[media proxy](configuration.md#media-proxy).
+is in the [spike report](spike-dotoritv.md), and the answer is
+[media routing](configuration.md#media-routing).
 
 **Browsing works but playback fails at once: what do I set?**
-Set the two media-proxy lines on the backend host, as the
-[configuration guide](configuration.md#media-proxy) explains. Browsing talks to the source and works;
-playback is the media host's decision, and the proxy gives you an address it answers.
+Leave `KRSTREAM_MEDIA_ROUTER=auto` so the pool can hand the player a route the media host answers, or
+put your own proxy at the front of the ladder with `KRSTREAM_MEDIA_PROXY_URL`, as the
+[configuration guide](configuration.md#media-routing) explains. Browsing talks to the source and works;
+playback is the media host's decision, and the service resolves a route it accepts. The service itself
+never carries the media.
 
 **Do I have to find proxies for it myself?**
 No. The service reads a handful of public lists on a schedule, checks what it finds, and keeps what

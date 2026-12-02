@@ -20,8 +20,8 @@ Users are responsible for the rights to the content they access.
 
 ## dotoritv adapter
 
-The [spike report](spike-dotoritv.md) documents the whole request chain with evidence and
-sanitized fixtures. The short version:
+The [spike report](spike-dotoritv.md) documents the whole request chain with evidence. The short
+version:
 
 - Category pages are server-rendered and list same-day uploads; the resolver is a single `GET` on
   the player page, which renders the media URL itself. There is no source XHR and no login step.
@@ -33,8 +33,7 @@ sanitized fixtures. The short version:
 - The media host answers some regions and refuses others, and our network is one it refuses: the
   listing lane works from here, the media does not, whatever the client sends. It is a policy of the
   media host, not of the site — the same address asked from a node in North America, Brazil or India
-  returns the playlist (the matrix is in
-  [`fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/media-geo-matrix.txt)).
+  returns the playlist (the origin matrix is in the [spike report](spike-dotoritv.md#answered-from-an-allowed-network-2026-11-30)).
 
 So the adapter delivers categories, series, episodes, search and the novelty feed today, and a
 `resolve` that hands back a playable address — its own, when the operator has set a proxy for media
@@ -44,8 +43,8 @@ refuses: a play that cannot happen is reported as a play that cannot happen.
 
 ## nunoo adapter
 
-The [spike report for this lane](spike-nunoo.md) documents the whole chain with evidence and
-sanitized fixtures. The short version — and the reason this lane is a first-class source, not a
+The [spike report for this lane](spike-nunoo.md) documents the whole chain with evidence. The short
+version — and the reason this lane is a first-class source, not a
 catalogue extra: it answers a running service end to end, browser-free, from one anonymous client.
 
 - the front rotates its domain, so nothing about its address is configured: it is discovered on the
@@ -63,12 +62,12 @@ catalogue extra: it answers a running service end to end, browser-free, from one
 - playback is reported blocked, with the measurements in the spike report: the platform's pull CDN
   refuses this network, the media router's pool exits are refused in the regions its hints favour,
   and a Korean exit on a hosting network is refused too, so no route we can reach carries the
-  stream. The lane's `KRSTREAM_MEDIA_PROXY_SOURCES` entry stays, so a route the edge accepts is used
-  the moment one exists; the media address itself carries no token and no expiry, so nothing is
+  stream. The lane stays enabled and resolve keeps minting the address, so a route the edge accepts is
+  used the moment one exists; the media address itself carries no token and no expiry, so nothing is
   kept alive.
 
-Nothing here reads a committed file at runtime: the captures under `fixtures/nunoo/` exist so the
-tests can feed the parsers offline, and a parser that no longer recognises a response says so loudly.
+Nothing here reads a stored page at runtime: the tests reproduce the source's shapes in code
+(`backend/tests/pages.py`), and a parser that no longer recognises a live response says so loudly.
 
 ## Viki adapter
 
@@ -91,8 +90,9 @@ What it does from step 8, every bit of it live:
   ignored on both endpoints, so the recent lane is "the order the API calls recent";
 - titles are shown in Korean when the API carries a Korean title, and fall back to English.
 
-None of this reads a committed file at runtime: the captures exist so the tests can feed the parser
-offline, and a parser that no longer recognises the response says so loudly.
+None of this reads a stored page at runtime: the tests reproduce the response shapes in code
+(`backend/tests/pages.py`) so the parser is exercised offline, and a parser that no longer recognises
+a live response says so loudly.
 
 Playback is deliberately out of scope. Viki streams are DRM protected, and the community add-on
 that already handles them is installed on the box: krstream does not reimplement it, does not touch
@@ -128,8 +128,8 @@ it fetched live:
   instead of guessing. Browse, search and "what is new" are this lane's job; the player stays the
   source's own.
 
-Nothing here reads a committed file at runtime: the captures under `fixtures/dramacool/` exist so the
-tests can feed the parsers offline, and a parser that no longer recognises a response says so loudly.
+Nothing here reads a stored page at runtime: the tests reproduce the source's shapes in code, and a
+parser that no longer recognises a live response says so loudly.
 The newest thing this source had on 2026-11-30 was published on 2026-11-13, so it is not the same-day
 lane — the `dotoritv` adapter is. This lane is for the catalogue.
 

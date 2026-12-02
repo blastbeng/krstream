@@ -1,0 +1,639 @@
+"""Responses the parsers are tested against, built in code instead of captured.
+
+Every page used by the parser tests is generated here from the shape the adapter documents: the same
+elements, the same class names, the same links. A generated response is deterministic, reviewable in
+a diff, and cannot silently become a fallback the runtime reads; what a live page actually looks like
+is recorded in the spike reports and in the project's memory, not as a file in this repository.
+
+The counts are deliberate: a listing large enough to exercise bulk parsing (180 cards, 30 cards, 25
+episodes) is generated with a loop, while the first few rows carry the specific values a test asserts.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+from datetime import date, timedelta
+
+# -- the primary source: a YouPHPTube grid -----------------------------------
+
+
+def _dotoritv_card(
+    *,
+    source_id: str,
+    data_target: str,
+    title: str,
+    episode: str | None = None,
+    thumb: str = "/thumbs/20261129/card.jpg",
+    date_label: str | None = "오늘",
+    published_hint: str = "4 시간 전",
+    uploader: str = "channel01",
+) -> str:
+    heading = f"{title} <span>{episode}</span>" if episode is not None else title
+    badge = f'<span class="duration">{date_label}</span>' if date_label else ""
+    clock = (
+        f'<p class="meta"><i class="fa fa-clock-o"></i> {published_hint}</p>'
+        if published_hint
+        else ""
+    )
+    user = f'<p class="meta"><i class="fa fa-user"></i> {uploader}</p>' if uploader else ""
+    return (
+        '<div class="galleryVideo">'
+        f'<a class="galleryLink galleryALink" videos_id="{source_id}" '
+        f'data-target="{data_target}" href="#">'
+        f'<div class="thumbsImage"><img src="{thumb}"></div>'
+        f"<h2>{heading}</h2>"
+        f"{badge}{clock}{user}"
+        "</a>"
+        "</div>"
+    )
+
+
+def dotoritv_grid(total: int = 180) -> str:
+    """A category grid: the rows the tests assert on first, then a filler spread, plus one repeat.
+
+    The age spread is deliberate: one card inside the last five hours, nineteen more inside the
+    day, nineteen inside the week, a hundred and ten inside the month and the rest older — what
+    the novelty feed's windows are checked against.
+    """
+    rows = [
+        _dotoritv_card(
+            source_id="a497548",
+            data_target="a2htd2FzZW9RQkFuTHdpTWVoVTdhbHNYZUxUUVVKaHBsTENsb3UwZTAyOEJEeHVhNDNRUGxxR3ZULzUvKzZIUA",
+            title="파이널 테이블",
+            episode="12",
+            thumb="/thumbs/20261129/telbatlanifcbtj_12.jpg",
+            date_label="오늘",
+            published_hint="4 시간 전",
+            uploader="channel01",
+        ),
+        _dotoritv_card(
+            source_id="a497547",
+            data_target="a2htd2FzZW9RQkFuTHdpTWVoVTdhbHNYZUxUUVVKaHBsTENsb3UwZTAyOEJEeHVhNDNRUGxxR3ZULzUvKzZIUQ",
+            title="파이널 테이블",
+            episode="11",
+            thumb="/thumbs/20261128/telbatlanifcbtj_11.jpg",
+            date_label="어제",
+            published_hint="1 일 전",
+            uploader="channel01",
+        ),
+        _dotoritv_card(
+            source_id="a497546",
+            data_target="a2htd2FzZW9RQkFuTHdpTWVoVTdhbHNYZUxUUVVKaHBsTENsb3UwZTAyOEJEeHVhNDNRUGxxR3ZULzUvKzZIUg",
+            title="문무",
+            episode="3",
+            thumb="/thumbs/20261129/munmu_03.jpg",
+            date_label="2 일 전",
+            published_hint="2 일 전",
+            uploader="channel02",
+        ),
+        _dotoritv_card(
+            source_id="a497545",
+            data_target="a2htd2FzZW9RQkFuTHdpTWVoVTdhbHNYZUxUUVVKaHBsTENsb3UwZTAyOEJEeHVhNDNRUGxxR3ZULzUvKzZIUw",
+            title="100일의 거짓말",
+            thumb="/thumbs/notfoundThumbs/placeholder.jpg",
+            date_label=None,
+            published_hint="4 일 전",
+            uploader="channel03",
+        ),
+    ]
+    hints = (
+        [f"{hour} 시간 전" for hour in range(5, 24)]  # 19, the same day
+        + ["1 일 전"] * 3
+        + ["2 일 전"] * 3
+        + ["3 일 전"] * 4
+        + ["4 일 전"] * 3
+        + ["5 일 전"] * 2
+        + ["6 일 전"]  # 16, inside the week
+        + ["1 주 전"] * 30
+        + ["2 주 전"] * 30
+        + ["3 주 전"] * 25
+        + ["4 주 전"] * 25  # 110, inside the month
+        + ["1 달 전"] * 31  # the rest, older than any window
+    )
+    filler = [
+        _dotoritv_card(
+            source_id=f"a6{index:05d}",
+            data_target=f"a2htd2FzZmlsbGVy{index:03d}",
+            title=f"시리즈 {index:03d}",
+            episode=str(index % 16 + 1),
+            thumb=f"/thumbs/2026112{index % 9}/filler_{index:03d}.jpg",
+            date_label=None,
+            published_hint=hint,
+            uploader=f"channel{index % 7:02d}",
+        )
+        for index, hint in enumerate(hints[: max(0, total - len(rows))])
+    ]
+    # The last card repeats the first id: a grid may render one row twice, and the parser keeps one.
+    repeated = _dotoritv_card(
+        source_id="a497548",
+        data_target="a2htd2FzZW9RQkFuTHdpTWVoVTdhbHNYZUxUUVVKaHBsTENsb3UwZTAyOEJEeHVhNDNRUGxxR3ZULzUvKzZIUA",
+        title="파이널 테이블",
+        episode="12",
+        thumb="/thumbs/20261129/telbatlanifcbtj_12.jpg",
+    )
+    return (
+        '<html><body><div class="row">'
+        + "".join(rows + filler + [repeated])
+        + "</div></body></html>"
+    )
+
+
+def dotoritv_play_page() -> str:
+    """The player page an anonymous visitor gets once the source hands over its media address."""
+    return (
+        '<html><body><div class="player">'
+        '<video id="vjs_video_3" class="video-js">'
+        '<source src="https://e8.source.invalid/A/20261129/TELBATLANIFCBTJ_12.mp4/playlist.m3u8" '
+        'type="application/x-mpegURL">'
+        "</video></div></body></html>"
+    )
+
+
+# -- the Viki lane: the API's JSON -------------------------------------------
+
+
+def _viki_entry(
+    source_id: str,
+    kind: str,
+    *,
+    titles: dict[str, str] | None = None,
+    container: dict[str, object] | None = None,
+    images: dict[str, object] | None = None,
+    number: int | None = None,
+    updated_at: str | None = None,
+    author: str | None = None,
+    blocked: bool = False,
+) -> dict[str, object]:
+    collection = {"series": "series", "film": "films", "episode": "episodes", "trailer": "trailers"}
+    entry: dict[str, object] = {
+        "id": source_id,
+        "type": kind,
+        "titles": titles or {},
+        "url": {"api": f"https://api.viki.io/v4/{collection[kind]}/{source_id}.json", "web": ""},
+        "images": images or {},
+    }
+    if container is not None:
+        entry["container"] = container
+    if number is not None:
+        entry["number"] = number
+    if updated_at:
+        entry["updated_at"] = updated_at
+    if author:
+        entry["author"] = author
+    if blocked:
+        entry["blocked"] = True
+    return entry
+
+
+def _viki_poster(source_id: str) -> dict[str, object]:
+    return {"poster": {"url": f"https://cdn.cdn.invalid/c/{source_id}/e334811d14.jpg?x=b"}}
+
+
+def _viki_body(entries: list[dict[str, object]]) -> str:
+    return json.dumps({"response": entries, "count": len(entries)}, ensure_ascii=False)
+
+
+def viki_drama() -> str:
+    return _viki_body(
+        [
+            _viki_entry(
+                "41795c",
+                "series",
+                titles={"ko": "Sample title 01"},
+                images=_viki_poster("41795c"),
+                updated_at="2026-11-19T02:01:11Z",
+            )
+        ]
+        + [
+            _viki_entry(
+                f"4178{index}c",
+                "series",
+                titles={"ko": f"Sample title {index:02d}"},
+                images=_viki_poster(f"4178{index}c"),
+                updated_at=f"2026-11-{10 + index:02d}T03:00:00Z",
+            )
+            for index in range(2, 9)
+        ]
+    )
+
+
+def viki_variety() -> str:
+    entries = [
+        _viki_entry(f"4173{index}c", "series", titles={"ko": f"Variety {index:02d}"})
+        for index in range(1, 9)
+    ]
+    entries[0] = _viki_entry("41739c", "series", titles={"ko": "Blocked variety"}, blocked=True)
+    return _viki_body(entries)
+
+
+def viki_movie() -> str:
+    entries = [
+        _viki_entry(f"3897{index}c", "film", titles={"ko": f"Film {index:02d}"})
+        for index in range(1, 9)
+    ]
+    entries[0] = _viki_entry(
+        "38973c",
+        "film",
+        titles={"ko": "Sample title 02"},
+        images=_viki_poster("38973c"),
+    )
+    entries[2] = _viki_entry("41063c", "film", titles={"ko": "Blocked film"}, blocked=True)
+    entries[5] = _viki_entry("40374c", "film", titles={"ko": "Blocked film too"}, blocked=True)
+    return _viki_body(entries)
+
+
+def viki_recent() -> str:
+    parent = {"id": "41503c", "titles": {"ko": "Sample title 04"}}
+    return _viki_body(
+        [
+            _viki_entry(
+                "1275484v",
+                "episode",
+                container=parent,
+                number=2,
+                images={"thumbnails": {"1": {"url": "https://cdn.cdn.invalid/c/1275484v.jpg"}}},
+                updated_at="2026-11-29T07:51:52Z",
+                author="community04",
+            ),
+            _viki_entry(
+                "1275483v",
+                "episode",
+                container=parent,
+                number=1,
+                titles={"ko": "Sample title 03"},
+                updated_at="2026-11-22T07:51:52Z",
+            ),
+            _viki_entry(
+                "1274953v",
+                "trailer",
+                titles={"ko": "Sample title 06"},
+                container={"id": "41731c", "titles": {"ko": "Sample title 06"}},
+                number=0,
+                updated_at="2026-11-20T07:51:52Z",
+            ),
+        ]
+    )
+
+
+def viki_korean_query() -> str:
+    return _viki_body(
+        [
+            _viki_entry(f"42{index:03d}c", "series", titles={"ko": f"테이블 {index}"})
+            for index in range(1, 5)
+        ]
+    )
+
+
+def viki_episodes() -> str:
+    parent = {"id": "41503c", "titles": {"ko": "Sample title 04"}}
+    return _viki_body(
+        [
+            _viki_entry(
+                "1275484v",
+                "episode",
+                container=parent,
+                number=2,
+                images={"thumbnails": {"1": {"url": "https://cdn.cdn.invalid/c/1275484v.jpg"}}},
+            ),
+            _viki_entry(
+                "1275483v",
+                "episode",
+                container=parent,
+                number=1,
+                images={"thumbnails": {"1": {"url": "https://cdn.cdn.invalid/c/1275483v.jpg"}}},
+            ),
+        ]
+    )
+
+
+# -- the dramacool lane: HTML grids, an episode block, and its JSON API ------
+
+
+def dramacool_grid(count: int = 25) -> str:
+    first = (
+        '<article class="bs">'
+        '<div class="bsx"><a href="https://source.invalid/series/a-hundred-memories-2025/" '
+        'title="A Hundred Memories (2025)">'
+        '<div class="limit"><img src="https://cdn.invalid/wp/a-hundred-memories.jpg"></div>'
+        "<h2>A Hundred Memories (2025)</h2></a></div>"
+        "</article>"
+    )
+    filler = "".join(
+        '<article class="bs">'
+        f'<div class="bsx"><a href="https://source.invalid/series/sample-series-{index:02d}/" '
+        f'title="Sample Series {index:02d}">'
+        f'<img src="https://cdn.invalid/wp/sample-{index:02d}.jpg">'
+        f"<h2>Sample Series {index:02d}</h2></a></div>"
+        "</article>"
+        for index in range(2, count + 1)
+    )
+    return (
+        '<html><body><nav><a href="/genres/korean-drama/">한국 드라마</a></nav>'
+        f'<div class="listupd">{first}{filler}</div></body></html>'
+    )
+
+
+_DRAMACOOL_SERIES = (
+    (5945, "Filing for Love (2026)"),
+    (5946, "If Wishes Could Kill (2026)"),
+    (5947, "Sold Out on You (2026)"),
+    (5948, "Shades (2026)"),
+    (5949, "Lady Liberty (2026)"),
+    (5950, "A Secret in Prague (2026)"),
+)
+
+
+def dramacool_latest() -> str:
+    rows = [
+        {
+            "id": 9001,
+            "slug": "if-wishes-could-kill-2026-watch-full-episodes-eng-sub",
+            "link": (
+                "https://source.invalid/if-wishes-could-kill-2026-watch-full-episodes-eng-sub/"
+            ),
+            "date_gmt": "2026-11-13T17:10:20",
+            "modified_gmt": "2026-11-13T17:10:20",
+            "categories": [5946],
+            "title": {"rendered": "If Wishes Could Kill (2026) — Watch Full Episodes Eng Sub"},
+        },
+        {
+            "id": 9002,
+            "slug": "filing-for-love-2026-watch-full-episodes-eng-sub",
+            "link": "https://source.invalid/filing-for-love-2026-watch-full-episodes-eng-sub/",
+            "date_gmt": "2026-11-13T17:09:56",
+            "modified_gmt": "2026-11-13T17:09:56",
+            "categories": [5945],
+            "title": {"rendered": "Filing for Love (2026) — Watch Full Episodes Eng Sub"},
+        },
+    ]
+    rows += [
+        {
+            "id": 9002 + index,
+            "slug": f"{name.split(' (')[0].lower().replace(' ', '-')}-2026-watch-full-episodes-eng-sub",
+            "link": (
+                "https://source.invalid/"
+                f"{name.split(' (')[0].lower().replace(' ', '-')}"
+                "-2026-watch-full-episodes-eng-sub/"
+            ),
+            "date_gmt": f"2026-11-13T17:{9 - index:02d}:00",
+            "modified_gmt": f"2026-11-13T17:{9 - index:02d}:00",
+            "categories": [term],
+            "title": {"rendered": f"{name} — Watch Full Episodes Eng Sub"},
+        }
+        for index, (term, name) in enumerate(_DRAMACOOL_SERIES[2:], start=1)
+    ]
+    return json.dumps(rows, ensure_ascii=False)
+
+
+def dramacool_taxonomy() -> str:
+    return json.dumps(
+        [
+            {"id": term, "name": name, "slug": name.split(" (")[0].lower().replace(" ", "-")}
+            for term, name in _DRAMACOOL_SERIES
+        ],
+        ensure_ascii=False,
+    )
+
+
+def dramacool_series_page() -> str:
+    return (
+        "<html><body>"
+        '<h1 class="entry-title">Filing for Love (2026)</h1>'
+        '<ul class="episodes">'
+        '<li data-index="11">'
+        '<a href="/filing-for-love-2026-watch-full-episodes-eng-sub/" title="Episode 12">'
+        '<span class="epl-num">12</span>'
+        '<span class="epl-title">Episode 12</span>'
+        '<span class="epl-date">November 13, 2026</span>'
+        "</a></li></ul></body></html>"
+    )
+
+
+def dramacool_watch_page() -> str:
+    """An episode page: the player container is empty, which is why this lane cannot resolve."""
+    return (
+        '<html><body><div class="watch-video">'
+        '<div id="cs-player" class="player-container"></div>'
+        '<script src="/assets/js/player.bundle.js"></script>'
+        "</div></body></html>"
+    )
+
+
+def dramacool_search_latin(count: int = 6) -> str:
+    rows = [
+        {
+            "id": 8001,
+            "title": "Filing for Love (2026)",
+            "url": "https://source.invalid/series/filing-for-love-2026/",
+            "subtype": "post",
+        }
+    ]
+    rows += [
+        {
+            "id": 8000 + index,
+            "title": f"Sample Series {index:02d}",
+            "url": f"https://source.invalid/series/sample-series-{index:02d}/",
+            "subtype": "post",
+        }
+        for index in range(2, count + 1)
+    ]
+    return json.dumps(rows, ensure_ascii=False)
+
+
+def dramacool_search_korean() -> str:
+    """Korean input on this source answers an honest empty list, not a failure."""
+    return "[]"
+
+
+def dramacool_lane_cards() -> str:
+    return dramacool_grid(2)
+
+
+def dramacool_lane_name_only() -> str:
+    """A front that answers every path with one shell: it names the lane and parses to nothing."""
+    return (
+        '<html><body><nav><a href="/genres/korean-drama/">한국 드라마</a></nav>'
+        "<main><p>Loading…</p></main></body></html>"
+    )
+
+
+# -- the nunoo lane: server-rendered grids, program pages, embeds, search ----
+
+
+def nunoo_listing(count: int = 30) -> str:
+    cards = [
+        '<li><a href="/all/program_view.php?id=2752">'
+        '<span class="new-badge">N</span>'
+        '<img src="https://backend.invalid/data/thumb/2752.jpg">'
+        "<strong>신빨토크쇼 귀묘한 이야기 2 (2026)</strong>"
+        "</a></li>"
+    ]
+    cards += [
+        f'<li><a href="/all/program_view.php?id={2800 + index}">'
+        '<span class="new-badge">N</span>'
+        f'<img src="https://backend.invalid/data/thumb/{2800 + index}.jpg">'
+        f"<strong>샘플 프로그램 {index:02d}</strong>"
+        "</a></li>"
+        for index in range(2, count + 1)
+    ]
+    return '<html><body><ul class="movie-list">' + "".join(cards) + "</ul></body></html>"
+
+
+def nunoo_program_page(count: int = 25) -> str:
+    ids = [68419, 68054] + [68054 - index * 13 for index in range(1, count - 1)]
+    rows = []
+    for index, episode_id in enumerate(ids[:count]):
+        stamp = (date(2026, 11, 30) - timedelta(days=7 * index)).isoformat()
+        rows.append(
+            '<li data-filter="episode">'
+            f'<a href="/all/program_view.php?id=2752&amp;epi_id={episode_id}">'
+            f'<img src="https://backend.invalid/data/thumb/{episode_id}.jpg">'
+            "<h2>"
+            f'<a href="/all/program_view.php?id=2752&amp;epi_id={episode_id}">'
+            f"신빨토크쇼 귀묘한 이야기 2 {stamp}"
+            "</a></h2></a></li>"
+        )
+    return (
+        "<html><body>"
+        '<iframe src="https://backend.invalid/stream/getPlayer/92943" '
+        'width="640" height="360" frameborder="0" allowfullscreen></iframe>'
+        '<ul class="episode-list">' + "".join(rows) + "</ul>"
+        "</body></html>"
+    )
+
+
+def nunoo_embed_page() -> str:
+    return (
+        "<html><body><script>"
+        'var hls_url = "https://cdn.invalid/260107/'
+        '0bd02506048cc39180b32a45ab3b422c90dd57af765c9f62f6e3bc1a9be1be7b.mp4";'
+        "var player = videojs('player');"
+        "</script></body></html>"
+    )
+
+
+def nunoo_search_korean() -> str:
+    def block(program_id: int, title: str) -> str:
+        return (
+            '<div class="info">'
+            f'<img src="https://backend.invalid/data/thumb/{program_id}.jpg">'
+            f'<h2><a href="/all/program_view.php?id={program_id}">{title}</a></h2>'
+            "<p>드라마 · 줄거리</p>"
+            "</div>"
+        )
+
+    return (
+        '<html><body><div class="search-result">'
+        + block(8801, "샘플 드라마")
+        + block(8685, "파이널 테이블")
+        + block(8802, "샘플 예능")
+        + "</div></body></html>"
+    )
+
+
+# -- search answers the domain finder reads ----------------------------------
+
+
+def _link(url: str) -> str:
+    return f'<a href="{url}">{url}</a>'
+
+
+def _bing_redirect(target: str) -> str:
+    encoded = base64.urlsafe_b64encode(target.encode()).decode().rstrip("=")
+    return f'<a href="https://www.bing.com/ck/a?u=a1{encoded}">result</a>'
+
+
+def discovery_search_dotoritv() -> str:
+    return (
+        "<html><body>"
+        + _link("https://dotoritv.invalid/")
+        + _link("https://a-different-instance.invalid/")
+        + _link("https://search.brave.com/search?q=dotoritv")
+        + _link("https://wikipedia.org/wiki/YouPHPTube")
+        + _link("https://youtube.com/watch?v=1")
+        + "</body></html>"
+    )
+
+
+def discovery_search_nunoo() -> str:
+    return (
+        "<html><body>"
+        + _link("https://nooo-mirror.invalid/all/program_list.php")
+        + _link("https://nunutv.invalid/")
+        + _link("https://namu.wiki/w/누누티비")
+        + _link("https://www.bing.com/search?q=누누티비")
+        + _link("https://t.me/somechannel")
+        + "</body></html>"
+    )
+
+
+def discovery_search_dramacool() -> str:
+    return (
+        "<html><body>"
+        + _link("https://name-only-lane.invalid/")
+        + _link("https://cards-lane.invalid/")
+        + "</body></html>"
+    )
+
+
+def discovery_bing_redirect() -> str:
+    return (
+        "<html><body>"
+        + _bing_redirect("https://nooo-front.invalid/all/program_list.php")
+        + "</body></html>"
+    )
+
+
+def discovery_search_nunoo_trackers() -> str:
+    """A search for the rotating family answers address lists, and engines to leave alone."""
+    return (
+        "<html><body>"
+        + _link("https://address-list.invalid/nooo")
+        + _link("https://list-two.invalid/korean-tv")
+        + _link("https://list-three.invalid/links")
+        + _link("https://list-four.invalid/links")
+        + _link("https://namu.wiki/w/누누티비")
+        + _link("https://t.me/somechannel")
+        + "</body></html>"
+    )
+
+
+def discovery_tracker_address_list() -> str:
+    return (
+        "<html><body>"
+        + _link("https://nooo-front.invalid/all/program_list.php")
+        + _link("https://old-front.invalid/all/program_list.php")
+        + "</body></html>"
+    )
+
+
+__all__ = [
+    "discovery_bing_redirect",
+    "discovery_search_dotoritv",
+    "discovery_search_dramacool",
+    "discovery_search_nunoo",
+    "discovery_search_nunoo_trackers",
+    "discovery_tracker_address_list",
+    "dotoritv_grid",
+    "dotoritv_play_page",
+    "dramacool_grid",
+    "dramacool_lane_cards",
+    "dramacool_lane_name_only",
+    "dramacool_latest",
+    "dramacool_search_korean",
+    "dramacool_search_latin",
+    "dramacool_series_page",
+    "dramacool_taxonomy",
+    "dramacool_watch_page",
+    "nunoo_embed_page",
+    "nunoo_listing",
+    "nunoo_program_page",
+    "nunoo_search_korean",
+    "viki_drama",
+    "viki_episodes",
+    "viki_korean_query",
+    "viki_movie",
+    "viki_recent",
+    "viki_variety",
+]

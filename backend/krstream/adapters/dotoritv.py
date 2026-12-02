@@ -1,9 +1,9 @@
 """Primary source adapter: a YouPHPTube v7.8 instance with same-day Korean uploads.
 
-Everything here is derived from the captures committed under the test tree and from the spike
-report in ``docs/en/spike-dotoritv.md``. The parser is pure: it takes HTML that is already in
-memory and returns normalized items, so it can be tested offline and cannot silently fall back to a
-stored page at runtime.
+Everything here is derived from the response shapes recorded in the spike report
+``docs/en/spike-dotoritv.md``. The parser is pure: it takes HTML that is already in memory and
+returns normalized items, so it can be tested offline on pages the suite builds in code and cannot
+silently fall back to a stored page at runtime.
 """
 
 from __future__ import annotations

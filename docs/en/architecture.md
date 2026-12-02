@@ -46,16 +46,16 @@ sequenceDiagram
 | Scheduler | APScheduler | One poll job per adapter, jittered, no external queue. |
 | Storage | One SQLite file in a named volume | Disk on the host is tight; no Redis, no object storage, no second service. |
 | HTTP client | One hardened client per adapter | Conditional GET, timeouts, retry with backoff, per-host circuit breaker. |
-| Client | Kodi add-on, stdlib + `requests` | Must run on LibreELEC x86_64 and Android Kodi 21; no compiled dependencies. |
+| Client | Kodi add-on, stdlib only | Must run on LibreELEC x86_64 and Android Kodi 21; no compiled dependencies. |
 
-## Runtime as built (0.4.0)
+## Runtime as built
 
 | Module | Responsibility |
 | --- | --- |
 | `krstream/config.py` | Reads and validates the environment once; a missing or placeholder value stops the boot instead of producing requests to nowhere. |
 | `krstream/httpclient.py` | Conditional GET, per-URL single-flight, a TTL cache, one retry with backoff, a per-host circuit breaker and an honest User-Agent. Adapters receive it as a plain `fetch` callable. |
 | `krstream/discovery.py` | Where each source answers today: one rule per lane (the queries and the marker that proves a candidate), candidate ranking and the blocklist of hosts that are never a source, proof by fetching the probe path, one hop into result pages, decoding of the redirects some engines wrap their answers in, a short back-off after a search that found nothing, and the address remembered in the `source_hosts` table so a restart does not pay for a search. |
-| `krstream/mediaproxy.py` | Media traffic for the lanes the operator names, sent through an `http(s)` proxy it configures: the outbound request, the manifest rewriting, the byte-range passthrough. It only serves media addresses this service minted itself. |
+| `krstream/mediaproxy.py` | The probe transport behind the route ladder: one small, budgeted request per route to prove it carries our content, plus the vocabulary its failures are reported in. Nothing here is mounted on the API, streams a body to a client or rewrites a playlist. |
 | `krstream/proxypool.py`, `proxysources.py`, `proxyrouter.py` | The media router: a pool of public proxies discovered from keyless lists on a schedule, verified through a neutral endpoint that reveals their exit country, ranked per host, and removed by ban, TTL blacklist and evidence-based deletion. The router walks direct → operator proxy → sticky route → pool and feeds every outcome back. |
 | `krstream/poller.py` | One job per adapter: every category is fetched, parsed and upserted. A failed category is recorded and the good pages are kept; an adapter with no successful category is not marked successful. |
 | `krstream/storage.py` | One SQLite connection behind a lock: the scheduler thread writes, API workers read, migrations run at start-up. |
@@ -87,8 +87,8 @@ class SourceAdapter(ABC):
 ```
 
 The pure methods take a page that is already in memory; the live ones go through an injected
-`fetch` callable. That split is why the same parser is exercised offline in CI and why a committed
-capture can never become the answer at runtime.
+`fetch` callable. That split is why the same parser is exercised offline in CI — against pages built in
+`backend/tests/pages.py` — and why a stored page can never become the answer at runtime.
 
 `resolve()` returns `url`, `headers`, `expires_at`, `is_direct`, `drm` (or `null`) and `subtitles`.
 An adapter that cannot resolve returns an explicit error, never a stale URL and never a guess. The
@@ -137,8 +137,8 @@ the feed would rather say nothing than guess.
   instead of inventing rows.
 - A resolve that cannot produce a fresh URL answers `502`; an open breaker answers `503` with
   `Retry-After`. Cached URLs are short-lived and are never served beyond `expires_at`.
-- Committed fixtures are test inputs only. If a fixture is renamed or deleted, the service still
-  works because it never reads fixtures at runtime — that is an explicit acceptance test.
+- Test inputs are code, not captured files: the suite builds its pages in `backend/tests/pages.py`,
+  so renaming or deleting nothing on disk changes the service — that is an explicit acceptance test.
 - Killing the network for two minutes opens the breaker and closes it again without a crash loop;
   restarting the stack keeps the data because it lives in the volume.
 
@@ -148,9 +148,9 @@ The container never decrypts anything. For a DRM item the backend returns the ma
 license URL, and `inputstream.adaptive` in Kodi does the Widevine exchange on the client. No
 Widevine library, no CDM, no proxy of license traffic in the image.
 
-The one thing this service does proxy is a **direct, non-DRM** stream of a lane the operator names,
-through an `http(s)` proxy the operator sets: the address handed to Kodi is then the service's own
-mount under `/v1/media/`, and the segment traffic leaves through the proxy.
+Nothing here proxies anything: the service never carries a byte. When a stream cannot be played from
+the client's network it hands the client the address of a third-party proxy that can serve it, then
+steps aside — the bytes travel from that host to the player.
 
 ## Security posture
 

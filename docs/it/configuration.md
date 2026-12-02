@@ -33,10 +33,8 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_BREAKER_FAILURES` | `3` | Fallimenti consecutivi dopo i quali il breaker per host si apre. |
 | `KRSTREAM_BREAKER_RESET_SECONDS` | `60` | Primo cooldown del breaker; raddoppia a ogni riapertura, massimo 15 minuti. |
 | `KRSTREAM_USER_AGENT` | `krstream/<version> (+URL repository)` | User-Agent onesto inviato a ogni sorgente. Non mascherare il client. |
-| `KRSTREAM_MEDIA_PROXY_URL` | *(vuoto)* | Proxy per il traffico media, per le corsie elencate sotto. Un indirizzo proxy `http(s)`, impostato dall'operatore, mai committato. Vuoto significa che ogni richiesta va diretta. |
-| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(vuoto)* | Quali corsie abilitate possono ricevere una rotta proxy. Solo flussi diretti: il DRM resta lato client. `all` copre ogni corsia abilitata. |
-| `KRSTREAM_MEDIA_PROXY_MODE` | `client` | Come la rotta arriva al player: `client` risponde con l'indirizzo della sorgente più il proxy che il player deve usare (il flusso non passa dal servizio), `service` consegna invece un indirizzo di questo servizio. |
-| `KRSTREAM_MEDIA_ROUTER` | `auto` | Con una corsia nominata sopra, `auto` attiva la scala di rotte e il pool di proxy scoperto; `off` lascia ogni richiesta diretta (il proxy statico sopra, se impostato, resta in uso). Vedi [Routing dei media e pool di proxy](proxy-routing.md). |
+| `KRSTREAM_MEDIA_PROXY_URL` | *(vuoto)* | Il proxy dell'operatore: il primo proxy della scala che ogni flusso riceve. Un indirizzo proxy `http(s)`, impostato dall'operatore, mai committato. Vuoto significa che la scala parte dal pool scoperto (o, con il router spento, dal solo indirizzo della sorgente). |
+| `KRSTREAM_MEDIA_ROUTER` | `auto` | `auto` costruisce la scala di rotte e il pool di proxy scoperto per ogni corsia abilitata; `off` consegna solo l'indirizzo della sorgente (il proxy statico sopra resta in uso quando impostato). Nulla è nominato per corsia: quale flusso ha bisogno di una rotta lo decidono la sonda e ciò che riferisce il player. Vedi [Routing dei media e pool di proxy](proxy-routing.md). |
 | `KRSTREAM_PROXY_DISCOVERY_INTERVAL_MINUTES` | `60` | Cadenza del ciclo di scoperta che legge le liste pubbliche e verifica i candidati. Sotto `15` viene rifiutata. |
 | `KRSTREAM_PROXY_LIST_URLS` | cinque liste pubbliche | Da dove arrivano i candidati, separate da punto e virgola, **solo https**. |
 | `KRSTREAM_PROXY_POOL_MAX` | `240` | Quanti candidati conserva il pool. |
@@ -93,7 +91,7 @@ riportato su `/v1/health` sotto `sources`, con l'indirizzo in uso, da dove viene
 `cached` o `platform`), quando è stato provato l'ultima volta e le statistiche di scoperta. Secondo:
 dato che nulla nomina un host, una sorgente che sparisce dai risultati di ricerca viene riportata come
 tale invece di essere servita da una costante vecchia. Nulla qui legge una pagina committata a runtime:
-le catture ripulite sotto `fixtures/` esistono per i test.
+gli input dei test si generano in codice, in `backend/tests/pages.py`.
 
 La corsia Viki e lo stub kiwidisk parcheggiato sono l'eccezione, e il codice dice perché: un indirizzo
 API pubblicato e uno stub volutamente disabilitato non ruotano, quindi quei due portano una costante
@@ -113,54 +111,29 @@ Regole pratiche:
   all'avvio (e una volta in più da `deploy.sh`), quindi un riavvio dopo un aggiornamento non perde il
   catalogo.
 
-## Proxy per i media
+## Routing dei media
 
-La parte elenco e i media della sorgente dotoritv rispondono da posti diversi, e l'host dei media
-risponde ad alcune regioni e ne rifiuta altre. Da una rete che rifiuta, una richiesta di playlist viene
-rifiutata qualunque cosa il client invii — header, user agent, cookie, forma TLS (la prova è in
-[`fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/media-geo-matrix.txt)).
+La corsia di elenco e i media di una sorgente possono rispondere da posti diversi, e un edge dei media
+può rispondere ad alcune regioni e rifiutarne altre. Da una rete che rifiuta, una richiesta di playlist
+torna rifiutata qualunque cosa il client invii — header, user agent, cookie, forma TLS (misurato il
+2026-11-29; la matrice delle uscite è nel [report dello spike](spike-dotoritv.md)).
 
-Quando la tua rete è una di quelle, la risposta è un proxy che si trova in una regione cui l'host dei
-media risponde, e solo il traffico media ci passa attraverso:
+Il servizio non trasporta un solo byte di media. `POST /v1/resolve` risponde con un **elenco ordinato di
+modi per riprodurre** (`methods`): prima l'indirizzo della sorgente, poi lo stesso flusso consegnato
+attraverso una rotta proxy che il player stesso userà. Il player scarica i media dalla sorgente o
+attraverso il proxy nominato; il servizio nomina la rotta e ricorda cosa ha funzionato. I flussi DRM e
+non DRM seguono questa unica via — un metodo DRM differisce solo perché porta un blocco `drm`.
 
-- `KRSTREAM_MEDIA_PROXY_URL` — il proxy, un indirizzo `http(s)`, sulla macchina, mai committato;
-- `KRSTREAM_MEDIA_PROXY_SOURCES` — le corsie abilitate i cui media vi transitano.
+Le rotte vengono da un pool che il servizio scopre e mantiene: con `KRSTREAM_MEDIA_ROUTER=auto` legge le
+liste pubbliche di proxy a intervalli, verifica i candidati, tiene quelli che rispondono, banna e mette in
+blacklist quelli che non lo fanno, e dimentica i morti dopo il loro TTL. `KRSTREAM_MEDIA_PROXY_URL`
+aggiunge il proxy dell'operatore in testa alla scala. In nessun caso qualcosa viene fatto passare dal
+servizio.
 
-Allora `POST /v1/resolve` risponde con l'indirizzo della sorgente e un oggetto `proxy` accanto che nomina
-la rotta, e il player scarica il flusso da sé attraverso quel proxy: i media non passano mai da questo
-servizio e il payload non porta credenziali in più. Poiché il servizio non vede l'esito, è l'add-on a
-riferirlo con `POST /v1/proxy_outcome`, ed è così che una rotta funzionante diventa sticky per quell'host.
-
-"il player la scarica attraverso la rotta" su Kodi 21.3 sono due cose, misurate sul box. Kodi usa due
-stack di rete per un solo flusso: il suo strato HTTP legge le impostazioni globali del proxy, mentre il
-player vero e proprio è ffmpeg, che non le legge affatto e prende il proxy da `http_proxy` nell'ambiente
-del processo. Con le sole impostazioni prese in prestito le playlist tornavano attraverso la rotta e la
-riproduzione falliva con `OpenDemuxStream - Error creating demuxer`; con la stessa rotta in `http_proxy`
-il flusso è partito. Quindi l'add-on scrive una rotta nominata in entrambi i posti, ne salva una copia di
-entrambi e restituisce entrambi al successivo avvio dell'add-on. Una rotta presa in prestito arriva così
-anche agli altri add-on finché krstream non viene rieseguito: è il prezzo del fatto che Kodi 21 non ha un
-proxy per singolo elemento. Le chiamate dell'add-on a questo servizio ignorano l'ambiente, quindi l'API è
-sempre raggiunta direttamente.
-
-`KRSTREAM_MEDIA_PROXY_MODE=service` cambia questo: il player riceve un indirizzo di questo servizio, la
-richiesta esce dal proxy con lo user agent onesto e gli header che il player della sorgente stesso
-invia, e una playlist torna riscritta perché anche la richiesta successiva del player torni qui. Quel
-percorso richiede il token, quindi il payload lo include in `headers`: è lo stesso token che l'add-on già
-presenta a ogni chiamata.
-
-Un singolo proxy fisso è un singolo punto di guasto, quindi il servizio può anche gestire un pool
-proprio: con `KRSTREAM_MEDIA_ROUTER=auto` e una corsia nominata in `KRSTREAM_MEDIA_PROXY_SOURCES`, ogni
-richiesta media percorre una scala — diretto, il proxy statico sopra, la rotta che ha funzionato per
-ultima su quell'host, poi un pool ordinato di proxy pubblici scoperti e verificati a intervalli. I proxy
-che falliscono vengono bannati finché falliscono, messi in blacklist per un TTL (un giorno di default)
-quando non rispondono mai, e cancellati solo quando l'evidenza dice che sono morti; una richiesta media
-fallisce in modo esplicito quando nessuna rotta risponde. L'intero meccanismo, compreso
-`KRSTREAM_PROXY_BLACKLIST`, è descritto in [Routing dei media e pool di proxy](proxy-routing.md).
-
-Due cose che deliberatamente non è. Non è un proxy per il DRM: un manifest DRM e la sua licenza restano
-tra l'add-on inputstream di Kodi e la sorgente, e infatti il campo `drm` del payload non viene mai
-riscritto. E non è una cache: ogni riproduzione viene presa dal vivo, e un rifiuto dell'host dei media
-è riportato come un rifiuto, così una riproduzione rotta non diventa mai di nascosto una copia memorizzata.
+Quando il primo modo non riproduce, l'add-on lo riferisce con `POST /v1/playback/failed` e riceve il modo
+successivo per lo stesso elemento; solo dopo aver provato ogni modo compare un messaggio, che nomina
+quello che è stato provato. L'intero meccanismo è descritto in
+[Routing dei media e pool di proxy](proxy-routing.md).
 
 ## Variabili di deploy
 
@@ -208,8 +181,8 @@ Tutte le risposte sono JSON. Ogni richiesta richiede il token, tranne l'health.
 | `GET` | `/v1/series/{id}/episodes` | Episodi di una serie, dal più recente. |
 | `GET` | `/v1/new?since=<iso>&source=` | Feed novità: gli elementi pubblicati dalla sorgente dopo `since`, dal più recente. |
 | `GET` | `/v1/search?q=` | Ricerca testuale sui titoli, input coreano accettato. |
-| `GET` | `/v1/media/<host>/<path>` | Un indirizzo media di una corsia che l'operatore ha messo dietro il proxy: la richiesta esce di lì, una playlist torna riscritta. GET e HEAD, streaming, range di byte passati. |
-| `POST` | `/v1/resolve` | `{source, id}` → `{url, headers{}, expires_at, is_direct, drm, subtitles[], proxy, via}`. `proxy` nomina la rotta da usare, oppure è `null`. |
+| `POST` | `/v1/resolve` | `{source, id}` → `{methods:[{kind,url,headers{},expires_at,via,proxy,drm,subtitles[]}, …]}`: l'elenco ordinato dei modi per riprodurre. `proxy` nomina la rotta da usare, oppure è `null`; le chiavi piatte ripetono il primo metodo per i client più vecchi. |
+| `POST` | `/v1/playback/failed` | `{source, id, method_tried, tried[], error?}` → il modo successivo per lo stesso elemento, oppure `{exhausted:true, tried:[…]}` quando ogni rotta ha fallito. |
 | `POST` | `/v1/proxy_outcome` | `{host, proxy, ok, source?, reason?}` — il verdetto del player su una rotta ricevuta. Restituisce `{recorded, host, proxy, reason}`; un indirizzo che il servizio non ha mai nominato non viene registrato. |
 | `GET` | `/v1/stats` | Conteggi per adapter, dimensione del database, durata degli ultimi polling. |
 

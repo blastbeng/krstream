@@ -90,8 +90,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build the krstream Kodi add-on zip")
     parser.add_argument("--out", default=str(REPO_ROOT / "dist"), help="output directory")
     arguments = parser.parse_args(argv)
-    target = build(Path(arguments.out))
-    print(f"built {target.relative_to(REPO_ROOT)} ({target.stat().st_size} bytes)")
+    target = build(Path(arguments.out).resolve())
+    print(f"built {target} ({target.stat().st_size} bytes)")
     return 0
 
 

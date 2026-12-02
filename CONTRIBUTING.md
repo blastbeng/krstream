@@ -8,10 +8,11 @@ Thanks for helping. The long version lives at
 ## Rules that are not negotiable
 
 - **No secrets in the repository.** No credentials, tokens, cookies, session files, hostnames, LAN
-  addresses or personal paths — in code, docs, tests, fixtures, logs or screenshots.
+  addresses or personal paths — in code, docs, tests, logs or screenshots. Captured pages do not go
+  in the tree: test inputs are generated in `backend/tests/pages.py`.
   `scripts/check_no_secrets.py` runs in CI and fails the build on a match.
-- **Fixtures are sanitized and are tests only.** Strip session ids, cookies, account identifiers and
-  callback tokens; keep the structure. Nothing is ever served from a committed file at runtime.
+- **Tests are tests, not data.** Test pages are generated in code, and nothing is ever served from a
+  stored file at runtime.
 - **Respect the sources.** Maximum one poll every ten minutes per adapter, conditional GET, backoff,
   honest `User-Agent`, no bypass of access controls.
 - **Neutral language.** No "piracy", "cracked", "warez", "illegal", "scene" or "rip" in names, docs,
@@ -39,7 +40,7 @@ pip install -r requirements-docs.txt
 mkdocs serve
 ```
 
-CI never touches the network: parser tests run against committed fixtures only. A live smoke test per
+CI never touches the network: parser tests run against pages generated in code. A live smoke test per
 adapter is run by hand on a machine allowed to reach the source and reported in the pull request.
 
 ## Releasing

@@ -20,8 +20,8 @@ Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
 ## Adapter dotoritv
 
-Il [report dello spike](spike-dotoritv.md) documenta l'intera catena di richieste con prove e
-fixture sanificate. In breve:
+Il [report dello spike](spike-dotoritv.md) documenta l'intera catena di richieste con le prove. In
+breve:
 
 - Le pagine di categoria sono renderizzate dal server e mostrano caricamenti dello stesso giorno; il
   resolver è un singolo `GET` sulla pagina del player, che rende l'URL del media da sola. Non c'è una
@@ -34,19 +34,18 @@ fixture sanificate. In breve:
 - L'host dei media risponde ad alcune regioni e rifiuta le altre, e la nostra rete è tra quelle
   rifiutate: la parte elenco funziona da qui, i media no, qualunque cosa il client invii. È una politica
   dell'host dei media, non del sito — lo stesso indirizzo chiesto da un nodo in Nord America, Brasile o
-  India restituisce la playlist (la matrice è in
-  [`fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/media-geo-matrix.txt)).
+  India restituisce la playlist (la matrice delle uscite è nel [report dello spike](spike-dotoritv.md)).
 
 Quindi l'adapter offre oggi categorie, serie, episodi, ricerca e feed novità, e un `resolve` che consegna
-un indirizzo riproducibile: il proprio, se l'operatore ha impostato un proxy per i media, altrimenti
-quello della sorgente (vedi [Configurazione](configuration.md)). Quello che non fa mai è servire di
-soppiatto una copia memorizzata quando la sorgente rifiuta: una riproduzione che non può avvenire viene
-riportata come tale.
+un indirizzo riproducibile: quello della sorgente, oppure, quando da lì non si riproduce, lo stesso flusso
+consegnato con il proxy scelto dal pool (vedi [Configurazione](configuration.md)). Il servizio non
+trasporta mai byte di media. Quello che non fa mai è servire di soppiatto una copia memorizzata quando la
+sorgente rifiuta: una riproduzione che non può avvenire viene riportata come tale.
 
 ## Adapter nunoo
 
-Il [rapporto di spike di questa corsia](spike-nunoo.md) documenta l'intera catena con prove e
-fixture ripulite. La versione breve — e la ragione per cui questa corsia è una sorgente di prima
+Il [rapporto di spike di questa corsia](spike-nunoo.md) documenta l'intera catena con le prove. La
+versione breve — e la ragione per cui questa corsia è una sorgente di prima
 classe, non una corsia di ripiego: risponde a un servizio in esecuzione dall'inizio alla fine, senza
 browser, da un unico client anonimo.
 
@@ -67,13 +66,12 @@ browser, da un unico client anonimo.
 - la riproduzione è riportata come bloccata, con le misure nel rapporto di spike: il CDN pull della
   piattaforma rifiuta questa rete, le uscite del pool del router media sono rifiutate nelle regioni
   dei suoi hint, e un'uscita coreana su rete di hosting è rifiutata anch'essa, quindi nessuna rotta
-  raggiungibile porta lo stream. La voce `KRSTREAM_MEDIA_PROXY_SOURCES` della corsia resta, così una
-  rotta che l'edge accetta viene usata appena esiste; l'indirizzo media in sé non porta token e non
-  ha scadenza, quindi nulla va tenuto in vita.
+  raggiungibile porta lo stream. La corsia resta abilitata e `resolve` continua a coniare l'indirizzo,
+  così una rotta che l'edge accetta viene usata appena esiste; l'indirizzo media in sé non porta token
+  e non ha scadenza, quindi nulla va tenuto in vita.
 
-Niente qui legge a runtime un file committato: le catture sotto `fixtures/nunoo/` esistono perché
-i test possano alimentare i parser offline, e un parser che non riconosce più una risposta lo dice
-a gran voce.
+Niente qui legge a runtime una pagina memorizzata: i test riproducono le forme della sorgente in
+codice (`backend/tests/pages.py`), e un parser che non riconosce più una risposta lo dice a gran voce.
 
 ## Adapter Viki
 
@@ -96,8 +94,9 @@ Cosa fa dal passo 8, tutto dal vivo:
   entrambi gli endpoint, quindi la corsia recenti è "l'ordine che l'API chiama recenti";
 - i titoli si mostrano in coreano quando l'API ha un titolo coreano, e si ripiega sull'inglese.
 
-Nessuna di queste cose legge un file committato a runtime: le catture servono ai test per dare input al
-parser offline, e un parser che non riconosce più la risposta lo dice in modo esplicito.
+Nessuna di queste cose legge una pagina salvata a runtime: i test riproducono le forme della risposta
+in codice (`backend/tests/pages.py`) così il parser si esercita offline, e un parser che non riconosce
+più una risposta viva lo dice in modo esplicito.
 
 La riproduzione è fuori ambito per scelta. Gli stream Viki sono protetti da DRM e l'add-on comunitario che
 li gestisce è già installato sul box: krstream non lo reimplementa, non tocca la sua sessione e non fa
@@ -134,9 +133,9 @@ letto dal vivo:
   501 con quel motivo invece di indovinare. Navigazione, ricerca e "cosa c'è di nuovo" sono compiti di
   questa corsia; il player resta della sorgente.
 
-Nulla qui legge a runtime un file committato: le catture in `fixtures/dramacool/` esistono perché i test
-possano dare da mangiare ai parser offline, e un parser che non riconosce più una risposta lo dice a gran
-voce. Il contenuto più recente di questa sorgente il 2026-11-30 era stato pubblicato il 2026-11-13,
+Nulla qui legge a runtime una pagina memorizzata: i test riproducono le forme della sorgente in codice, e
+un parser che non riconosce più una risposta lo dice a gran voce. Il contenuto più recente di questa
+sorgente il 2026-11-30 era stato pubblicato il 2026-11-13,
 quindi questa non è la corsia del giorno stesso: lo è l'adapter dotoritv. Questa è la corsia del catalogo.
 
 ## kiwidisk

@@ -23,11 +23,11 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | 재생이 시작되다 끊김 | 플레이어가 쓰기 전에 해석 URL이 만료 | 해석 캐시를 짧게 유지. 애드온은 재생마다 다시 해석함 |
 | DRM 스트림이 시작하자마자 끊김 | `inputstream.adaptive`가 비활성이거나 기기에 Widevine CDM이 없음 | inputstream 애드온을 켜고 `inputstreamhelper`가 CDM을 받게 하세요. 백엔드는 매니페스트와 라이선스 주소만 넘기며 DRM을 대리하지 않습니다 |
 | Kodi에서 한글이 네모 상자 | 글꼴 팩이 기본 글꼴을 교체 | Kodi 기본 글꼴 복원, 또는 한글 지원 Noto 설치 |
-| `zip으로 설치` 시 의존성 오류 | `script.module.requests` 미설치 | 해당 모듈 패키지를 먼저 설치한 뒤 애드온 zip 설치 |
+| `zip으로 설치` 시 의존성 오류 | 옛 버전은 `script.module.requests`를 선언했습니다. 0.21.2부터는 아무것도 선언하지 않습니다 | 현재 릴리스의 zip을 다시 설치하세요. 외부 모듈은 필요 없습니다 |
 | `deploy.sh`가 `configuration error`로 멈춤 | 필수 변수가 없거나, 너무 짧거나, 예시 값 그대로 | 비밀 파일을 `.env.example`과 비교하세요. 메시지에 변수 이름이 나옵니다 |
 | `deploy.sh`가 스택 유닛에 접근하지 못함 | `systemctl` 권한 부족 또는 `KRSTREAM_STACK_NAME`과 실제 유닛 이름 불일치 | 호스트가 그 유닛에 쓰는 권한으로 실행하거나 `--compose`를 넘기세요 |
-| 목록은 되는데 재생만 바로 실패합니다 | 미디어 호스트는 어떤 지역에는 응답하고 우리 네트워크에는 무엇을 보내도 거부합니다 | `KRSTREAM_MEDIA_PROXY_URL` + `KRSTREAM_MEDIA_PROXY_SOURCES`를 설정해 미디어가 서비스를 거르게 하세요 |
-| 해석된 주소를 브라우저나 그냥 플레이어에 붙여 넣으면 `401` | 프록시 레인에서 `/v1/resolve`가 내주는 주소는 API 전체와 같은 공유 토큰 뒤의 서비스 자체 `/v1` 주소입니다 | 애드온으로 재생하세요 — resolve가 건네는 헤더(`Authorization` 포함)를 함께 보냅니다 — 또는 직접 `Authorization: Bearer <token>`으로 테스트하세요 |
+| 목록은 되는데 재생만 바로 실패합니다 | 미디어 호스트는 어떤 지역에는 응답하고 우리 네트워크에는 무엇을 보내도 거부합니다 | `KRSTREAM_MEDIA_ROUTER=auto`를 그대로 두어 풀이 라우트를 공급하게 하거나, 운영자 프록시 `KRSTREAM_MEDIA_PROXY_URL`을 설정하세요. [미디어 라우팅](proxy-routing.md) 참조 |
+| 해석된 주소를 브라우저나 그냥 플레이어에 붙여 넣으면 `401` | `/v1/resolve` 응답은 미디어 호스트가 기대하는 헤더를 함께 주며, 그 헤더는 요청한 클라이언트와 함께만 갑니다 | 주소만 붙여 넣지 말고 애드온으로 재생하세요 — resolve가 건네는 헤더를 적용합니다 |
 | `/v1/health`의 풀이 한동안 비어 있습니다 | 발견 주기가 아직 돌지 않았거나 이 네트워크에서 목록에 못 닿습니다 | 호스트에서 `python -m krstream --discover-once`를 실행하세요. 목록과 규칙은 [미디어 라우팅과 프록시 풀](proxy-routing.md)에 있습니다 |
 | 쓸 줄 알았던 프록시가 선택되지 않습니다 | 차단·은퇴·블랙리스트입니다 — 자동 항목은 TTL이 만료될 때까지, 운영자 항목은 설정된 동안입니다 | `/v1/stats`에서 풀, 차단, 블랙리스트를 보세요. 블랙리스트 자동 항목은 TTL(기본 하루)이 지나면 다시 후보가 됩니다 |
 | 재생이 실패하고 `502` 상세에 `certificate has expired`가 있습니다 | 미디어 엣지가 이 박스가 받아들이지 않는 인증서를 내놓습니다. 출구 노드마다 다릅니다 | 기본값 `KRSTREAM_MEDIA_TLS_VERIFY=auto`가 그런 호스트를 검증 없이 다시 시도하고 여섯 시간 동안 기억합니다. 세 가지 모드는 [미디어 라우팅과 프록시 풀](proxy-routing.md)에 있습니다 |
@@ -52,16 +52,17 @@ docker compose run --rm --no-deps backend python -m krstream --poll-once
 
 목록과 재생은 서로 다른 곳에서 응답합니다. 목록 호스트는 이 네트워크에 응답하지만, 미디어 호스트는 어떤
 지역은 응답하고 어떤 지역은 거부하며, 헤더·유저 에이전트·쿠키·TLS 형태나 소스 자기 플레이어가 보내는 그
-헤더들까지 아무것도 바꾸지 못합니다 ([증거 매트릭스](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/media-geo-matrix.txt),
-거부 모습은 [`edge-denied.txt`](https://github.com/blastbeng/krstream/blob/main/fixtures/dotoritv/2026-11-29/edge-denied.txt)). DNS가 원인이 아닙니다 —
-어떤 resolver로 물어봐도 같은 답이고, 결정은 미디어 호스트가, 묻는 쪽의 주소를 보고 내립니다.
+헤더들까지 아무것도 바꾸지 못합니다 (출처 행렬과 거부 예시는
+[dotoritv 스파이크 보고서](spike-dotoritv.md)에 있습니다). DNS가 원인이 아닙니다 — 어떤 resolver로
+물어봐도 같은 답이고, 결정은 미디어 호스트가, 묻는 쪽의 주소를 보고 내립니다.
 
-그래서 고장은 요청을 미디어 호스트가 응답하는 곳에서 나오게 하는 것입니다. 프록시를 서비스의 풀에 두고
-레인을 지정한 뒤(또는 라우터가 풀의 경로를 찾아 검증하게 한 뒤) 재시작하면:
+그래서 고장은 요청을 미디어 호스트가 응답하는 곳에서 나오게 하는 것입니다. 레인별로 지정하는 것은
+없습니다: 라우터를 기본값(`KRSTREAM_MEDIA_ROUTER=auto`, 풀이 경로를 공급)으로 두거나 운영자 자신의
+프록시를 지정한 뒤 재시작하면:
 
 ```sh
-KRSTREAM_MEDIA_PROXY_SOURCES=dotoritv
 KRSTREAM_MEDIA_ROUTER=auto
+# 또는: KRSTREAM_MEDIA_PROXY_URL=http://<proxy-host>:<proxy-port>
 ```
 
 `POST /v1/resolve`는 소스 자신의 주소와 함께 플레이어가 써야 할 `proxy`를 답하고(`"via":
@@ -81,6 +82,15 @@ error <general>: OpenDemuxStream - Error creating demuxer
 빌렸습니다), 애드온의 `use_proxy` 설정이 켜져 있는지, 로그에
 `proxy handed to the player: <host>:<port>` 줄이 있는지 확인하십시오. 여기서 캐시에서 내주는 것은
 없습니다 — 경로가 응답받는 지역에 없으면 재생은 실패하고, 마땅히 그렇게 소리 납니다.
+
+로그가 대신 이렇게 말한다면
+
+```
+[krstream 0.21.2] route did not play for dotoritv (a497782): proxy:sticky 203.0.113.7:8080
+```
+
+경로는 건네졌고 재생기 아래에서 죽은 것입니다. 애드온이 서비스에 다음 재생 경로를 물어 그것을
+건넸으므로 할 일은 없습니다. 메시지는 모든 경로가 실패했을 때만 나타나며, 시도한 경로를 나열합니다.
 
 ## 한국어 제목이 빈 네모로 보입니다
 

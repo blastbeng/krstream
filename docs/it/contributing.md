@@ -8,11 +8,12 @@ tratta ogni byte come pubblico.
 ## Regole di base
 
 - **Mai segreti.** Nessuna credenziale, token, cookie, file di sessione, hostname, indirizzo LAN o percorso
-  personale in codice, documenti, test, fixture, log o screenshot. `scripts/check_no_secrets.py` gira in CI
+  personale in codice, documenti, test, log o screenshot. `scripts/check_no_secrets.py` gira in CI
   e fa fallire la build al primo riscontro.
-- **Fixture sanificate.** Le pagine catturate sono input di test graditi, ma vanno pulite: via id di
-  sessione, cookie, identificativi di account e token di callback, struttura intatta.
-- **Le fixture sono test, non dati.** A runtime non si serve mai nulla da un file committato.
+- **Nessuna pagina catturata nel repository.** L'input dei test si costruisce in codice
+  (`backend/tests/pages.py`): una cattura ripulita è ciò che leggi mentre scrivi il generatore, non
+  ciò che committi.
+- **I test sono test, non dati.** A runtime non si serve mai nulla da una pagina salvata.
 - **La cortesia è una funzione.** Nessun polling più rapido di dieci minuti per adapter, nessuna tempesta
   di retry, nessuna elusione dei controlli di accesso di una sorgente.
 - **Linguaggio neutro.** Il progetto tratta sorgenti comunitarie non ufficiali: niente parole come
@@ -39,15 +40,16 @@ mkdocs serve
 ```
 
 Tutto ciò che la CI controlla deve passare prima in locale. La CI non usa mai la rete: i test dei parser
-girano solo sulle fixture committate.
+girano su pagine generate in codice.
 
 ## Test
 
-- Test unitari dei parser con le fixture; un test del parser deve fallire quando la fixture non
-  corrisponde più.
+- Test unitari dei parser con le pagine in codice; un test del parser deve fallire quando la pagina
+  generata smette di corrispondere al parser.
 - Uno smoke test dal vivo per adapter si esegue a mano su una macchina autorizzata a raggiungere la
   sorgente e il risultato si riporta nella pull request, non si ripete in CI.
-- Ogni correzione di un parser porta con sé la fixture più piccola che riproduce il guasto.
+- Ogni correzione di un parser porta con sé la più piccola modifica alla pagina in codice che
+  riproduce il guasto.
 
 ## Struttura
 
@@ -56,7 +58,6 @@ girano solo sulle fixture committate.
 | `backend/` | Servizio FastAPI, adapter, ciclo di polling, database, test |
 | `addon/` | Add-on Kodi, impacchettato in zip dalla CI |
 | `scripts/` | Script di deploy, release e igiene del repository |
-| `fixtures/` | Catture sanificate usate dai test |
 | `docs/` | Sito di documentazione, inglese / coreano / italiano |
 | `.github/workflows/` | Lint, test, build dell'immagine, pubblicazione dell'immagine, packaging add-on, Pages, bozza di release |
 

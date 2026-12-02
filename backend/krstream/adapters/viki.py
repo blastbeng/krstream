@@ -2,8 +2,8 @@
 
 The request shape and the signature scheme are the ones published in the community add-on this lane
 mirrors (see the attribution in the documentation); nothing is copied from its source. Everything the
-parser knows about responses is derived from the sanitized captures committed under the test tree, so
-the parser is pure: it reads a body that is already in memory and can be exercised offline.
+parser knows about responses is derived from the shapes recorded in the spike report, so the parser
+is pure: it reads a body that is already in memory and is exercised offline on pages built in code.
 
 Playback is deliberately not this adapter's job. Streams on this source are DRM protected and the
 community add-on on the box already owns them, so this module lists, searches and reports what is
@@ -202,7 +202,7 @@ class VikiAdapter(SourceAdapter):
         canonical = sign_string(endpoint, params, moment)
         return f"{canonical}&sign={signature(canonical)}"
 
-    # -- pure parsing (the committed captures are test inputs, never a fallback) -----
+    # -- pure parsing (the body in memory is the only input, never a stored page) ---
 
     def parse_listing(
         self,

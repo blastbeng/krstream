@@ -22,7 +22,7 @@ krstream은 직접 운영하는 Docker 호스트에서 돌리는 작은 백엔�
 
 한국 콘텐츠를 다루는 Kodi 애드온은 대개 손으로 만든 재생 목록이 낡아버리거나, TV 박스에서 돌릴 수 없는
 브라우저 자동화에 의존합니다. krstream은 어려운 부분(폴링, 파싱, 캐싱, 해석)을 감당할 수 있는
-컨테이너에 두고, 애드온은 LibreELEC과 Android에서 파이썬 표준 라이브러리와 `requests`만으로 돌아갈
+컨테이너에 두고, 애드온은 LibreELEC과 Android에서 파이썬 표준 라이브러리만으로 돌아갈
 만큼 얇게 유지합니다.
 
 ## 아키텍처
@@ -99,7 +99,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 - [설정](https://blastbeng.github.io/krstream/ko/configuration/) · [아키텍처](https://blastbeng.github.io/krstream/ko/architecture/)
 - [소스와 어댑터](https://blastbeng.github.io/krstream/ko/sources/) · [문제 해결](https://blastbeng.github.io/krstream/ko/troubleshooting/)
 - [저장소에서 설치](https://blastbeng.github.io/krstream/repo/) — `/krstream/repo/`는 항상 최신 릴리스를 가리키므로 자동 업데이트도 가능
-- 여기서 시작: [zip에서 애드온 설치](https://blastbeng.github.io/krstream/ko/tutorials-install-from-zip/), [한국어 제목 화면에 표시](https://blastbeng.github.io/krstream/ko/tutorials-korean-title-rendering/), [서비스를 통해 재생](https://blastbeng.github.io/krstream/ko/tutorials-playback-through-the-service/)
+- 여기서 시작: [zip에서 애드온 설치](https://blastbeng.github.io/krstream/ko/tutorials-install-from-zip/), [한국어 제목 화면에 표시](https://blastbeng.github.io/krstream/ko/tutorials-korean-title-rendering/), [직접 재생이 실패할 때](https://blastbeng.github.io/krstream/ko/tutorials-when-direct-playback-fails/)
 
 ## 상태
 
@@ -107,14 +107,14 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 
 | 단계 | 범위 | 상태 |
 | --- | --- | --- |
-| 1 | dotoritv 스파이크, 정제된 픽스처, 보고서 작성 | 완료 |
+| 1 | dotoritv 스파이크, 근거 기록, 보고서 작성 | 완료 |
 | 2 | 저장소 뼈대, CI, 문서 사이트, en/ko/it README와 체인지로그 | 완료 |
-| 3 | 백엔드 코어: 어댑터 인터페이스, 데이터베이스, 픽스처 기반 dotoritv 파서 | 완료 |
+| 3 | 백엔드 코어: 어댑터 인터페이스, 데이터베이스, 코드로 재현한 페이지 위의 dotoritv 파서 | 완료 |
 | 4 | 폴링 루프, `/v1` API, 토큰, 헬스, compose 파일, `deploy.sh` | 완료 |
 | 5 | Kodi 애드온 뼈대: 설정, 메뉴, API에서 가져오는 실시간 목록 | 완료 |
 | 6 | 재생: 직접 스트림 먼저, 다음 DRM 패스스루 | 완료 |
 | 7 | 검색, 새 항목 피드 커서, 한국어·이탈리아어 문자열 | 0.5.0에 포함, 다듬기 예정 |
-| 8 | Viki 탐색 어댑터: 탐색, 검색, 신작, 픽스처 먼저 | 완료 |
+| 8 | Viki 탐색 어댑터: 탐색, 검색, 신작 | 완료 |
 | 9 | nunoo 어댑터(nunoo 소스): 파서, 에피소드 목록, 검색; 재생은 차단으로 보고 — 엣지가 우리가 닿는 모든 라우트를 거부 | 완료 — v0.15.0 |
 | 10 | dramacool 커뮤니티 어댑터: 탐색, 검색, 새 항목 피드, 실시간 소스 하나 | 완료 |
 | 11 | kiwidisk 스텁: 인터페이스와 비활성 스텁 | 완료 |
@@ -146,13 +146,13 @@ URL은 서버가 렌더링하고 로그인은 관여하지 않으며, 스트림 
 | `backend/` | FastAPI 서비스, 어댑터, 폴링 루프, 데이터베이스, 테스트 |
 | `addon/` | Kodi 애드온, CI가 zip으로 패키징 |
 | `scripts/` | 배포, 릴리스, 저장소 위생 스크립트 |
-| `fixtures/` | 테스트 전용 정제 캡처 |
 | `docs/` | 영어·한국어·이탈리아어 문서 사이트 |
 
 ## 기여
 
 [CONTRIBUTING.md](CONTRIBUTING.md)를 먼저 읽어 주세요. 중요한 규칙: 커밋되는 어떤 파일에도 비밀, LAN
-주소, 호스트 이름, 개인 경로를 넣지 않습니다. 픽스처는 정제해서만, 기여물은 MIT로.
+주소, 호스트 이름, 개인 경로를 넣지 않습니다. 캡처한 페이지도 저장소에 넣지 않습니다 — 테스트 입력은
+코드(`backend/tests/pages.py`)로 만들고, 기여물은 MIT로.
 
 ## 이 프로젝트 후원
 

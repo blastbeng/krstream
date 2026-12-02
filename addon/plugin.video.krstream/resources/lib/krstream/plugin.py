@@ -1,7 +1,8 @@
 """The Kodi side: menus, list items and the click that asks the backend to resolve.
 
-Only xbmc, xbmcgui, xbmcplugin, xbmcaddon, xbmcvfs and requests are used, so the same zip runs on
-LibreELEC and Android. Nothing here knows how a source works: that is the backend's job.
+Only the Kodi modules and the Python standard library are used, so the same zip runs on LibreELEC
+and Android with no external module to install. Nothing here knows how a source works: that is the
+backend's job.
 """
 
 from __future__ import annotations
@@ -97,6 +98,39 @@ def _subtitle_paths(subtitles) -> list[str]:
         if isinstance(url, str) and url:
             paths.append(url)
     return paths
+
+
+def _route_key(payload: dict) -> tuple[str, str, str]:
+    """What tells one handed-over route from another: the address and the proxy it travels through."""
+    hint = payload.get("proxy") if isinstance(payload.get("proxy"), dict) else {}
+    url = payload.get("url") if isinstance(payload.get("url"), str) else ""
+    return (url, str(hint.get("host") or ""), str(hint.get("port") or ""))
+
+
+def _methods(answer) -> list[dict]:
+    """The ordered ways to play an item the service answered with.
+
+    The answer's ``methods`` list is the contract; an older service answers with a single flat
+    description, which is one way to play and is treated as such.
+    """
+    if not isinstance(answer, dict):
+        return []
+    listed = answer.get("methods")
+    if isinstance(listed, list):
+        return [method for method in listed if isinstance(method, dict) and method.get("url")]
+    return [answer] if isinstance(answer.get("url"), str) and answer.get("url") else []
+
+
+def _method_label(method: dict) -> str:
+    """A route named the way the service knows it, so it can be reported back as the dead one."""
+    hint = method.get("proxy") if isinstance(method.get("proxy"), dict) else None
+    if hint is not None:
+        name = hint.get("name")
+        if isinstance(name, str) and name:
+            return f"proxy:{name}"
+        return f"proxy:{hint.get('host')}:{hint.get('port')}"
+    kind = method.get("kind")
+    return kind if isinstance(kind, str) and kind else "direct"
 
 
 def _profile_path(addon) -> str:
@@ -299,22 +333,86 @@ class Plugin:
     # -- the click ---------------------------------------------------------
 
     def play(self) -> None:
+        """Hand the item to the player, and keep handing it another way while ways fail.
+
+        The service answers with the ordered ways to play an item: a source that refuses this
+        network is reached through a route it names, and the next route is already in the answer.
+        When the player does not come up on one, the next is handed over without a prompt, and when
+        the answer has no more, the service is asked for what it did not list yet. The user hears
+        about the item only when there is nothing left, and then the message names what was tried.
+        """
         source = self.params.get("source", "")
         item_id = self.params.get("id", "")
         try:
-            payload = self.client.resolve(source, item_id)
+            answer = self.client.resolve(source, item_id)
         except ApiError as error:
             self._api_error(error)
-            xbmcplugin.setResolvedUrl(self.handle, False, xbmcgui.ListItem())
+            self._fail()
             return
-        url = payload.get("url") if isinstance(payload.get("url"), str) else ""
+        tried: list[str] = []
+        seen: set[tuple[str, str, str]] = set()
+        pending = _methods(answer)
+        first = True
+        while pending:
+            method = pending.pop(0)
+            key = _route_key(method)
+            if key in seen:
+                continue
+            seen.add(key)
+            handed = self._hand_over(method, retry=not first)
+            first = False
+            if handed is None:
+                return
+            hint, url = handed
+            if not hint:
+                # Nothing was borrowed for this way, so there is no route to watch: the player has
+                # what the service gave it and only a later report could say it did not work.
+                return
+            started = self._playback_started()
+            if started is None:
+                return
+            self._report_outcome(source, url, hint, started=started)
+            if started:
+                return
+            label = _method_label(method)
+            tried.append(label)
+            self._log(f"route did not play for {source} ({item_id}): {label}", xbmc.LOGWARNING)
+            if pending:
+                continue
+            try:
+                answer = self.client.playback_failed(
+                    source,
+                    item_id,
+                    method_tried=label,
+                    tried=tried,
+                    error="player did not start",
+                )
+            except ApiError as error:
+                self._log(f"next route not asked: {error.kind}", xbmc.LOGWARNING)
+                self._give_up(source, item_id, tried)
+                return
+            if answer.get("exhausted"):
+                self._give_up(source, item_id, answer.get("tried") or tried)
+                return
+            pending = _methods(answer)
+        if tried:
+            self._give_up(source, item_id, tried)
+
+    def _hand_over(self, method: dict, *, retry: bool = False) -> tuple[dict | None, str] | None:
+        """Give the player one way to play this item; ``None`` when it could not be handed over.
+
+        The first attempt is what Kodi expects of a playable item. A later attempt goes to the
+        player directly: one plugin call resolves once, and a second ``setResolvedUrl`` on the same
+        handle is not something Kodi offers.
+        """
+        url = method.get("url") if isinstance(method.get("url"), str) else ""
         if not url:
             self._notify(30031)
-            xbmcplugin.setResolvedUrl(self.handle, False, xbmcgui.ListItem())
-            return
-        headers = payload.get("headers") if isinstance(payload.get("headers"), dict) else {}
-        drm = payload.get("drm") if isinstance(payload.get("drm"), dict) else None
-        hint = payload.get("proxy") if isinstance(payload.get("proxy"), dict) else None
+            self._fail()
+            return None
+        headers = method.get("headers") if isinstance(method.get("headers"), dict) else {}
+        drm = method.get("drm") if isinstance(method.get("drm"), dict) else None
+        hint = method.get("proxy") if isinstance(method.get("proxy"), dict) else None
         # A named route means the service expects the player to ask the source itself, through a
         # proxy. Kodi 21 can only be told that globally, so the settings are borrowed for this click.
         proxied = bool(hint) and self._use_proxy() and self.kodiproxy.apply(hint)
@@ -326,35 +424,52 @@ class Plugin:
             reason = self._apply_drm(item, url, drm, headers)
             if reason is not None:
                 self._notify(reason)
-                xbmcplugin.setResolvedUrl(self.handle, False, xbmcgui.ListItem())
-                return
-        subtitles = _subtitle_paths(payload.get("subtitles"))
+                self._fail()
+                return None
+        subtitles = _subtitle_paths(method.get("subtitles"))
         if subtitles:
             item.setSubtitles(subtitles)
         title = self.params.get("title")
         if title:
             item.setInfo("video", {"title": title})
-        kind = "drm" if drm else "direct"
-        via = payload.get("via") if isinstance(payload.get("via"), str) else kind
-        self._log(f"resolve ok for {source} ({item_id}) {via} subs={len(subtitles)}")
-        xbmcplugin.setResolvedUrl(self.handle, True, item)
-        if proxied and hint:
-            self._report_outcome(source, url, hint)
+        kind = method.get("kind") if isinstance(method.get("kind"), str) else ("drm" if drm else "")
+        via = method.get("via") if isinstance(method.get("via"), str) else (kind or "direct")
+        self._log(
+            f"resolve ok for {self.params.get('source', '')} ({self.params.get('id', '')}) "
+            f"{via} subs={len(subtitles)}"
+        )
+        if retry:
+            player = self._player()
+            if player is None or not hasattr(player, "play"):
+                self._fail()
+                return None
+            player.play(item)
+        else:
+            xbmcplugin.setResolvedUrl(self.handle, True, item)
+        return (hint if proxied else None), url
+
+    def _give_up(self, source: str, item_id: str, tried: list[str]) -> None:
+        """The answer, once there is no route left: one message, naming what was tried."""
+        labels = ", ".join(label for label in tried if isinstance(label, str) and label)
+        self._log(f"every route failed for {source} ({item_id}): {labels}", xbmc.LOGERROR)
+        self._notify(30051, labels or "-")
+
+    def _fail(self) -> None:
+        """Refuse the resolution, for the player or for a Kodi that has already been answered."""
+        with suppress(Exception):
+            xbmcplugin.setResolvedUrl(self.handle, False, xbmcgui.ListItem())
 
     def _use_proxy(self) -> bool:
         raw = (self._setting("use_proxy", "true") or "true").strip().lower()
         return raw not in ("false", "0", "no", "off")
 
-    def _report_outcome(self, source: str, url: str, hint: dict) -> None:
+    def _report_outcome(self, source: str, url: str, hint: dict, *, started: bool) -> None:
         """Tell the service whether the handed-off route actually played.
 
         The stream never passes through the service, so this report is the only evidence the pool
         can learn from: a route that plays becomes sticky for that host, one that does not is
-        counted against it. Without a player to watch, nothing is claimed.
+        counted against it.
         """
-        started = self._playback_started()
-        if started is None:
-            return
         host = urlsplit(url).netloc
         address = f"{hint.get('host')}:{hint.get('port')}"
         try:
@@ -369,15 +484,22 @@ class Plugin:
             self._log(f"proxy outcome not recorded: {error.kind}")
 
     @staticmethod
-    def _playback_started(timeout: float | None = None) -> bool | None:
-        """Whether the player started, or ``None`` when this build has no player to ask."""
-        timeout = PLAYBACK_WATCH_SECONDS if timeout is None else timeout
+    def _player():
+        """Kodi's player, or ``None`` when this build has none to ask."""
         factory = getattr(xbmc, "Player", None)
         if factory is None:
             return None
         try:
-            player = factory()
+            return factory()
         except Exception:  # noqa: BLE001 - no player means no verdict, not a failure
+            return None
+
+    @classmethod
+    def _playback_started(cls, timeout: float | None = None) -> bool | None:
+        """Whether the player started, or ``None`` when this build has no player to ask."""
+        timeout = PLAYBACK_WATCH_SECONDS if timeout is None else timeout
+        player = cls._player()
+        if player is None:
             return None
         sleep = getattr(xbmc, "sleep", None)
         deadline = time.monotonic() + timeout

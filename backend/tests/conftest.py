@@ -10,36 +10,20 @@ REPO_ROOT = BACKEND_DIR.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-FIXTURES = REPO_ROOT / "fixtures" / "dotoritv" / "2026-11-29"
+import pages  # noqa: E402  (after the path is set up)
 
-
-def read_fixture(name: str) -> str:
-    return (FIXTURES / name).read_text(encoding="utf-8")
+# Every response is built in code (see ``tests/pages.py``): nothing here reads a file, so a test
+# input can never become a fallback the runtime serves.
 
 
 @pytest.fixture(scope="session")
 def drama_grid() -> str:
-    return read_fixture("drama-grid.html")
+    return pages.dotoritv_grid()
 
 
 @pytest.fixture(scope="session")
 def play_page() -> str:
-    return read_fixture("play-page.html")
-
-
-@pytest.fixture(scope="session")
-def video_page() -> str:
-    return read_fixture("video-page.html")
-
-
-@pytest.fixture(scope="session")
-def media_playlist() -> str:
-    return read_fixture("playlist.m3u8")
-
-
-@pytest.fixture(scope="session")
-def geo_matrix() -> str:
-    return read_fixture("media-geo-matrix.txt")
+    return pages.dotoritv_play_page()
 
 
 class FixedHosts:
@@ -63,111 +47,93 @@ def hosts() -> FixedHosts:
 
 # -- Viki lane --------------------------------------------------------------
 
-VIKI_FIXTURES = REPO_ROOT / "fixtures" / "viki" / "2026-11-30"
-
-
-def read_viki_fixture(name: str) -> str:
-    return (VIKI_FIXTURES / name).read_text(encoding="utf-8")
-
 
 @pytest.fixture(scope="session")
 def viki_drama() -> str:
-    return read_viki_fixture("search-drama.json")
+    return pages.viki_drama()
 
 
 @pytest.fixture(scope="session")
 def viki_variety() -> str:
-    return read_viki_fixture("search-variety.json")
+    return pages.viki_variety()
 
 
 @pytest.fixture(scope="session")
 def viki_movie() -> str:
-    return read_viki_fixture("search-movie.json")
+    return pages.viki_movie()
 
 
 @pytest.fixture(scope="session")
 def viki_korean_query() -> str:
-    return read_viki_fixture("search-korean-input.json")
+    return pages.viki_korean_query()
 
 
 @pytest.fixture(scope="session")
 def viki_recent() -> str:
-    return read_viki_fixture("videos.json")
+    return pages.viki_recent()
 
 
 @pytest.fixture(scope="session")
 def viki_episodes() -> str:
-    return read_viki_fixture("series-episodes.json")
+    return pages.viki_episodes()
 
 
 # -- Dramacool lane ---------------------------------------------------------
 
-DRAMACOOL_FIXTURES = REPO_ROOT / "fixtures" / "dramacool" / "2026-11-30"
-
-
-def read_dramacool_fixture(name: str) -> str:
-    return (DRAMACOOL_FIXTURES / name).read_text(encoding="utf-8")
-
 
 @pytest.fixture(scope="session")
 def dramacool_grid() -> str:
-    return read_dramacool_fixture("genre-korean-drama.html")
+    return pages.dramacool_grid()
 
 
 @pytest.fixture(scope="session")
 def dramacool_latest() -> str:
-    return read_dramacool_fixture("latest.json")
+    return pages.dramacool_latest()
 
 
 @pytest.fixture(scope="session")
 def dramacool_taxonomy() -> str:
-    return read_dramacool_fixture("taxonomy.json")
+    return pages.dramacool_taxonomy()
 
 
 @pytest.fixture(scope="session")
 def dramacool_search_latin() -> str:
-    return read_dramacool_fixture("search-latin.json")
+    return pages.dramacool_search_latin()
 
 
 @pytest.fixture(scope="session")
 def dramacool_search_korean() -> str:
-    return read_dramacool_fixture("search-korean-input.json")
+    return pages.dramacool_search_korean()
 
 
 @pytest.fixture(scope="session")
 def dramacool_series_page() -> str:
-    return read_dramacool_fixture("series-page.html")
+    return pages.dramacool_series_page()
 
 
 @pytest.fixture(scope="session")
 def dramacool_watch_page() -> str:
-    return read_dramacool_fixture("watch-page.html")
+    return pages.dramacool_watch_page()
 
 
 # -- Primary B lane ---------------------------------------------------------
 
-NUNOO_FIXTURES = REPO_ROOT / "fixtures" / "nunoo" / "2026-12-01"
-
-
-def read_nunoo_fixture(name: str) -> str:
-    return (NUNOO_FIXTURES / name).read_text(encoding="utf-8")
-
 
 @pytest.fixture(scope="session")
 def nunoo_listing() -> str:
-    return read_nunoo_fixture("listing-latest.html")
+    return pages.nunoo_listing()
 
 
 @pytest.fixture(scope="session")
 def nunoo_program_page() -> str:
-    return read_nunoo_fixture("program-page.html")
+    return pages.nunoo_program_page()
 
 
 @pytest.fixture(scope="session")
 def nunoo_embed_page() -> str:
-    return read_nunoo_fixture("embed-page.html")
+    return pages.nunoo_embed_page()
 
 
 @pytest.fixture(scope="session")
 def nunoo_search_korean() -> str:
-    return read_nunoo_fixture("search-korean-input.html")
+    return pages.nunoo_search_korean()

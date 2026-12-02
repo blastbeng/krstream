@@ -6,118 +6,114 @@ Browsing a lane and playing from it are two different networks. The catalogue an
 answer this network; a media edge may decide, by the region the request comes from, that it will not
 serve it. That refusal is not a bug in the add-on and not a login problem: the same address, asked
 from a proxy with an exit in an answering region, returns the playlist (the evidence is in
-`docs/en/spike-dotoritv.md` and `fixtures/media/2026-11-30/proxy-answer.txt`).
+`docs/en/spike-dotoritv.md`). This page describes what the service does about it: it hands the player
+an **ordered list of ways to play**, and it keeps a **pool of proxies** it finds, checks, uses, bans,
+blacklists and deletes on its own.
 
-This page describes what the service does about it: a **route ladder** in front of every direct
-stream, and a **pool of proxies** it keeps finding, checking, using, banning, blacklisting and
-deleting on its own.
+## What the service does, and what it never does
 
-## What the router does
+The service does not carry the media. Not a playlist, not a segment, not a rewritten manifest: there
+is no endpoint whose response body is media, and the backend opens no stream socket for a client.
+`POST /v1/resolve` answers with the source's **own** address plus the routes that can reach it, and
+the player fetches the stream itself, direct or through a proxy named in the answer. A play therefore
+costs this service one small request, never a stream of segments.
 
-The service does not carry the media. `POST /v1/resolve` answers with the source's **own** address
-plus the route that can reach it, and the player fetches the stream itself through that proxy — so a
-play costs this service one small request, not a stream of segments. The route is chosen from the
-same ladder either way:
+DRM and non-DRM streams take exactly this path. A DRM method carries an extra `drm` block (keysystem
+and licence URL) and nothing else changes: listing, parsing, storage, the ladder and the fallback are
+the same code.
 
-1. the route that last worked for this host (the sticky route), so a session that is bound to one
-   exit address keeps it;
-2. the operator's proxy, when one is set — an explicit decision comes first;
-3. the pool, ranked by what the service already knows.
+## The ladder
 
-When the answer travels through the service instead (`KRSTREAM_MEDIA_PROXY_MODE=service`, or a lane
-whose host has no route to name), the ladder below is walked inside the request and the player is
-handed an address of the service (`/v1/media/...`). The two paths share the pool and its memory; the
-difference is only who does the fetching.
+For one direct stream, the ways to play are produced in this order:
 
-The service-side ladder, used for route selection and for that fallback, tries routes in this order,
-stopping at the first answer:
-
-1. **Direct.** Cheapest, no third party. Once a host has refused a direct request, direct is skipped
-   for that host for 15 minutes, so a lane that cannot be reached directly does not pay for the same
-   refusal on every segment.
-2. **The operator's proxy** — `KRSTREAM_MEDIA_PROXY_URL`, when one is set. An explicit decision comes
-   first; if it fails repeatedly it steps aside for ten minutes and comes back on its own.
+1. **Direct** — the source's own address, no third party. Once a host has refused a direct request,
+   direct is skipped for that host for 15 minutes, so a lane that cannot be reached directly does not
+   pay for the same refusal on every click.
+2. **The operator's proxy** — `KRSTREAM_MEDIA_PROXY_URL`, when set. An explicit decision comes first;
+   if it fails repeatedly it steps aside for ten minutes and comes back on its own.
 3. **The sticky route** — the proxy that last worked for this host, while it keeps working. A media
-   session is usually bound to the exit address that fetched it, so the same route is kept for the
-   host instead of re-rolling the dice on every segment.
+   session is usually bound to the exit address that fetched it, so the same route is kept.
 4. **The pool** — candidates ranked by what the service already knows: proxies that worked for this
-   host, then proxies in an answering region, then the best record and the lowest latency.
+   host, then proxies in a region the edge answers, then the best record and the lowest latency.
+
+A stream the source already answered with somebody else's address (an embedded player URL) has
+exactly one way to play, and the answer says so.
+
+The ladder is a **hand-off**: the route is named to the client, which asks the source for its own
+address through it. The service only probes — small, cached requests — to know which routes answer;
+it never fetches a segment on the player's behalf.
 
 Every outcome is fed back. A success makes that proxy the sticky route for that host and improves its
-score; a failure counts against it, per host and globally. One request tries at most
-`KRSTREAM_PROXY_ATTEMPTS` routes within `KRSTREAM_PROXY_ROUTE_DEADLINE_SECONDS`, so a bad pool costs
-seconds, not minutes. When nothing answers, the request fails **loudly** with `502` and the list of
-what was tried — the service never serves a cached page, a stored file or an empty body in place of a
-stream.
-
-### Cheap routes first, the pool in parallel
-
-The three routes that carry a healthy request — direct, the operator's proxy, the sticky route — are
-tried one at a time and in that order, because in the normal case one of them answers and the request
-costs exactly one attempt. Only when those steps aside does the pool run: candidates are fetched in
-hedged **windows** of `KRSTREAM_PROXY_PARALLEL` (default 3), best-ranked first, and the first answer
-closes the window. Two consequences worth knowing:
-
-- the wall clock is bounded by the number of *windows*, not by the number of candidates, so eight
-  attempts with a six-second timeout fit a twenty-second budget instead of overrunning it;
-- an attempt that loses the race is closed, not abandoned: nothing is left half-read, and the losers
-  are not blamed for a race they did not win.
-
-The **sticky route** gets one retry before it is given up, and that retry does not count against it. A
-media session is bound to the exit that fetched the playlist (`nimblesessionid` and friends), so the
-sticky route is frequently the *only* address a segment will accept: a single stall must not ban it
-and send the segments to exits that answer `403` for a session they never opened.
+score; a failure counts against it, per host and globally. Nothing answers → the resolve request fails
+**loudly** with `502` and the reason; the service never serves a cached page, a stored file or an
+empty body in place of a stream.
 
 ### When the edge's certificate fails
 
 A media edge can be reachable but present a certificate this box will not accept — expired, or issued
-for another name, decided per exit node, so one proxy in the pool may succeed where another fails.
-`KRSTREAM_MEDIA_TLS_VERIFY` decides what to do:
+for another name, decided per exit node. `KRSTREAM_MEDIA_TLS_VERIFY` decides what a probe does:
 
 | Mode | Behaviour |
 | --- | --- |
-| `auto` *(default)* | First pass verifies every certificate. If a route fails *because of the certificate*, that failure is recorded against nobody, the route is remembered as TLS-relaxed for that host for six hours, and the ladder restarts once **without** verification. |
-| `strict` | Never relax. Certificate failures are reported as failures, and a host whose edge cannot be verified stays unplayable — the honest choice when you would rather know. |
-| `off` | Skip verification from the first attempt. Fastest, and appropriate only for stream addresses that carry no private data (they carry a short-lived playlist, not credentials). |
-
-Verification is still the default: the relaxed pass exists because an unplayable, certificate-broken
-edge is a worse outcome than a stream this service already knows to be public. What leaves the box is
-still the honest `User-Agent` and the headers the source expects — never your token.
-
-The router covers **direct, non-DRM streams only**, and only for the lanes named in
-`KRSTREAM_MEDIA_PROXY_SOURCES`. DRM (Widevine) is never proxied: the manifest and the licence URL go
-to the player and the player does the rest.
+| `auto` *(default)* | A probe first verifies the certificate; a route that fails *because of the certificate* is remembered as TLS-relaxed for that host for six hours, and the ladder is walked once more without verification. |
+| `strict` | Never relax. Certificate failures are reported, and a host whose edge cannot be verified stays unplayable — the honest choice when you would rather know. |
+| `off` | Skip verification from the first attempt. Only appropriate for stream addresses that carry no private data. |
 
 ## How the route reaches the player
 
-`POST /v1/resolve` answers with the source's address in `url` and, when the lane is proxied, a
-`proxy` object beside it:
+`POST /v1/resolve` answers with the ordered `methods`, and repeats the first one at the top level for
+clients that predate the list:
 
 ```json
 {
+  "kind": "proxy",
   "url": "https://media.example.invalid/A/20261130/TITLE_91.mp4/playlist.m3u8",
   "headers": {"Referer": "https://source.example.invalid/view/PLAY.php"},
-  "proxy": {"host": "203.0.113.7", "port": 8080, "type": "http"},
-  "via": "proxy:sticky"
+  "proxy": {"host": "203.0.113.7", "port": 8080, "type": "http", "name": "sticky"},
+  "via": "proxy:sticky",
+  "methods": [
+    {"kind": "direct", "url": "https://media.example.invalid/A/20261130/TITLE_91.mp4/playlist.m3u8", "proxy": null, "via": "direct"},
+    {"kind": "proxy", "url": "https://media.example.invalid/A/20261130/TITLE_91.mp4/playlist.m3u8", "proxy": {"host": "203.0.113.7", "port": 8080, "type": "http", "name": "sticky"}, "via": "proxy:sticky"}
+  ],
+  "subtitles": []
 }
 ```
 
-`proxy` is a route, never a rewrite of `url`, and `via` says which one (`direct`, `proxy:sticky`,
-`proxy:static`, `proxy:pool`, or `service` for the fallback). The add-on then sets Kodi's **global**
-HTTP proxy to that host and port for the click — Kodi 21 has no per-stream proxy setting, so this is
-the only place a proxy can be named — and puts the box's own settings back the next time the add-on
-starts. The stream itself never passes through krstream.
+`proxy` is a route, never a rewrite of `url`. The add-on then sets Kodi's **global** HTTP proxy to
+that host and port for the click — Kodi 21 has no per-stream proxy setting, so this is the only place
+a proxy can be named — and puts the box's own settings back the next time the add-on starts.
+
+"The player fetches it through the route" is two things on Kodi 21.3, measured on the box. Kodi uses
+two network stacks for one stream: its own HTTP layer reads the global proxy settings, and the player
+itself is ffmpeg, which never reads them and takes its proxy from `http_proxy` in the process
+environment. With only the settings borrowed, the playlists came back through the route and playback
+then failed with `OpenDemuxStream - Error creating demuxer`; with the same route in `http_proxy` the
+stream played. So the add-on writes a named route in both places, snapshots both, and gives both back
+at the next start of the add-on. A borrowed route therefore reaches other add-ons until krstream runs
+again — the price of Kodi 21 having no per-item proxy. The add-on's own calls to this service ignore
+the environment, so the API is always reached directly.
 
 Because the media never comes back here, the service cannot see whether a route worked, so the add-on
 says so: `POST /v1/proxy_outcome` with `{host, proxy, ok, source?, reason?}` feeds the same pool
-memory the route ladder uses. A route reported to work becomes sticky for that host; one reported to
-fail is counted against it and can be banned for that host. An address the service never named is
-reported as `recorded: false` instead of being added on a client's word.
+memory the ladder uses. A route reported to work becomes sticky for that host; one reported to fail
+is counted against it. An address the service never named is reported as `recorded: false` instead of
+being added on a client's word.
 
-The `service` fallback keeps working exactly as it did: the player asks the service's own address,
-the service walks the ladder, puts the source's headers back on the request, streams byte ranges
-through untouched and rewrites a playlist so the next request comes back as well. It authenticates
-with the same household token, which arrives in `headers` as `Authorization: Bearer <token>`.
+### When a route dies under the player
+
+The player is the only witness. When it does not come up, the add-on sends what it tried to
+`POST /v1/playback/failed`:
+
+```json
+{"source": "dotoritv", "id": "a497548", "method_tried": "proxy:sticky 203.0.113.7:8080", "error": "OpenDemuxStream"}
+```
+
+The service counts the named route against the pool, remembers it for that item so a later click is
+not handed it again, and answers with the next way to play — a full resolve payload. The add-on hands
+that to the player and watches again: no prompt, no retry dialog, nothing in the way. Only when the
+answer says `exhausted`, with `tried` listing every route, does a message appear, and it names what
+was tried instead of leaving you on a dead item. A stream with no second route answers `exhausted` at
+once: there is nothing to swap.
 
 ## Which proxies are usable
 
@@ -158,12 +154,12 @@ The cycle runs every `KRSTREAM_PROXY_DISCOVERY_INTERVAL_MINUTES` (default 60, mi
 jitter, and once 45 seconds after boot. It admits what is new, checks a batch of candidates, and
 prunes. A check is one request through the proxy to a neutral endpoint that answers with the caller's
 exit country (`https://www.cloudflare.com/cdn-cgi/trace` by default): that is how a proxy learns its
-own region, and why the pool can prefer an exit that the media edge answers.
+own region, and why the pool can prefer an exit that the media edge answers. The per-host history the
+player reports is what wins afterwards.
 
 An operator can replace the list wholesale with `KRSTREAM_PROXY_LIST_URLS` (semicolon-separated,
 **https only**), point the check at another endpoint with `KRSTREAM_PROXY_PROBE_URL`, and change the
-answering regions with `KRSTREAM_PROXY_COUNTRY_HINTS`. The learned per-host history is what wins
-afterwards: a proxy that worked for a host is preferred over any static guess about its country.
+answering regions with `KRSTREAM_PROXY_COUNTRY_HINTS`.
 
 ## Removing a proxy: bans, blacklist, deletion
 
@@ -203,18 +199,17 @@ other variable, is in [Configuration](configuration.md).
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `KRSTREAM_MEDIA_ROUTER` | `auto` | `auto` enables the router for the lanes named below; `off` keeps every request direct (a `KRSTREAM_MEDIA_PROXY_URL`, if set, is still used). |
-| `KRSTREAM_MEDIA_PROXY_SOURCES` | *(empty)* | Lanes whose media may be routed. `all` covers every enabled lane. Empty means the router is built but never used. |
+| `KRSTREAM_MEDIA_ROUTER` | `auto` | `auto` builds the ladder and the pool for every enabled lane; `off` hands out the source's own address only (a `KRSTREAM_MEDIA_PROXY_URL`, if set, is still used). |
 | `KRSTREAM_MEDIA_PROXY_URL` | *(empty)* | The operator's own proxy: the first proxy in the ladder. |
 | `KRSTREAM_PROXY_DISCOVERY_INTERVAL_MINUTES` | `60` | Cadence of the discovery cycle; below 15 is refused at boot. |
-| `KRSTREAM_PROXY_LIST_URLS` | the five defaults | Which lists are read. Semicolon-separated, https only. |
+| `KRSTREAM_PROXY_LIST_URLS` | the nine defaults | Which lists are read. Semicolon-separated, https only. |
 | `KRSTREAM_PROXY_POOL_MAX` | `240` | How many candidates the pool keeps. |
 | `KRSTREAM_PROXY_VERIFY_BATCH` | `120` | How many candidates one cycle checks (eight at a time). |
 | `KRSTREAM_PROXY_PROBE_URL` | Cloudflare trace | The neutral endpoint used to learn a proxy's exit country and latency. |
 | `KRSTREAM_PROXY_PROBE_TIMEOUT_SECONDS` | `6` | Timeout of one check, and of one proxy attempt during playback. |
-| `KRSTREAM_PROXY_ATTEMPTS` | `8` | How many routes one media request may try. |
-| `KRSTREAM_PROXY_ROUTE_DEADLINE_SECONDS` | `20` | Wall-clock budget for those attempts. |
-| `KRSTREAM_PROXY_PARALLEL` | `3` | How many pool routes one window fetches at once (1–8). `1` restores strict one-at-a-time order. |
+| `KRSTREAM_PROXY_ATTEMPTS` | `8` | How many pool routes one ladder may name. |
+| `KRSTREAM_PROXY_ROUTE_DEADLINE_SECONDS` | `20` | Wall-clock budget for the probe attempts. |
+| `KRSTREAM_PROXY_PARALLEL` | `3` | How many pool routes one window probes at once (1–8). `1` restores strict one-at-a-time order. |
 | `KRSTREAM_MEDIA_TLS_VERIFY` | `auto` | `auto` retries a certificate failure without verification for that host, `strict` never relaxes, `off` never verifies. |
 | `KRSTREAM_PROXY_BAN_FAILURES` / `KRSTREAM_PROXY_BAN_MINUTES` | `4` / `180` | When a proxy is banned, and for how long. |
 | `KRSTREAM_PROXY_BLACKLIST` | *(empty)* | Addresses never to use: `ip:port` or a bare `ip` for every port on that host. Configuration, not evidence; applies while set. |
@@ -227,28 +222,25 @@ other variable, is in [Configuration](configuration.md).
   usable, how many are banned or blacklisted, when the last discovery ran. It never turns the
   service `degraded`.
 - `GET /v1/stats` (token required) carries the full picture: pool, countries, per-host sticky routes,
-  blacklist counts (`blacklisted`, `operator_blacklist`), requests routed and failed, attempts,
-  parallel windows (`parallel_attempts`), the TLS mode (`tls_verify`), hosts currently read without
-  verification (`tls_relaxed_hosts`) and how many attempts went out that way (`unverified`), which
-  hosts had direct refused, and how many blacklist entries the last cycle released.
+  blacklist counts (`blacklisted`, `operator_blacklist`), routes handed out, the TLS mode
+  (`tls_verify`), hosts currently probed without verification (`tls_relaxed_hosts`), which hosts had
+  direct refused, and how many blacklist entries the last cycle released.
 - `python -m krstream --discover-once` runs one cycle and prints what it did, without starting the
   service — the quickest way to see the pool fill up.
 - The container log has one line per cycle: what was found, added, checked and working.
 
 A first boot has an empty pool: discovery runs 45 seconds later, and the first playback after that
-may still walk several routes before one answers. That is expected; the next request starts from the
-learned route.
+may still need the next route. That is expected; the next request starts from the learned route.
 
 ## Troubleshooting
 
 | Symptom | What it means | What to do |
 | --- | --- | --- |
 | `/v1/health` shows `"pool": 0` for a while | discovery has not run or every list failed | check the container log for `proxy-discovery` lines; the list endpoints must be reachable from the host |
-| Every playback is `502` with `no route carried the stream` | the ladder was walked and nothing answered | look at the detail: if it lists only `direct: HTTP 403`, the pool is empty or all banned; raise `KRSTREAM_PROXY_VERIFY_BATCH`, or set `KRSTREAM_MEDIA_PROXY_URL` to a proxy you trust |
-| Playback starts but stalls after a minute | the sticky proxy became slow or died mid-stream | the next request falls back; if it keeps happening, the pool is too small for this host — raise `KRSTREAM_PROXY_POOL_MAX` |
-| `502` whose detail says `certificate has expired` (or `certificate verify failed`) on every route | the media edge serves a certificate this box will not accept, per exit node | `auto` already retries those hosts without verification; if you set `strict`, that is the answer you chose. Check `tls_relaxed_hosts` in `/v1/stats` |
+| `POST /v1/resolve` answers `502` listing only `direct: HTTP 403` | the pool is empty or every route is banned | wait for a cycle, raise `KRSTREAM_PROXY_VERIFY_BATCH`, or set `KRSTREAM_MEDIA_PROXY_URL` to a proxy you trust |
+| Playback starts but stalls after a minute | the route became slow or died mid-stream | the add-on asks `POST /v1/playback/failed` and the next route is handed over; if it keeps happening, the pool is too small for this host — raise `KRSTREAM_PROXY_POOL_MAX` |
+| Every method fails with a certificate error in the log | the media edge serves a certificate this box will not accept, per exit node | `auto` already probes those hosts without verification; if you set `strict`, that is the answer you chose. Check `tls_relaxed_hosts` in `/v1/stats` |
 | The playlist loads, then every segment is `403` | the session was opened by one exit and the segments are being asked from another — the source binds the session to the exit address | this is what the sticky retry exists for; if it persists, the sticky route is dead. Nothing to configure: the next resolve opens a new session through a live route |
-| `media_router.enabled` is `false` | no lane is named in `KRSTREAM_MEDIA_PROXY_SOURCES` | name the lane, or `all` |
 | Lots of `banned` and nothing usable | a run of bad luck, or a network that blocks proxies generally | wait for the next cycle (bans expire), and check `countries` in `/v1/stats` |
 | A proxy you know works never appears | it is in `operator_blacklist`, or its automatic blacklist TTL has not lapsed | check `/v1/stats`; remove the pattern from `KRSTREAM_PROXY_BLACKLIST`, or wait for the TTL (one day by default) |
 | A dead address keeps coming back | its TTL lapsed and the list still publishes it, as designed | blacklist it in `KRSTREAM_PROXY_BLACKLIST` if it is a nuisance, or lower `KRSTREAM_PROXY_BLACKLIST_MINUTES` |
@@ -261,9 +253,9 @@ learned route.
 - The service sends an honest `User-Agent` and nothing personal. No account, cookie or token goes to
   a list or a proxy.
 - Proxies see the media request and the headers the source expects (the player page as `Referer`),
-  not your token: the token guards the player's calls to this service, which then fetches upstream.
-- Load is bounded: one `GET` per list per cycle, checks eight at a time, at most
-  `KRSTREAM_PROXY_ATTEMPTS` attempts and a deadline per request.
-- DRM is never proxied. Nothing is stored: a failed fetch is a failed fetch.
+  never your token: the token guards the player's calls to this service, and the service does not
+  make the media request at all.
+- Load is bounded: one `GET` per list per cycle, checks eight at a time, small cached probes.
+- Nothing is stored: a failed route is a failed route, and the next one is tried.
 
 Users are responsible for the rights to the content they access.

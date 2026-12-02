@@ -7,6 +7,57 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.2] - 2026-12-02
+
+The last way this service could carry media is gone. The mode that answered a client with an address
+of the service itself, the `/v1/media` endpoint behind it and the per-source routing switch are
+removed: a resolve now only ever names the source's own address plus the route that may reach it, and
+the module that used to relay bytes is the probe transport the route ladder needs. The Kodi add-on
+also stops requiring `script.module.requests` — it speaks HTTP through the standard library, so a zip
+install on a clean Kodi needs no third-party module at all — and a player whose route dies no longer
+stops at the first refusal: it takes the next way the service named, asks for another when the answer
+had none left, and reports what was tried only when nothing is left to try.
+
+### Added
+
+- `POST /v1/playback/failed` answers the next way to play the same item, after the player reports the
+  route it was handed dead, and says `exhausted` with the list of attempts when none is left.
+- `/v1/resolve` carries an ordered `methods` list — one shape for DRM and non-DRM alike — and repeats
+  the first method at the top level for a client that has not been updated yet.
+- The add-on follows that list: the next route is handed to the player without a prompt, a later
+  attempt asks `playback/failed` for what the answer did not list, and the single error message names
+  every route tried, in en/ko/it.
+- `backend/tests/pages.py` builds the pages the parsers are tested on, so CI stays offline without a
+  single stored page in the tree.
+
+### Changed
+
+- The route ladder is built for every enabled lane; which source needs a proxy is decided by probes,
+  never by a per-source setting (`KRSTREAM_MEDIA_PROXY_SOURCES` is gone).
+- The add-on's HTTP client and its self-update fetch use `urllib` through one small transport, with no
+  external module to install; `addon.xml` declares no mandatory dependency beyond `xbmc.python`.
+- `docs/*/architecture.md`, `configuration.md`, `proxy-routing.md`, `troubleshooting.md`, the FAQ, both
+  spike reports and the provider research log describe the probe-only transport, the ordered methods
+  and the fallback, in all three languages.
+
+### Removed
+
+- `/v1/media`, the manifest rewriting and byte passthrough behind it, and
+  `KRSTREAM_MEDIA_PROXY_MODE`. A service that must not be a proxy no longer has a switch that makes
+  it one.
+- `script.module.requests` from the add-on's dependencies.
+- Every committed capture and the `fixtures/` directory: what the pages used to prove is recorded in
+  the spike reports and the provider research log, and reproduced in code by the tests.
+
+### Verified
+
+- Offline, on the development box: backend suite 276 passed, add-on suite 110 passed, `ruff check`
+  and `ruff format --check` clean, `mkdocs build --strict` clean, `scripts/check_no_secrets.py --all`
+  clean, version 0.21.2 consistent across `addon.xml`, the repository add-on and the backend.
+- The session audit for this release — clauses checked, drift found, items still open — is kept with
+  the project's semantic memory rather than as a file in the tree, and the Kodi-box acceptance run is
+  its first open item.
+
 ## [0.21.1] - 2026-12-01
 
 A route was named, applied, and still the media would not open: Kodi uses two network stacks for one

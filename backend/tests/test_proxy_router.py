@@ -15,7 +15,7 @@ from krstream.adapters.base import SourceAdapter
 from krstream.api import create_app
 from krstream.config import Settings
 from krstream.httpclient import HttpClient
-from krstream.mediaproxy import MOUNT, MediaProxy, MediaProxyError, MediaResponse, proxy_path
+from krstream.mediaproxy import MediaProxyError, MediaResponse
 from krstream.models import Category, ContentItem, ResolvedStream
 from krstream.poller import Poller
 from krstream.proxypool import ProxyCandidate, ProxyPool
@@ -283,7 +283,7 @@ class StubAdapter(SourceAdapter):
         return ResolvedStream(
             url=MEDIA_URL,
             headers={"Referer": "https://source.invalid/view/PLAY.php"},
-            is_direct=self.drm is None,
+            is_direct=True,
             drm=self.drm,
         )
 
@@ -304,26 +304,18 @@ def item() -> ContentItem:
 
 
 def make_client(
-    router: ProxyRouter,
+    router: ProxyRouter | None,
     *,
-    mode: str = "client",
     adapter_cls: type[StubAdapter] = StubAdapter,
 ) -> TestClient:
-    settings = Settings(
-        api_token=TOKEN,
-        adapters=("dotoritv",),
-        media_proxy_sources=("dotoritv",),
-        media_proxy_mode=mode,
-    )
+    settings = Settings(api_token=TOKEN, adapters=("dotoritv",))
     storage = Storage(":memory:")
     adapter = adapter_cls("https://source.invalid", lambda path: "")
     storage.ensure_adapter(adapter.name)
     storage.upsert_items([item()])
     http = HttpClient(user_agent="krstream/test")
     poller = Poller(storage, {adapter.name: adapter}, http)
-    proxy = MediaProxy(None, user_agent="krstream/test", router=router)
-    app = create_app(settings, storage, {adapter.name: adapter}, http, poller, proxy)
-    app.state.proxy = proxy
+    app = create_app(settings, storage, {adapter.name: adapter}, http, poller, router)
     return TestClient(app)
 
 
@@ -331,71 +323,51 @@ def auth() -> dict[str, str]:
     return {"Authorization": f"Bearer {TOKEN}"}
 
 
-def test_a_routed_lane_is_handed_the_proxy_route_and_the_stream_never_comes_through_us() -> None:
+def test_a_lane_is_offered_its_own_address_first_and_a_pool_route_after_it() -> None:
     router, _, wire, _ = build(PROXY_A)
     client = make_client(router)
 
     payload = client.post(
         "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
     ).json()
-    # the address stays the source's own: the player asks it through the route it was given
-    assert payload["url"] == MEDIA_URL
-    assert payload["proxy"] == {"host": "203.0.113.7", "port": 8080, "type": "http"}
-    assert payload["via"] == "proxy:pool"
-    assert payload["headers"] == {"Referer": "https://source.invalid/view/PLAY.php"}
-    assert "Authorization" not in payload["headers"]
+    first = payload["methods"][0]
+    # the cheapest way first: the player asks the source itself and nothing is routed
+    assert first["kind"] == "direct"
+    assert first["url"] == MEDIA_URL
+    assert first["proxy"] is None
+    assert first["via"] == "direct"
+    assert first["headers"] == {"Referer": "https://source.invalid/view/PLAY.php"}
+    assert "Authorization" not in first["headers"]
+    assert first["drm"] is None
+
+    # and the pool's route after it, the address still the source's own: the player asks that
+    # address through the proxy it was handed, so no byte of media passes through this service
+    second = payload["methods"][1]
+    assert second["kind"] == "proxy"
+    assert second["url"] == MEDIA_URL
+    assert second["proxy"] == {
+        "name": f"pool {PROXY_A}",
+        "host": "203.0.113.7",
+        "port": 8080,
+        "type": "http",
+    }
+    assert second["via"] == "proxy:pool"
     assert wire.calls == []  # a hand-off fetches nothing
 
 
-def test_the_sticky_route_is_what_a_second_hand_off_names() -> None:
+def test_the_sticky_route_is_the_first_proxy_a_hand_off_names() -> None:
     router, pool, _, _ = build(PROXY_A, PROXY_B)
     pool.note_success(PROXY_B, HOST, 90)
     client = make_client(router)
-    payload = client.post(
+    methods = client.post(
         "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
-    ).json()
-    assert payload["proxy"] == {"host": "203.0.113.8", "port": 3128, "type": "http"}
-    assert payload["via"] == "proxy:sticky"
-
-
-def test_in_service_mode_a_routed_lane_is_handed_the_service_address_and_the_stream() -> None:
-    router, _, wire, _ = build(PROXY_A)
-    client = make_client(router, mode="service")
-    playlist = b"#EXTM3U\n#EXTINF:10.0,\nchunk.m3u8?nimblesessionid=1\n"
-    wire.routes[f"http://{PROXY_A}"] = (
-        200,
-        {"content-type": "application/vnd.apple.mpegurl"},
-        playlist,
-    )
-
-    payload = client.post(
-        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
-    ).json()
-    assert payload["url"] == f"http://testserver{proxy_path(MEDIA_URL)}"
-    assert payload["proxy"] is None
-    assert payload["via"] == "service"
-
-    response = client.get(proxy_path(MEDIA_URL), headers=auth())
-    assert response.status_code == 200
-    # the playlist came through the pool and points its own addresses back at this service
-    assert (
-        f"{proxy_path(MEDIA_URL).rsplit('/', 1)[0]}/chunk.m3u8?nimblesessionid=1" in response.text
-    )
-    assert "https://" not in response.text
-    assert wire.calls[-1] == f"http://{PROXY_A}"
-
-
-def test_a_stream_no_route_can_carry_is_a_502_that_says_so() -> None:
-    router, _, wire, _ = build(PROXY_A)
-    wire.routes[None] = (403, {}, b"")
-    wire.routes[f"http://{PROXY_A}"] = (403, {}, b"")
-    client = make_client(router, mode="service")
-    client.post("/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth())
-    response = client.get(proxy_path(MEDIA_URL), headers=auth())
-    assert response.status_code == 502
-    detail = response.json()["detail"]
-    assert "no route carried the stream" in detail
-    assert "403" in detail
+    ).json()["methods"]
+    assert methods[0]["kind"] == "direct"
+    sticky = methods[1]
+    assert sticky["proxy"]["host"] == "203.0.113.8"
+    assert sticky["proxy"]["port"] == 3128
+    assert sticky["proxy"]["name"] == f"sticky {PROXY_B}"
+    assert sticky["via"] == "proxy:sticky"
 
 
 def test_health_and_stats_report_the_router_without_leaking_it_into_the_status() -> None:
@@ -414,30 +386,60 @@ def test_health_and_stats_report_the_router_without_leaking_it_into_the_status()
     assert stats["media_router"]["pool"]["routes"][HOST] == PROXY_A
 
 
-def test_a_drm_stream_is_never_routed() -> None:
-    router, _, wire, _ = build(PROXY_A)
+def test_a_drm_stream_walks_the_same_ladder_as_any_other() -> None:
+    router, _, wire, _ = build(PROXY_A, PROXY_B)
     client = make_client(router, adapter_cls=DrmStubAdapter)
     payload = client.post(
         "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
     ).json()
-    assert payload["drm"] is not None
-    assert payload["proxy"] is None
+
+    # a licence is not a reason to skip the pool: direct first, then the same pooled routes
+    assert _labels(payload) == ["drm", f"proxy:pool {PROXY_A}", f"proxy:pool {PROXY_B}"]
+    assert payload["methods"][0]["proxy"] is None
+    assert payload["methods"][0]["via"] == "direct"
     assert payload["url"] == MEDIA_URL
-    assert payload["via"] == "direct"
     assert wire.calls == []  # resolve itself never fetches media
-    assert MOUNT not in payload["url"]
 
 
-def test_a_lane_with_no_route_to_name_is_carried_by_this_service_after_all() -> None:
+def test_a_lane_with_no_proxy_in_the_pool_is_offered_its_own_address_only() -> None:
     router, pool, _, _ = build()
     assert pool.candidates(HOST) == []
     client = make_client(router)
     payload = client.post(
         "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
     ).json()
+    assert [method["kind"] for method in payload["methods"]] == ["direct"]
     assert payload["proxy"] is None
-    assert payload["via"] == "service"
-    assert payload["url"] == f"http://testserver{proxy_path(MEDIA_URL)}"
+    assert payload["url"] == MEDIA_URL
+
+
+def test_a_service_without_a_router_still_answers_with_the_source_address() -> None:
+    client = make_client(None)
+    payload = client.post(
+        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
+    ).json()
+    assert [method["kind"] for method in payload["methods"]] == ["direct"]
+    assert payload["url"] == MEDIA_URL
+
+
+def test_a_host_whose_direct_route_was_refused_starts_at_the_pool() -> None:
+    router, _, wire, _ = build(PROXY_A)
+    wire.routes[None] = (403, {}, b"")
+    wire.routes[f"http://{PROXY_A}"] = (200, {}, b"ok")
+    router.fetch(MEDIA_URL, {})  # the probe proves direct is refused for this host
+    client = make_client(router)
+    payload = client.post(
+        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
+    ).json()
+    assert [method["kind"] for method in payload["methods"]] == ["proxy"]
+    assert payload["proxy"]["host"] == "203.0.113.7"
+
+
+def test_the_service_exposes_no_media_address_of_its_own() -> None:
+    router, _, _, _ = build(PROXY_A)
+    client = make_client(router)
+    response = client.get(f"/v1/media/{HOST}/x.m3u8", headers=auth())
+    assert response.status_code == 404
 
 
 def test_the_players_verdict_on_a_named_route_is_what_makes_it_sticky() -> None:
@@ -456,7 +458,8 @@ def test_the_players_verdict_on_a_named_route_is_what_makes_it_sticky() -> None:
     payload = client.post(
         "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
     ).json()
-    assert payload["via"] == "proxy:sticky"
+    assert payload["methods"][0]["via"] == "direct"
+    assert payload["methods"][1]["via"] == "proxy:sticky"
 
 
 def test_an_outcome_for_an_address_we_never_named_is_not_recorded() -> None:
@@ -566,3 +569,154 @@ def test_a_certificate_error_on_a_proxy_does_not_ban_it() -> None:
             router.fetch(MEDIA_URL, {})
     assert pool.stats()["usable"] == 1
     assert pool.stats()["banned"] == 0
+
+
+# -- the next way to play ----------------------------------------------------
+
+
+def _labels(payload: dict) -> list[str]:
+    """The routes of an answer, named the way a client reports them back."""
+    return [
+        f"proxy:{method['proxy']['name']}" if method.get("proxy") else method["kind"]
+        for method in payload["methods"]
+    ]
+
+
+def test_resolve_lists_every_way_to_play_the_item_in_order() -> None:
+    router, _, _, _ = build(PROXY_A, PROXY_B)
+    client = make_client(router)
+    payload = client.post(
+        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
+    ).json()
+
+    # one shape: an ordered list, each entry complete enough to play on its own
+    assert _labels(payload) == ["direct", f"proxy:pool {PROXY_A}", f"proxy:pool {PROXY_B}"]
+    for method in payload["methods"]:
+        assert method["url"] == MEDIA_URL
+        assert method["headers"] == {"Referer": "https://source.invalid/view/PLAY.php"}
+        assert method["drm"] is None
+        assert method["subtitles"] == []
+    assert [method["kind"] for method in payload["methods"]] == ["direct", "proxy", "proxy"]
+    for method in payload["methods"][1:]:
+        assert method["proxy"]["host"].startswith("203.0.113.")
+    # the first entry is also at the top level, for a client that only knows the older answer
+    assert payload["url"] == payload["methods"][0]["url"]
+    assert payload["proxy"] == payload["methods"][0]["proxy"]
+
+
+def test_a_failed_method_is_answered_with_the_next_route_and_counted_against_the_pool() -> None:
+    router, pool, _, _ = build(PROXY_A, PROXY_B)
+    client = make_client(router)
+    first = client.post(
+        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
+    ).json()
+    assert _labels(first)[0] == "direct"
+
+    # the direct route did not play: the first proxy is handed next, and no proxy is blamed yet
+    second = client.post(
+        "/v1/playback/failed",
+        json={
+            "source": "dotoritv",
+            "id": "v91",
+            "method_tried": "direct",
+            "error": "player did not start",
+        },
+        headers=auth(),
+    ).json()
+    assert second["exhausted"] is False
+    assert second["methods"][0]["proxy"]["host"] == "203.0.113.7"
+    assert second["tried"] == ["direct"]
+
+    # that proxy did not play either: the next one is handed, and the dead one is counted
+    third = client.post(
+        "/v1/playback/failed",
+        json={
+            "source": "dotoritv",
+            "id": "v91",
+            "method_tried": _labels(second)[0],
+            "tried": ["direct", _labels(second)[0]],
+            "error": "player did not start",
+        },
+        headers=auth(),
+    ).json()
+    assert third["exhausted"] is False
+    assert third["methods"][0]["proxy"]["host"] == "203.0.113.8"
+    assert third["methods"][0]["proxy"]["port"] == 3128
+    assert third["methods"][0]["url"] == MEDIA_URL
+    assert pool.get(PROXY_A).failures == 1
+
+
+def test_the_direct_route_the_player_reported_dead_is_not_handed_again() -> None:
+    router, _, _, _ = build(PROXY_A, PROXY_B)
+    client = make_client(router)
+    first = client.post(
+        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
+    ).json()
+    assert _labels(first)[0] == "direct"
+    client.post(
+        "/v1/playback/failed",
+        json={"source": "dotoritv", "id": "v91", "method_tried": "direct"},
+        headers=auth(),
+    )
+    again = client.post(
+        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
+    ).json()
+    assert _labels(again) == [f"proxy:pool {PROXY_A}", f"proxy:pool {PROXY_B}"]
+
+
+def test_when_every_route_has_failed_the_answer_says_so_and_names_them() -> None:
+    router, _, _, _ = build(PROXY_A)
+    client = make_client(router)
+    first = client.post(
+        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
+    ).json()
+    tried = _labels(first)
+    payload = {}
+    for label in tried:
+        payload = client.post(
+            "/v1/playback/failed",
+            json={"source": "dotoritv", "id": "v91", "method_tried": label, "tried": tried},
+            headers=auth(),
+        ).json()
+    assert payload["exhausted"] is True
+    assert payload["tried"] == tried
+    assert payload["reason"] == "no route left"
+
+
+def test_a_drm_item_lists_through_the_same_resolve_and_falls_back_the_same_way() -> None:
+    router, _, _, _ = build(PROXY_A)
+    client = make_client(router, adapter_cls=DrmStubAdapter)
+    licence = {
+        "keysystem": "com.widevine.alpha",
+        "license_url": "https://source.invalid/licence",
+    }
+    payload = client.post(
+        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
+    ).json()
+
+    # the same shape as any other item: the only difference is the licence it carries
+    assert len(payload["methods"]) == 2
+    for method in payload["methods"]:
+        assert method["drm"] == licence
+
+    failed = client.post(
+        "/v1/playback/failed",
+        json={"source": "dotoritv", "id": "v91", "method_tried": "drm"},
+        headers=auth(),
+    ).json()
+    assert failed["exhausted"] is False
+    assert failed["tried"] == ["drm"]
+    assert failed["methods"][0]["proxy"] is not None
+    assert failed["methods"][0]["drm"] == licence
+
+    last = client.post(
+        "/v1/playback/failed",
+        json={
+            "source": "dotoritv",
+            "id": "v91",
+            "method_tried": failed["methods"][0]["proxy"]["name"],
+            "tried": failed["tried"] + [f"proxy:{failed['methods'][0]['proxy']['name']}"],
+        },
+        headers=auth(),
+    ).json()
+    assert last["exhausted"] is True

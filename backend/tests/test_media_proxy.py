@@ -140,15 +140,14 @@ def test_a_probe_goes_through_the_proxy_it_is_given(monkeypatch) -> None:
 def test_a_probe_of_an_unverifiable_certificate_can_skip_verification(monkeypatch) -> None:
     handlers, _ = install(monkeypatch, FakeAnswer())
     _default_transport(None, verify_tls=False)
-    assert len(handlers) == 1  # only a ProxyHandler, no HTTPSHandler with a context
-    handlers, _ = install(monkeypatch, FakeAnswer())
-    _default_transport(None, verify_tls=True)
-    assert len(handlers) == 1
-    handlers, _ = install(monkeypatch, FakeAnswer())
-    _default_transport(PROXY, verify_tls=False)
+    # the proxy handler, plus a context that accepts the certificate the box cannot validate
     assert len(handlers) == 2
     assert handlers[1]._context.verify_mode == ssl.CERT_NONE
     assert handlers[1]._context.check_hostname is False
+
+    handlers, _ = install(monkeypatch, FakeAnswer())
+    _default_transport(None)
+    assert len(handlers) == 1  # verified by default: the opener's own context is enough
 
 
 def test_the_answer_a_route_gave_is_what_the_probe_returns(monkeypatch) -> None:
@@ -170,6 +169,7 @@ def test_a_route_that_does_not_answer_is_a_media_error(monkeypatch) -> None:
 
 
 # -- the settings that pick the operator's proxy ----------------------------
+
 
 def test_no_proxy_means_the_probe_goes_straight_out() -> None:
     assert Settings.from_env(dict(BASE_SETTINGS)).media_proxy_url is None

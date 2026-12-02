@@ -1,7 +1,8 @@
 """The adapter contract every source module implements.
 
 The poll loop and the API talk to this interface only. A source module owns three things: how to
-address a page (paths), how to read a page it already has (pure parsers, testable on captures) and
+address a page (paths), how to read a page it already has (pure parsers, testable on pages built in
+code) and
 how to ask the network for a page (through an injected callable, so tests never touch the network).
 """
 
@@ -95,7 +96,7 @@ class SourceAdapter(ABC):
     def listing_path(self, category: str) -> str:
         """Path of the page that lists one category."""
 
-    # -- pure parsing (fixture territory) -----------------------------------
+    # -- pure parsing (source-side shapes) ----------------------------------
 
     @abstractmethod
     def parse_listing(

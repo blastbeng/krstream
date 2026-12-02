@@ -55,12 +55,6 @@ ROUTER_MODES = ("auto", "off")
 # certificate then fails loudly), "off" never verifies.
 TLS_VERIFY_MODES = ("auto", "strict", "off")
 
-# How a proxied lane reaches the player. "client" names the route (host, port, type) on the source's
-# own address and the player uses it as its proxy: the stream never passes through this service.
-# "service" hands back an address of this service instead, which fetches the media itself — the
-# fallback for a client that cannot set a proxy.
-MEDIA_PROXY_MODES = ("client", "service")
-
 # Public, keyless lists the discovery cycle reads. They are the sources of the pool, not secrets:
 # no account, no token, one GET each per cycle. An operator can replace them wholesale.
 DEFAULT_PROXY_LISTS = (
@@ -171,28 +165,6 @@ def _proxy_url(raw: str, key: str) -> str:
     return value
 
 
-def _proxy_sources(raw: str | None, adapters: tuple[str, ...]) -> tuple[str, ...]:
-    """Which lanes' media is routed. Only lanes that are actually enabled count.
-
-    ``all`` means every enabled lane: the operator who wants the router to cover everything this
-    release can fetch says so once, and a lane added later is covered without editing the file.
-    """
-    if not raw:
-        return ()
-    names = tuple(part.strip() for part in raw.split(",") if part.strip())
-    if not names:
-        raise ConfigError("KRSTREAM_MEDIA_PROXY_SOURCES is set but names no adapter")
-    if names == ("all",):
-        return tuple(adapters)
-    unknown = [name for name in names if name not in adapters]
-    if unknown:
-        enabled = ", ".join(adapters)
-        raise ConfigError(
-            f"KRSTREAM_MEDIA_PROXY_SOURCES names {', '.join(unknown)}; enabled: {enabled}"
-        )
-    return names
-
-
 def _https_urls(raw: str, key: str) -> tuple[str, ...]:
     """A list of https addresses. Anything else is refused: a plain-http list is a rewrite waiting
     to happen, and this service will not take its pool from one."""
@@ -247,15 +219,6 @@ def _router_mode(raw: str) -> str:
     return value
 
 
-def _media_proxy_mode(raw: str) -> str:
-    value = raw.strip().lower()
-    if value not in MEDIA_PROXY_MODES:
-        raise ConfigError(
-            f"KRSTREAM_MEDIA_PROXY_MODE must be one of {', '.join(MEDIA_PROXY_MODES)}"
-        )
-    return value
-
-
 def _tls_verify_mode(raw: str) -> str:
     value = raw.strip().lower()
     if value not in TLS_VERIFY_MODES:
@@ -280,8 +243,6 @@ class Settings:
     user_agent: str = DEFAULT_USER_AGENT
     source_host_ttl_minutes: int = 6 * 60
     media_proxy_url: str | None = None
-    media_proxy_sources: tuple[str, ...] = ()
-    media_proxy_mode: str = "client"
     media_router: str = "auto"
     media_tls_verify: str = "auto"
     proxy_discovery_minutes: int = 60
@@ -337,12 +298,6 @@ class Settings:
                 _proxy_url(proxy, "KRSTREAM_MEDIA_PROXY_URL")
                 if (proxy := _optional_text(source, "KRSTREAM_MEDIA_PROXY_URL"))
                 else None
-            ),
-            media_proxy_sources=_proxy_sources(
-                _optional_text(source, "KRSTREAM_MEDIA_PROXY_SOURCES"), adapters
-            ),
-            media_proxy_mode=_media_proxy_mode(
-                _text(source, "KRSTREAM_MEDIA_PROXY_MODE", "client")
             ),
             media_router=_router_mode(_text(source, "KRSTREAM_MEDIA_ROUTER", "auto")),
             media_tls_verify=_tls_verify_mode(_text(source, "KRSTREAM_MEDIA_TLS_VERIFY", "auto")),

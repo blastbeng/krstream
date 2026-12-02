@@ -2,9 +2,9 @@
 
 The source answers an anonymous client — no signup, no account, no cookie — with two kinds of
 response: HTML for the pages a browser sees (genre grids, series pages, episode pages) and JSON for
-its own API. Everything the parsers know about those responses is derived from the sanitized captures
-committed under the test tree, so they stay pure: they read a body that is already in memory and can
-be exercised offline, and a shape that changed makes them say so loudly.
+its own API. Everything the parsers know about those responses is derived from the shapes recorded in
+the spike report, so they stay pure: they read a body that is already in memory, are exercised
+offline on pages the suite builds in code, and a shape that changed makes them say so loudly.
 
 What the request budget looks like per poll: one request per browse lane, plus one taxonomy lookup for
 the JSON lane, which is the only response on this source that carries an absolute publish stamp.
@@ -358,7 +358,7 @@ class DramacoolAdapter(SourceAdapter):
             raise AdapterError(f"{SOURCE}: {item.source_id} is not a series page")
         return item.page_path
 
-    # -- pure parsing (the committed captures are test inputs, never a fallback) -----
+    # -- pure parsing (the body in memory is the only input, never a stored page) ---
 
     def parse_listing(
         self,

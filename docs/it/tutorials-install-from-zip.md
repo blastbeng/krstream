@@ -26,8 +26,8 @@ fa per la prima volta. La versione di riferimento degli stessi passi è
    attiva **Sorgenti sconosciute**. Kodi lo chiede una volta per installazione e poi se ne dimentica:
    normale.
 3. **Installa lo zip.** **Add-on → Installa dallo zip**, scegli il file. Arriva la notifica quando è
-   fatto. Se Kodi segnala `script.module.requests` mancante, installa prima quel modulo da un
-   repository di add-on, poi rilancia l'installazione.
+   fatto. Non serve installare altro prima: l'add-on non dichiara moduli esterni e usa solo la
+   libreria standard di Python che Kodi ha già.
 4. **Apri l'add-on.** **Add-on → Add-on programma → krstream**. I menu sono: Nuove dall'ultima visita,
    Categorie, Serie, Cerca, Sorgenti.
 

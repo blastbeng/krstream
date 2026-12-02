@@ -16,9 +16,9 @@ per il confronto lato browser, con Chrome headless sulla macchina di sviluppo. L
 condividono la stessa uscita di rete, quindi la conclusione sulla raggiungibilità è unica e non
 per macchina.
 
-Le risposte sono archiviate come fixture ripulite in
-[`fixtures/dotoritv/2026-11-29/`](https://github.com/blastbeng/krstream/tree/main/fixtures/dotoritv/2026-11-29); il README di quella
-directory descrive cosa è stato catturato e come è stato ripulito.
+Nessuna risposta è committata come file. Le forme che l'adapter deve riconoscere sono riprodotte in
+codice dalla suite di test (`backend/tests/pages.py`), così la CI analizza le pagine senza rete e senza
+una cattura salvata; le conclusioni ripulite vivono in questo rapporto.
 
 ## La catena delle richieste
 
@@ -166,8 +166,8 @@ Le conseguenze, enunciate una volta qui e riportate nella documentazione per gli
   quattro ore fa, `어제` = ieri, `방금` = proprio ora), non a `first_seen_at`: un primo polling vede
   l'intera griglia in un colpo solo, e
   una clip di sei anni seduta sulla prima riga di una categoria non è una novità;
-- non serviva un nuovo fixture: le forme che i test analizzano sono già nelle pagine lista, video e
-  player committate, e la CI resta offline.
+- non serviva una nuova cattura: le forme che i test analizzano sono già riprodotte in codice dalla
+  suite (pagine lista, video e player), e la CI resta offline.
 
 ## Punti di decisione prima del passo 3
 
@@ -177,17 +177,16 @@ Le conseguenze, enunciate una volta qui e riportate nella documentazione per gli
    Opzioni: (i) verificare se il blocco è di rete provando da una rete consentita, (ii) provare il
    percorso membro con un account posseduto dall'operatore, (iii) trattare la sorgente dotoritv
    come corsia *solo elenco* e risolvere la riproduzione altrove.
-2. **Il parser si può scrivere dalle fixture committate** — griglia, pagina video e pagina player
-   bastano per costruire e testare l'adapter del passo 3 senza toccare la rete.
+2. **Il parser si può scrivere dalle forme registrate** — griglia, pagina video e pagina player,
+   riprodotte in codice, bastano per costruire e testare l'adapter del passo 3 senza toccare la rete.
 3. **Nessun account self-service**: la registrazione sta dietro una challenge interattiva, quindi
    il progetto non deve mai dipendere dalla creazione automatica di account.
 
 ## Risposto, da una rete consentita (2026-11-30)
 
 Le tre domande sono state chiuse con il metodo che il rapporto stesso chiedeva: lo stesso indirizzo
-media, richiesto da molte reti contemporaneamente. La tabella sotto è riportata da
-`fixtures/dotoritv/2026-11-29/media-geo-matrix.txt`, che è un registro di osservazioni, non una fonte di
-verità — il servizio interroga il vivo.
+media, richiesto da molte reti contemporaneamente. La tabella sotto è un registro di osservazioni, non
+una fonte di verità — il servizio interroga il vivo.
 
 | Da dove esce la richiesta | Risposta |
 | --- | --- |
@@ -212,10 +211,12 @@ lui: l'uscita deve essere una delle regioni cui viene risposto, non il paese del
 Il punto di decisione è quindi chiuso a favore dell'opzione (i): l'host media applica una politica di
 rete, la corsia degli elenchi non è toccata, e la corsia media può essere instradata attraverso un proxy
 `http(s)` che l'operatore piazza in una regione cui viene risposto — implementato come
-[proxy media](configuration.md#proxy-per-i-media), con l'indirizzo servito dal servizio stesso.
+[routing dei media](configuration.md#routing-dei-media), dove resolve risponde con un elenco ordinato di
+modi e una rotta via proxy è uno di questi; il servizio nomina la rotta e non trasporta mai i byte.
 
 ## Stato della sessione
 
-Fixture e questo rapporto sono committati; la release di questo passo è pubblicata da quel commit.
+Questo rapporto e i test che riproducono quelle forme in codice sono committati; la release di questo
+passo è pubblicata da quel commit.
 Nessun codice di funzionalità è stato scritto — è il punto di stop-and-report richiesto prima del
 passo 3.

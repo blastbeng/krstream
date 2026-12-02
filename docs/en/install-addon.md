@@ -14,9 +14,8 @@ your krstream backend over HTTP.
 
 - The backend must answer on your network: `http://<host>:<port>/v1/health` should return JSON.
 - Kodi 21 "Omega". On Android this is the Play Store build; on LibreELEC any 21.x image.
-- The add-on uses `requests`. If Kodi reports a missing dependency `script.module.requests` when
-  installing, install that module package from an add-on repository first, then install krstream
-  again. The zip never ships compiled code.
+- The add-on has no dependency to install: it runs on the Python Kodi ships, with the standard
+  library only. The zip never ships compiled code and declares no module dependency.
 
 ## Install from the zip
 

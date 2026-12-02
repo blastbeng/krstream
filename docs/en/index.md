@@ -17,7 +17,7 @@ Users are responsible for the rights to the content they access.
 Most Kodi add-ons for Korean content are either a hand-made playlist that rots, or a browser
 automation stack that cannot run on a TV box. krstream keeps the hard part on a machine that can
 do it — a container that polls, parses, caches and resolves — and keeps the add-on thin enough to
-run on LibreELEC and Android with the Python standard library and `requests` only.
+run on LibreELEC and Android with the Python standard library only.
 
 ## How it fits together
 
@@ -75,14 +75,14 @@ krstream is built one roadmap step per release. The table below is the honest st
 
 | Step | Scope | State |
 | --- | --- | --- |
-| 1 | Spike on the dotoritv source, sanitized fixtures, written report | done — [report](spike-dotoritv.md) |
+| 1 | Spike on the dotoritv source, written report, evidence recorded | done — [report](spike-dotoritv.md) |
 | 2 | Repository skeleton, CI, docs site, README and changelog in English, Korean and Italian | done |
-| 3 | Backend core: adapter interface, database, `dotoritv` parser tested on fixtures | done |
+| 3 | Backend core: adapter interface, database, `dotoritv` parser tested on in-code pages | done |
 | 4 | Poll loop, `/v1` API, token, health, compose file, `deploy.sh` | done |
 | 5 | Kodi add-on skeleton: settings, menus, live list from the API | done |
 | 6 | Playback: direct first, then DRM passthrough | done |
 | 7 | Search, new-feed cursor, Korean and Italian strings | shipped inside 0.5.0; refinement planned |
-| 8 | Viki browse adapter: browse, search and new releases, fixtures first | done |
+| 8 | Viki browse adapter: browse, search and new releases | done |
 | 9 | nunoo adapter (the nunoo source): parser, episode list, search; playback reported blocked — the edge refuses every route we reach | done — v0.15.0, [report](spike-nunoo.md) |
 | 10 | Dramacool adapter: browse, search and the novelty feed, one live source | done |
 | 11 | kiwidisk stub: interface plus a disabled stub | done |

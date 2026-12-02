@@ -15,9 +15,9 @@ Le prove sono state eseguite con un client HTTP semplice (`curl`) e uno `User-Ag
 macchina di sviluppo e dall'host Docker — le due macchine condividono la stessa uscita di rete,
 quindi la conclusione sulla raggiungibilità è unica e non per macchina. Nessun browser è stato
 coinvolto, e non ne serve nessuno: ogni salto della catena è renderizzato dal server. Le risposte
-sono archiviate come fixture ripulite in
-[`fixtures/nunoo/2026-12-01/`](https://github.com/blastbeng/krstream/tree/main/fixtures/nunoo/2026-12-01);
-il README di quella directory dice cosa è stato catturato e come è stato ripulito. Il base URL reale
+non sono committate come file: le forme che l'adapter deve riconoscere sono riprodotte in codice dalla
+suite di test (`backend/tests/pages.py`), così la CI analizza le pagine senza rete e senza una cattura
+salvata, e le conclusioni ripulite vivono in questo rapporto. Il base URL reale
 è configurazione a runtime — il dominio del frontend appartiene a una famiglia che lo ruota, ed è
 esattamente per questo che il repository contiene solo segnaposto.
 
@@ -33,7 +33,7 @@ esattamente per questo che il repository contiene solo segnaposto.
 Il passo 3 è il resolver. È una normale renderizzazione del server, non una XHR: l'indirizzo arriva
 nell'HTML della pagina embed, quindi tutta la catena sono due `GET` sulle pagine più uno sul media,
 senza browser, senza sessione, nulla da tenere in vita. La catena è stata rieseguita in live il
-2026-12-01 e ha risposto come le fixture committate: griglia 200, pagina programma 200, pagina
+2026-12-01 e ha risposto allo stesso modo: griglia 200, pagina programma 200, pagina
 embed che stampa l'indirizzo, edge media 403 dalla nostra uscita. Il salto embed risponde per intero
 senza portachiavi di cookie; i cookie di sessione che imposta (`XSRF-TOKEN`, `laravel_session`) non
 servono a nulla.
@@ -81,9 +81,9 @@ l'opzione scelta. `nunoo` resta abilitata per navigazione, ricerca e feed delle 
 anonima alla domanda del giorno stesso, e lo fa ogni giorno — mentre `/v1/resolve` continua a
 coniare l'indirizzo del momento del click che ha trovato, così il giorno in cui esisterà una rotta
 che l'edge accetta (un'uscita residenziale nella regione della piattaforma fornita dall'operatore, o
-un cambiamento sull'edge) la corsia riproduce senza toccare l'adapter. Anche la voce
-`KRSTREAM_MEDIA_PROXY_SOURCES` della corsia resta, così una rotta che risponde viene usata appena
-esiste; nulla viene proxato in silenzio. Ciò che questa corsia dimostra oggi è lista e risoluzione,
+un cambiamento sull'edge) la corsia riproduce senza toccare l'adapter. Non esiste alcun interruttore
+di instradamento per sorgente: le sonde decidono per ogni corsia, così una rotta che risponde viene
+usata appena esiste, e nulla viene proxato in silenzio. Ciò che questa corsia dimostra oggi è lista e risoluzione,
 non riproduzione: il log di ricerca lo dice, e la correzione è del passo del router media.
 
 ## (c) Token legati alla sessione / scadenza
@@ -97,9 +97,9 @@ CDN, non un token.
 
 ## Di cosa ha quindi bisogno l'adapter
 
-- il base URL del frontend dall'ambiente — l'unico posto in cui il dominio rotante è autorizzato a
-  stare; l'host di backend non è configurato affatto, perché l'adapter lo impara dalla pagina del
-  programma, dall'iframe che la sorgente stessa serve;
+- l'indirizzo corrente del frontend dalla fase di discovery, a runtime — non esiste alcuna
+  impostazione per sorgente; nemmeno l'host di backend è configurato, perché l'adapter lo impara
+  dalla pagina del programma, dall'iframe che la sorgente stessa serve;
 - nessun header oltre allo user agent onesto, nessun cookie, nessuna sessione; GET condizionale
   attraverso il client condiviso, così i polling ripetuti rispondono `304`;
 - un budget di polling di una richiesta per corsia di navigazione, più un numero limitato di
@@ -120,13 +120,13 @@ CDN, non un token.
    ed è riportato come bloccato secondo la regola di riproduzione, con l'opzione scelta in (b).
 2. **Mai un nuovo account per questa corsia:** l'anonimato funziona dall'inizio alla fine.
 3. **Nulla è cotto a tempo di build:** l'indirizzo media si legge dalla pagina embed al click; le
-   fixture esistono per testare i parser offline, e il servizio non le legge mai.
+   pagine che i test analizzano si riproducono in codice, e il servizio non ne legge mai una.
 
 ## Stato della sessione
 
-Fixture e questo rapporto sono committati insieme all'adapter che giustificano
+Questo rapporto e l'adapter che giustifica sono committati insieme
 (`backend/krstream/adapters/nunoo.py`, test in `backend/tests/test_nunoo_adapter.py`):
-parser testati solo sulle fixture committate, catena rieseguita in live il 2026-12-01 — navigazione,
+parser esercitati solo sulle pagine generate in codice, catena rieseguita in live il 2026-12-01 — navigazione,
 pagina programma, pagina embed e un indirizzo media al momento del click per l'episodio del giorno —
 e riproduzione misurata contro ogni rotta che questa rete raggiunge, con l'esito e l'opzione scelta
 in (b).

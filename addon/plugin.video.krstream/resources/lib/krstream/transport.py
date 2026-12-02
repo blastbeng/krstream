@@ -27,7 +27,9 @@ class TransportError(RuntimeError):
 class Response:
     """The little of an HTTP answer the client needs, and nothing more."""
 
-    def __init__(self, status_code: int, body: bytes, headers: dict[str, str] | None = None) -> None:
+    def __init__(
+        self, status_code: int, body: bytes, headers: dict[str, str] | None = None
+    ) -> None:
         self.status_code = status_code
         self.content = body
         self.headers = dict(headers or {})

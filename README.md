@@ -25,7 +25,7 @@ Users are responsible for the rights to the content they access.
 Kodi add-ons for Korean content are usually either a hand-made playlist that rots, or a browser
 automation stack that cannot run on a TV box. krstream puts the hard part — polling, parsing,
 caching, resolving — in a container that can do it, and keeps the add-on thin enough to run on
-LibreELEC and Android with the Python standard library and `requests` only.
+LibreELEC and Android with the Python standard library only.
 
 ## Architecture
 
@@ -102,7 +102,7 @@ API is attached as a zip to every [release](https://github.com/blastbeng/krstrea
 - [Configuration](https://blastbeng.github.io/krstream/en/configuration/) · [Architecture](https://blastbeng.github.io/krstream/en/architecture/)
 - [Sources and adapters](https://blastbeng.github.io/krstream/en/sources/) · [Troubleshooting](https://blastbeng.github.io/krstream/en/troubleshooting/)
 - [Install from the repository](https://blastbeng.github.io/krstream/repo/) — that path always points at the latest release, so Kodi can update the add-on on its own
-- Start here: [install the add-on from the zip](https://blastbeng.github.io/krstream/en/tutorials-install-from-zip/), [Korean titles on screen](https://blastbeng.github.io/krstream/en/tutorials-korean-title-rendering/), [playback through the service](https://blastbeng.github.io/krstream/en/tutorials-playback-through-the-service/)
+- Start here: [install the add-on from the zip](https://blastbeng.github.io/krstream/en/tutorials-install-from-zip/), [Korean titles on screen](https://blastbeng.github.io/krstream/en/tutorials-korean-title-rendering/), [when direct playback fails](https://blastbeng.github.io/krstream/en/tutorials-when-direct-playback-fails/)
 
 ## Status
 
@@ -110,14 +110,14 @@ One roadmap step per release; this table is the honest state of `main`.
 
 | Step | Scope | State |
 | --- | --- | --- |
-| 1 | Spike on the dotoritv source, sanitized fixtures, written report | done |
+| 1 | Spike on the dotoritv source, written report, evidence recorded | done |
 | 2 | Repository skeleton, CI, docs site, README and changelog in en/ko/it | done |
-| 3 | Backend core: adapter interface, database, `dotoritv` parser on fixtures | done |
+| 3 | Backend core: adapter interface, database, `dotoritv` parser on in-code pages | done |
 | 4 | Poll loop, `/v1` API, token, health, compose file, `deploy.sh` | done |
 | 5 | Kodi add-on skeleton: settings, menus, live list from the API | done |
 | 6 | Playback: direct first, then DRM passthrough | done |
 | 7 | Search, new-feed cursor, Korean and Italian strings | shipped inside 0.5.0; refinement planned |
-| 8 | Viki browse adapter: browse, search and new releases, fixtures first | done |
+| 8 | Viki browse adapter: browse, search and new releases | done |
 | 9 | nunoo adapter (the nunoo source): parser, episode list, search; playback reported blocked — the edge refuses every route we reach | done — v0.15.0 |
 | 10 | Dramacool adapter: browse, search and the novelty feed, one live source | done |
 | 11 | kiwidisk stub: interface plus a disabled stub | done |
@@ -150,14 +150,13 @@ log](docs/en/providers.md) records every candidate checked and its verdict.
 | `backend/` | FastAPI service, adapters, poll loop, database, tests |
 | `addon/` | Kodi add-on, packaged as a zip by CI |
 | `scripts/` | Deploy, release and repository hygiene scripts |
-| `fixtures/` | Sanitized captures used by tests only |
 | `docs/` | Documentation site in English, Korean and Italian |
 
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) first. The rules that matter: no secrets, no LAN addresses,
-no hostnames and no personal paths in any committed file; sanitized fixtures only; contributions
-under MIT.
+no hostnames and no personal paths in any committed file; no captured pages in the tree either — the
+tests build their inputs in code; contributions under MIT.
 
 ## Sponsor this project
 

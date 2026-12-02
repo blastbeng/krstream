@@ -25,7 +25,7 @@ Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 Gli add-on Kodi per contenuti coreani sono di solito o una playlist fatta a mano che invecchia, o uno stack
 di automazione del browser che non può girare su un box TV. krstream mette la parte difficile — polling,
 parsing, cache, resolve — in un container in grado di farla, e lascia l'add-on abbastanza sottile da girare
-su LibreELEC e Android con la sola libreria standard di Python e `requests`.
+su LibreELEC e Android con la sola libreria standard di Python.
 
 ## Architettura
 
@@ -103,7 +103,7 @@ allegato come zip a ogni [release](https://github.com/blastbeng/krstream/release
 - [Configurazione](https://blastbeng.github.io/krstream/it/configuration/) · [Architettura](https://blastbeng.github.io/krstream/it/architecture/)
 - [Sorgenti e adapter](https://blastbeng.github.io/krstream/it/sources/) · [Risoluzione dei problemi](https://blastbeng.github.io/krstream/it/troubleshooting/)
 - [Installare dal repository](https://blastbeng.github.io/krstream/repo/) — `/krstream/repo/` punta sempre all'ultima release, così gli aggiornamenti sono automatici
-- Inizia da qui: [installare l'add-on dallo zip](https://blastbeng.github.io/krstream/it/tutorials-install-from-zip/), [i titoli coreani sullo schermo](https://blastbeng.github.io/krstream/it/tutorials-korean-title-rendering/), [la riproduzione attraverso il servizio](https://blastbeng.github.io/krstream/it/tutorials-playback-through-the-service/)
+- Inizia da qui: [installare l'add-on dallo zip](https://blastbeng.github.io/krstream/it/tutorials-install-from-zip/), [i titoli coreani sullo schermo](https://blastbeng.github.io/krstream/it/tutorials-korean-title-rendering/), [quando la riproduzione diretta non funziona](https://blastbeng.github.io/krstream/it/tutorials-when-direct-playback-fails/)
 
 ## Stato
 
@@ -111,14 +111,14 @@ Un passo di roadmap per release; la tabella è lo stato reale di `main`.
 
 | Passo | Ambito | Stato |
 | --- | --- | --- |
-| 1 | Spike sulla sorgente dotoritv, fixture sanificate, report scritto | fatto |
+| 1 | Spike sulla sorgente dotoritv, report scritto, prove registrate | fatto |
 | 2 | Scheletro del repository, CI, sito di documentazione, README e changelog in en/ko/it | fatto |
-| 3 | Nucleo del backend: interfaccia adapter, database, parser dotoritv sulle fixture | fatto |
+| 3 | Nucleo del backend: interfaccia adapter, database, parser dotoritv su pagine in codice | fatto |
 | 4 | Ciclo di polling, API `/v1`, token, health, compose file, `deploy.sh` | fatto |
 | 5 | Scheletro dell'add-on Kodi: impostazioni, menu, lista dal vivo dall'API | fatto |
 | 6 | Riproduzione: prima diretta, poi passthrough DRM | fatto |
 | 7 | Ricerca, cursore del feed novità, stringhe coreane e italiane | incluso nella 0.5.0; rifinitura pianificata |
-| 8 | Adapter Viki browse: browse, ricerca e novità, fixture prima | fatto |
+| 8 | Adapter Viki browse: browse, ricerca e novità | fatto |
 | 9 | Adapter nunoo (la sorgente nunoo): parser, lista episodi, ricerca; riproduzione riportata come bloccata — l'edge rifiuta ogni rotta raggiungibile | fatto — v0.15.0 |
 | 10 | Adapter community secondario: browse, ricerca e feed novità, una sorgente live | fatto |
 | 11 | Stub kiwidisk: interfaccia più uno stub disabilitato | fatto |
@@ -151,13 +151,13 @@ provider](docs/it/providers.md) registra ogni candidato controllato e il suo ver
 | `backend/` | Servizio FastAPI, adapter, ciclo di polling, database, test |
 | `addon/` | Add-on Kodi, impacchettato in zip dalla CI |
 | `scripts/` | Script di deploy, release e igiene del repository |
-| `fixtures/` | Catture sanificate usate solo dai test |
 | `docs/` | Sito di documentazione in inglese, coreano e italiano |
 
 ## Contribuire
 
 Leggi prima [CONTRIBUTING.md](CONTRIBUTING.md). Le regole che contano: nessun segreto, nessun indirizzo LAN,
-nessun hostname e nessun percorso personale in un file committato; solo fixture sanificate; contributi con
+nessun hostname e nessun percorso personale in un file committato; nessuna pagina catturata nel
+repository — i test costruiscono i loro input in codice; contributi con
 licenza MIT.
 
 ## Sostieni il progetto

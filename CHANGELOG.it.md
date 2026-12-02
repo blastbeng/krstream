@@ -7,6 +7,62 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.21.2] - 2026-12-02
+
+L'ultimo modo in cui questo servizio poteva trasportare media non c'è più. La modalità che rispondeva
+a un client con un indirizzo del servizio stesso, l'endpoint `/v1/media` dietro di essa e
+l'interruttore di instradamento per sorgente sono rimossi: un resolve ora nomina solo l'indirizzo della
+sorgente più la rotta che può raggiungerlo, e il modulo che prima rilanciava i byte è il trasporto
+delle sonde che la scala delle rotte richiede. L'add-on Kodi smette anche di richiedere
+`script.module.requests`: parla HTTP con la libreria standard, così un'installazione da zip su un Kodi
+pulito non ha bisogno di alcun modulo di terze parti. Un player la cui rotta muore non si ferma più al
+primo rifiuto: prende la via successiva che il servizio ha nominato, ne chiede un'altra quando la
+risposta non ne aveva più, e dice cosa ha provato solo quando non resta nulla da provare.
+
+### Added
+
+- `POST /v1/playback/failed` risponde con la via successiva per lo stesso elemento, dopo che il
+  player ha dichiarato morta la rotta ricevuta, e dice `exhausted` con l'elenco dei tentativi quando
+  non ne resta nessuna.
+- `/v1/resolve` porta un elenco ordinato `methods` — una sola forma per DRM e non-DRM — e ripete il
+  primo metodo in cima per un client non ancora aggiornato.
+- L'add-on segue quell'elenco: la rotta successiva va al player senza richieste, un tentativo
+  successivo chiede a `playback/failed` ciò che la risposta non elencava, e l'unico messaggio d'errore
+  nomina ogni rotta provata, in en/ko/it.
+- `backend/tests/pages.py` costruisce le pagine su cui i parser sono testati, così la CI resta offline
+  senza una sola pagina salvata nell'albero.
+
+### Changed
+
+- La scala delle rotte è costruita per ogni corsia abilitata; quale sorgente abbia bisogno di un proxy
+  lo decidono le sonde, mai un'impostazione per sorgente (`KRSTREAM_MEDIA_PROXY_SOURCES` non esiste
+  più).
+- Il client HTTP dell'add-on e il fetch dell'auto-aggiornamento usano `urllib` attraverso un piccolo
+  trasporto, senza moduli esterni da installare; `addon.xml` non dichiara dipendenze obbligatorie oltre
+  a `xbmc.python`.
+- `docs/*/architecture.md`, `configuration.md`, `proxy-routing.md`, `troubleshooting.md`, le FAQ, i due
+  rapporti di spike e il registro di ricerca descrivono il trasporto di sole sonde, i metodi ordinati e
+  il fallback, nelle tre lingue.
+
+### Removed
+
+- `/v1/media`, la riscrittura dei manifest e il passthrough dei byte dietro di esso, e
+  `KRSTREAM_MEDIA_PROXY_MODE`. Un servizio che non deve essere un proxy non ha più un interruttore che
+  lo rende tale.
+- `script.module.requests` dalle dipendenze dell'add-on.
+- Ogni cattura salvata e la directory `fixtures/`: ciò che le pagine dimostravano è registrato nei
+  rapporti di spike e nel registro di ricerca, e riprodotto in codice dai test.
+
+### Verified
+
+- Offline, sulla macchina di sviluppo: suite backend 276 passati, suite add-on 110 passati, `ruff
+  check` e `ruff format --check` puliti, `mkdocs build --strict` pulito,
+  `scripts/check_no_secrets.py --all` pulito, versione 0.21.2 coerente tra `addon.xml`, l'add-on del
+  repository e il backend.
+- L'audit della sessione per questa release — clausole verificate, scostamenti trovati, punti ancora
+  aperti — è tenuto nella memoria semantica del progetto, non come file nell'albero, e la prova di
+  accettazione sul box Kodi ne è il primo punto aperto.
+
 ## [0.21.1] - 2026-12-01
 
 Una rotta era stata nominata, applicata, e i media ancora non si aprivano: Kodi usa due stack di rete
