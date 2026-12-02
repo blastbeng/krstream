@@ -7,6 +7,31 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.21.6] - 2026-12-02
+
+Una rotta viene interrogata prima di consegnarla al player. Una richiesta range da 2 KB, con le
+stesse intestazioni e attraverso lo stesso proxy indicato dalla risposta, intercetta la sorgente che
+rifiuta questa rete: il clic passa al metodo successivo invece di aprire uno stream che muore.
+Inoltre la riproduzione parte dall'add-on stesso: Kodi chiude il processo di un plugin appena un
+elemento risolto fallisce, e uno script terminato non può consegnare la rotta successiva.
+
+### Added
+
+- `probe.py` nell'add-on: una piccola richiesta per rotta, consapevole del proxy e del certificato
+  rilassato che il servizio riporta, fatta prima di coinvolgere il player. Un rifiuto fa passare
+  oltre; una risposta lenta non è un rifiuto.
+
+### Changed
+
+- L'add-on avvia la riproduzione tramite il player di Kodi invece di risolvere l'elemento per lui,
+  così lo script resta vivo per la sorveglianza e il fallback. `setResolvedUrl` resta per un Kodi
+  senza oggetto player.
+
+### Verified
+
+- Offline: suite backend 281 passati, suite add-on 127 passati, ruff, controllo segreti e build
+  della documentazione puliti, versione 0.21.6 in tutti e quattro i posti.
+
 ## [0.21.5] - 2026-12-02
 
 Una via diretta che la sorgente rifiuta non chiude più il clic: l'add-on osserva anche quel tentativo

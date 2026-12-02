@@ -89,8 +89,11 @@ Un metodo può anche portare `"tls": {"verify": false}` quando le sonde hanno di
 certificato di quell'host è uno che la macchina non accetta (tipicamente scaduto). L'add-on aggiunge
 `verifypeer=false` a quel solo indirizzo, perché altrimenti Kodi si rifiuterebbe di aprirlo qualunque
 sia la rotta; un host con un certificato valido non porta alcun blocco `tls`. Ogni metodo viene
-tenuto d'occhio dopo la consegna, diretto compreso: un indirizzo diretto che non parte passa al
-metodo successivo nella stessa risposta.
+interrogato prima della consegna, diretto compreso: una richiesta range da 2 KB con le stesse
+intestazioni (e attraverso la stessa rotta) sostituisce una riproduzione fallita e la finestra che la
+accompagna. Un rifiuto — uno stato HTTP d'errore o un host irraggiungibile — passa al metodo
+successivo; una risposta lenta non è un rifiuto, quindi quella rotta viene comunque provata. Dopo la
+consegna anche il player viene tenuto d'occhio.
 
 "È il player a scaricarlo attraverso la rotta" sono due cose su Kodi 21.3, misurate sulla macchina.
 Kodi usa due stack di rete per un solo flusso: il suo livello HTTP legge le impostazioni globali del
@@ -111,8 +114,8 @@ riportato come `recorded: false` invece di essere aggiunto sulla parola di un cl
 
 ### Quando una rotta muore sotto il player
 
-Il player è l'unico testimone. Quando non parte, l'add-on invia ciò che ha provato a
-`POST /v1/playback/failed`:
+La sonda intercetta un rifiuto, quindi al player arriva una rotta che ha risposto. Quando quella
+rotta comunque non parte, l'add-on invia ciò che ha provato a `POST /v1/playback/failed`:
 
 ```json
 {"source": "dotoritv", "id": "a497548", "method_tried": "proxy:sticky 203.0.113.7:8080", "error": "OpenDemuxStream"}

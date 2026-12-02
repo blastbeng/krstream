@@ -19,7 +19,7 @@ import xbmcgui
 import xbmcplugin
 import xbmcvfs
 
-from krstream import __version__, i18n, views
+from krstream import __version__, i18n, probe, views
 from krstream.api import ApiError, Client
 from krstream.kodiproxy import KodiProxy
 from krstream.selfupdate import Updater
@@ -360,9 +360,11 @@ class Plugin:
 
         The service answers with the ordered ways to play an item: a source that refuses this
         network is reached through a route it names, and the next route is already in the answer.
-        When the player does not come up on one, the next is handed over without a prompt, and when
-        the answer has no more, the service is asked for what it did not list yet. The user hears
-        about the item only when there is nothing left, and then the message names what was tried.
+        Each way is asked first, so a refusal costs one small request instead of a failed playback
+        and its dialog; when the player does not come up on a route anyway, the next is handed over
+        without a prompt, and when the answer has no more, the service is asked for what it did not
+        list yet. The user hears about the item only when there is nothing left, and then the
+        message names what was tried.
         """
         source = self.params.get("source", "")
         item_id = self.params.get("id", "")
@@ -375,30 +377,34 @@ class Plugin:
         tried: list[str] = []
         seen: set[tuple[str, str, str]] = set()
         pending = _methods(answer)
-        first = True
         while pending:
             method = pending.pop(0)
             key = _route_key(method)
             if key in seen:
                 continue
             seen.add(key)
-            handed = self._hand_over(method, retry=not first)
-            first = False
-            if handed is None:
-                return
-            hint, url = handed
-            started = self._playback_started()
-            if started is None:
-                return
-            if hint:
-                # Only a route the service named can be judged: a direct address is the source's
-                # own, and the pool learns nothing from a source refusing its own URL.
-                self._report_outcome(source, url, hint, started=started)
-            if started:
-                return
             label = _method_label(method)
-            tried.append(label)
-            self._log(f"route did not play for {source} ({item_id}): {label}", xbmc.LOGWARNING)
+            if not self._route_answers(method):
+                # The player is not asked to open what the source already refused: one small
+                # request replaces a failed playback and the dialog that comes with it.
+                tried.append(label)
+                self._log(f"route refused for {source} ({item_id}): {label}", xbmc.LOGWARNING)
+            else:
+                handed = self._hand_over(method)
+                if handed is None:
+                    return
+                hint, url = handed
+                started = self._playback_started()
+                if started is None:
+                    return
+                if hint:
+                    # Only a route the service named can be judged: a direct address is the
+                    # source's own, and the pool learns nothing from a source refusing its URL.
+                    self._report_outcome(source, url, hint, started=started)
+                if started:
+                    return
+                tried.append(label)
+                self._log(f"route did not play for {source} ({item_id}): {label}", xbmc.LOGWARNING)
             if pending:
                 continue
             try:
@@ -407,7 +413,7 @@ class Plugin:
                     item_id,
                     method_tried=label,
                     tried=tried,
-                    error="player did not start",
+                    error="route did not play",
                 )
             except ApiError as error:
                 self._log(f"next route not asked: {error.kind}", xbmc.LOGWARNING)
@@ -420,12 +426,13 @@ class Plugin:
         if tried:
             self._give_up(source, item_id, tried)
 
-    def _hand_over(self, method: dict, *, retry: bool = False) -> tuple[dict | None, str] | None:
+    def _hand_over(self, method: dict) -> tuple[dict | None, str] | None:
         """Give the player one way to play this item; ``None`` when it could not be handed over.
 
-        The first attempt is what Kodi expects of a playable item. A later attempt goes to the
-        player directly: one plugin call resolves once, and a second ``setResolvedUrl`` on the same
-        handle is not something Kodi offers.
+        Playback starts from the plugin itself instead of through ``setResolvedUrl``: Kodi ends the
+        plugin process as soon as a resolved item fails, which would leave nobody to hand over the
+        next route. Calling the player keeps the script alive for that watch; a Kodi without a
+        player object still gets the item the usual way.
         """
         url = method.get("url") if isinstance(method.get("url"), str) else ""
         if not url:
@@ -467,15 +474,17 @@ class Plugin:
             f"resolve ok for {self.params.get('source', '')} ({self.params.get('id', '')}) "
             f"{via} subs={len(subtitles)}"
         )
-        if retry:
-            player = self._player()
-            if player is None or not hasattr(player, "play"):
-                self._fail()
-                return None
+        player = self._player()
+        if player is not None and hasattr(player, "play"):
             player.play(item)
         else:
             xbmcplugin.setResolvedUrl(self.handle, True, item)
         return (hint if proxied else None), url
+
+    @staticmethod
+    def _route_answers(method: dict) -> bool:
+        """Ask the route first, so the player is never handed what the source already refused."""
+        return probe.answers(method)
 
     def _give_up(self, source: str, item_id: str, tried: list[str]) -> None:
         """The answer, once there is no route left: one message, naming what was tried."""

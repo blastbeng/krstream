@@ -7,6 +7,31 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.6] - 2026-12-02
+
+A route is asked before the player is handed it. One 2 KB range request, with the same headers and
+through the same proxy the answer named, catches a source refusing this network, so the click moves
+to the next method instead of opening a stream that dies. Playback also starts from the add-on
+itself now: Kodi ends a plugin process as soon as a resolved item fails, and a script that has ended
+cannot hand over the next route.
+
+### Added
+
+- `probe.py` in the add-on: one small request per route, proxy-aware and honouring the relaxed
+  certificate the service reports, asked before the player is involved. A refusal moves on; a slow
+  answer does not count as one.
+
+### Changed
+
+- The add-on starts playback through Kodi's player instead of resolving the item for it, so the
+  script stays alive for the watch and the fallback. `setResolvedUrl` remains for a Kodi without a
+  player object.
+
+### Verified
+
+- Offline: backend suite 281 passed, add-on suite 127 passed, ruff, secret check and docs build
+  clean, version 0.21.6 in all four places.
+
 ## [0.21.5] - 2026-12-02
 
 A direct route the source refuses no longer ends the click: the add-on watches that attempt too and

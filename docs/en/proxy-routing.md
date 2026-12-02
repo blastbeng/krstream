@@ -86,8 +86,11 @@ a proxy can be named — and puts the box's own settings back the next time the 
 A method may also carry `"tls": {"verify": false}` when the probes proved that host's certificate is
 one the box will not accept (an expired certificate, typically). The add-on adds `verifypeer=false`
 to that single address, because Kodi would otherwise refuse to open it whatever the route; a host
-whose certificate is fine carries no `tls` block. Every method is watched once handed over, direct
-included: a direct address that never starts moves on to the next method in the same answer.
+whose certificate is fine carries no `tls` block. Every method is asked before it is handed over,
+direct included: one 2 KB range request with the same headers (and through the same route) replaces a
+failed playback and the dialog that comes with it. A refusal — an HTTP error status or an unreachable
+host — moves on to the next method; a slow answer is not a refusal, so that route is still tried. Once
+handed over, the player is watched too.
 
 "The player fetches it through the route" is two things on Kodi 21.3, measured on the box. Kodi uses
 two network stacks for one stream: its own HTTP layer reads the global proxy settings, and the player
@@ -107,8 +110,8 @@ being added on a client's word.
 
 ### When a route dies under the player
 
-The player is the only witness. When it does not come up, the add-on sends what it tried to
-`POST /v1/playback/failed`:
+The probe catches a refusal, so what reaches the player is a route that answered. When that route
+still does not come up, the add-on sends what it tried to `POST /v1/playback/failed`:
 
 ```json
 {"source": "dotoritv", "id": "a497548", "method_tried": "proxy:sticky 203.0.113.7:8080", "error": "OpenDemuxStream"}

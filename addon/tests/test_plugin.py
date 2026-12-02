@@ -3,6 +3,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(
     0, str(Path(__file__).resolve().parent.parent / "plugin.video.krstream" / "resources" / "lib")
 )
@@ -13,6 +15,12 @@ from krstream.state import Cursor  # noqa: E402
 from krstream.api import ApiError  # noqa: E402
 
 PROFILE = "special://profile/addon_data/plugin.video.krstream/"
+
+
+@pytest.fixture(autouse=True)
+def answering_routes(monkeypatch):
+    """Every route answers unless a test says otherwise: the probe has its own tests."""
+    monkeypatch.setattr(Plugin, "_route_answers", staticmethod(lambda method: True))
 
 
 class FakeClient:
@@ -509,7 +517,8 @@ class _Sequence:
 
     def play(self, item):
         self.played.append(item)
-        self.playing = True
+        # The first route does not come up; a later one does, which is what the fallback is for.
+        self.playing = self.playing or len(self.played) > 1
 
 
 def _method(*, proxy, label, via, url="https://e8.source.invalid/A/20261130/x.m3u8"):
@@ -560,12 +569,15 @@ def test_a_dead_route_is_replaced_with_the_next_one_without_a_word(kodi, addon, 
                 "item_id": "a1",
                 "method_tried": "proxy:sticky 203.0.113.7:8080",
                 "tried": ["proxy:sticky 203.0.113.7:8080"],
-                "error": "player did not start",
+                "error": "route did not play",
             },
         )
     ]
     # the next route was handed to the player, without a notification in between
-    assert [item.path for item in player.played] == ["https://e8.source.invalid/A/20261130/x.m3u8"]
+    assert [item.path for item in player.played] == [
+        "https://e8.source.invalid/A/20261130/x.m3u8",
+        "https://e8.source.invalid/A/20261130/x.m3u8",
+    ]
     assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == "203.0.113.8"
     assert xbmc.KODI_SETTINGS["network.httpproxyport"] == 3128
     assert xbmcgui.NOTIFICATIONS == []
@@ -608,7 +620,10 @@ def test_a_direct_route_that_never_starts_falls_through_to_the_next_one(kodi, ad
 
     # The source's own address was tried first and did not play; the next way needed no question
     # to the service, because the answer had already carried it.
-    assert [item.path for item in player.played] == ["https://e8.source.invalid/A/20261130/x.m3u8"]
+    assert [item.path for item in player.played] == [
+        "https://e8.source.invalid/A/20261130/direct.m3u8",
+        "https://e8.source.invalid/A/20261130/x.m3u8",
+    ]
     assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == "203.0.113.8"
     assert xbmcgui.NOTIFICATIONS == []
     assert not [call for call in client.calls if call[0] == "playback_failed"]
@@ -658,7 +673,7 @@ def test_when_every_route_is_dead_the_message_names_them(kodi, addon, monkeypatc
     make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
 
     assert [call[0] for call in client.calls].count("playback_failed") == 1
-    assert player.played == []
+    assert len(player.played) == 1  # the one route was tried, and never came up
     assert xbmcgui.NOTIFICATIONS[-1][1] == (
         "Playback stopped: every route failed (proxy:sticky 203.0.113.7:8080)"
     )
@@ -679,7 +694,10 @@ def test_the_next_way_to_play_comes_from_the_answer_without_asking(kodi, addon, 
     make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
 
     assert [call[0] for call in client.calls].count("playback_failed") == 0
-    assert [item.path for item in player.played] == ["https://e8.source.invalid/A/20261130/x.m3u8"]
+    assert [item.path for item in player.played] == [
+        "https://e8.source.invalid/A/20261130/x.m3u8",
+        "https://e8.source.invalid/A/20261130/x.m3u8",
+    ]
     assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == "203.0.113.8"
     outcomes = [call[1] for call in client.calls if call[0] == "proxy_outcome"]
     assert [outcome["proxy"] for outcome in outcomes] == ["203.0.113.7:8080", "203.0.113.8:3128"]
@@ -703,4 +721,36 @@ def test_an_answer_without_a_list_is_still_played_once(kodi, addon):
     assert client.calls[0][0] == "resolve"
     assert [call[0] for call in client.calls] == ["resolve"]
     assert xbmcplugin.RESOLVED[-1][1] is True
+    assert xbmcgui.NOTIFICATIONS == []
+
+
+def test_a_route_the_source_refuses_never_reaches_the_player(kodi, addon, monkeypatch):
+    """The refusal is learned before playback, so no dialog is shown for it."""
+    xbmc, xbmcgui, _ = kodi
+    player = _Sequence(playing=True)
+    monkeypatch.setattr(xbmc, "Player", lambda: player, raising=False)
+    monkeypatch.setattr(
+        Plugin,
+        "_route_answers",
+        staticmethod(lambda method: "refused" not in method["url"]),
+    )
+    direct = {
+        "kind": "direct",
+        "url": "https://e8.source.invalid/A/20261130/refused.m3u8",
+        "headers": {},
+        "is_direct": True,
+        "drm": None,
+        "proxy": None,
+        "via": "direct",
+        "subtitles": [],
+        "tls": None,
+    }
+    client = FakeClient()
+    client.payloads["resolve"] = _answer(
+        direct, _method(proxy=("203.0.113.8", 3128), label="pool", via="proxy:pool")
+    )
+    make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
+
+    assert [item.path for item in player.played] == ["https://e8.source.invalid/A/20261130/x.m3u8"]
+    assert [call[0] for call in client.calls].count("playback_failed") == 0
     assert xbmcgui.NOTIFICATIONS == []
