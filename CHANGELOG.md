@@ -7,6 +7,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.23.2] - 2026-12-02
+
+Every published image now carries exactly the two tags the release policy names.
+
+### Changed
+
+- The image workflow publishes `:<version>` and `:latest` from one build, the same digest, and
+  refuses to publish anything else: the older floating `{major}.{minor}` and `{major}` tags are
+  gone, and the guard fails the job if the tag list ever grows.
+- A push to the default branch compiles the image and publishes nothing. Only a version tag (or an
+  explicit dispatch) publishes, so `latest` can only ever be the newest release and never a random
+  commit.
+
 ## [0.23.1] - 2026-12-02
 
 The web interface now names the address it was reached on, and works behind a reverse proxy.

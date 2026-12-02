@@ -1,13 +1,13 @@
 name: image
 
-# The only workflow that publishes a container image. It runs on a push to the
-# default branch (the floating tag), on a version tag, from a manual dispatch and
-# when the release workflow calls it. ci.yml still builds the image, but only to
-# test it: nothing there pushes.
+# The only workflow that publishes a container image. A version tag publishes it;
+# a push to the default branch and every other build compile it without pushing,
+# so no build can move a published tag by accident. ci.yml builds the image too,
+# but only to test it.
 #
-# Tags published for version X.Y.Z: v{X.Y.Z}, {X.Y.Z}, {X.Y}, {X} and, for a
-# release that is not a prerelease, the floating tag latest. A push to the default
-# branch publishes only latest, from the version the code itself reports.
+# A release publishes exactly two tags from one build: {X.Y.Z} and latest, the same
+# digest. A prerelease publishes its own version only. No branch tag exists to
+# float: the box runs latest, and the version tag is history, rollback and proof.
 # Credentials live in the repository secrets DOCKERHUB_USERNAME and
 # DOCKERHUB_TOKEN; they are never written into a committed file.
 
@@ -102,33 +102,33 @@ jobs:
           version="${IN_VERSION}"
           prerelease="${IN_PRERELEASE}"
           if [ "${EVENT_NAME}" = "push" ]; then
-            push="true"
             prerelease="false"
             if [ "${REF_TYPE}" = "tag" ]; then
               version="${REF_NAME#v}"
+              push="true"
+            else
+              # A branch push compiles the image and publishes nothing: every published
+              # image is a versioned release with its latest twin.
+              push="false"
             fi
           else
             push="${IN_PUSH:-true}"
             prerelease="${prerelease:-false}"
           fi
 
+          expected=1
           if [ -n "${version}" ]; then
             case "${version}" in
-              *-*) pre=1 ;;
-              *)   pre=0 ;;
+              *-*) prerelease="true" ;;
             esac
-            major="${version%%.*}"
-            rest="${version#*.}"
-            minor="${rest%%.*}"
-            minor="${minor%%-*}"
             tags=""
             add_tag() { tags="${tags}type=raw,value=$1"$'\n'; }
-            add_tag "v${version}"
+            # Exactly two tags out of one build, so the versioned tag and latest are the same
+            # digest: the immutable version, and latest unless this is a prerelease or a branch.
             add_tag "${version}"
-            if [ "${pre}" = "0" ]; then
-              add_tag "${major}.${minor}"
-              add_tag "${major}"
-              if [ "${prerelease}" != "true" ]; then add_tag "latest"; fi
+            if [ "${prerelease}" != "true" ]; then
+              add_tag "latest"
+              expected=2
             fi
           else
             # A branch build publishes only the floating tag, and its version is
@@ -137,6 +137,13 @@ jobs:
             [ -n "${version}" ] || { echo "::error::no version in ${VERSION_FILE}"; exit 1; }
             prerelease="false"
             tags="type=raw,value=latest"$'\n'
+          fi
+
+          published="$(printf '%s' "${tags}" | awk 'NF' | wc -l | tr -d ' ')"
+          if [ "${published}" -ne "${expected}" ]; then
+            echo "::error::this build must publish exactly ${expected} tag(s), it names ${published}"
+            printf '%s' "${tags}"
+            exit 1
           fi
 
           if [ "${push}" != "true" ]; then

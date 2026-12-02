@@ -63,9 +63,10 @@ against pages generated in code.
 ## Commits and releases
 
 - Small, focused commits; one roadmap step per release.
-- The container image is built and published by the pipeline, never from a workstation: the floating
-  tag follows the default branch and a version tag moves it. The pipeline logs in with repository
-  secrets, which are never written into a committed file.
+- The container image is built and published by the pipeline, never from a workstation. A release
+  publishes exactly two tags from one build — the immutable `<version>` and `latest`, the same
+  digest; a branch push compiles the image and publishes nothing. The stack runs `latest`. The
+  pipeline logs in with repository secrets, which are never written into a committed file.
 - Release notes come from `CHANGELOG.md` (Keep a Changelog format) and are published from a
   `workflow_dispatch` run, not by hand.
 - English is the default; Korean and Italian translations are updated in the same change as the

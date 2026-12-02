@@ -7,6 +7,19 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.23.2] - 2026-12-02
+
+Ogni immagine pubblicata porta ora esattamente i due tag che la politica di release nomina.
+
+### Cambiato
+
+- Il workflow dell'immagine pubblica `:<version>` e `:latest` da una sola build, lo stesso digest, e
+  rifiuta di pubblicare altro: i vecchi tag mobili `{major}.{minor}` e `{major}` non esistono più, e
+  la guardia fa fallire il job se l'elenco dei tag dovesse crescere.
+- Un push sul branch predefinito compila l'immagine e non pubblica nulla. Pubblica solo un tag di
+  versione (o un dispatch esplicito), così `latest` può essere soltanto la release più recente e mai
+  un commit qualsiasi.
+
 ## [0.23.1] - 2026-12-02
 
 L'interfaccia web mostra l'indirizzo su cui è stata raggiunta e funziona dietro un reverse proxy.
