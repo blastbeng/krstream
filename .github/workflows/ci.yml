@@ -31,6 +31,10 @@ jobs:
         run: |
           sh -n scripts/deploy.sh
           bash -n scripts/deploy.sh
+      - name: the version number agrees everywhere
+        run: python3 scripts/check_versions.py
+      - name: every document has its Korean and Italian counterpart
+        run: python3 scripts/check_docs.py
       - name: changelog extractor works for the current version
         run: |
           version=$(grep -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' CHANGELOG.md | head -1 | tr -d '#[] ')

@@ -119,6 +119,17 @@ def test_the_sticky_route_is_the_proxy_that_last_worked_for_the_host() -> None:
     assert instance.sticky("other.invalid") is None
 
 
+def test_a_sticky_proxy_older_than_the_asked_window_is_not_reported() -> None:
+    instance = ProxyPool(limit=10, clock=Clock())
+    instance.add_many([ProxyCandidate(address="203.0.113.2:8080", source="list")])
+    instance.note_success("203.0.113.2:8080", HOST)
+
+    assert instance.sticky(HOST, max_age_seconds=60) is not None
+    instance._clock.now += timedelta(seconds=61)
+    assert instance.sticky(HOST, max_age_seconds=60) is None
+    assert instance.sticky(HOST) is not None  # unbounded callers keep the whole memory
+
+
 def test_a_sticky_proxy_that_is_banned_is_no_longer_sticky() -> None:
     instance, _ = pool(ban_failures=2)
     seed(instance, "203.0.113.1:8080")

@@ -31,8 +31,10 @@ For one direct stream, the ways to play are produced in this order:
    pay for the same refusal on every click.
 2. **The operator's proxy** — `KRSTREAM_MEDIA_PROXY_URL`, when set. An explicit decision comes first;
    if it fails repeatedly it steps aside for ten minutes and comes back on its own.
-3. **The sticky route** — the proxy that last worked for this host, while it keeps working. A media
-   session is usually bound to the exit address that fetched it, so the same route is kept.
+3. **The sticky route** — the proxy that last worked for this host, while it keeps working **and
+   while that proof is recent** (15 minutes). A media session is usually bound to the exit address
+   that fetched it, so the same route is kept — but a free proxy can die without ever failing here,
+   and proof from an hour ago is a guess.
 4. **The pool** — candidates ranked by what the service already knows: proxies that worked for this
    host, then proxies in a region the edge answers, then the best record and the lowest latency.
 
@@ -42,6 +44,24 @@ exactly one way to play, and the answer says so.
 The ladder is a **hand-off**: the route is named to the client, which asks the source for its own
 address through it. The service only probes — small, cached requests — to know which routes answer;
 it never fetches a segment on the player's behalf.
+
+### A route is named only with proof
+
+A client that is handed a dead address waits out its own player timeout before it asks for the next
+one, so a wrong first guess costs the user the whole click. Two routes are named as they are: **direct**,
+which is the client's own business, and **the operator's proxy**, which is an explicit decision. A pool
+route is named only with proof:
+
+- **recent memory** — the sticky route qualified above (a success recorded in the last 15 minutes);
+- otherwise **one probe, now** — an 8-second, bounded request for the manifest through the ladder. The
+  route that answered is named first and recorded exactly like a player's success, so the next click
+  is memory instead of another probe;
+- if the probe proves nothing, the ranked order is still offered (an unproven route beats no route),
+  and that host is spared another probe for two minutes — background discovery is what refills a pool
+  that is empty for it, not every click.
+
+This is a hand-off like the rest of the ladder: the probe reads one answer and closes the body, so no
+segment ever travels through the service.
 
 Every outcome is fed back. A success makes that proxy the sticky route for that host and improves its
 score; a failure counts against it, per host and globally. Nothing answers → the resolve request fails

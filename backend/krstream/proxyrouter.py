@@ -50,6 +50,22 @@ from krstream.proxypool import ProxyPool, utcnow
 # How long a host stays on the route that worked, without re-walking the ladder from the top.
 STICKY_SECONDS = 90
 
+# How old a host's proof may be before a hand-off stops trusting it. A free proxy can die without
+# ever being asked again by us, and a client that is told a dead address waits out its own timeout
+# before asking for the next one — so an address is only named on recent memory, and a hand-off with
+# none re-learns from the pool's ranking instead of repeating an old guess. A session that keeps
+# playing refreshes the proof on every reported outcome, so this window only bites idle hosts.
+HANDOFF_SECONDS = 900
+
+# How long a hand-off probe may take before the answer is "nothing proved, offer the ranking".
+# Short enough that a click still feels like a click: a free proxy either answers a manifest quickly
+# or does not answer at all.
+HANDOFF_PROBE_SECONDS = 8
+
+# After a probe that proved nothing, how long this host is spared another one. A pool that is empty
+# for a host must not cost every click eight seconds, and the background discovery is what refills it.
+HANDOFF_PROBE_COOLDOWN = 120
+
 # How long a host that needed an unverified certificate is remembered as such. Long enough that a
 # media session never starts over, short enough that a repaired certificate is verified again soon.
 TLS_RELAXED_SECONDS = 6 * 3600
@@ -147,6 +163,7 @@ class ProxyRouter:
         self._clock = clock
         self._lock = threading.Lock()
         self._direct_refused: dict[str, datetime] = {}
+        self._probe_failed_until: dict[str, datetime] = {}
         self._static_failures = 0
         self._static_rest_until: datetime | None = None
         self._tls_relaxed: dict[str, datetime] = {}
@@ -182,30 +199,52 @@ class ProxyRouter:
             add(Route("direct"))
         if self.static_proxy and not self._static_resting(now):
             add(Route("static", _address_of(self.static_proxy)))
-        sticky = self.pool.sticky(host)
+        sticky = self.pool.sticky(host, max_age_seconds=HANDOFF_SECONDS)
         if sticky is not None:
             add(Route("sticky", sticky.address))
         for entry in self.pool.candidates(host, limit=self.attempts):
             add(Route("pool", entry.address))
         return plan
 
-    def named_route(self, host: str) -> Route | None:
-        """The route to hand a client for this host: the first one with an address, or nothing.
+    def handoff(
+        self,
+        host: str,
+        url: str,
+        headers: Mapping[str, str],
+    ) -> Route | None:
+        """The route to name for this address, proven now when nothing recent proves it.
 
-        Handing off means naming a proxy, not fetching through it, so only the configured proxy and
-        the pool's own memory can answer: a fresh sticky proxy first, then any candidate. The direct
-        fetch is never a hand-off.
+        The direct fetch is the client's own business: it is returned as the first way to play,
+        never as a hand-off. A proxy is named only with proof — a configured
+        proxy (an explicit operator decision), a sticky route with a recent success for this host,
+        or, when the pool has learned nothing fresh, one bounded probe of the manifest through the
+        ladder. The probe is the smallest request that separates a live route from a dead one, and
+        its verdict is recorded exactly like a player's, so the answer to the next click is memory,
+        not another probe.
         """
-        sticky = self.pool.sticky(host)
-        if sticky is not None and not self._static_resting(self._clock()):
-            return Route("sticky", sticky.address)
-        if self.static_proxy and not self._static_resting(self._clock()):
-            return Route("static", _address_of(self.static_proxy))
-        for entry in self.pool.candidates(host, limit=self.attempts):
-            if entry.banned(self._clock()):
-                continue
-            return Route("pool", entry.address)
-        return None
+        plan = self.plan(host)
+        if not plan:
+            return None
+        first = plan[0]
+        if first.address is None or first.label in ("static", "sticky"):
+            return first
+        now = self._clock()
+        with self._lock:
+            until = self._probe_failed_until.get(host)
+            if until is not None and until > now:
+                return None
+        try:
+            route, response = self.fetch_with_route(
+                url, headers, host=host, deadline_seconds=HANDOFF_PROBE_SECONDS
+            )
+        except MediaProxyError:
+            with self._lock:
+                self._probe_failed_until[host] = now + timedelta(seconds=HANDOFF_PROBE_COOLDOWN)
+            return None
+        response.close()
+        with self._lock:
+            self._probe_failed_until.pop(host, None)
+        return route
 
     def note_outcome(self, host: str, address: str, *, ok: bool) -> bool:
         """Record what the client saw on a handed-off route, or refuse an address we never named.
@@ -231,9 +270,29 @@ class ProxyRouter:
         headers: Mapping[str, str],
         *,
         host: str | None = None,
+        deadline_seconds: float | None = None,
     ) -> MediaResponse:
         """Fetch a media address through the first route that answers, or fail loudly."""
+        _, response = self.fetch_with_route(
+            url, headers, host=host, deadline_seconds=deadline_seconds
+        )
+        return response
+
+    def fetch_with_route(
+        self,
+        url: str,
+        headers: Mapping[str, str],
+        *,
+        host: str | None = None,
+        deadline_seconds: float | None = None,
+    ) -> tuple[Route, MediaResponse]:
+        """The same fetch, also naming the route that carried it.
+
+        Used to prove a hand-off route: the body is closed at once, so only a manifest's first
+        answer is ever read, and what the service learns is which address the client can use.
+        """
         host = host or urlsplit(url).netloc
+        deadline = self.deadline_seconds if deadline_seconds is None else max(5, deadline_seconds)
         plan = self._ladder(host)
         # A route that failed during this request is not asked twice: one request, one verdict. A
         # certificate failure is the exception — it is not this route's verdict, so the route stays
@@ -288,10 +347,12 @@ class ProxyRouter:
                     verdicts,
                     postponed,
                     certificate_obstacle,
+                    deadline,
                 )
             if answer is not None:
-                self._note_ok(plan[answer.index], host, answer.started, relaxed=answer.relaxed)
-                return answer.response  # type: ignore[return-value]
+                winner = plan[answer.index]
+                self._note_ok(winner, host, answer.started, relaxed=answer.relaxed)
+                return winner, answer.response  # type: ignore[return-value]
 
             pending = postponed
             if index_of_pass == last_pass:
@@ -324,11 +385,12 @@ class ProxyRouter:
         verdicts: dict[int, str],
         postponed: list[int],
         certificate_obstacle: bool,
+        deadline: float,
     ) -> tuple[_Outcome | None, bool]:
         """Walk the pool in windows, one attempt per route: the best-ranked answer of a window wins."""
         position = 0
         while position < len(indices):
-            if time.monotonic() - started > self.deadline_seconds:
+            if time.monotonic() - started > deadline:
                 for index in indices[position:]:
                     verdicts[index] = f"{plan[index].describe()}: not tried: deadline reached"
                 break

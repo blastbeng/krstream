@@ -10,6 +10,27 @@ not by brand; hostnames here are the configured placeholders, never the real one
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-02 — the session a route was proved before it was named
+
+This session's roadmap work is routing (§18, step 12), and routing is shared code, so this page speaks
+for every lane: on the box, resolve named a proxy whose only proof for that host came from an earlier
+session. It had died in between, so a same-day episode paid the player's whole timeout before the next
+method was tried — the list was ordered, but its first entry was a guess. A handed-off route now needs
+a success from the last fifteen minutes; with none, the service spends one bounded eight-second probe
+of the manifest and records the verdict as pool memory, exactly as a player's success is recorded.
+
+Research slice, probed live from our exit today:
+
+| Candidate (platform and role) | Evidence | Verdict |
+| --- | --- | --- |
+| Official broadcaster and studio channels (the platform that publishes its own episodes) | The channel page answers `200` through one redirect and carries 2.3 MB of markup with the listing embedded as JSON (`ytInitialData`), so a list is parseable without a browser. A watch page answers `200` and carries no plain media address and no player bundle: the media address is derived in JavaScript, per device and per session. | **Rejected** — a parseable listing is not a stream. Without a browser in the backend the address cannot be resolved, and this service does not become one (§4). |
+| The search engine's HTML index (the route the finder would use to hunt a family's twins) | The HTML endpoint answered `202` with 15 KB and no result markup to a plain client from our exit; the results exist only after the client runs the engine's own script. | **Parked** — a discovery route that needs a browser cannot serve the finder. The finder keeps to redirect chains and pages that render on the server. |
+| The mirror family's own canonical name (the twin lane of the second source) | Carried: no new front appeared in any server-rendered page today. | **Parked** — unchanged; the family's front is the finder's job, not a constant |
+| The community catalogue lane (the lane promoted at step 10) | Carried: the return condition written last session is still unmet; the adapter and its tests stay in the tree. | **Still disabled** — unchanged |
+| The YouPHPTube family's second public instance (the twin of the first source) | Carried: search answers still name no second instance, and the family's footer signature is not an index. | **Parked** — nothing new to probe |
+
+No candidate was promoted, so the session's one-adapter slice is unused and no page generator changed.
+
 ## 2026-12-01 — the session the route was told to the player too
 
 This session's roadmap work is playback, and it is shared, so this page speaks for every lane: on

@@ -32,7 +32,9 @@ Per un flusso diretto, i modi per riprodurre nascono in quest'ordine:
 2. **Il proxy dell'operatore** — `KRSTREAM_MEDIA_PROXY_URL`, quando è impostato. Una decisione
    esplicita viene prima; se fallisce ripetutamente si fa da parte per dieci minuti e torna da solo.
 3. **La rotta sticky** — il proxy che ha funzionato per ultimo su quell'host, finché continua a
-   funzionare. Una sessione media è di solito legata all'indirizzo d'uscita che l'ha aperta.
+   funzionare **e finché quella prova è recente** (15 minuti). Una sessione media è di solito legata
+   all'indirizzo d'uscita che l'ha aperta — ma un proxy gratuito può morire senza mai fallire qui, e
+   una prova di un'ora fa è solo un'ipotesi.
 4. **Il pool** — candidati ordinati per ciò che il servizio già sa: proxy che hanno funzionato per
    quell'host, poi proxy in una regione che l'edge serve, poi il miglior storico e la latenza minore.
 
@@ -42,6 +44,25 @@ un solo modo per riprodurre, e la risposta lo dice.
 La scala è un **passaggio di consegne**: la rotta viene indicata al client, che chiede alla sorgente il
 proprio indirizzo attraverso di essa. Il servizio fa solo **probe** — richieste piccole e in cache —
 per sapere quali rotte rispondono; non scarica mai un segmento al posto del player.
+
+### Una rotta si indica solo con la prova
+
+Un client a cui viene dato un indirizzo morto aspetta il proprio timeout del player prima di chiedere
+il successivo, quindi un primo tentativo sbagliato costa all'utente l'intero clic. Due rotte si
+indicano così come sono: il **diretto**, che è affare del client, e **il proxy dell'operatore**, che è
+una decisione esplicita. Una rotta del pool si indica solo con la prova:
+
+- **memoria recente** — la rotta sticky qualificata sopra (un successo registrato negli ultimi 15
+  minuti);
+- altrimenti **un probe, subito** — una richiesta limitata a 8 secondi del manifest lungo la scala. La
+  rotta che ha risposto viene indicata per prima e registrata esattamente come un successo del player,
+  così il clic successivo è memoria e non un altro probe;
+- se il probe non prova nulla, l'ordine per rank viene comunque offerto (una rotta non provata è
+  meglio di nessuna rotta) e quell'host è risparmiato da un altro probe per due minuti: è la scoperta
+  in background a riempire un pool vuoto per lui, non ogni clic.
+
+È un passaggio di consegne come il resto della scala: il probe legge una risposta e chiude il corpo,
+quindi nessun segmento passa mai dal servizio.
 
 Ogni esito torna indietro. Un successo rende quel proxy la rotta sticky per quell'host e ne alza il
 punteggio; un fallimento pesa su di lui, per host e globalmente. Se nulla risponde, la richiesta di

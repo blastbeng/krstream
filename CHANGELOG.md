@@ -7,6 +7,36 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.9] - 2026-12-02
+
+The first proxy a client is told to use is one this service has just proved. On the box, resolve
+named a proxy whose last success for that host came from an earlier session: it had died since, and
+the click paid the player's whole timeout before the next method was tried. A host's memory is now
+trusted for fifteen minutes; past that, the hand-off spends one bounded eight-second probe of the
+manifest through the ladder, records the verdict exactly as it records the player's, and names the
+route that answered.
+
+### Fixed
+
+- `ProxyRouter.handoff()` replaces the unproved guess: direct and the operator's proxy are named as
+  they are, a sticky route only with a success from the last fifteen minutes, anything else only
+  after a probe proved it. A host whose probe proved nothing is spared another probe for two
+  minutes, and the background discovery is what refills the pool for it.
+- `ProxyPool.sticky()` takes a `max_age_seconds` window, so a proof from an hour ago is no longer
+  reported as a live route.
+
+### Added
+
+- `scripts/bump_version.py` writes the version into the four technical places, and
+  `scripts/check_versions.py` — run by CI — fails when the two manifests, both `__init__.py` files,
+  the three changelogs or the release tag disagree. `scripts/check_docs.py`, also run by CI, fails
+  when a document has no Korean and Italian counterpart. Both rules now have the job they describe.
+
+### Verified
+
+- Offline: backend suite 285 passed, add-on suite 128 passed, `ruff check` and `ruff format` clean,
+  the version checker green over seven places, docs built in strict mode.
+
 ## [0.21.8] - 2026-12-02
 
 The watch that decides whether a handed-off route played is longer. Measured on the box, a stream

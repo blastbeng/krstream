@@ -373,17 +373,29 @@ class ProxyPool:
                     break
             return out
 
-    def sticky(self, host: str) -> ProxyEntry | None:
+    def sticky(self, host: str, *, max_age_seconds: int | None = None) -> ProxyEntry | None:
         """The proxy that last worked for this host, if it is still usable.
 
         A media session (an HLS manifest and the segments it names) is usually bound to the exit
         address that fetched it, so the same route is kept for a host while it works.
+
+        ``max_age_seconds`` bounds how old that memory may be: a free proxy can die without ever
+        failing here, so a proof from long ago is a guess, and the caller that hands an address to a
+        client asks only for a recent one (:data:`krstream.proxyrouter.HANDOFF_SECONDS`).
         """
         now = self._clock()
+        if max_age_seconds is not None:
+            oldest = now - timedelta(seconds=max_age_seconds)
+            if oldest > now:  # a negative window: no memory is fresh enough
+                return None
+        else:
+            oldest = None
         best: tuple[datetime, ProxyEntry] | None = None
         with self._lock:
             for (address, memory_host), memory in self._hosts.items():
                 if memory_host != host or memory.last_ok_at is None or memory.successes == 0:
+                    continue
+                if oldest is not None and memory.last_ok_at < oldest:
                     continue
                 if memory.banned_until is not None and memory.banned_until > now:
                     continue

@@ -11,6 +11,29 @@ configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-02 — la sessione in cui una rotta è stata provata prima di essere nominata
+
+Il lavoro di roadmap di questa sessione è il routing (§18, passo 12), ed è codice condiviso, quindi
+questa pagina parla per ogni corsia: sul box resolve ha nominato un proxy la cui unica prova per
+quell'host veniva da una sessione precedente. Nel frattempo era morto, quindi un episodio del giorno ha
+pagato l'intero timeout del player prima che si provasse il metodo successivo — la lista era ordinata,
+ma il primo elemento era una supposizione. Ora una rotta consegnata richiede un successo negli ultimi
+quindici minuti; senza, il servizio spende un solo probe limitato a otto secondi del manifest e
+registra il verdetto come memoria del pool, esattamente come registra il successo di un player.
+
+Fetta di ricerca, sondata in live dalla nostra uscita oggi:
+
+| Candidato (piattaforma e ruolo) | Prove | Verdetto |
+| --- | --- | --- |
+| Canali ufficiali di broadcaster e studio (la piattaforma che pubblica i propri episodi) | La pagina del canale risponde `200` attraverso un redirect e porta 2,3 MB di markup con l'elenco incorporato come JSON (`ytInitialData`), quindi una lista è analizzabile senza browser. Una pagina di visione risponde `200` e non porta né un indirizzo media in chiaro né un bundle del player: l'indirizzo media viene calcolato in JavaScript, per dispositivo e per sessione. | **Respinto** — una lista analizzabile non è uno stream. Senza un browser nel backend l'indirizzo non si risolve, e questo servizio non diventa un browser (§4). |
+| L'indice HTML del motore di ricerca (la rotta che il finder userebbe per cercare i gemelli di una famiglia) | L'endpoint HTML ha risposto `202` con 15 KB e nessun markup di risultati a un client semplice dalla nostra uscita; i risultati esistono solo dopo che il client esegue lo script del motore. | **Parcheggiato** — una rotta di scoperta che richiede un browser non può servire il finder. Il finder resta su catene di redirect e pagine renderizzate dal server. |
+| Il nome canonico della famiglia mirror (la corsia gemella della seconda sorgente) | Riportato: oggi nessun nuovo front è apparso in una pagina renderizzata dal server. | **Parcheggiato** — invariato; il front della famiglia è compito del finder, non una costante |
+| La corsia catalogo della community (la corsia promossa al passo 10) | Riportato: la condizione di ritorno scritta la scorsa sessione non è ancora soddisfatta; l'adapter e i suoi test restano nell'albero. | **Ancora disabilitata** — invariato |
+| La seconda istanza pubblica della famiglia YouPHPTube (il gemello della prima sorgente) | Riportato: le risposte di ricerca non nominano ancora una seconda istanza, e la firma nel footer della famiglia non è un indice. | **Parcheggiato** — nulla di nuovo da sondare |
+
+Nessun candidato è stato promosso, quindi lo slot di un adapter di questa sessione resta inutilizzato e
+nessun generatore di pagina è cambiato.
+
 ## 2026-12-01 — la sessione in cui la rotta è stata detta anche al player
 
 Il lavoro di roadmap di questa sessione è la riproduzione, ed è codice condiviso, quindi questa

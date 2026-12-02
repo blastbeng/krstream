@@ -325,8 +325,20 @@ def create_app(
         single = [_method(stream, relaxed_tls=relaxed)]
         if not stream.is_direct:
             return single
+        avoid = failed_routes.labels(key)
+        plan = routes_for(host, avoid)
+        if router is not None and plan:
+            # The first proxy a client is told to use is one this service has just proved, or one
+            # whose proof for this host is recent. A ranked guess costs the user the player's whole
+            # timeout when it is wrong, so the probe is spent here, once, and remembered as memory.
+            proven = router.handoff(host, stream.url, stream.headers)
+            if proven is not None and _route_label(proven) not in avoid:
+                plan = [
+                    proven,
+                    *(route for route in plan if _route_label(route) != _route_label(proven)),
+                ]
         methods = []
-        for route in routes_for(host, failed_routes.labels(key)):
+        for route in plan:
             if route.address is None:
                 methods.append(_method(stream, relaxed_tls=relaxed))
                 continue

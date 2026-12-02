@@ -7,6 +7,37 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.21.9] - 2026-12-02
+
+Il primo proxy che viene indicato a un client è uno che questo servizio ha appena provato. Sulla
+macchina, resolve ha indicato un proxy il cui ultimo successo per quell'host veniva da una sessione
+precedente: nel frattempo era morto, e il clic ha pagato l'intero timeout del player prima che si
+provasse il metodo successivo. Ora la memoria di un host vale quindici minuti; oltre, il passaggio di
+consegne spende un solo probe limitato a otto secondi del manifest lungo la scala, registra il verdetto
+esattamente come registra quello del player e indica la rotta che ha risposto.
+
+### Fixed
+
+- `ProxyRouter.handoff()` sostituisce la supposizione non provata: il diretto e il proxy dell'operatore
+  si indicano così come sono, una rotta sticky solo con un successo negli ultimi quindici minuti,
+  qualsiasi altra solo dopo che un probe l'ha provata. Un host il cui probe non ha provato nulla è
+  risparmiato da un altro probe per due minuti, ed è la scoperta in background a riempirgli il pool.
+- `ProxyPool.sticky()` accetta una finestra `max_age_seconds`, quindi una prova di un'ora fa non viene
+  più riportata come rotta viva.
+
+### Added
+
+- `scripts/bump_version.py` scrive la versione nei quattro posti tecnici, e
+  `scripts/check_versions.py` — eseguito dalla CI — fallisce quando i due manifest, i due
+  `__init__.py`, i tre changelog o il tag di release non concordano. `scripts/check_docs.py`, anch'esso
+  eseguito dalla CI, fallisce quando un documento non ha la controparte coreana e italiana. Entrambe
+  le regole hanno ora il job che descrivono.
+
+### Verified
+
+- Offline: suite backend 285 passati, suite add-on 128 passati, `ruff check` e `ruff format` puliti,
+  controllo versione verde su sette posti, documentazione costruita in modalità strict.
+
 ## [0.21.8] - 2026-12-02
 
 La sorveglianza che decide se una rotta consegnata ha riprodotto è più lunga. Misurato sulla

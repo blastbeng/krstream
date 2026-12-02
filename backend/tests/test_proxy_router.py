@@ -749,3 +749,51 @@ def test_a_drm_item_lists_through_the_same_resolve_and_falls_back_the_same_way()
         headers=auth(),
     ).json()
     assert last["exhausted"] is True
+
+
+# -- proving a hand-off -----------------------------------------------------
+
+
+def test_a_proof_older_than_the_hand_off_window_is_not_named_first() -> None:
+    from krstream.proxyrouter import HANDOFF_SECONDS
+
+    router, pool, _, clock = build(PROXY_A, PROXY_B)
+    pool.note_success(PROXY_B, HOST, 90)
+    clock.now += timedelta(seconds=HANDOFF_SECONDS + 1)
+    plan = [route.describe() for route in router.plan(HOST)]
+    assert not any(item.startswith("sticky") for item in plan)
+
+
+def test_a_hand_off_proves_a_route_before_naming_it() -> None:
+    router, pool, wire, _ = build(PROXY_A, PROXY_B)
+    wire.routes[None] = (403, {}, b"")
+    with pytest.raises(MediaProxyError):
+        router.fetch(MEDIA_URL, {})  # nothing answers yet: direct is refused for this host
+    wire.calls.clear()
+    wire.routes[f"http://{PROXY_A}"] = (403, {}, b"")
+    wire.routes[f"http://{PROXY_B}"] = (200, {}, b"#EXTM3U\n")
+
+    client = make_client(router)
+    payload = client.post(
+        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
+    ).json()
+    assert _labels(payload)[0] == f"proxy:pool {PROXY_B}"
+    assert f"http://{PROXY_A}" in wire.calls and f"http://{PROXY_B}" in wire.calls
+    # the address that answered is the memory this host is answered from from now on
+    assert pool.sticky(HOST) is not None
+    assert pool.sticky(HOST).address == PROXY_B
+
+
+def test_a_hand_off_that_proved_nothing_is_not_probed_again_for_every_click() -> None:
+    router, _, wire, _ = build(PROXY_A, PROXY_B)
+    wire.routes[None] = (403, {}, b"")
+    with pytest.raises(MediaProxyError):
+        router.fetch(MEDIA_URL, {})  # direct refused; no proxy answers
+    wire.calls.clear()
+
+    client = make_client(router)
+    client.post("/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth())
+    probed = list(wire.calls)
+    assert probed  # one bounded probe, before naming any address
+    client.post("/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth())
+    assert wire.calls == probed  # inside the cooldown the ranking is offered instead
