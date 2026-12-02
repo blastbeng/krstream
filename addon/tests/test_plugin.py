@@ -380,7 +380,8 @@ def test_sources_lists_the_adapters_health(kodi, addon):
     make_plugin("sources", client=client, addon=addon).run()
     url, item, folder = xbmcplugin.DIRECTORIES[-1][1][0]
     assert item.label == "dotoritv"
-    assert url == "" and folder is False
+    # An informational row must stay a menu: a click must never be played as an empty stream.
+    assert url.endswith("action=sources") and folder is True
 
 
 def test_settings_opens_the_dialog_and_redraws_the_root(kodi, addon):
@@ -645,8 +646,14 @@ def test_channels_lists_the_live_sources_by_their_real_names(kodi, addon):
     }
     make_plugin("channels", client=client, addon=addon).run()
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
-    assert [item[1].label for item in items] == ["dotoritv.com"]
-    assert "action=types" in items[0][0] and "source=dotoritv" in items[0][0]
+    assert [item[1].label for item in items] == [
+        "All sources",
+        "dotoritv.com",
+        "Source status",
+    ]
+    assert items[0][0].endswith("action=types")
+    assert "action=types" in items[1][0] and "source=dotoritv" in items[1][0]
+    assert items[2][0].endswith("action=sources")
 
 
 def test_the_types_menu_offers_what_the_source_lists_today(kodi, addon):
@@ -670,7 +677,19 @@ def test_the_types_menu_offers_what_the_source_lists_today(kodi, addon):
     assert [item[1].label for item in items] == ["All", "Movies", "TV Shows"]
 
 
-def test_a_type_menu_offers_the_aggregated_views_and_every_provider(kodi, addon):
+def test_a_provider_type_menu_offers_only_that_providers_views(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    make_plugin("type_menu", client=client, addon=addon, source="dotoritv", kind="tvshow").run()
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    assert [item[1].label for item in items] == ["Recently added", "Categories", "Popular"]
+    urls = [item[0] for item in items]
+    assert all("source=dotoritv" in url and "kind=tvshow" in url for url in urls)
+    # The provider's own menu never asks the backend what the other providers publish.
+    assert ("categories", {}) not in client.calls
+
+
+def test_the_aggregate_type_menu_offers_the_views_and_every_enabled_provider(kodi, addon):
     _, _, xbmcplugin = kodi
     client = FakeClient()
     client.payloads["categories"] = {
@@ -685,9 +704,21 @@ def test_a_type_menu_offers_the_aggregated_views_and_every_provider(kodi, addon)
                 "display_name": "nooo42.tv",
                 "categories": [{"key": "drama", "title": "드라마", "kind": "tvshow"}],
             },
+            {
+                "source": "kiwidisk",
+                "display_name": "kiwidisk",
+                "categories": [{"key": "drama", "title": "드라마", "kind": "tvshow"}],
+            },
         ]
     }
-    make_plugin("type_menu", client=client, addon=addon, source="dotoritv", kind="tvshow").run()
+    client.payloads["sources"] = {
+        "sources": [
+            {"name": "dotoritv", "display_name": "dotoritv.com", "enabled": True},
+            {"name": "nunoo", "display_name": "nooo42.tv", "enabled": True},
+            {"name": "kiwidisk", "display_name": "kiwidisk", "enabled": False},
+        ]
+    }
+    make_plugin("type_menu", client=client, addon=addon, kind="tvshow").run()
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
     assert [item[1].label for item in items] == [
         "Recently added",
@@ -715,8 +746,11 @@ def test_a_global_row_asks_where_to_play_before_touching_the_player(kodi, addon)
     client.payloads["news"] = {"items": [item], "total": 1}
     make_plugin("new", client=client, addon=addon).run()
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
-    row_url = items[1][0]
+    row_url, row_item, folder = items[1]
     assert "action=choose" in row_url and "id=a1" in row_url
+    # A chooser is a menu: Kodi must open it, not hand its URL to the player as a stream.
+    assert folder is True
+    assert "IsPlayable" not in row_item.properties
 
 
 def test_the_chooser_names_each_source_and_plays_the_own_one_directly(kodi, addon):
@@ -786,3 +820,156 @@ def test_an_empty_setting_falls_back_to_the_working_default(kodi, addon):
     plugin = make_plugin("", client=None, addon=addon)
     assert plugin.client.timeout == 60
     assert plugin.client.retries == 1
+
+
+def test_the_aggregate_types_read_every_enabled_source(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["categories"] = {
+        "sources": [
+            {
+                "source": "dotoritv",
+                "display_name": "dotoritv.com",
+                "categories": [{"key": "movie", "title": "영화", "kind": "movie"}],
+            },
+            {
+                "source": "nunoo",
+                "display_name": "nooo42.tv",
+                "categories": [{"key": "drama", "title": "드라마", "kind": "tvshow"}],
+            },
+        ]
+    }
+    client.payloads["sources"] = {
+        "sources": [
+            {"name": "dotoritv", "display_name": "dotoritv.com", "enabled": True},
+            {"name": "nunoo", "display_name": "nooo42.tv", "enabled": True},
+        ]
+    }
+    make_plugin("types", client=client, addon=addon).run()
+    assert ("categories", {"source": None}) in client.calls
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    assert [item[1].label for item in items] == ["All", "Movies", "TV Shows"]
+
+
+def test_categories_inside_a_provider_stay_that_providers(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["categories"] = {
+        "sources": [
+            {
+                "source": "dotoritv",
+                "display_name": "dotoritv.com",
+                "categories": [{"key": "movie", "title": "영화", "kind": "movie"}],
+            }
+        ]
+    }
+    make_plugin("categories", client=client, addon=addon, kind="movie", source="dotoritv").run()
+    assert client.calls[-1] == ("categories", {"source": "dotoritv", "kind": "movie"})
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    assert items[0][1].label == "영화"
+    assert "source=dotoritv" in items[0][0]
+
+
+def test_an_aggregate_movie_list_shows_real_source_names_and_movie_metadata(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["sources"] = {
+        "sources": [{"name": "dotoritv", "display_name": "dotoritv.com", "enabled": True}]
+    }
+    client.payloads["series"] = {
+        "series": [
+            {
+                "source": "dotoritv",
+                "source_id": "abc",
+                "title": "반도",
+                "kind": "movie",
+                "episodes": 1,
+            }
+        ]
+    }
+    make_plugin("series", client=client, addon=addon, kind="movie", sort="recent").run()
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    row = items[0][1]
+    assert "dotoritv.com" in row.tag.data["plot"]
+    assert "dotoritv" not in row.tag.data["plot"].replace("dotoritv.com", "")
+    assert row.tag.data["mediatype"] == "movie"
+    assert xbmcplugin.CONTENTS[-1] == "movies"
+
+
+def test_a_movie_opens_as_a_movie_not_as_an_episode_list(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["episodes"] = {
+        "episodes": [{"source": "dotoritv", "source_id": "25067", "title": "한낮의 피크닉 2018"}]
+    }
+    make_plugin(
+        "episodes",
+        client=client,
+        addon=addon,
+        series_id="abc",
+        source="dotoritv",
+        kind="movie",
+        title="한낮의 피크닉 2018",
+    ).run()
+    assert xbmcplugin.CONTENTS[-1] == "movies"
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    assert items[0][1].label == "한낮의 피크닉 2018"
+
+
+def test_a_cancelled_search_leaves_the_previous_screen_where_it_was(kodi, addon):
+    xbmc, xbmcgui, xbmcplugin = kodi
+    xbmc.KEYBOARD_TEXT.update({"value": "", "confirmed": False})
+    client = FakeClient()
+    make_plugin("search", client=client, addon=addon).run()
+    assert xbmcgui.NOTIFICATIONS[-1][1] == "Search cancelled"
+    # No directory is answered: Kodi keeps the caller's screen instead of opening an empty one.
+    assert xbmcplugin.END_OF_DIRECTORY[-1] == (7, False)
+    assert not xbmcplugin.DIRECTORIES or xbmcplugin.DIRECTORIES[-1][0] == 7
+    assert all(call[0] != "search" for call in client.calls)
+
+
+def test_an_episode_menu_without_a_series_id_does_not_open_an_empty_screen(kodi, addon):
+    xbmc, xbmcgui, xbmcplugin = kodi
+    client = FakeClient()
+    before = len(xbmcplugin.DIRECTORIES)
+    make_plugin("episodes", client=client, addon=addon, source="dotoritv").run()
+    assert xbmcgui.NOTIFICATIONS[-1][1] == "No results"
+    assert xbmcplugin.END_OF_DIRECTORY[-1] == (7, False)
+    assert len(xbmcplugin.DIRECTORIES) == before
+
+
+def test_the_news_feed_badges_every_row_with_its_source(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["news"] = {
+        "items": [{"source": "dotoritv", "source_id": "a1", "title": "테이블"}],
+        "sources": [
+            {"source": "dotoritv", "display_name": "dotoritv.com", "items": []},
+        ],
+        "total": 1,
+    }
+    make_plugin("new", client=client, addon=addon).run()
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    assert items[1][1].label == "dotoritv.com · 테이블"
+    assert "title=%ED%85%8C%EC%9D%B4%EB%B8%94" in items[1][0]
+
+
+def test_the_news_page_size_never_asks_for_more_than_the_feed_answers(kodi, addon):
+    addon.setSetting("page_size", "500")
+    client = FakeClient()
+    client.payloads["news"] = {"items": [], "total": 0}
+    make_plugin("new", client=client, addon=addon).run()
+    assert client.calls[0] == ("news", {"since": None, "limit": 200, "offset": 0})
+
+
+def test_channels_without_an_enabled_source_offers_only_the_health_row(kodi, addon):
+    xbmc, xbmcgui, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["sources"] = {
+        "sources": [{"name": "kiwidisk", "display_name": "kiwidisk", "enabled": False}]
+    }
+    make_plugin("channels", client=client, addon=addon).run()
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    # No aggregate entry that would open an empty type menu: the health screen is all there is.
+    assert [item[1].label for item in items] == ["Source status"]
+    assert xbmcgui.NOTIFICATIONS[-1][1] == "No sources enabled on the backend"

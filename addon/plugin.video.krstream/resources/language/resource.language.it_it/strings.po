@@ -319,3 +319,19 @@ msgstr "Tentativi"
 msgctxt "#30078"
 msgid "How many times a failed catalogue read is retried. A click is never retried: the player asks the backend for the next way to play instead."
 msgstr "Quante volte viene ripetuta la lettura di un elenco fallita. Un clic non viene mai ripetuto: il player chiede al backend il modo successivo di riprodurre."
+
+msgctxt "#30079"
+msgid "All sources"
+msgstr "Tutte le fonti"
+
+msgctxt "#30080"
+msgid "Last success: %s"
+msgstr "Ultimo successo: %s"
+
+msgctxt "#30081"
+msgid "Disabled"
+msgstr "Disattivato"
+
+msgctxt "#30082"
+msgid "Source status"
+msgstr "Stato delle fonti"

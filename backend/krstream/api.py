@@ -97,7 +97,9 @@ def _also_on(
                 "series_id": carrier["series_id"],
             }
             for carrier in index.get(key, [])
-            if carrier["source"] != own
+            # A source the service no longer feeds can still have rows in the catalogue: it is
+            # not offered in a menu, because nothing could play from it.
+            if carrier["source"] != own and carrier["source"] in names
         ]
 
 
@@ -565,7 +567,12 @@ def create_app(
         limit: int = Query(200, ge=1, le=500),
     ) -> dict:
         rows = storage.list_series(
-            category=category, source=source, kind=kind, sort=sort, limit=limit
+            category=category,
+            source=source,
+            sources=tuple(adapters),
+            kind=kind,
+            sort=sort,
+            limit=limit,
         )
         names = {name: _label(adapter) for name, adapter in adapters.items()}
         _also_on(rows, storage.carriers(), names, title_key="title")
@@ -605,8 +612,11 @@ def create_app(
         can badge each entry without knowing a source by heart.
         """
         moment = _since_moment(since)
-        rows = storage.list_latest(since=moment, limit=limit, offset=offset)
-        total = storage.count_latest(since=moment)
+        # Only the sources this service feeds now: an adapter that was retired leaves its rows
+        # in the file as history, not as menu entries nothing could play.
+        live = tuple(adapters)
+        rows = storage.list_latest(since=moment, sources=live, limit=limit, offset=offset)
+        total = storage.count_latest(since=moment, sources=live)
         names = {name: _label(adapter) for name, adapter in adapters.items()}
         _also_on(rows, storage.carriers(), names, title_key="series_title")
         groups: dict[str, list[dict]] = {}
@@ -634,7 +644,7 @@ def create_app(
         moment = _since_moment(since)
         if moment is None:
             moment = datetime.now(UTC) - timedelta(days=DEFAULT_NEW_WINDOW_DAYS)
-        rows = storage.list_new(moment, source=source, limit=limit)
+        rows = storage.list_new(moment, source=source, sources=tuple(adapters), limit=limit)
         return {"since": _iso(moment), "count": len(rows), "items": rows}
 
     @app.get("/v1/search", dependencies=guard)
@@ -643,7 +653,7 @@ def create_app(
         source: str | None = None,
         limit: int = Query(100, ge=1, le=500),
     ) -> dict:
-        rows = storage.search(q, source=source, limit=limit)
+        rows = storage.search(q, source=source, sources=tuple(adapters), limit=limit)
         # Every hit carries where else the same title is carried, so the client can ask the user
         # which source to play from without a second round trip per row.
         by_title = storage.title_sources(q)
@@ -655,7 +665,8 @@ def create_app(
             return [
                 {"source": name, "display_name": names.get(name, name)}
                 for name in found
-                if not source or name == source
+                # Only a source this service feeds is worth naming: a retired one has no route.
+                if name in names and (not source or name == source)
             ]
 
         for row in rows:

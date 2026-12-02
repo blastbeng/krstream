@@ -22,27 +22,37 @@ cui proviene. La pagina è divisa in pagine e la prima riga è un filtro:
 
 ## Canali
 
-"Canali" qui significa le sorgenti stesse: l'elenco delle corsie che questo backend alimenta. Ogni riga
-porta il nome reale della sorgente, preso dal backend, e apre:
+"Canali" qui significa le sorgenti stesse: l'elenco delle corsie che questo backend alimenta. Il menu
+è:
+
+**Tutte le fonti · \<una riga per sorgente\> · Stato delle fonti**
+
+Ogni riga di sorgente porta il nome reale della sorgente, preso dal backend, e apre il menu di quella
+sorgente:
 
 **Tutto · Film · Serie TV · \<qualsiasi altra sezione che la sorgente espone oggi\>**
 
 Le righe di tipo non sono fisse: una sorgente che pubblica un tipo di sezione che l'add-on non conosce
 aggiunge una riga con le parole della sorgente stessa. Una sorgente senza film non mostra la riga Film.
 
-Dentro **Film** e **Serie TV** il menu è:
+Dentro un tipo ci sono tre viste:
 
-**Aggiunti di recente · Categorie · Popolari · \<una riga per provider\>**
+**Aggiunti di recente · Categorie · Popolari**
 
-- le prime tre sono aggregate: leggono tutte le sorgenti insieme;
-- le righe dei provider sono le stesse viste ristrette a una sorgente, etichettate col suo nome.
+- aperte dalla riga di una sorgente, sono le viste di quella sorgente e nessun altro canale viene
+  elencato: dentro `dotoritv.com` il menu resta dentro `dotoritv.com`;
+- aperte da **Tutte le fonti**, le stesse tre viste leggono insieme ogni sorgente abilitata, e il menu
+  finisce con una riga per provider; scegliendo un provider si aprono le sue viste per lo stesso tipo.
 
 **Categorie** è la tassonomia viva della sorgente, esattamente come il backend l'ha letta all'ultimo
-poll. Quando una sorgente aggiunge, rinomina o toglie una sezione, la lista segue al refresh successivo
-senza aggiornare l'add-on: l'add-on mostra ciò che riceve.
+poll. Dentro una sorgente sono le categorie di quella sorgente; da **Tutte le fonti** sono quelle di
+ogni sorgente, ciascuna etichettata con la sorgente a cui appartiene. Quando una sorgente aggiunge,
+rinomina o toglie una sezione, la lista segue al refresh successivo senza aggiornare l'add-on: l'add-on
+mostra ciò che riceve.
 
-L'ultima riga di **Canali** è **Stato delle sorgenti**: la salute del backend, una riga per adapter, con
-l'ultimo poll, l'ultimo successo e lo stato del circuit breaker. È la stessa immagine di `/v1/health`.
+L'ultima riga di **Canali** è **Stato delle fonti**: la salute del backend, una riga per adapter, con
+l'ultimo poll, l'ultimo successo, l'ultimo errore e lo stato del circuit breaker. È la stessa immagine
+di `/v1/health`.
 
 ## Ricerca
 
@@ -54,7 +64,9 @@ coreano quando la sorgente ce l'ha.
 
 Quando un titolo viene scelto da un menu **globale** — Notizie, Ricerca o una delle viste aggregate —
 l'add-on mostra prima le sorgenti che lo hanno, una riga per sorgente, ciascuna col nome reale. L'utente
-sceglie da dove riprodurlo, e viene risolta solo la rotta di quella sorgente.
+sceglie da dove riprodurlo, e viene risolta solo la rotta di quella sorgente. Un titolo presente in più
+sorgenti compare una sola volta in queste liste: la riga apre questa scelta, non si ripete una volta
+per sorgente.
 
 Dentro una vista **per provider** la sorgente è già scelta, quindi il clic riproduce subito. La regola è
 la stessa ovunque: l'add-on non sceglie mai una sorgente al posto tuo quando più di una ha il titolo.
@@ -65,15 +77,15 @@ quella sorgente invece del player, che è comunque il posto giusto per la scelta
 ## Impostazioni
 
 L'ultima porta apre le impostazioni dell'add-on: indirizzo del backend, metodo di autenticazione (chiave
-API, oppure nome utente e password), lingua, TTL della cache, dimensione pagina, timeout,
-auto-aggiornamento e l'interruttore che rilancia la procedura guidata al prossimo avvio.
+API, oppure nome utente e password), lingua, TTL della cache, dimensione pagina, timeout e
+auto-aggiornamento.
 
 ## Stati vuoti e guasti
 
 Ogni vicolo cieco ha un messaggio nella lingua dell'interfaccia e una via d'uscita:
 
-- nessun risultato per una query, con la query ripetuta;
-- backend irraggiungibile, con l'indirizzo che ha provato;
+- nessun risultato per una query;
+- backend irraggiungibile, con l'impostazione da controllare;
 - token rifiutato, con l'impostazione da correggere;
 - una sorgente che si dichiara giù, mostrata col motivo dato dal backend.
 

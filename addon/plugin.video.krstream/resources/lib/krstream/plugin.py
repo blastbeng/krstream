@@ -238,8 +238,14 @@ class Plugin:
         """
         since = self.params.get("since") or None
         offset = self._offset() if since is None else 0
-        payload = self.client.news(since=since, limit=self._page_size(), offset=offset)
-        rows = views.new_rows(payload)
+        # The feed answers at most 200 rows per request, whatever the page-size setting says.
+        payload = self.client.news(since=since, limit=min(self._page_size(), 200), offset=offset)
+        # The feed's own per-source groups carry the real names, so a badge costs no extra call.
+        names: dict[str, str] = {}
+        for group in payload.get("sources") or []:
+            if isinstance(group, dict) and isinstance(group.get("source"), str):
+                names[group["source"]] = group.get("display_name") or group["source"]
+        rows = views.new_rows(payload, labels=self._labels(), names=names)
         if since is None:
             filter_params = {"action": "new"}
             if self.cursor.get("new_since"):
@@ -266,37 +272,60 @@ class Plugin:
     # -- channels ----------------------------------------------------------
 
     def show_channels(self) -> None:
-        """The sources themselves, by the real name and the address the backend resolved now."""
-        rows = views.source_rows(self.client.sources())
-        if not rows:
+        """The sources themselves, by the real name and the address the backend resolved now.
+
+        The aggregate entry comes first: the same types and views across every source. The last
+        row is the adapters' health, which is where troubleshooting starts.
+        """
+        payload = self.client.sources()
+        rows = views.channel_rows(payload, labels=self._labels())
+        if len(rows) == 1:
+            # An aggregate entry that leads to nothing is a dead end: say there is no source.
             self._notify(30035)
+            rows = []
+        rows.append(views.Row(label=self._string(30082), params={"action": "sources"}))
         self._end(rows)
 
     def show_types(self) -> None:
-        """All · Movies · TV Shows · whatever other kind the source lists right now."""
+        """All · Movies · TV Shows · whatever other kind the source lists right now.
+
+        Without a ``source`` this is the aggregate entry: the kinds every enabled source lists.
+        """
         source = self.params.get("source", "")
-        payload = self.client.categories(source=source)
-        rows = views.type_rows(payload, source=source, labels=self._labels())
+        payload = self.client.categories(source=source or None)
+        allowed = None if source else self._enabled_sources()
+        rows = views.type_rows(payload, source=source, labels=self._labels(), allowed=allowed)
         if len(rows) == 1:
-            self._notify(30065)
+            self._notify(30065 if source else 30034)
         self._end(rows)
 
     def show_type_menu(self) -> None:
-        """Recently added · Categories · Popular · one row per provider that has this kind."""
+        """Recently added · Categories · Popular, plus one row per provider in the aggregate.
+
+        Inside a source the views are that source's own and no other channel is offered; the
+        aggregate entry is where a provider can be picked.
+        """
         kind = self.params.get("kind", "")
         source = self.params.get("source", "")
-        carriers = self._kind_carriers(self.client.categories())
-        rows = views.menu_rows(source, kind, carriers, labels=self._labels())
+        if source:
+            rows = views.menu_rows(source, kind, {}, labels=self._labels())
+        else:
+            carriers = self._kind_carriers(
+                self.client.categories(), allowed=self._enabled_sources()
+            )
+            rows = views.menu_rows("", kind, carriers, labels=self._labels())
         self._end(rows)
 
-    def _kind_carriers(self, payload: dict) -> dict[str, dict]:
-        """Each source with its display name and the kinds its live categories fall into."""
+    def _kind_carriers(self, payload: dict, *, allowed: set[str] | None = None) -> dict[str, dict]:
+        """Each enabled source with its display name and the kinds its live categories fall into."""
         carriers: dict[str, dict] = {}
         for group in payload.get("sources") or []:
             if not isinstance(group, dict):
                 continue
             name = group.get("source")
             if not isinstance(name, str) or not name:
+                continue
+            if allowed is not None and name not in allowed:
                 continue
             kinds = {
                 entry.get("kind")
@@ -309,10 +338,51 @@ class Plugin:
             }
         return carriers
 
+    def _enabled_sources(self) -> set[str] | None:
+        """The sources the backend reports as enabled, or ``None`` when that cannot be read.
+
+        An empty set is a real answer (every adapter is off) and filters every menu row out; only a
+        failed read returns ``None``, which leaves the menus built from what the catalogue answers.
+        """
+        try:
+            payload = self.client.sources()
+        except ApiError as error:
+            self._log(f"enabled sources not read: {error.kind}", xbmc.LOGWARNING)
+            return None
+        entries = payload.get("sources")
+        if not isinstance(entries, list):
+            # An answer without the list is not an answer: do not filter the menus on a guess.
+            return None
+        names = {
+            entry["name"]
+            for entry in entries
+            if isinstance(entry, dict)
+            and isinstance(entry.get("name"), str)
+            and entry.get("name")
+            and entry.get("enabled", True)
+        }
+        return names
+
     def _labels(self) -> dict[int, str]:
         return {
             number: self._string(number)
-            for number in (30057, 30058, 30059, 30060, 30061, 30062, 30002)
+            for number in (
+                30002,
+                30026,
+                30027,
+                30028,
+                30032,
+                30057,
+                30058,
+                30059,
+                30060,
+                30061,
+                30062,
+                30066,
+                30079,
+                30080,
+                30081,
+            )
         }
 
     def _display_names(self) -> dict[str, str]:
@@ -337,7 +407,13 @@ class Plugin:
     def show_categories(self) -> None:
         kind = self.params.get("kind") or None
         source = self.params.get("source") or None
-        rows = views.category_rows(self.client.categories(source=source, kind=kind), kind=kind)
+        allowed = None if source else self._enabled_sources()
+        rows = views.category_rows(
+            self.client.categories(source=source, kind=kind),
+            kind=kind,
+            show_source=source is None,
+            allowed=allowed,
+        )
         if not rows:
             self._notify(30034)
         self._end(rows)
@@ -350,24 +426,34 @@ class Plugin:
         rows = views.series_rows(
             self.client.series(category=category, source=source, kind=kind, sort=sort),
             chooser=source is None,
+            kind=kind,
+            names=None if source else self._display_names(),
+            labels=self._labels(),
         )
         if not rows:
             self._notify(30009)
-        self._end(rows, content="tvshows")
+        content = {"movie": "movies", "tvshow": "tvshows"}.get(kind or "", "videos")
+        self._end(rows, content=content)
 
     def show_episodes(self) -> None:
         series_id = self.params.get("series_id", "")
         source = self.params.get("source") or None
+        kind = self.params.get("kind") or None
         if not series_id:
-            self._notify(30024)
-            self._end([])
+            # A carrier the service named without a series id has nothing to open: that is an
+            # empty result, not a broken answer.
+            self._notify(30009)
+            self._cancel()
             return
         rows = views.episode_rows(
             self.client.episodes(series_id, source=source),
             source=source or "",
-            series_title=self.params.get("title", ""),
+            # ``series`` is the title the chooser carried; ``title`` is the row that was clicked.
+            series_title=self.params.get("series") or self.params.get("title", ""),
+            kind=kind,
+            labels=self._labels(),
         )
-        self._end(rows, content="episodes")
+        self._end(rows, content="movies" if kind == "movie" else "episodes")
 
     def show_search(self) -> None:
         query = (self.params.get("q") or "").strip()
@@ -375,14 +461,18 @@ class Plugin:
             keyboard = xbmc.Keyboard("", self._string(30020))
             keyboard.doModal()
             if not keyboard.isConfirmed():
+                # A cancelled search must leave the user where they were: answering Kodi with a
+                # directory would open an empty screen behind the dismissed keyboard.
                 self._notify(30021)
-                self._end([])
+                self._cancel()
                 return
             query = keyboard.getText().strip()
         if not query:
             self._end([])
             return
-        rows = views.search_rows(self.client.search(query, limit=self._page_size()))
+        rows = views.search_rows(
+            self.client.search(query, limit=self._page_size()), labels=self._labels()
+        )
         if not rows:
             self._notify(30009)
         self._end(rows, content="videos")
@@ -402,8 +492,14 @@ class Plugin:
         self.show_episodes()
 
     def show_source_status(self) -> None:
-        """Per-adapter health, kept off the main menu and reachable for troubleshooting."""
-        self._end(views.source_status_rows(self.client.health()))
+        """Per-adapter health, the last row of Channels, for troubleshooting."""
+        self._end(
+            views.source_status_rows(
+                self.client.health(),
+                names=self._display_names(),
+                labels=self._labels(),
+            )
+        )
 
     # -- the click ---------------------------------------------------------
 
@@ -571,6 +667,10 @@ class Plugin:
         clean = {key: value for key, value in params.items() if value not in (None, "")}
         return self.base_url + "?" + urlencode(clean) if clean else self.base_url
 
+    def _cancel(self) -> None:
+        """Answer Kodi without entering a directory, so the previous screen keeps its place."""
+        xbmcplugin.endOfDirectory(self.handle, succeeded=False, cacheToDisc=False)
+
     def _end(self, rows, *, content: str | None = None) -> None:
         items = []
         for row in rows:
@@ -653,6 +753,9 @@ class Plugin:
             self._notify(30025)
         elif error.kind == "busy":
             self._notify(30023)
+        elif error.kind == "http" and error.status == 404:
+            # A series or an episode the catalogue no longer has is an empty result, not a fault.
+            self._notify(30009)
         elif error.kind == "http":
             self._notify(30022, error.status)
         else:

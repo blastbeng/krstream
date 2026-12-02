@@ -7,6 +7,35 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.25.6] - 2026-12-02
+
+Canali parte ora da una voce aggregata, e un menu aperto da una sorgente resta dentro quella sorgente.
+
+### Cambiato
+
+- **Canali è `Tutte le fonti · una riga per sorgente · Stato delle fonti`.** La voce aggregata apre
+  gli stessi tipi e le stesse viste su ogni sorgente abilitata; ogni riga di sorgente apre il menu di
+  quella sorgente. Lo stato degli adapter passa da dietro le Impostazioni all'ultima riga di Canali,
+  dove inizia la diagnosi, con l'ultimo errore in più.
+- **Un menu per sorgente non offre più gli altri provider.** Dentro `dotoritv.com` le viste sono
+  quelle di `dotoritv.com`; le righe dei provider compaiono solo sotto la voce aggregata, dove un
+  provider può essere scelto. `Aggiunti di recente`, `Categorie` e `Popolari` portano con sé la
+  sorgente.
+- **Un titolo presente in più sorgenti compare una volta sola in un elenco misto.** Due righe che
+  aprirebbero la stessa scelta della sorgente (stesso titolo, stesso insieme di sorgenti) diventano
+  una riga sola.
+- Le righe degli episodi prendono il titolo dalla serie che la scelta ha portato con sé, non
+  dall'episodio cliccato, e la riga unica di un film non ripete più il proprio titolo.
+- Una sorgente che il servizio non alimenta più tiene le sue righe nel catalogo ma viene filtrata da
+  Notizie, Ricerca, serie, categorie e dall'elenco "trovato anche su": un menu non offre mai una
+  rotta che il servizio non sa risolvere.
+
+### Corretto
+
+- Una serie o un episodio che il catalogo non ha più (HTTP 404) viene riportato come risultato
+  vuoto, non come guasto del backend, e una ricerca annullata non apre più una schermata vuota
+  dietro la tastiera.
+
 ## [0.25.5] - 2026-12-02
 
 Il proxy preso in prestito dalle impostazioni di Kodi torna al suo posto quando la riproduzione

@@ -319,3 +319,19 @@ msgstr "재시도 횟수"
 msgctxt "#30078"
 msgid "How many times a failed catalogue read is retried. A click is never retried: the player asks the backend for the next way to play instead."
 msgstr "실패한 목록 요청을 다시 시도하는 횟수입니다. 재생 클릭은 재시도하지 않으며, 플레이어가 백엔드에 다음 재생 방법을 요청합니다."
+
+msgctxt "#30079"
+msgid "All sources"
+msgstr "모든 소스"
+
+msgctxt "#30080"
+msgid "Last success: %s"
+msgstr "마지막 성공: %s"
+
+msgctxt "#30081"
+msgid "Disabled"
+msgstr "비활성화됨"
+
+msgctxt "#30082"
+msgid "Source status"
+msgstr "소스 상태"

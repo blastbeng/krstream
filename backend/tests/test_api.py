@@ -532,3 +532,31 @@ def test_search_hits_carry_where_else_the_title_is_found() -> None:
     assert hits
     stub = next(row for row in hits if row["source"] == "stub")
     assert [entry["source"] for entry in stub["also_on"]] == ["twin"]
+
+
+def test_a_source_the_service_no_longer_feeds_is_not_offered_in_a_menu() -> None:
+    """Rows from a retired adapter stay in the catalogue; they must not become a dead menu entry."""
+    storage = Storage(":memory:")
+    kept, retired = StubAdapter(), TwinAdapter()
+    polled = {kept.name: kept, retired.name: retired}
+    for adapter in polled.values():
+        storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, polled, http)
+    for name in polled:
+        poller.poll(name)
+    app = create_app(Settings(adapters=(kept.name,)), storage, {kept.name: kept}, http, poller)
+    client = TestClient(app)
+
+    news = client.get("/v1/news", headers=auth()).json()
+    assert {row["source"] for row in news["items"]} == {kept.name}
+    stub = next(row for row in news["items"] if row["title"] == "테이블의 주인")
+    assert stub["also_on"] == []
+
+    series = client.get("/v1/series", headers=auth()).json()["series"]
+    assert {row["source"] for row in series} == {kept.name}
+
+    hits = client.get("/v1/search", params={"q": "테이블"}, headers=auth()).json()["items"]
+    assert {row["source"] for row in hits} == {kept.name}
+    stub_hit = next(row for row in hits if row["source"] == kept.name)
+    assert [entry["source"] for entry in stub_hit["sources"]] == [kept.name]

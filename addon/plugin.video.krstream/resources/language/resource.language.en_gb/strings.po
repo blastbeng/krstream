@@ -319,3 +319,19 @@ msgstr ""
 msgctxt "#30078"
 msgid "How many times a failed catalogue read is retried. A click is never retried: the player asks the backend for the next way to play instead."
 msgstr ""
+
+msgctxt "#30079"
+msgid "All sources"
+msgstr ""
+
+msgctxt "#30080"
+msgid "Last success: %s"
+msgstr ""
+
+msgctxt "#30081"
+msgid "Disabled"
+msgstr ""
+
+msgctxt "#30082"
+msgid "Source status"
+msgstr ""

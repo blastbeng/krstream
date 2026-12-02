@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 from pathlib import Path
 
@@ -73,30 +73,37 @@ class Storage:
         since: datetime,
         *,
         source: str | None = None,
+        sources: Sequence[str] | None = None,
         limit: int = 200,
     ) -> list[dict]:
         with self._lock:
-            return db.list_new(self._conn, since, source=source, limit=limit)
+            return db.list_new(self._conn, since, source=source, sources=sources, limit=limit)
 
     def list_latest(
         self,
         *,
         since: datetime | None = None,
+        sources: Sequence[str] | None = None,
         limit: int = 60,
         offset: int = 0,
     ) -> list[dict]:
         with self._lock:
-            return db.list_latest(self._conn, since=since, limit=limit, offset=offset)
+            return db.list_latest(
+                self._conn, since=since, sources=sources, limit=limit, offset=offset
+            )
 
-    def count_latest(self, *, since: datetime | None = None) -> int:
+    def count_latest(
+        self, *, since: datetime | None = None, sources: Sequence[str] | None = None
+    ) -> int:
         with self._lock:
-            return db.count_latest(self._conn, since=since)
+            return db.count_latest(self._conn, since=since, sources=sources)
 
     def list_series(
         self,
         *,
         category: str | None = None,
         source: str | None = None,
+        sources: Sequence[str] | None = None,
         kind: str | None = None,
         sort: str = "recent",
         limit: int = 200,
@@ -106,6 +113,7 @@ class Storage:
                 self._conn,
                 category=category,
                 source=source,
+                sources=sources,
                 kind=kind,
                 sort=sort,
                 limit=limit,
@@ -154,9 +162,16 @@ class Storage:
         with self._lock:
             return db.newest_item(self._conn, source)
 
-    def search(self, query: str, *, source: str | None = None, limit: int = 100) -> list[dict]:
+    def search(
+        self,
+        query: str,
+        *,
+        source: str | None = None,
+        sources: Sequence[str] | None = None,
+        limit: int = 100,
+    ) -> list[dict]:
         with self._lock:
-            return db.search_items(self._conn, query, source=source, limit=limit)
+            return db.search_items(self._conn, query, source=source, sources=sources, limit=limit)
 
     def title_sources(self, query: str, *, limit: int = 2000) -> dict[str, list[str]]:
         with self._lock:

@@ -48,6 +48,18 @@ def carriers(item: dict) -> list[dict]:
     ]
 
 
+def _chooser_identity(title: str, source: str, others: list[dict]) -> tuple[str, frozenset[str]]:
+    """What two rows must share to be the same screen: the title and the sources it lives on.
+
+    When one source carries a title another source carries too, the backend attaches the carriers
+    to both rows, so a mixed listing would show the same title once per provider, each row opening
+    the same chooser. Two such rows are one answer, not two.
+    """
+    names = {entry["source"] for entry in others if entry.get("source")}
+    names.add(source)
+    return (" ".join(title.split()).casefold(), frozenset(names))
+
+
 def encode_carriers(entries: list[dict]) -> str:
     """The carrier list as one parameter: JSON survives names with separators in them."""
     return json.dumps(
@@ -96,6 +108,10 @@ def _play_params(item: dict, *, label: str, chooser: bool) -> dict[str, str]:
             "source": source,
             "id": _text(item.get("source_id")),
             "series_id": series_id,
+            # The series' own title travels with the chooser: another source names its episodes
+            # differently, and its episode list must be titled from its own series, not from the
+            # episode row that was clicked here.
+            "series": _text(item.get("series_title")),
             "title": label,
             "also": encode_carriers(others),
         }
@@ -107,53 +123,109 @@ def _play_params(item: dict, *, label: str, chooser: bool) -> dict[str, str]:
     }
 
 
-def _play_row(item: dict, *, label: str | None = None, chooser: bool = False) -> Row:
+def _play_title(item: dict) -> str:
+    """What a row says for one item: its title, and the episode marker when it is not in there.
+
+    Two episodes of one programme share a title, so the episode marker is what tells them apart —
+    in the listing and in anything that compares two rows for being the same answer.
+    """
+    title = _text(item.get("title")) or _text(item.get("source_id"))
+    episode_label = _text(item.get("episode_label"))
+    if episode_label and episode_label not in title:
+        title = f"{title} {episode_label}".strip()
+    return title
+
+
+def _play_row(
+    item: dict,
+    *,
+    label: str | None = None,
+    chooser: bool = False,
+    labels: dict[int, str] | None = None,
+    kind: str | None = None,
+    source_label: str = "",
+) -> Row:
+    text = labels or {}
     series_title = _text(item.get("series_title"))
     hint = _text(item.get("published_hint"))
-    parts = [part for part in (series_title, hint) if part]
-    title = label or _text(item.get("title")) or _text(item.get("source_id"))
+    title = label or _play_title(item)
+    # The series title only adds something when the row's own title does not already say it.
+    series_note = "" if not series_title or title.startswith(series_title) else series_title
+    parts = [part for part in (series_note, hint) if part]
     info: dict[str, Any] = {
         "title": title,
-        "mediatype": "episode",
+        "mediatype": "movie" if kind == "movie" else "episode",
         "plot": " · ".join(parts),
     }
-    episode = _number(item.get("episode_no"))
-    if episode is not None:
-        info["episode"] = episode
+    if kind != "movie":
+        episode = _number(item.get("episode_no"))
+        # A date stamped as the episode number is the source's upload day, not an episode.
+        if episode is not None and 0 < episode < 100000:
+            info["episode"] = episode
     aired = _text(item.get("published_at"))
     if aired:
         info["aired"] = aired[:10]
     others = carriers(item)
     if others:
-        note = f"also on: {', '.join(entry['display_name'] for entry in others)}"
+        note = text.get(30066, "Also found on %d other source(s)") % len(others)
         info["plot"] = f"{info['plot']} · {note}".strip(" ·")
+    params = _play_params(item, label=title, chooser=chooser)
     return Row(
-        label=title,
-        params=_play_params(item, label=title, chooser=chooser),
+        # The feed lists every source at once, so each row says where it came from; the title
+        # handed to the chooser and the player stays the bare title.
+        label=f"{source_label} · {title}" if source_label else title,
+        params=params,
         info=info,
         art=_item_art(item),
-        playable=True,
+        # A row that opens the source chooser is a menu, not a stream: marking it playable makes
+        # Kodi hand the menu URL to the player instead of opening it.
+        playable=params.get("action") == "play",
     )
 
 
-def new_rows(payload: dict, *, chooser: bool = True) -> list[Row]:
-    return [
-        _play_row(item, chooser=chooser)
-        for item in payload.get("items") or []
-        if isinstance(item, dict)
-    ]
+def new_rows(
+    payload: dict,
+    *,
+    chooser: bool = True,
+    labels: dict[int, str] | None = None,
+    names: dict[str, str] | None = None,
+) -> list[Row]:
+    display_names = names or {}
+    rows = []
+    for item in payload.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        source = _text(item.get("source"))
+        rows.append(
+            _play_row(
+                item,
+                chooser=chooser,
+                labels=labels,
+                source_label=display_names.get(source, ""),
+            )
+        )
+    return rows
 
 
-def episode_rows(payload: dict, *, source: str, series_title: str = "") -> list[Row]:
+def episode_rows(
+    payload: dict,
+    *,
+    source: str,
+    series_title: str = "",
+    kind: str | None = None,
+    labels: dict[int, str] | None = None,
+) -> list[Row]:
     rows = []
     for item in payload.get("episodes") or []:
         if not isinstance(item, dict):
             continue
         item = {**item, "source": item.get("source") or source, "series_title": series_title}
         label = _text(item.get("episode_label")) or _text(item.get("title"))
-        if series_title and label:
+        # A film's only row, and any episode whose own title already names the series, is not
+        # repeated; only a bare episode marker ("17-1화", a date) needs the series in front.
+        if series_title and label and not label.startswith(series_title):
             label = f"{series_title} {label}"
-        rows.append(_play_row(item, label=label or None))
+        rows.append(_play_row(item, label=label or None, kind=kind, labels=labels))
     return rows
 
 
@@ -166,27 +238,47 @@ def source_rows(payload: dict) -> list[Row]:
         name = _text(entry.get("name"))
         display = _text(entry.get("display_name")) or name
         address = _text(entry.get("address"))
-        origin = _text(entry.get("origin"))
-        notes = [part for part in (address, origin) if part]
+        # The address the finder proved now; the internal origin slug stays out of the screen.
         rows.append(
             Row(
                 label=display,
                 params={"action": "types", "source": name},
-                info={"title": display, "plot": " · ".join(notes)},
+                info={"title": display, "plot": address},
             )
         )
     return rows
 
 
-def type_rows(payload: dict, *, source: str, labels: dict[int, str] | None = None) -> list[Row]:
+def channel_rows(payload: dict, *, labels: dict[int, str] | None = None) -> list[Row]:
+    """Channels: one aggregate entry, then every enabled source by its real name."""
+    text = labels or {}
+    all_sources = text.get(30079, "All sources")
+    rows = [Row(label=all_sources, params={"action": "types"})]
+    rows.extend(source_rows(payload))
+    return rows
+
+
+def type_rows(
+    payload: dict,
+    *,
+    source: str,
+    labels: dict[int, str] | None = None,
+    allowed: set[str] | None = None,
+) -> list[Row]:
     """The types one source exposes now: All, plus whichever of movie / TV / other it lists.
 
     The kinds are read from the categories the last poll stored, so a source that starts listing a
-    new kind of section grows a new entry by itself.
+    new kind of section grows a new entry by itself. An empty ``source`` is the aggregate entry and
+    reads every enabled source at once.
     """
     kinds: list[str] = []
     for group in payload.get("sources") or []:
-        if not isinstance(group, dict) or _text(group.get("source")) != source:
+        if not isinstance(group, dict):
+            continue
+        name = _text(group.get("source"))
+        if source and name != source:
+            continue
+        if allowed is not None and name not in allowed:
             continue
         for entry in group.get("categories") or []:
             if not isinstance(entry, dict):
@@ -219,25 +311,36 @@ def menu_rows(
     *,
     labels: dict[int, str] | None = None,
 ) -> list[Row]:
-    """The menu inside a type: the aggregated views first, then one entry per provider.
+    """The menu inside a type.
+
+    Inside one provider the three views are that provider's own, and no other channel is listed:
+    a menu reached through ``dotoritv.com`` stays inside ``dotoritv.com``. The aggregate entry
+    (``source`` empty) is the only place where the same views span every source and one row per
+    provider switches to that provider's own menu.
 
     ``carriers`` maps each source to its display name and the kinds it lists live, so a provider
-    appears under a type menu only while it actually publishes that kind — the menu follows the
-    sources, never a list written down here.
+    appears under an aggregate type menu only while it actually publishes that kind — the menu
+    follows the sources, never a list written down here.
     """
     text = labels or {}
+    scope = {"source": source} if source else {}
     rows = [
         Row(
             label=text.get(30060, "Recently added"),
-            params={"action": "series", "kind": kind, "sort": "recent"},
+            params={"action": "series", "kind": kind, "sort": "recent", **scope},
         ),
-        Row(label=text.get(30002, "Categories"), params={"action": "categories", "kind": kind}),
+        Row(
+            label=text.get(30002, "Categories"),
+            params={"action": "categories", "kind": kind, **scope},
+        ),
         Row(
             label=text.get(30061, "Popular"),
-            params={"action": "series", "kind": kind, "sort": "popular"},
+            params={"action": "series", "kind": kind, "sort": "popular", **scope},
         ),
     ]
-    for name in sorted(carriers):
+    if source:
+        return rows
+    for name in sorted(carriers, key=lambda entry: carriers[entry].get("display") or entry):
         entry = carriers[name]
         if kind and kind not in entry.get("kinds", set()):
             continue
@@ -255,12 +358,21 @@ def menu_rows(
     return rows
 
 
-def category_rows(payload: dict, *, kind: str | None = None) -> list[Row]:
+def category_rows(
+    payload: dict,
+    *,
+    kind: str | None = None,
+    show_source: bool = True,
+    allowed: set[str] | None = None,
+) -> list[Row]:
+    """The sections the sources list right now; inside one provider the name is not repeated."""
     rows = []
     for group in payload.get("sources") or []:
         if not isinstance(group, dict):
             continue
         source = _text(group.get("source"))
+        if allowed is not None and source not in allowed:
+            continue
         display = _text(group.get("display_name")) or source
         for entry in group.get("categories") or []:
             if not isinstance(entry, dict):
@@ -270,54 +382,80 @@ def category_rows(payload: dict, *, kind: str | None = None) -> list[Row]:
             title = _text(entry.get("title")) or _text(entry.get("key"))
             rows.append(
                 Row(
-                    label=f"{display} · {title}",
+                    label=f"{display} · {title}" if show_source else title,
                     params={
                         "action": "series",
                         "category": _text(entry.get("key")),
                         "source": source,
                     },
-                    info={"plot": "source: " + display},
                 )
             )
     return rows
 
 
-def series_rows(payload: dict, *, chooser: bool) -> list[Row]:
+def series_rows(
+    payload: dict,
+    *,
+    chooser: bool,
+    kind: str | None = None,
+    names: dict[str, str] | None = None,
+    labels: dict[int, str] | None = None,
+) -> list[Row]:
+    text = labels or {}
+    display_names = names or {}
     rows = []
+    seen_choices: set[tuple[str, frozenset[str]]] = set()
     for entry in payload.get("series") or []:
         if not isinstance(entry, dict):
             continue
+        source = _text(entry.get("source"))
+        entry_kind = _text(entry.get("kind")) or (kind or "")
         count = _number(entry.get("episodes"))
-        notes = [
-            part for part in (_text(entry.get("category")), _text(entry.get("source"))) if part
-        ]
-        plot = " · ".join(notes)
+        parts = []
+        # The provider's real name only matters where more than one provider is on screen.
+        if chooser:
+            parts.append(display_names.get(source) or source)
         if count is not None:
-            plot = f"{plot} · {count} episode(s)".strip(" ·")
-        title = _text(entry.get("title")) or _text(entry.get("source_id"))
+            parts.append(text.get(30032, "%d episode(s)") % count)
         others = carriers(entry)
         if others:
-            plot = f"{plot} · also on: {', '.join(e['display_name'] for e in others)}".strip(" ·")
+            parts.append(text.get(30066, "Also found on %d other source(s)") % len(others))
+        plot = " · ".join(part for part in parts if part)
+        title = _text(entry.get("title")) or _text(entry.get("source_id"))
+        if chooser and others:
+            identity = _chooser_identity(title, source, others)
+            if identity in seen_choices:
+                continue
+            seen_choices.add(identity)
         params = {
             "action": "episodes",
             "series_id": _text(entry.get("source_id")),
-            "source": _text(entry.get("source")),
+            "source": source,
             "title": title,
         }
+        if entry_kind:
+            params["kind"] = entry_kind
         if chooser and others:
             params = {
                 "action": "choose",
-                "source": _text(entry.get("source")),
+                "source": source,
                 "id": "",
                 "series_id": _text(entry.get("source_id")),
                 "title": title,
+                "series": title,
                 "also": encode_carriers(others),
             }
+            if entry_kind:
+                params["kind"] = entry_kind
         rows.append(
             Row(
                 label=title,
                 params=params,
-                info={"title": title, "mediatype": "tvshow", "plot": plot},
+                info={
+                    "title": title,
+                    "mediatype": "movie" if entry_kind == "movie" else "tvshow",
+                    "plot": plot,
+                },
                 art=_item_art(entry),
             )
         )
@@ -334,33 +472,32 @@ def chooser_rows(params: dict[str, str], *, names: dict[str, str]) -> list[Row]:
     series_id = _text(params.get("series_id"))
     item_id = _text(params.get("id"))
     title = _text(params.get("title"))
+    series = _text(params.get("series")) or title
+    kind = _text(params.get("kind"))
+    base = {"action": "from", "title": title, "series": series}
+    if kind:
+        base["kind"] = kind
     rows = [
         Row(
             label=names.get(source, source),
-            params={
-                "action": "from",
-                "source": source,
-                "series_id": series_id,
-                "id": item_id,
-                "title": title,
-            },
+            params={**base, "source": source, "series_id": series_id, "id": item_id},
             info={"title": title, "plot": names.get(source, source)},
         )
     ]
     seen = {source}
     for entry in decode_carriers(_text(params.get("also"))):
-        if entry["source"] in seen:
+        # A source the service named without a series id has nothing this screen could open.
+        if entry["source"] in seen or not entry["series_id"]:
             continue
         seen.add(entry["source"])
         rows.append(
             Row(
                 label=entry["display_name"],
                 params={
-                    "action": "from",
+                    **base,
                     "source": entry["source"],
                     "series_id": entry["series_id"],
                     "id": "",
-                    "title": title,
                 },
                 info={"title": title, "plot": entry["display_name"]},
             )
@@ -368,8 +505,14 @@ def chooser_rows(params: dict[str, str], *, names: dict[str, str]) -> list[Row]:
     return rows
 
 
-def search_rows(payload: dict, *, chooser: bool = True) -> list[Row]:
+def search_rows(
+    payload: dict,
+    *,
+    chooser: bool = True,
+    labels: dict[int, str] | None = None,
+) -> list[Row]:
     seen: set[tuple[str, str]] = set()
+    seen_choices: set[tuple[str, frozenset[str]]] = set()
     rows = []
     for group in ("items", "live"):
         for item in payload.get(group) or []:
@@ -379,29 +522,51 @@ def search_rows(payload: dict, *, chooser: bool = True) -> list[Row]:
             if key in seen:
                 continue
             seen.add(key)
-            rows.append(_play_row(item, chooser=chooser))
+            # The same episode found in two sources is one search hit with a source chooser, not
+            # two rows that open the same chooser.
+            others = carriers(item)
+            if chooser and others:
+                identity = _chooser_identity(_play_title(item), _text(item.get("source")), others)
+                if identity in seen_choices:
+                    continue
+                seen_choices.add(identity)
+            rows.append(_play_row(item, chooser=chooser, labels=labels))
     return rows
 
 
-def source_status_rows(payload: dict) -> list[Row]:
-    """The health rows behind Settings: what each adapter last did, for troubleshooting."""
+def source_status_rows(
+    payload: dict,
+    *,
+    names: dict[str, str] | None = None,
+    labels: dict[int, str] | None = None,
+) -> list[Row]:
+    """The health rows behind the Channels menu: what each adapter last did, for troubleshooting."""
+    text = labels or {}
+    display_names = names or {}
     rows = []
     for entry in payload.get("adapters") or []:
         if not isinstance(entry, dict):
             continue
+        name = _text(entry.get("name"))
         lines = []
         if entry.get("last_poll_at"):
-            lines.append("last poll: " + _text(entry.get("last_poll_at")))
+            lines.append(text.get(30026, "Last poll: %s") % _text(entry.get("last_poll_at")))
+        if entry.get("last_ok_at"):
+            lines.append(text.get(30080, "Last success: %s") % _text(entry.get("last_ok_at")))
         if entry.get("breaker_state"):
-            lines.append("circuit: " + _text(entry.get("breaker_state")))
+            lines.append(text.get(30027, "Circuit: %s") % _text(entry.get("breaker_state")))
         if entry.get("last_error"):
-            lines.append("error: " + _text(entry.get("last_error")))
+            lines.append(text.get(30028, "Last error: %s") % _text(entry.get("last_error")))
         if not entry.get("enabled", True):
-            lines.append("disabled")
+            lines.append(text.get(30081, "Disabled"))
+        label = display_names.get(name) or name or "?"
+        # An informational row has no stream to play: reopening the status screen keeps a click
+        # from being handed to the player as an empty URL.
         rows.append(
             Row(
-                label=_text(entry.get("name")) or "?",
-                info={"title": _text(entry.get("name")), "plot": "\n".join(lines)},
+                label=label,
+                params={"action": "sources"},
+                info={"title": label, "plot": "\n".join(lines)},
             )
         )
     return rows

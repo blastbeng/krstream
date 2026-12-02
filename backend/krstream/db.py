@@ -33,6 +33,19 @@ def parse_iso(value: str) -> datetime:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
+def _in_clause(column: str, values: Sequence[str], params: list[object]) -> str:
+    """``column IN (...)`` for the sources this service feeds; an empty set matches nothing.
+
+    Rows from an adapter that is no longer fed stay in the file as history, but no menu may offer
+    them: the answer must describe what the service carries now.
+    """
+    if not values:
+        return "1 = 0"
+    params.extend(values)
+    placeholders = ", ".join("?" for _ in values)
+    return f"{column} IN ({placeholders})"
+
+
 @dataclass(frozen=True, slots=True)
 class UpsertSummary:
     seen: int = 0
@@ -378,6 +391,7 @@ def list_new(
     since: datetime,
     *,
     source: str | None = None,
+    sources: Sequence[str] | None = None,
     limit: int = 200,
 ) -> list[dict]:
     """Items the source published after ``since``, newest first: the novelty feed.
@@ -394,6 +408,8 @@ def list_new(
     if source:
         sql += " AND i.source = ?"
         params.append(source)
+    if sources is not None:
+        sql += " AND " + _in_clause("i.source", sources, params)
     sql += " ORDER BY i.published_at DESC, i.id DESC LIMIT ?"
     params.append(limit)
     return [dict(row) for row in conn.execute(sql, params)]
@@ -413,6 +429,7 @@ def list_latest(
     conn: sqlite3.Connection,
     *,
     since: datetime | None = None,
+    sources: Sequence[str] | None = None,
     limit: int = 60,
     offset: int = 0,
 ) -> list[dict]:
@@ -425,24 +442,39 @@ def list_latest(
     """
     sql = LATEST_SQL
     params: list[object] = []
+    clauses: list[str] = []
     if since is not None:
-        sql += " WHERE COALESCE(i.published_at, i.first_seen_at) > ?"
+        clauses.append("COALESCE(i.published_at, i.first_seen_at) > ?")
         params.append(iso(since))
+    if sources is not None:
+        clauses.append(_in_clause("i.source", sources, params))
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
     sql += " ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC, i.id DESC LIMIT ? OFFSET ?"
     params.extend((limit, offset))
     return [dict(row) for row in conn.execute(sql, params)]
 
 
-def count_latest(conn: sqlite3.Connection, *, since: datetime | None = None) -> int:
+def count_latest(
+    conn: sqlite3.Connection,
+    *,
+    since: datetime | None = None,
+    sources: Sequence[str] | None = None,
+) -> int:
     """How many rows :func:`list_latest` would walk, so pagination can say where the end is."""
     sql = """
     SELECT COUNT(*) FROM items AS i
     JOIN series AS s ON s.id = i.series_id
     """
     params: list[object] = []
+    clauses: list[str] = []
     if since is not None:
-        sql += " WHERE COALESCE(i.published_at, i.first_seen_at) > ?"
+        clauses.append("COALESCE(i.published_at, i.first_seen_at) > ?")
         params.append(iso(since))
+    if sources is not None:
+        clauses.append(_in_clause("i.source", sources, params))
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
     return int(conn.execute(sql, params).fetchone()[0])
 
 
@@ -514,6 +546,7 @@ def list_series(
     *,
     category: str | None = None,
     source: str | None = None,
+    sources: Sequence[str] | None = None,
     kind: str | None = None,
     sort: str = "recent",
     limit: int = 200,
@@ -548,6 +581,8 @@ def list_series(
     if source:
         clauses.append("s.source = ?")
         params.append(source)
+    if sources is not None:
+        clauses.append(_in_clause("s.source", sources, params))
     if kind:
         clauses.append("COALESCE(c.kind, ?) = ?")
         params.extend((KIND_OTHER, kind))
@@ -626,6 +661,7 @@ def search_items(
     query: str,
     *,
     source: str | None = None,
+    sources: Sequence[str] | None = None,
     limit: int = 100,
 ) -> list[dict]:
     """Substring search over episode and series titles, Korean input included.
@@ -646,6 +682,8 @@ def search_items(
     if source:
         sql += " AND i.source = ?"
         params.append(source)
+    if sources is not None:
+        sql += " AND " + _in_clause("i.source", sources, params)
     sql += " ORDER BY i.first_seen_at DESC, i.id DESC LIMIT ?"
     params.append(limit)
     return [dict(row) for row in conn.execute(sql, params)]

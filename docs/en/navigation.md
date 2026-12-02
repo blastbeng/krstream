@@ -20,8 +20,13 @@ from. The page is paginated, and the first row is a filter:
 
 ## Channels
 
-"Channels" here means the sources themselves — the list of lanes this backend feeds from. Each row
-carries the source's real name, taken from the backend, and opens:
+"Channels" here means the sources themselves — the list of lanes this backend feeds from. The menu
+is:
+
+**All sources · \<one row per source\> · Source status**
+
+Each source row carries the source's real name, taken from the backend, and opens that source's own
+menu:
 
 **All · Movies · TV Shows · \<any other section the source exposes today\>**
 
@@ -29,19 +34,24 @@ The type rows are not fixed: a source that lists a kind of section the add-on do
 adds a row with the source's own wording for it. A source that publishes no movies shows no Movies
 row.
 
-Inside **Movies** and **TV Shows** the menu is:
+Inside a type there are three views:
 
-**Recently added · Categories · Popular · \<one row per provider\>**
+**Recently added · Categories · Popular**
 
-- the first three are aggregated: they read every source at once;
-- the provider rows are the same views narrowed to one source, labelled with that source's name.
+- opened from one source's row, they are that source's own views and no other channel is listed:
+  inside `dotoritv.com` the menu stays inside `dotoritv.com`;
+- opened from **All sources**, the same three views read every enabled source at once, and the menu
+  ends with one row per provider; choosing a provider row opens that provider's own views for the
+  same type.
 
 **Categories** is the source's own live taxonomy, exactly as the backend read it on the last poll.
-When a source adds, renames or drops a section, the list follows on the next refresh with no add-on
-update: the add-on renders what it is given.
+Inside one source the categories are that source's; from **All sources** they are every source's,
+each labelled with the source it belongs to. When a source adds, renames or drops a section, the
+list follows on the next refresh with no add-on update: the add-on renders what it is given.
 
 The last row of **Channels** is **Source status**: the backend's own health, one row per adapter,
-with its last poll, last success and circuit state. It is the same picture `/v1/health` gives.
+with its last poll, last success, last error and circuit state. It is the same picture `/v1/health`
+gives.
 
 ## Search
 
@@ -53,7 +63,9 @@ back with the Korean title when the source has one.
 
 When a title is picked from a **global** menu — News, Search, or one of the aggregated views — the
 add-on first shows the sources that have it, one row per source, each labelled with the source's
-real name. The user picks where to play it from, and only that source's route is resolved.
+real name. The user picks where to play it from, and only that source's route is resolved. A title
+several sources carry appears once in such a list — the row opens this choice, it is not repeated
+once per source.
 
 Inside a **provider** view the source is already chosen, so a click plays directly. The rule is the
 same everywhere: the add-on never silently picks a source for you when more than one has the title.
@@ -64,15 +76,14 @@ that source's episode list instead of a player, which is where the choice belong
 ## Settings
 
 The last door opens the add-on's own settings: backend address, authentication method (API key, or
-username and password), language, cache TTL, page size, timeout, self-update, and the switch that
-re-runs the first-run wizard on the next start.
+username and password), language, cache TTL, page size, timeout and self-update.
 
 ## Empty and broken states
 
 Every dead end has a message in the language the interface is set to, and a way back:
 
-- no results for a query, with the query echoed;
-- the backend unreachable, naming the address it tried;
+- no results for a query;
+- the backend unreachable, naming the setting to check;
 - the credentials refused, naming the authentication setting to fix;
 - a source that reports itself down, shown with the reason the backend gave.
 

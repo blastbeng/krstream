@@ -7,6 +7,32 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.6] - 2026-12-02
+
+Channels now leads with an aggregate entry, and a menu reached through one source stays inside it.
+
+### Changed
+
+- **Channels is `All sources · one row per source · Source status`.** The aggregate entry opens the
+  same types and views across every enabled source; each source row opens that source's own menu.
+  Adapter health moved from behind Settings to the last row of Channels, where troubleshooting
+  starts, with the last error added.
+- **A per-source menu no longer offers the other providers.** Inside `dotoritv.com` the views are
+  `dotoritv.com`'s; the provider rows appear only under the aggregate entry, which is where a
+  provider can be chosen. `Recently added`, `Categories` and `Popular` carry the source through.
+- **A title several sources carry appears once in a mixed listing.** Two rows that would open the
+  same source chooser (same title, same set of sources) are collapsed to one row.
+- Episode rows are titled from the series the chooser carried, not from the episode that was
+  clicked, and a film's single row is no longer prefixed with its own title twice.
+- A source the service no longer feeds keeps its rows in the catalogue but is filtered out of
+  News, Search, series, categories and the "also found on" list: a menu never offers a route the
+  service cannot resolve.
+
+### Fixed
+
+- A series or episode the catalogue no longer has (HTTP 404) is reported as an empty result, not
+  as a backend fault, and a cancelled search no longer opens an empty screen behind the keyboard.
+
 ## [0.25.5] - 2026-12-02
 
 The proxy borrowed from Kodi's own settings goes back when playback is over, whatever ended it.
