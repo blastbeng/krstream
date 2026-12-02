@@ -141,7 +141,7 @@ quello che è stato provato. L'intero meccanismo è descritto in
 
 | Variabile | Default | Scopo |
 | --- | --- | --- |
-| `KRSTREAM_IMAGE` | l'immagine pubblicata, tag mobile `latest` | Cosa esegue il container. Impostala per fissare una versione; `deploy.sh` la valida e la scrive nel `.env` locale dello stack, che è anche quello che l'unità systemd legge. |
+| `KRSTREAM_IMAGE` | l'immagine pubblicata, tag mobile `latest` | Cosa esegue il container. Impostala per fissare una versione (`<image>:<version>`) o, meglio, l'artefatto esatto pubblicato dalla CI (`<image>@sha256:<digest>`); `deploy.sh` accetta entrambe le forme e la scrive nel `.env` locale dello stack, che è anche quello che l'unità systemd legge. |
 | `KRSTREAM_ENV_FILE` | `./.env` se presente | Percorso del file dei segreti descritto sopra. Obbligatorio se nessuno dei due esiste. |
 | `KRSTREAM_STACK_NAME` | non impostata | Quando l'host governa lo stack con `docker-compose@<name>.service`, `deploy.sh` riavvia quell'unità invece di chiamare `docker compose up`. |
 | `KRSTREAM_PORT` | `8080` | Letta dal file dei segreti, esportata per la mappatura delle porte del compose e per l'health check. |

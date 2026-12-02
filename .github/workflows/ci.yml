@@ -31,6 +31,8 @@ jobs:
         run: |
           sh -n scripts/deploy.sh
           bash -n scripts/deploy.sh
+      - name: deploy script passes shellcheck
+        run: shellcheck -s sh scripts/deploy.sh
       - name: the version number agrees everywhere
         run: python3 scripts/check_versions.py
       - name: every document has its Korean and Italian counterpart

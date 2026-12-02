@@ -7,6 +7,22 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.21.12] - 2026-12-02
+
+Lo script di deploy accettava solo `<image>:<tag>`, quindi il digest che la release nomina non poteva
+essere ciò che l'host eseguiva: l'operatore fissava un tag e sperava che puntasse ancora all'artefatto
+della CI. Ora accetta anche `<image>@sha256:<digest>` e rifiuta un digest che non sia sessantaquattro
+caratteri esadecimali. `shellcheck` lo controlla nella CI, come la pipeline ha sempre dichiarato.
+
+### Fixed
+
+- `scripts/deploy.sh` accetta un riferimento con digest per `KRSTREAM_IMAGE`, così il container
+  distribuito può essere l'artefatto esatto pubblicato da una release; un digest malformato fallisce
+  prima di qualsiasi pull, e `--build` rifiuta ancora un digest perché una build locale non può
+  produrne uno.
+- `ci.yml` esegue `shellcheck` sullo script di deploy, come elenca §8; l'unico rilievo informativo è
+  annotato sulla sua riga.
+
 ## [0.21.11] - 2026-12-02
 
 Verificando la 0.21.10 sul box, l'edge media della sorgente rispondeva al diretto con `403` mentre la

@@ -67,6 +67,7 @@ ENV_FILE="$(cd "$(dirname "$ENV_FILE")" && pwd)/$(basename "$ENV_FILE")"
 mode_bits="$(stat -c '%a' "$ENV_FILE" 2>/dev/null || true)"
 if [ -z "$mode_bits" ]; then
     # BusyBox stat has no -c; derive the same answer from the permission column.
+    # shellcheck disable=SC2012 # the permission column is the point; the name never is
     checkout_perms="$(ls -l "$ENV_FILE" 2>/dev/null | cut -c1-10)"
     if [ "$(printf '%s' "$checkout_perms" | cut -c5-10)" = "------" ]; then
         mode_bits=600
@@ -116,14 +117,28 @@ export KRSTREAM_PORT="$PORT"
 # instead of asking the operator to duplicate them.
 IMAGE="${KRSTREAM_IMAGE:-}"
 if [ -n "$IMAGE" ]; then
-    # An image reference with a tag; nothing else can reach compose.
+    # An image reference with a tag or a digest; nothing else can reach compose. A digest is the
+    # stronger pin: the operator can name exactly the artifact CI published and nothing else can
+    # answer under that reference.
     case "$IMAGE" in
-        *[!A-Za-z0-9._/-:]*) die "KRSTREAM_IMAGE must be an image name and a tag" ;;
+        *[!A-Za-z0-9._/-:@]*) die "KRSTREAM_IMAGE must be an image name with a tag or a digest" ;;
     esac
     case "$IMAGE" in
+        *@sha256:*)
+            digest="${IMAGE##*@sha256:}"
+            case "$digest" in
+                ''|*[!0-9a-f]*) die "KRSTREAM_IMAGE carries an invalid @sha256: digest" ;;
+            esac
+            [ "${#digest}" -eq 64 ] || die "KRSTREAM_IMAGE carries an invalid @sha256: digest"
+            ;;
         *:*) ;;
-        *) die "KRSTREAM_IMAGE must carry a tag, for example <image>:latest" ;;
+        *) die "KRSTREAM_IMAGE must carry a tag or an @sha256: digest, for example <image>:latest" ;;
     esac
+    if [ "$BUILD_IMAGE" = 1 ]; then
+        case "$IMAGE" in
+            *@*) die "--build needs a tag, not a digest: a local build cannot produce a pinned digest" ;;
+        esac
+    fi
 fi
 
 old_umask="$(umask)"
