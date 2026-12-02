@@ -90,12 +90,18 @@ def test_a_poll_of_an_unaddressable_source_is_reported_not_raised() -> None:
 
 
 def test_a_partial_failure_is_reported_without_losing_the_good_page() -> None:
+    """A page that failed is named in the poll result; health speaks for the lane that served."""
     poller, storage, _ = build(pages.dotoritv_grid())
-    poller.poll("dotoritv")
+    result = poller.poll("dotoritv")
+
+    assert result.ok is True
+    assert result.categories_ok == 1
+    assert result.categories_failed == 4
+    assert any(error.startswith("variety:") for error in result.errors)
 
     row = {entry["name"]: entry for entry in storage.stats()["adapters"]}["dotoritv"]
     assert row["last_ok_at"] is not None
-    assert "variety: HTTP 404" in row["last_error"]
+    assert row["last_error"] is None
     assert row["breaker_state"] == "closed"
 
 
@@ -166,3 +172,13 @@ def test_breaker_state_is_mirrored_from_the_client() -> None:
     result = poller.poll("dotoritv")
     assert result.ok is False
     assert storage.stats()["adapters"][0]["breaker_state"] == "open"
+
+
+def test_a_lane_that_served_nothing_records_the_failure() -> None:
+    poller, storage, _ = build(None)  # the navigation answers, every listing 404s
+
+    result = poller.poll("dotoritv")
+    assert result.ok is False
+    row = {entry["name"]: entry for entry in storage.stats()["adapters"]}["dotoritv"]
+    assert row["last_error"]
+    assert "drama" in row["last_error"]

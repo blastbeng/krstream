@@ -12,11 +12,34 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 _WHITESPACE = re.compile(r"\s+")
+# A year is how the sources disambiguate two runs of one show; it is not part of the name. Only a
+# trailing one is folded, and only when it stands alone, so a title that ends in a year of its own
+# ("1987") keeps it: there the digits are the whole last word.
+_TRAILING_YEAR = re.compile(r"[(\[]\s*(?:19|20)\d{2}\s*[)\]]\s*$")
+_BARE_YEAR = re.compile(r"(?:^|\s)(?:19|20)\d{2}$")
 
 
 def normalize_title(title: str) -> str:
     """Collapse whitespace so the same series seen twice maps to the same key."""
     return _WHITESPACE.sub(" ", title).strip()
+
+
+def match_key(title: str) -> str:
+    """The key two sources' spellings of one title share, for answering "where else is this?".
+
+    Not the identity a series is stored under — that stays source-local — only the comparison the
+    cross-provider chooser makes. Case, spacing and a trailing year ("파이널 테이블 (2026)" against
+    "파이널 테이블") fold away; everything else must still agree.
+    """
+    text = normalize_title(title)
+    # A year is only ever dropped when a name is left behind: "1987" is a title, not a suffix.
+    without_bracket = _TRAILING_YEAR.sub("", text).strip()
+    if without_bracket:
+        text = without_bracket
+    without_bare = _BARE_YEAR.sub("", text).strip()
+    if without_bare:
+        text = without_bare
+    return normalize_title(text).casefold()
 
 
 def series_key(source: str, series_title: str) -> str:

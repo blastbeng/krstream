@@ -7,6 +7,33 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.22.1] - 2026-12-02
+
+Three corrections found while the 0.22.0 menus ran on the box: how the cross-provider chooser
+recognises a title, what the health report calls a failure, and one lane parked until its credential
+exists.
+
+### Fixed
+
+- **A year in a title no longer hides the other source.** The chooser compared titles verbatim, so
+  `nooo42.tv`'s "파이널 테이블 (2026)" and `dotoritv.com`'s "파이널 테이블" were two shows and the row
+  carried no `also_on` entry. Titles are now compared by `match_key()`: case, spacing and a trailing
+  year fold away; a year that is the whole name stays, and a different season is still a different
+  show. It is a comparison only — the id a series is stored under does not move.
+- **`/v1/health` reports the lane, not every page it walked.** A source that served fifteen sections
+  and answered seven with an empty grid was reported `degraded`, and its front was forgotten seven
+  times per poll. A poll that served at least one section is a healthy lane now: the pages that
+  failed stay in the poll result and in the log, and only a poll that served nothing is recorded as
+  the lane's error.
+
+### Changed
+
+- **The `viki` lane is off until the host carries its client identifier.** No identifier is committed
+  (§13), so the lane asks the host for `VIKI_APP_ID` and reports itself degraded while it is absent;
+  on the test box it is disabled (`KRSTREAM_ADAPTERS=dotoritv,nunoo`) with the reason in the session
+  note, per §21.3, instead of staying enabled while it cannot serve. Setting `VIKI_APP_ID` and adding
+  `viki` back to `KRSTREAM_ADAPTERS` re-enables it.
+
 ## [0.22.0] - 2026-12-02
 
 The menus were still a flat list of everything the service could do, and the sections they listed were

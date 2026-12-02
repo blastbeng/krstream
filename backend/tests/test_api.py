@@ -15,7 +15,7 @@ from krstream.config import Settings
 from krstream.discovery import DiscoveryError
 from krstream.httpclient import HttpClient
 from krstream.mediaproxy import MediaResponse
-from krstream.models import Category, ContentItem, ResolvedStream, series_key
+from krstream.models import Category, ContentItem, ResolvedStream, match_key, series_key
 from krstream.poller import Poller
 from krstream.proxypool import ProxyCandidate, ProxyPool
 from krstream.proxyrouter import ProxyRouter
@@ -439,9 +439,9 @@ class TwinAdapter(StubAdapter):
         ]
 
 
-def two_source_client() -> TestClient:
+def two_source_client(twin: type[StubAdapter] = TwinAdapter) -> TestClient:
     storage = Storage(":memory:")
-    adapters = {StubAdapter().name: StubAdapter(), TwinAdapter().name: TwinAdapter()}
+    adapters = {StubAdapter().name: StubAdapter(), twin().name: twin()}
     for adapter in adapters.values():
         storage.ensure_adapter(adapter.name)
     http = HttpClient(user_agent="krstream/test")
@@ -485,6 +485,39 @@ def test_a_series_page_carries_the_same_answer_per_row() -> None:
             "series_id": series_key("twin", "테이블의 주인"),
         }
     ]
+
+
+class YearSuffixedTwinAdapter(TwinAdapter):
+    """A source that spells each title with the year it appends to it."""
+
+    name = "yeartwin"
+
+    def fetch_listing(self, category: Category) -> list[ContentItem]:
+        return [
+            replace(
+                item,
+                title=f"{item.title} (2026)",
+                series_title=f"{item.series_title} (2026)",
+            )
+            for item in super().fetch_listing(category)
+        ]
+
+
+def test_a_trailing_year_does_not_hide_the_other_source() -> None:
+    """One show, two spellings that differ only by the year: the chooser must still name both."""
+    client = two_source_client(YearSuffixedTwinAdapter)
+    rows = client.get("/v1/news", headers=auth()).json()["items"]
+    stub = next(row for row in rows if row["source"] == "stub" and row["title"] == "테이블의 주인")
+    assert [entry["source"] for entry in stub["also_on"]] == ["yeartwin"]
+
+
+def test_match_key_folds_case_spacing_and_a_trailing_year() -> None:
+    assert match_key("파이널 테이블 (2026)") == match_key("파이널 테이블")
+    assert match_key("Dark Moon [2024]") == match_key("  dark   moon ")
+    assert match_key("파이널 테이블 2026") == match_key("파이널 테이블")
+    # A year that is the whole name stays; a different season is a different show.
+    assert match_key("1987") == "1987"
+    assert match_key("아케인 시즌 2") != match_key("아케인 시즌 3")
 
 
 def test_search_hits_carry_where_else_the_title_is_found() -> None:

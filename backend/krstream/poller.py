@@ -91,10 +91,14 @@ class Poller:
 
         result.ok = result.categories_ok > 0
         result.duration_ms = int((self._timer() - started) * 1000)
+        # A lane that served at least one category is serving. A category that answered empty, or
+        # with an error, stays in this poll's own result and in the log, but it does not turn the
+        # whole service red: health speaks for the lane, not for every page it walked. A poll where
+        # nothing at all was served is the failure that gets recorded.
         self.storage.record_poll(
             adapter.name,
             ok=result.ok,
-            error="; ".join(result.errors) if result.errors else None,
+            error="; ".join(result.errors) if result.errors and not result.ok else None,
             at=self._clock(),
         )
         self.storage.set_breaker(adapter.name, self.breaker_state(adapter))

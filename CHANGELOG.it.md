@@ -7,6 +7,34 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.22.1] - 2026-12-02
+
+Tre correzioni emerse mentre i menu della 0.22.0 giravano sul box: come il selettore fra provider
+riconosce un titolo, cosa il report di salute chiama guasto, e una corsia parcheggiata finché la sua
+credenziale non esiste.
+
+### Corretto
+
+- **Un anno nel titolo non nasconde più l'altra sorgente.** Il selettore confrontava i titoli alla
+  lettera, quindi "파이널 테이블 (2026)" di `nooo42.tv` e "파이널 테이블" di `dotoritv.com` erano due
+  show e la riga non portava alcuna voce `also_on`. Ora i titoli si confrontano con `match_key()`:
+  maiuscole, spaziatura e un anno finale si piegano; un anno che è tutto il nome resta, e una stagione
+  diversa resta uno show diverso. È solo un confronto: l'id con cui una serie è salvata non si muove.
+- **`/v1/health` riporta la corsia, non ogni pagina che ha attraversato.** Una sorgente che serviva
+  quindici sezioni e ne rispondeva sette con una griglia vuota veniva riportata `degraded`, e il suo
+  front veniva dimenticato sette volte a ogni poll. Ora un poll che ha servito almeno una sezione è una
+  corsia sana: le pagine fallite restano nel risultato del poll e nel log, e solo un poll che non ha
+  servito nulla viene registrato come errore della corsia.
+
+### Cambiato
+
+- **La corsia `viki` resta spenta finché l'host non porta il suo identificatore del client.** Nessun
+  identificatore è committato (§13), quindi la corsia chiede `VIKI_APP_ID` all'host e si dichiara
+  degradata finché manca; sul box di test è disattivata
+  (`KRSTREAM_ADAPTERS=dotoritv,nunoo`) con il motivo nella nota di sessione, come vuole il §21.3,
+  invece di restare attiva mentre non può servire. Impostando `VIKI_APP_ID` e rimettendo `viki` in
+  `KRSTREAM_ADAPTERS` si riattiva.
+
 ## [0.22.0] - 2026-12-02
 
 I menu erano ancora un elenco piatto di tutto ciò che il servizio sa fare, e le sezioni che elencavano

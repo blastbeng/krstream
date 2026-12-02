@@ -25,7 +25,7 @@ from krstream.adapters.base import AdapterError, AdapterUnsupported, SourceAdapt
 from krstream.config import Settings
 from krstream.discovery import HostResolver
 from krstream.httpclient import CircuitOpen, FetchError, HttpClient, redact
-from krstream.models import ContentItem, ResolvedStream, normalize_title
+from krstream.models import ContentItem, ResolvedStream, match_key
 from krstream.poller import Poller
 from krstream.proxyrouter import ProxyRouter, Route
 from krstream.storage import Storage
@@ -105,7 +105,7 @@ def _also_on(
     source the row already belongs to are left out: that source is the row itself.
     """
     for row in rows:
-        key = normalize_title(str(row.get(title_key) or ""))
+        key = match_key(str(row.get(title_key) or ""))
         own = str(row.get(source_key) or "")
         row["also_on"] = [
             {
@@ -621,7 +621,7 @@ def create_app(
         _also_on(rows, storage.carriers(), names, title_key="series_title")
 
         def where(title: str) -> list[dict]:
-            found = by_title.get(normalize_title(title), [])
+            found = by_title.get(match_key(title), [])
             return [
                 {"source": name, "display_name": names.get(name, name)}
                 for name in found

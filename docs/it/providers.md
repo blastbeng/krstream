@@ -11,6 +11,21 @@ configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-02 (secondo passaggio) — i menu sono andati sul box
+
+Questo passaggio ha portato sul box la navigazione del passo 13 e ha sondato da lì una nuova fetta.
+
+| Candidato (piattaforma e ruolo) | Evidenza | Verdetto |
+| --- | --- | --- |
+| La piattaforma VOD di un'emittente ufficiale (una sorgente che pubblica i propri episodi) | Dal box, la home VOD risponde `200` con 222 KB di markup reso dal server e 218 riferimenti al proprio host delle locandine, ma la pagina non porta ancore ai programmi né un indirizzo media: la navigazione e ogni link sono assemblati dallo script della pagina. | **Respinto** — un elenco che esiste solo dopo lo script della pagina richiede un browser, e il backend resta senza browser (§4). |
+| Pagine di elenco di siti di replica gratuiti (la corsia indexer) | Una pagina di elenco coreana ha onorato un client semplice e ha nominato servizi VOD ufficiali e a registrazione, non host. | **Parcheggiato** — nomi, non indirizzi: il finder ha bisogno di una catena di redirect o di una pagina resa dal server, e un host nominato oggi ruota domani. |
+| Il front della famiglia mirror (la seconda sorgente) | Portato: oggi il front del finder ha risposto per `nooo42.tv` e la corsia ha fatto polling senza errore. | **Parcheggiato** — il front è dato di runtime del finder, mai una costante |
+
+Nessun candidato è stato promosso, quindi il posto da un adattatore di questo passaggio resta inutilizzato
+e nessun generatore di pagine è cambiato. La corsia `viki` non è ricerca: fa parte dell'albero ed è
+disattivata sul box finché l'host non ha un identificatore del client (§13, §21.3) — motivo e seguito
+sono nella nota di audit della sessione.
+
 ## 2026-12-02 — la sessione in cui una rotta è stata provata prima di essere nominata
 
 Il lavoro di roadmap di questa sessione è il routing (§18, passo 12), ed è codice condiviso, quindi

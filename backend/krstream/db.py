@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from krstream.models import KIND_OTHER, Category, ContentItem, normalize_title
+from krstream.models import KIND_OTHER, Category, ContentItem, match_key
 
 MIGRATIONS_DIR = Path(__file__).with_name("migrations")
 
@@ -569,7 +569,7 @@ def carrier_index(conn: sqlite3.Connection, *, limit: int = 40000) -> dict[str, 
             "series_id": str(row["source_id"]),
             "category": str(row["category"] or ""),
         }
-        bucket = index.setdefault(normalize_title(str(row["title"])), [])
+        bucket = index.setdefault(match_key(str(row["title"])), [])
         if not any(other["source"] == entry["source"] for other in bucket):
             bucket.append(entry)
     return index
@@ -595,7 +595,7 @@ def title_sources(
     ).fetchall()
     grouped: dict[str, list[str]] = {}
     for row in rows:
-        grouped.setdefault(normalize_title(str(row["title"])), []).append(str(row["source"]))
+        grouped.setdefault(match_key(str(row["title"])), []).append(str(row["source"]))
     return {key: sorted(set(names)) for key, names in grouped.items()}
 
 

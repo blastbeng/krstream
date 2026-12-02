@@ -10,6 +10,20 @@ not by brand; hostnames here are the configured placeholders, never the real one
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-02 (second pass) — the menus went to the box
+
+This pass carried the navigation of step 13 to the box and probed a fresh slice from there.
+
+| Candidate (platform and role) | Evidence | Verdict |
+| --- | --- | --- |
+| The official broadcaster VOD platform (a source publishing its own episodes) | From the box, the VOD home answers `200` with 222 KB of server-rendered markup and 218 references to its own poster host, but the page carries no program anchors and no media address: the navigation and every link are assembled by the page's script. | **Rejected** — a list that exists only after the page's script runs needs a browser, and the backend stays browser-free (§4). |
+| Community list pages of free replay sites (the indexer lane) | A Korean list page honoured a plain client and named official VOD and sign-up services, not hosts. | **Parked** — names, not addresses: the finder needs a redirect chain or a server-rendered page, and a host named today rotates tomorrow. |
+| The mirror family's front (the second source) | Carried: the finder's front answered for `nooo42.tv` today and the lane polled without an error. | **Parked** — the front is the finder's runtime data, never a constant |
+
+No candidate was promoted, so this pass's one-adapter slice is unused and no page generator changed.
+The `viki` lane is not research: it is part of the tree, and it is disabled on the box while the host
+holds no client identifier (§13, §21.3) — the reason and the follow-up are in the session audit note.
+
 ## 2026-12-02 — the session a route was proved before it was named
 
 This session's roadmap work is routing (§18, step 12), and routing is shared code, so this page speaks
