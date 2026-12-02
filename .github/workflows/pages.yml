@@ -9,10 +9,7 @@ on:
       - "requirements-docs.txt"
       - "README*.md"
       - "CHANGELOG*.md"
-      - "addon/**"
-      - "installer/**"
-      - "scripts/build_addon.py"
-      - "scripts/build_installer.py"
+      - "scripts/check_docs.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -41,13 +38,6 @@ jobs:
         run: pip install -r requirements-docs.txt
       - name: build
         run: mkdocs build --strict
-      - name: publish the installer under /repo
-        run: |
-          python3 scripts/build_installer.py --out site/repo
-          test -s site/repo/krstream-installer.zip
-          test -s site/repo/index.html
-          echo "the installer is in the artefact:"
-          find site/repo -type f | sort
       - name: refuse private data in the published artefact
         run: |
           if grep -rIEn '(10\.[0-9]+\.[0-9]+\.[0-9]+|192\.168\.|/home/[a-z]|PHPSESSID=)' site; then

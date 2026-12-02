@@ -25,6 +25,7 @@ from krstream.selfupdate import (  # noqa: E402
     install_latest,
     is_newer,
     published_version,
+    read_installer,
     read_package,
     verify_checksum,
     version_key,
@@ -49,7 +50,22 @@ def package(version: str = "0.19.0", *, addon_id: str = ADDON_ID, extra=None) ->
     return buffer.getvalue()
 
 
-def checksum(payload: bytes, name: str = "plugin.video.krstream.zip") -> bytes:
+def installer_zip(version: str = "0.19.0", *, payload=None, addon_id: str = ADDON_ID) -> bytes:
+    """The published artifact: an installer add-on with the version-matched add-on inside it."""
+    bundled = package(version, addon_id=addon_id) if payload is None else payload
+    files = {
+        "addon.xml": ADDON_XML.format(addon_id=addon_id, version=version).encode(),
+        "default.py": b"from krstream.bootstrap import install_current\n",
+        selfupdate.PAYLOAD_PATH: bundled,
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, content in files.items():
+            archive.writestr(f"{addon_id}/{name}", content)
+    return buffer.getvalue()
+
+
+def checksum(payload: bytes, name: str = "krstream-installer.zip") -> bytes:
     return f"{hashlib.sha256(payload).hexdigest()}  {name}\n".encode()
 
 
@@ -114,11 +130,13 @@ def make_updater(
         ADDON_XML.format(addon_id=ADDON_ID, version=version), encoding="utf-8"
     )
     (target / "default.py").write_text("old", encoding="utf-8")
-    payload = package(published) if payload is None else payload
+    payload = installer_zip(published) if payload is None else payload
     answers = {
         selfupdate.VERSION_URL: published.encode(),
-        selfupdate.PACKAGE_URL: payload,
-        selfupdate.CHECKSUM_URL: checksum(payload) if checksum_for is None else checksum_for,
+        selfupdate.INSTALLER_URL: payload,
+        selfupdate.INSTALLER_CHECKSUM_URL: (
+            checksum(payload) if checksum_for is None else checksum_for
+        ),
     }
     fetch = Fetch(answers)
     updater = Updater(
@@ -163,8 +181,8 @@ def test_release_assets_are_the_stable_latest_download_paths():
     assert selfupdate.VERSION_URL == (
         "https://github.com/blastbeng/krstream/releases/latest/download/version.txt"
     )
-    assert selfupdate.PACKAGE_URL.endswith("/plugin.video.krstream.zip")
-    assert selfupdate.CHECKSUM_URL.endswith("/plugin.video.krstream.zip.sha256")
+    assert selfupdate.INSTALLER_URL.endswith("/krstream-installer.zip")
+    assert selfupdate.INSTALLER_CHECKSUM_URL.endswith("/krstream-installer.zip.sha256")
 
 
 # -- the checksum -------------------------------------------------------------
@@ -236,6 +254,53 @@ def test_read_package_refuses_what_is_not_a_zip_or_is_incomplete():
         read_package(buffer.getvalue(), "0.19.0")
 
 
+# -- the installer the updater actually downloads ------------------------------
+
+
+def test_read_installer_returns_only_the_bundled_add_on():
+    files = read_installer(installer_zip("0.19.0"), "0.19.0")
+    assert set(files) == {
+        "addon.xml",
+        "default.py",
+        "resources/lib/krstream/plugin.py",
+    }
+    assert selfupdate.PAYLOAD_PATH not in files
+
+
+def test_read_installer_refuses_a_release_version_mismatch():
+    with pytest.raises(SelfUpdateError):
+        read_installer(installer_zip("0.19.0"), "0.20.0")
+
+
+def test_read_installer_refuses_a_payload_of_another_version():
+    outer = installer_zip("0.19.0", payload=package("0.18.0"))
+    with pytest.raises(SelfUpdateError):
+        read_installer(outer, "0.19.0")
+
+
+def test_read_installer_refuses_an_installer_without_its_payload():
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            f"{ADDON_ID}/addon.xml", ADDON_XML.format(addon_id=ADDON_ID, version="0.19.0")
+        )
+        archive.writestr(f"{ADDON_ID}/default.py", b"x")
+    with pytest.raises(SelfUpdateError):
+        read_installer(buffer.getvalue(), "0.19.0")
+
+
+def test_read_installer_refuses_a_payload_that_escapes_the_add_on():
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            f"{ADDON_ID}/addon.xml", ADDON_XML.format(addon_id=ADDON_ID, version="0.19.0")
+        )
+        archive.writestr(f"{ADDON_ID}/{selfupdate.PAYLOAD_PATH}", package("0.19.0"))
+        archive.writestr("../../etc/passwd", b"root")
+    with pytest.raises(SelfUpdateError):
+        read_installer(buffer.getvalue(), "0.19.0")
+
+
 # -- writing it over the running add-on ---------------------------------------
 
 
@@ -269,8 +334,8 @@ def test_updater_installs_the_newer_version(tmp_path, kodi):
     assert outcome == Outcome(True, "0.19.0", "installed")
     assert fetch.calls == [
         selfupdate.VERSION_URL,
-        selfupdate.PACKAGE_URL,
-        selfupdate.CHECKSUM_URL,
+        selfupdate.INSTALLER_URL,
+        selfupdate.INSTALLER_CHECKSUM_URL,
     ]
     assert (tmp_path / "default.py").read_text(encoding="utf-8") != "old"
     assert "UpdateLocalAddons" in xbmc.BUILTINS
@@ -333,21 +398,59 @@ def test_install_latest_installs_the_published_release(tmp_path):
 # -- the installer bootstrap --------------------------------------------------
 
 
-def test_the_bootstrap_forces_the_published_release(tmp_path):
-    addon = FakeAddon(version="0.19.0", path=str(tmp_path))
-    captured = {}
+def bootstrap_tree(tmp_path, version="0.19.0", payload_version=None):
+    """A directory shaped like the installer zip as Kodi unpacks it."""
+    root = tmp_path / "addon"
+    payload = root / "resources" / "payload" / f"{ADDON_ID}.zip"
+    payload.parent.mkdir(parents=True)
+    payload.write_bytes(package(payload_version or version))
+    (root / "addon.xml").write_text(
+        ADDON_XML.format(addon_id=ADDON_ID, version=version), encoding="utf-8"
+    )
+    (root / "default.py").write_text("bootstrap", encoding="utf-8")
+    return root
 
-    def fake_install(addon, cursor=None, *, force=False, **_kwargs):
-        captured["force"] = force
-        return Outcome(True, "0.19.0", "installed")
 
-    original = bootstrap.install_latest
-    bootstrap.install_latest = fake_install
-    try:
-        assert bootstrap.install_current(addon=addon) == Outcome(True, "0.19.0", "installed")
-    finally:
-        bootstrap.install_latest = original
-    assert captured["force"] is True
+def test_the_bootstrap_installs_the_bundled_payload_with_no_network(tmp_path, kodi, monkeypatch):
+    xbmc, _xbmcgui, _xbmcplugin = kodi
+    root = bootstrap_tree(tmp_path)
+    profile = tmp_path / "profile"
+    monkeypatch.setattr(bootstrap, "profile_dir", lambda _addon: str(profile))
+
+    outcome = bootstrap.install_current(addon=FakeAddon(version="0.19.0", path=str(root)))
+
+    assert outcome == Outcome(True, "0.19.0", "installed")
+    assert (root / "resources/lib/krstream/plugin.py").read_text() == "# the new plugin\n"
+    assert not (root / "resources" / "payload").exists(), "the bundled copy is spent"
+    assert f"EnableAddon({ADDON_ID})" in xbmc.BUILTINS
+    assert "UpdateLocalAddons" in xbmc.BUILTINS
+
+    from krstream.state import Cursor
+
+    assert Cursor(str(profile)).get(bootstrap.DONE_KEY) is True
+
+
+def test_the_bootstrap_never_installs_twice(tmp_path, kodi, monkeypatch):
+    _xbmc, _xbmcgui, _xbmcplugin = kodi
+    root = bootstrap_tree(tmp_path)
+    monkeypatch.setattr(bootstrap, "profile_dir", lambda _addon: str(tmp_path / "profile"))
+    addon = FakeAddon(version="0.19.0", path=str(root))
+    assert bootstrap.install_current(addon=addon).installed
+
+    (root / "default.py").write_text("the installed add-on", encoding="utf-8")
+    second = bootstrap.install_current(addon=addon)
+
+    assert second == Outcome(False, "0.19.0", "already")
+    assert (root / "default.py").read_text(encoding="utf-8") == "the installed add-on"
+
+
+def test_the_bootstrap_refuses_a_payload_of_another_version(tmp_path, kodi, monkeypatch):
+    _xbmc, _xbmcgui, _xbmcplugin = kodi
+    root = bootstrap_tree(tmp_path, version="0.19.0", payload_version="0.18.0")
+    monkeypatch.setattr(bootstrap, "profile_dir", lambda _addon: str(tmp_path / "profile"))
+    with pytest.raises(SelfUpdateError):
+        bootstrap.install_current(addon=FakeAddon(version="0.19.0", path=str(root)))
+    assert (root / "default.py").read_text(encoding="utf-8") == "bootstrap"
 
 
 # -- the launch hook ----------------------------------------------------------

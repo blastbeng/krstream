@@ -5,13 +5,14 @@ the target box, not assumed. Kodi starts the add-on's service at login, so the s
 opening the add-on checks again. The mechanism is four steps, all inside the add-on:
 
 1. read the version published with the newest GitHub release (a tiny ``version.txt`` asset);
-2. if that version is newer than the running one, download the matching add-on zip over HTTPS;
-3. verify its sha256 and unpack it over the running add-on's own directory, clearing stale bytecode;
+2. if that version is newer than the running one, download the release's single Kodi artifact,
+   ``krstream-installer.zip``, over HTTPS;
+3. verify its sha256 and unpack the ``plugin.video.krstream`` payload bundled inside it over the
+   running add-on's own directory, clearing stale bytecode;
 4. ask Kodi to rescan local add-ons, so the new version is reported immediately.
 
-The installer zip under the Pages ``/repo`` path is the bootstrap that gets the add-on onto a box in
-the first place; after that this lane is what keeps it current. Nothing here is source-specific and
-nothing here talks to the backend.
+The same zip installs the add-on onto a clean box in the first place; this lane keeps it current.
+Nothing here is source-specific and nothing here talks to the backend.
 """
 
 from __future__ import annotations
@@ -39,14 +40,19 @@ ADDON_ID = "plugin.video.krstream"
 # Our own published release assets, public by design. ``latest/download`` resolves to the newest
 # published (non-prerelease) release, so the add-on needs no API call and no rate-limited token.
 RELEASES = "https://github.com/blastbeng/krstream/releases/latest/download"
+INSTALLER = "krstream-installer.zip"
 VERSION_URL = f"{RELEASES}/version.txt"
-PACKAGE_URL = f"{RELEASES}/{ADDON_ID}.zip"
-CHECKSUM_URL = f"{RELEASES}/{ADDON_ID}.zip.sha256"
+INSTALLER_URL = f"{RELEASES}/{INSTALLER}"
+INSTALLER_CHECKSUM_URL = f"{INSTALLER_URL}.sha256"
 USER_AGENT = f"krstream-addon/{__version__} (+https://github.com/blastbeng/krstream)"
 
+# Where the installer zip keeps the add-on it installs. One artifact travels to the user; the
+# add-on is bundled inside it, version-matched, so installation needs no network at all.
+PAYLOAD_PATH = f"resources/payload/{ADDON_ID}.zip"
+
 TIMEOUT = 15
-# A whole add-on is tens of kilobytes; this only stops a wrong URL from filling the box's storage.
-PACKAGE_LIMIT = 8 * 1024 * 1024
+# The installer carries the whole add-on; this only stops a wrong URL from filling the box's storage.
+PACKAGE_LIMIT = 32 * 1024 * 1024
 
 # state.json keys: the last check and the version it installed, for the log and for support.
 CHECKED_KEY = "selfupdate_checked"
@@ -127,8 +133,8 @@ def _safe_member(name: str, addon_id: str) -> str:
     return "/".join(parts)
 
 
-def read_package(payload: bytes, version: str, addon_id: str = ADDON_ID) -> dict[str, bytes]:
-    """Unpack a downloaded zip into ``{relative path: bytes}``, refusing anything unexpected."""
+def _unpack(payload: bytes, addon_id: str) -> dict[str, bytes]:
+    """Every file of a zip under ``<addon_id>/``, with the prefix removed."""
     try:
         archive = zipfile.ZipFile(io.BytesIO(payload))
     except zipfile.BadZipFile as error:
@@ -141,6 +147,12 @@ def read_package(payload: bytes, version: str, addon_id: str = ADDON_ID) -> dict
             files[_safe_member(info.filename, addon_id)] = archive.read(info)
     if not files:
         raise SelfUpdateError("package is empty")
+    return files
+
+
+def read_package(payload: bytes, version: str, addon_id: str = ADDON_ID) -> dict[str, bytes]:
+    """Unpack an add-on zip into ``{relative path: bytes}``, refusing anything unexpected."""
+    files = _unpack(payload, addon_id)
     for required in ("addon.xml", "default.py"):
         if required not in files:
             raise SelfUpdateError(f"package has no {required}")
@@ -151,6 +163,31 @@ def read_package(payload: bytes, version: str, addon_id: str = ADDON_ID) -> dict
     if declared.strip() != version:
         raise SelfUpdateError(f"package says {declared or 'no version'}, release says {version}")
     return files
+
+
+def read_installer(payload: bytes, version: str, addon_id: str = ADDON_ID) -> dict[str, bytes]:
+    """The add-on bundled inside an installer zip, or an error naming what did not match.
+
+    The installer is validated as an add-on of its own first (same id, the published version), then
+    the ``plugin.video.krstream`` payload it carries is unpacked with the same rules as any package.
+    Only that payload is ever installed: the installer itself is never written anywhere.
+    """
+    files = _unpack(payload, addon_id)
+    if "addon.xml" not in files:
+        raise SelfUpdateError("installer has no addon.xml")
+    try:
+        manifest = ElementTree.fromstring(files["addon.xml"])
+    except ElementTree.ParseError as error:
+        raise SelfUpdateError(f"installer addon.xml is not readable: {error}") from error
+    if (manifest.get("id") or "").strip() != addon_id:
+        raise SelfUpdateError("installer names another add-on")
+    declared = (manifest.get("version") or "").strip()
+    if declared != version:
+        raise SelfUpdateError(f"installer says {declared or 'no version'}, release says {version}")
+    bundled = files.get(PAYLOAD_PATH)
+    if not bundled:
+        raise SelfUpdateError(f"installer carries no {PAYLOAD_PATH}")
+    return read_package(bundled, version, addon_id)
 
 
 def _drop_bytecode(target: str) -> None:
@@ -225,8 +262,8 @@ class Updater:
         now: Callable[[], datetime] | None = None,
         rescan: Callable[[], None] | None = None,
         version_url: str = VERSION_URL,
-        package_url: str = PACKAGE_URL,
-        checksum_url: str = CHECKSUM_URL,
+        installer_url: str = INSTALLER_URL,
+        checksum_url: str = INSTALLER_CHECKSUM_URL,
         addon_id: str = ADDON_ID,
     ) -> None:
         self.addon = addon
@@ -236,7 +273,7 @@ class Updater:
         self._now = now or (lambda: datetime.now(timezone.utc).replace(tzinfo=None))
         self._rescan = rescan or (lambda: xbmc.executebuiltin("UpdateLocalAddons"))
         self.version_url = version_url
-        self.package_url = package_url
+        self.installer_url = installer_url
         self.checksum_url = checksum_url
         self.addon_id = addon_id
 
@@ -254,8 +291,16 @@ class Updater:
 
     def target_dir(self) -> str:
         try:
-            return (self.addon.getAddonInfo("path") or "").strip()
+            path = (self.addon.getAddonInfo("path") or "").strip()
         except Exception:  # noqa: BLE001 - same
+            return ""
+        if not path.startswith("special://"):
+            return path
+        import xbmcvfs
+
+        try:
+            return (xbmcvfs.translatePath(path) or "").strip()
+        except Exception:  # noqa: BLE001 - an untranslatable path is treated as unknown
             return ""
 
     # -- the check ---------------------------------------------------------
@@ -263,8 +308,8 @@ class Updater:
     def run(self, *, force: bool = False) -> Outcome:
         """Install the published release when it is newer, or unconditionally with ``force``.
 
-        ``force`` is what the installer bootstrap uses: the bootstrap carries the same version as
-        the release it installs, so a version comparison alone would leave it a bootstrap.
+        ``force`` skips the version comparison; the bootstrap no longer needs it (it installs the
+        payload bundled in its own zip), but it keeps the seam reachable for a manual repair.
         """
         running = self.running_version()
         if not force and not self.enabled():
@@ -298,11 +343,11 @@ class Updater:
         return Outcome(True, published, "installed")
 
     def _package(self, version: str) -> dict[str, bytes]:
-        payload = self._fetch(self.package_url)
+        payload = self._fetch(self.installer_url)
         if len(payload) > PACKAGE_LIMIT:
-            raise SelfUpdateError(f"package is {len(payload)} bytes, over the limit")
+            raise SelfUpdateError(f"installer is {len(payload)} bytes, over the limit")
         verify_checksum(payload, expected_checksum(self._fetch(self.checksum_url)))
-        return read_package(payload, version, self.addon_id)
+        return read_installer(payload, version, self.addon_id)
 
     def _mark_checked(self) -> None:
         if self.cursor is None:

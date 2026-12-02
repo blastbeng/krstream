@@ -41,25 +41,13 @@ jobs:
           echo "--- release notes ---"
           cat "$RUNNER_TEMP/notes.md"
 
-      - name: package the Kodi add-on, its release aliases and the installer
+      - name: package the one Kodi artifact
         id: addon
         run: |
           set -euo pipefail
           version="${{ inputs.version }}"
-          python3 scripts/build_addon.py
-          zip="$(ls dist/plugin.video.krstream-*.zip | head -1)"
-          # The add-on reads two stable asset names from /releases/latest/download: the version
-          # text and this byte-identical copy of the release zip (plus its sha256).
-          cp "$zip" dist/plugin.video.krstream.zip
-          printf '%s\n' "$version" > dist/version.txt
-          python3 - "$zip" "dist/plugin.video.krstream.zip" <<'PY'
-          import hashlib, pathlib, sys
-          for name in sys.argv[1:]:
-              path = pathlib.Path(name)
-              digest = hashlib.sha256(path.read_bytes()).hexdigest()
-              checksum = path.with_suffix(path.suffix + ".sha256")
-              checksum.write_text(f"{digest}  {path.name}\n", encoding="utf-8")
-          PY
+          # One artifact: an installer add-on that carries the version-matched add-on inside it,
+          # so installing needs no network. The add-on later downloads this same zip to update.
           python3 scripts/build_installer.py --out dist
           installer="dist/krstream-installer.zip"
           python3 - "$installer" <<'PY'
@@ -70,13 +58,12 @@ jobs:
               f"{digest}  {path.name}\n", encoding="utf-8"
           )
           PY
-          echo "asset=${zip}" >> "$GITHUB_OUTPUT"
-          echo "checksum=${zip}.sha256" >> "$GITHUB_OUTPUT"
-          echo "stable=dist/plugin.video.krstream.zip" >> "$GITHUB_OUTPUT"
-          echo "stable_checksum=dist/plugin.video.krstream.zip.sha256" >> "$GITHUB_OUTPUT"
-          echo "version_file=dist/version.txt" >> "$GITHUB_OUTPUT"
+          # A tiny published version, so a check at Kodi's start does not download the artifact
+          # unless it is actually newer.
+          printf '%s\n' "$version" > dist/version.txt
           echo "installer=${installer}" >> "$GITHUB_OUTPUT"
           echo "installer_checksum=${installer}.sha256" >> "$GITHUB_OUTPUT"
+          echo "version_file=dist/version.txt" >> "$GITHUB_OUTPUT"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
       - name: name the image and the digest the release ships
@@ -94,7 +81,7 @@ jobs:
             echo "::error::no image tag ${VERSION} is published; tag the commit and let the image workflow finish first (§7.6)"
             exit 1
           fi
-          checksum="$(cut -d' ' -f1 "${{ steps.addon.outputs.checksum }}")"
+          checksum="$(cut -d' ' -f1 "${{ steps.addon.outputs.installer_checksum }}")"
           {
             echo ""
             echo "## Artifacts"
@@ -107,16 +94,14 @@ jobs:
             echo "| Version tag | \`${VERSION}\` |"
             echo "| Floating tag | \`latest\` (same build, same digest) |"
             echo "| Digest | \`${digest}\` |"
-            echo "| Kodi add-on zip | \`$(basename "${{ steps.addon.outputs.asset }}")\` |"
+            echo "| Kodi artifact | \`krstream-installer.zip\` |"
             echo "| sha256 | \`${checksum}\` |"
-            echo "| Stable add-on alias | \`plugin.video.krstream.zip\` (same bytes as the versioned zip) |"
-            echo "| Installer | \`krstream-installer.zip\` |"
-            echo "| Installer for Kodi | <https://blastbeng.github.io/krstream/repo/> |"
+            echo "| Download | <https://github.com/blastbeng/krstream/releases/latest/download/krstream-installer.zip> |"
             echo ""
-            echo "The installer path publishes one file: \`krstream-installer.zip\`. It installs the"
-            echo "release above on first run; from then on the add-on updates itself when Kodi starts"
-            echo "and every time it is opened, reading \`version.txt\` and \`plugin.video.krstream.zip\`"
-            echo "from the newest published release."
+            echo "There is one Kodi artifact. \`krstream-installer.zip\` carries this release's add-on"
+            echo "inside it, so installing it needs no network; from then on the add-on updates itself"
+            echo "when Kodi starts and every time it is opened, downloading this same zip from the"
+            echo "newest published release and installing only the add-on payload it carries."
           } >> "${RUNNER_TEMP}/notes.md"
           echo "release names ${image}:${VERSION} at ${digest}"
 
@@ -128,11 +113,7 @@ jobs:
           body_path: ${{ runner.temp }}/notes.md
           draft: ${{ inputs.draft }}
           files: |
-            ${{ steps.addon.outputs.asset }}
-            ${{ steps.addon.outputs.checksum }}
-            ${{ steps.addon.outputs.stable }}
-            ${{ steps.addon.outputs.stable_checksum }}
-            ${{ steps.addon.outputs.version_file }}
             ${{ steps.addon.outputs.installer }}
             ${{ steps.addon.outputs.installer_checksum }}
+            ${{ steps.addon.outputs.version_file }}
           fail_on_unmatched_files: true

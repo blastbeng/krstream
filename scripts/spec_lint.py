@@ -104,6 +104,10 @@ NO_DRM_BRANCH = (
 CAPTURED_SUFFIXES = (".html", ".htm", ".json", ".m3u", ".m3u8", ".mpd", ".har", ".dump")
 CAPTURED_DIRS = {"fixtures", "fixture", "samples", "cassettes", "recordings"}
 
+# §7.4, §8, §11: one Kodi artifact on the Release; Pages is documentation only.
+SECOND_KODI_ARTIFACT = re.compile(r"plugin\.video\.krstream\.zip")
+PAGES_FILE_SOURCE = re.compile(r"blastbeng\.github\.io/krstream/repo")
+
 SESSION_RECORD_DIRS = {"notes", "diary", "drafts", "scratch"}
 SESSION_RECORD_NAMES = {"todo.md", "tasks.md", "plan.md", "progress.md", "status.md", "notes.md"}
 DATED_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}\.md$")
@@ -317,6 +321,47 @@ class Lint:
                         f"the stack pulls {default} but CI publishes {image} (§7.6, §8)",
                     )
 
+    # -- §7.4, §8, §11, §17: one Kodi artifact, on the Release -----------
+
+    def kodi_distribution(self) -> None:
+        release = self.read(Path(".github/workflows/release.yml"))
+        if "build_installer.py" not in release:
+            self.fail(
+                ".github/workflows/release.yml",
+                None,
+                "the Release does not build krstream-installer.zip (§8, §11)",
+            )
+        pages = self.read(Path(".github/workflows/pages.yml"))
+        if "build_installer.py" in pages:
+            self.fail(
+                ".github/workflows/pages.yml",
+                None,
+                "Pages builds a zip; it carries documentation only (§7.4, §8, §17)",
+            )
+
+        for path in self.text_files():
+            if path.name.startswith("CHANGELOG"):
+                continue  # a changelog records what shipped then; it is history, not instructions
+            if path.parts[0] not in ("docs", ".github") and not path.name.startswith("README"):
+                continue
+            lines = self.read(path).splitlines()
+            for index, line in enumerate(lines):
+                if self.allowed(lines, index):
+                    continue
+                if SECOND_KODI_ARTIFACT.search(line):
+                    self.fail(
+                        str(path),
+                        index + 1,
+                        "a second Kodi artifact; the Release ships krstream-installer.zip only "
+                        "(§11, §17)",
+                    )
+                if PAGES_FILE_SOURCE.search(line):
+                    self.fail(
+                        str(path),
+                        index + 1,
+                        "a zip on Pages; installation comes from the Release (§7.4, §8, §17)",
+                    )
+
     # -- §11, §17: the add-on is stdlib only -----------------------------
 
     def addon_imports(self) -> None:
@@ -397,6 +442,7 @@ class Lint:
         self.captured_responses()
         self.session_records()
         self.image_policy()
+        self.kodi_distribution()
         self.addon_imports()
         self.enabled_adapters_documented()
         self.shared_gate("check_no_secrets.py")

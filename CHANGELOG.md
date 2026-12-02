@@ -7,6 +7,32 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.27.0] - 2026-12-02
+
+The installer carries the add-on instead of downloading it, and the release publishes that one file.
+
+### Changed
+
+- **`krstream-installer.zip` now bundles the version-matched `plugin.video.krstream` payload.** The
+  installer is still a Kodi add-on with krstream's own id, and the complete add-on travels inside it
+  at `resources/payload/`, so installing it fetches nothing from the network.
+- **The installer installs once and then no-ops.** On its first start it validates the bundled
+  manifest (same id, same version), refuses zip entries that escape the add-on directory, writes the
+  payload in place, drops stale bytecode, asks Kodi to rescan local add-ons and enables the add-on.
+  A persisted flag makes every later start a no-op.
+- **The self-updater downloads the release's installer and extracts only the payload.** It still
+  verifies the published sha256 and requires the bundled manifest to name krstream with a strictly
+  newer version; the installer itself is never installed over the add-on.
+- **Pages publishes no zip and no file source.** The documentation site is documentation only; the
+  add-on is downloaded from the Release asset `krstream-installer.zip` and installed with Kodi's
+  **Install from zip file**.
+- **The Release attaches exactly one Kodi artifact:** `krstream-installer.zip`, its `.sha256` and
+  `version.txt`. The versioned add-on zip and its `plugin.video.krstream.zip` alias are gone.
+- `spec_lint.py` now fails on a second Kodi artifact, on a Pages zip source and on a release job that
+  does not build the installer, so this shape cannot drift back.
+- Documentation in en/ko/it describes the bundled install, the payload-only self-update and the
+  Release-only download path.
+
 ## [0.26.0] - 2026-12-02
 
 One installer zip, and an add-on that updates itself at Kodi's start and at every open.

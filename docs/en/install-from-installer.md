@@ -2,46 +2,61 @@
 
 Language: [English](install-from-installer.md) · [한국어](../ko/install-from-installer.md) · [Italiano](../it/install-from-installer.md)
 
-`https://blastbeng.github.io/krstream/repo/` is a Kodi file source that holds **one file**:
-`krstream-installer.zip`. It is not a Kodi repository and there is no catalogue to read. The zip is a
-small bootstrap with krstream's own add-on id: it downloads the current release from GitHub, checks
-its `sha256`, installs it and hands over to it. From that moment the add-on updates itself when Kodi
-starts and every time you open it — there is nothing else to install or subscribe to.
+`krstream-installer.zip` is the **only Kodi artifact** krstream publishes. It is attached to the
+newest [Release](https://github.com/blastbeng/krstream/releases) and it is a small Kodi add-on that
+carries the complete, version-matched add-on inside it. Installing it fetches nothing: the add-on
+travels inside the zip, so the install works even when the box has no useful network. On its first
+start the installer writes that bundled copy over itself, then no-ops for good. From that moment the
+add-on updates itself when Kodi starts and every time you open it — there is nothing else to install
+or subscribe to.
 
-## What lives there
+## What the release carries
 
-| Path | What it is |
+| Asset | What it is |
 | --- | --- |
-| `krstream-installer.zip` | the bootstrap that installs the current release |
-| `index.html` | the directory listing Kodi reads, because GitHub Pages has no folder listing |
+| `krstream-installer.zip` | the installer with the current add-on inside it |
+| `krstream-installer.zip.sha256` | its checksum, so you can prove the download |
+| `version.txt` | the version, read by the add-on's own update check |
 
-The path is rebuilt by the documentation workflow, so the installer always points at the newest
-published release. The release itself is a CI artifact on the
-[Releases](https://github.com/blastbeng/krstream/releases) page; nothing is built by hand.
-
-## Add the source
-
-Kodi does not browse this path over WebDAV — GitHub Pages answers `PROPFIND` with `405` — so it reads
-`index.html` as a plain directory index. It keeps an anchor only when the link text equals the link
-target, and the generated page follows that rule.
-
-1. In Kodi open **File manager → Add source**.
-2. Choose **<None>** and type the whole address **with the trailing slash**:
-   `https://blastbeng.github.io/krstream/repo/`.
-3. Name it, `krstream` is enough, and confirm.
-4. **Settings → System → Add-ons** and enable **Unknown sources** if Kodi has not asked you yet.
+The direct download is
+`https://github.com/blastbeng/krstream/releases/latest/download/krstream-installer.zip`. Everything is
+produced by CI for that tag; nothing is built by hand.
 
 ## Install
 
-1. **Add-ons → Install from zip file → krstream** and pick `krstream-installer.zip`.
-2. Open **krstream** once. The bootstrap downloads the release, verifies it and replaces itself with
-   the full add-on; the menu you get is the real one. If Kodi had already started the installer's
-   service, this step happened at the last start instead.
-3. Point the add-on at your backend on the first run, as described in
+1. Download `krstream-installer.zip` and put it where Kodi can read it: the `Download` folder on
+   Android, or any share the box can see on LibreELEC. If you prefer a terminal, `curl -L -O` the
+   direct URL above.
+2. In Kodi open **Settings → System → Add-ons** and enable **Unknown sources** if Kodi has not asked
+   you yet.
+3. **Add-ons → Install from zip file**, pick `krstream-installer.zip`, and wait for the notification.
+4. Open **krstream** once. The installer validates the bundled add-on, writes it in place, asks Kodi
+   to rescan local add-ons and enables it; the menu you get is the real one. If Kodi had already
+   started the installer's service, this step happened at the last start instead.
+5. Point the add-on at your backend on the first run, as described in
    [Install the Kodi add-on](install-addon.md).
 
 The add-on needs no module dependency: it runs on the Python standard library that Kodi ships, so
 nothing else has to be present in your repositories for the install to succeed.
+
+## What the installer does, and what it does not
+
+- It validates the bundled `addon.xml` (same id, the installer's own version) and refuses any zip
+  entry that would write outside the add-on directory.
+- It installs once and records a persisted flag; later starts are a no-op even if the bootstrap file
+  is somehow still the one running.
+- It never fetches anything, never prompts, never restarts Kodi and never updates the add-on: after
+  the first install the add-on's own updater is the only writer of its files.
+- It is not a Kodi repository; there is no catalogue to subscribe to.
+
+## Verify the download
+
+```sh
+sha256sum krstream-installer.zip
+```
+
+Compare the output with the `.sha256` asset of the same release. If they differ, download again: a
+damaged zip is never installed.
 
 ## If you already installed the old repository
 
@@ -50,25 +65,9 @@ Uninstall the old repository entry so Kodi stops asking for a catalogue that no 
 
 **Add-ons → My add-ons → Add-on repository → krstream repository → Uninstall.**
 
-Keep the krstream add-on itself: the new release installs over it on its next start or open, once it
-is running the version that carries this installer lane. If it is still the old version and refuses to
-update, install `krstream-installer.zip` over it once by hand and it joins the new lane.
-
-## If you would rather use a zip
-
-Download `krstream-installer.zip` from the [Releases](https://github.com/blastbeng/krstream/releases)
-page or from the source you added, install it with **Install from zip file**, and open krstream once.
-The settings and the playback state survive; the installer writes the release over the add-on
-directory.
-
-## When the source shows nothing
-
-- A source that lists nothing is the directory-index rule above: remove it and add it again as
-  `https://blastbeng.github.io/krstream/repo/` — trailing slash included.
-- Kodi has to reach GitHub over HTTPS from the box, not from your laptop: the installer and every
-  later update come from GitHub.
-- The page is rebuilt by the documentation workflow, so an empty page usually means the deploy has
-  not run yet.
+Keep the krstream add-on itself: the current release installs over it on its next start or open once
+it is running a version that carries this lane. If it is still an old version and refuses to update,
+install `krstream-installer.zip` over it once by hand and it joins the new lane.
 
 Then the usual [Troubleshooting](troubleshooting.md) and the [FAQ](faq.md) apply. You are responsible
 for the rights to the content you access.

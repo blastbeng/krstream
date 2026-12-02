@@ -3,11 +3,10 @@
 Language: [English](../en/install-addon.md) · [한국어](install-addon.md) · [Italiano](../it/install-addon.md)
 
 !!! note "어떤 zip을 설치하나요"
-    [설치 프로그램 경로](install-from-installer.md)의 `krstream-installer.zip`을 설치하세요. CI가
-    빌드하며 현재 릴리스를 설치하고, 그 뒤 애드온은 Kodi가 시작될 때와 애드온을 열 때마다 스스로
-    업데이트합니다. 버전이 붙은 `plugin.video.krstream-<version>.zip`도 각 릴리스에 남아 있습니다.
-    같은 전체 애드온(자체 업데이트 경로 포함)이지만, 문제 진단과 수동 교체용이며 어느 버전을 받을지
-    직접 알아야 합니다.
+    [릴리스](install-from-installer.md)의 `krstream-installer.zip`을 설치하세요. CI가 빌드하며
+    유일한 Kodi 아티팩트이고, 그 안에 완전한 애드온을 담고 있어 설치 자체에는 네트워크가 필요하지
+    않습니다. 그 뒤 애드온은 Kodi가 시작될 때와 애드온을 열 때마다 스스로 업데이트합니다. 다른
+    zip은 배포하지 않습니다.
 
 애드온은 얇은 클라이언트입니다. 카탈로그도 데이터베이스도 저장하지 않으며, 표시하는 모든 것은
 HTTP로 백엔드에서 가져옵니다.
@@ -23,14 +22,13 @@ HTTP로 백엔드에서 가져옵니다.
 ## 설치 프로그램으로 설치
 
 1. [Releases](https://github.com/blastbeng/krstream/releases)에서 `krstream-installer.zip`을
-   내려받거나, `https://blastbeng.github.io/krstream/repo/`를 파일 소스로 추가해 거기서 받아,
-   Kodi가 읽을 수 있는 곳에 둡니다. Android는 `Download` 폴더, LibreELEC는 박스가 접근 가능한 공유
-   폴더면 됩니다.
+   내려받아 Kodi가 읽을 수 있는 곳에 둡니다. Android는 `Download` 폴더, LibreELEC는 박스가 접근
+   가능한 공유 폴더면 됩니다.
 2. Kodi에서 **설정 → 시스템 → 애드온**으로 가서 **알 수 없는 출처**를 켭니다(한 번만).
 3. **애드온 → zip 파일로 설치**에서 `krstream-installer.zip`을 선택하고 설치 완료 알림을
    기다립니다.
-4. **krstream**을 한 번 엽니다. 부트스트랩이 현재 릴리스를 내려받아 체크섬을 검증하고 자신을 전체
-   애드온으로 바꿉니다.
+4. **krstream**을 한 번 엽니다. 설치 프로그램이 zip에 포함된 애드온을 검증해 그 자리에 쓰고 넘겨
+   줍니다. 이 시점에는 아무것도 내려받지 않습니다.
 5. **애드온 → 프로그램 애드온 → krstream → 설정**을 엽니다.
 
 ## 백엔드 지정

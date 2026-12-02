@@ -3,11 +3,10 @@
 Language: [English](install-addon.md) · [한국어](../ko/install-addon.md) · [Italiano](../it/install-addon.md)
 
 !!! note "Which zip to install"
-    Install `krstream-installer.zip` from [the installer path](install-from-installer.md). It is built
-    by CI and installs the current release, after which the add-on updates itself when Kodi starts and
-    every time you open it. The versioned `plugin.video.krstream-<version>.zip` is still attached to
-    each release: it is the same full add-on (the self-update lane included), kept for troubleshooting
-    and manual replacement, but you have to know which version to download.
+    Install `krstream-installer.zip` from [the Release](install-from-installer.md). It is built by CI,
+    it is the only Kodi artifact, and it carries the complete add-on inside it — the install itself
+    needs no network. After that the add-on updates itself when Kodi starts and every time you open
+    it. No other zip is published.
 
 The add-on is a thin client. It stores no catalogue and no database: everything it shows comes from
 your krstream backend over HTTP.
@@ -23,15 +22,14 @@ your krstream backend over HTTP.
 ## Install with the installer
 
 1. Download `krstream-installer.zip` from the [Releases](https://github.com/blastbeng/krstream/releases)
-   page, or add `https://blastbeng.github.io/krstream/repo/` as a file source and take it from
-   there, and put it where Kodi can read it: the `Downloads` folder on Android, or any share the box
+   page and put it where Kodi can read it: the `Downloads` folder on Android, or any share the box
    can see on LibreELEC.
 2. In Kodi open **Settings → System → Add-ons** and enable **Unknown sources** (Kodi asks for this
    once).
 3. Go to **Add-ons → Install from zip file**, pick `krstream-installer.zip`, and wait for the
    notification that the add-on is installed.
-4. Open **krstream** once: the bootstrap downloads the current release, verifies its checksum and
-   replaces itself with the full add-on.
+4. Open **krstream** once: the installer writes the add-on bundled inside the zip and hands over to
+   it. Nothing is downloaded at this point.
 5. Open **Add-ons → Program add-ons → krstream → Configure**.
 
 ## Point it at your backend

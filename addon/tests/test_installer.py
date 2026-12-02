@@ -1,15 +1,16 @@
-"""The one zip the Pages ``/repo`` path publishes, and the promise it makes.
+"""The one Kodi artifact, and the promise it makes.
 
-``krstream-installer.zip`` must be a Kodi-installable add-on with krstream's own id, carry only the
-modules the bootstrap needs, and advertise the release version it installs. These tests hold that
-shape so a full add-on (or a stale manifest) cannot be published under the installer's name.
+``krstream-installer.zip`` must be a Kodi-installable add-on with krstream's own id, carry the
+complete version-matched add-on inside it, and need no network to install. These tests hold that
+shape so a bootstrap without its payload (or a stale manifest) cannot be published.
 """
 
 from __future__ import annotations
 
 import hashlib
 import importlib.util
-import re
+import io
+import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -31,8 +32,6 @@ def plugin_version() -> str:
 
 
 def test_the_installer_is_a_kodi_add_on_with_krstreams_own_id(tmp_path):
-    import zipfile
-
     builder = load_builder()
     target = builder.build(tmp_path)
     assert target.name == "krstream-installer.zip"
@@ -57,9 +56,25 @@ def test_the_installer_is_a_kodi_add_on_with_krstreams_own_id(tmp_path):
         assert service.get("start") == "login|startup"
 
 
-def test_the_installer_carries_the_bootstrap_and_not_the_whole_add_on(tmp_path):
-    import zipfile
+def test_the_installer_carries_the_complete_version_matched_payload(tmp_path):
+    builder = load_builder()
+    target = builder.build(tmp_path)
+    member = f"{ADDON_ID}/resources/payload/{ADDON_ID}.zip"
+    with zipfile.ZipFile(target) as archive:
+        names = set(archive.namelist())
+        assert member in names, "the installer must be installable with no network"
+        payload = zipfile.ZipFile(io.BytesIO(archive.read(member)))
+        inner = set(payload.namelist())
+    assert f"{ADDON_ID}/addon.xml" in inner
+    assert f"{ADDON_ID}/default.py" in inner
+    assert f"{ADDON_ID}/resources/lib/krstream/plugin.py" in inner
+    assert f"{ADDON_ID}/resources/language/resource.language.ko_kr/strings.po" in inner
+    manifest = ElementTree.fromstring(payload.read(f"{ADDON_ID}/addon.xml"))
+    assert manifest.get("id") == ADDON_ID
+    assert manifest.get("version") == plugin_version()
 
+
+def test_the_installer_itself_is_only_the_bootstrap(tmp_path):
     builder = load_builder()
     target = builder.build(tmp_path)
     with zipfile.ZipFile(target) as archive:
@@ -80,16 +95,3 @@ def test_the_installer_is_deterministic(tmp_path):
     digest = hashlib.sha256(first.read_bytes()).hexdigest()
     second = builder.build(tmp_path)
     assert hashlib.sha256(second.read_bytes()).hexdigest() == digest
-
-
-def test_the_index_is_a_listing_kodi_can_browse(tmp_path):
-    builder = load_builder()
-    builder.build(tmp_path)
-    html = (tmp_path / "index.html").read_text(encoding="utf-8")
-    anchors = re.findall(r'<a href="([^"]+)"[^>]*>\s*(.*?)\s*</a>', html, re.IGNORECASE | re.DOTALL)
-    local = [(target, text) for target, text in anchors if not target.startswith("../")]
-    assert local == [("krstream-installer.zip", "krstream-installer.zip")], (
-        "Kodi keeps an anchor only when its text equals its target"
-    )
-    for language in ("en", "ko", "it"):
-        assert f"../{language}/install-from-installer/" in html

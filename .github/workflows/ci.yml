@@ -81,12 +81,14 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: tests with stubbed Kodi modules
         run: python -m pytest -q addon/tests
-      - name: build the installable zip
-        run: python3 scripts/build_addon.py
+      - name: build the one Kodi artifact
+        run: |
+          python3 scripts/build_installer.py
+          test -s dist/krstream-installer.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: kodi-addon
-          path: dist/plugin.video.krstream-*.zip
+          name: krstream-installer
+          path: dist/krstream-installer.zip
           if-no-files-found: error
 
   test:

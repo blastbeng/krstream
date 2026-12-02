@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Build the one zip the Pages ``/repo`` path publishes: ``krstream-installer.zip``.
+"""Build the one Kodi artifact: ``krstream-installer.zip``.
 
-The zip is a bootstrap add-on with the same id as krstream, not the add-on itself. It carries only
-the modules needed to read the current release, download it, verify its checksum and write it over
-itself; the full add-on then replaces it on first run. That is why the repository path holds one
-file that never goes stale, instead of a catalogue and a versioned zip per release.
+The zip is a small Kodi add-on with krstream's own id that carries the version-matched add-on
+payload inside it, at ``resources/payload/plugin.video.krstream.zip``. On its first start it
+installs that payload over its own directory and then no-ops; the installed add-on keeps itself
+current by downloading this same zip from the newest release and taking only the payload out of it.
+Nothing is fetched at install time, so the artifact is self-contained.
 
     python3 scripts/build_installer.py [--out dist]
 
-The zip is deterministic (fixed timestamps, sorted entries), so two runs on the same commit produce
-the same bytes. ``index.html`` is written beside it because GitHub Pages has no directory listing:
-Kodi reads that page as the source listing and finds the zip there.
+Both zips are deterministic (fixed timestamps, sorted entries), so two runs on the same commit
+produce the same bytes and CI can prove it.
 """
 
 from __future__ import annotations
@@ -24,6 +24,10 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from build_addon import build as build_addon_zip  # noqa: E402  (the payload builder)
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PLUGIN_DIR = REPO_ROOT / "addon" / "plugin.video.krstream"
 INSTALLER_DIR = REPO_ROOT / "installer"
@@ -31,8 +35,9 @@ PLUGIN_ID = "plugin.video.krstream"
 OUTPUT_NAME = "krstream-installer.zip"
 FIXED_TIME = (2020, 1, 1, 0, 0, 0)
 
-# The modules the bootstrap imports, and nothing else: the release writes the rest on first run.
+# The modules the bootstrap imports, and nothing else: the bundled payload provides the rest.
 BOOTSTRAP_MODULES = ("__init__.py", "bootstrap.py", "selfupdate.py", "state.py", "transport.py")
+PAYLOAD_MEMBER = f"resources/payload/{PLUGIN_ID}.zip"
 
 MANIFEST_VERSION = re.compile(r'(^<addon\b[^>]*\bversion=")[^"]+(")', re.MULTILINE)
 
@@ -58,42 +63,16 @@ def render_manifest(version: str) -> bytes:
     return updated.encode("utf-8")
 
 
-def render_index(version: str) -> str:
-    """A directory listing Kodi can browse: one anchor whose text equals its target."""
-    return "\n".join(
-        [
-            "<!doctype html>",
-            '<html lang="en">',
-            "<head>",
-            '<meta charset="utf-8">',
-            '<meta name="viewport" content="width=device-width, initial-scale=1">',
-            "<title>krstream installer</title>",
-            "<style>",
-            "body { font-family: system-ui, sans-serif; line-height: 1.55; margin: 3rem auto;"
-            " max-width: 42rem; padding: 0 1rem; }",
-            "code { background: #edf0f3; padding: 0.1em 0.35em; }",
-            "</style>",
-            "</head>",
-            "<body>",
-            "<h1>krstream installer</h1>",
-            '<p>Language: <a href="../en/install-from-installer/">English</a> ·'
-            ' <a href="../ko/install-from-installer/">한국어</a> ·'
-            ' <a href="../it/install-from-installer/">Italiano</a></p>',
-            "<ul>",
-            f'  <li><a href="{OUTPUT_NAME}">{OUTPUT_NAME}</a> installs krstream and the add-on'
-            " keeps itself current</li>",
-            "</ul>",
-            "<p>In Kodi add this address as a file source, open this folder and install the zip."
-            " The add-on needs no other module. You are responsible for the rights to the content"
-            " you access.</p>",
-            "</body>",
-            "</html>",
-            "",
-        ]
-    )
+def payload_zip(scratch: Path) -> bytes:
+    """The complete, version-matched add-on, as the bytes the installer carries."""
+    target = build_addon_zip(scratch)
+    version = addon_version()
+    if not target.name.endswith(f"-{version}.zip"):
+        raise SystemExit(f"payload {target.name} does not match addon.xml {version}")
+    return target.read_bytes()
 
 
-def _staging() -> list[tuple[str, Path | bytes]]:
+def _staging(scratch: Path) -> list[tuple[str, Path | bytes]]:
     """Every file of the installer, as (path inside the add-on, source or bytes)."""
     files: list[tuple[str, Path | bytes]] = [
         ("addon.xml", render_manifest(addon_version())),
@@ -101,6 +80,7 @@ def _staging() -> list[tuple[str, Path | bytes]]:
         ("service.py", INSTALLER_DIR / "service.py"),
         ("icon.png", PLUGIN_DIR / "icon.png"),
         ("resources/settings.xml", PLUGIN_DIR / "resources" / "settings.xml"),
+        (PAYLOAD_MEMBER, payload_zip(scratch / "payload")),
         ("LICENSE.txt", REPO_ROOT / "LICENSE"),
     ]
     lib = PLUGIN_DIR / "resources" / "lib" / "krstream"
@@ -115,12 +95,11 @@ def _staging() -> list[tuple[str, Path | bytes]]:
 
 
 def build(out_dir: Path) -> Path:
-    version = addon_version()
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / OUTPUT_NAME
     with tempfile.TemporaryDirectory(prefix="krstream-installer-") as scratch:
-        staging = Path(scratch)
-        files = _staging()
+        staging = Path(scratch) / "staging"
+        files = _staging(Path(scratch))
         for relative, source in files:
             destination = staging / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -136,7 +115,6 @@ def build(out_dir: Path) -> Path:
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.external_attr = 0o644 << 16
                 archive.writestr(info, (staging / relative).read_bytes())
-    (out_dir / "index.html").write_text(render_index(version), encoding="utf-8")
     return target
 
 

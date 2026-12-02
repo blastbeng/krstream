@@ -7,6 +7,32 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.27.0] - 2026-12-02
+
+L'installer porta dentro di sé l'add-on invece di scaricarlo, e la release pubblica quel solo file.
+
+### Modificato
+
+- **`krstream-installer.zip` ora include il payload `plugin.video.krstream` della stessa versione.**
+  L'installer resta un add-on Kodi con lo stesso id di krstream, e l'add-on completo viaggia dentro di
+  esso in `resources/payload/`, quindi installarlo non scarica nulla dalla rete.
+- **L'installer installa una volta e poi non fa più nulla.** Al primo avvio valida il manifest incluso
+  (stesso id, stessa versione), rifiuta le voci dello zip che uscirebbero dalla cartella dell'add-on,
+  scrive il payload al suo posto, elimina il bytecode vecchio, chiede a Kodi di rileggere gli add-on
+  locali e abilita l'add-on. Un flag persistente rende ogni avvio successivo un no-op.
+- **L'auto-aggiornamento scarica l'installer della release ed estrae solo il payload.** Verifica
+  ancora lo sha256 pubblicato e richiede che il manifest incluso si chiami krstream con una versione
+  strettamente più nuova; l'installer non viene mai installato sopra l'add-on.
+- **Pages non pubblica né zip né sorgente file.** Il sito è solo documentazione; l'add-on si scarica
+  dall'asset della Release `krstream-installer.zip` e si installa con **Installa da file zip** di Kodi.
+- **La Release allega esattamente un artefatto Kodi:** `krstream-installer.zip`, il suo `.sha256` e
+  `version.txt`. Lo zip versionato dell'add-on e il suo alias `plugin.video.krstream.zip` non ci sono
+  più.
+- `spec_lint.py` ora fallisce su un secondo artefatto Kodi, su una sorgente zip in Pages e su un job di
+  release che non costruisce l'installer, così questa forma non può tornare a divergere.
+- La documentazione en/ko/it descrive l'installazione inclusa, l'auto-aggiornamento del solo payload e
+  il percorso di download solo dalla Release.
+
 ## [0.26.0] - 2026-12-02
 
 Un solo installer zip, e un add-on che si aggiorna all'avvio di Kodi e a ogni apertura.
