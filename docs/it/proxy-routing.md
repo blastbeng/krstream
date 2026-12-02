@@ -67,7 +67,10 @@ che ci è riuscita.
 Ciò che il probe accerta è anche ciò che un player non può accertare da solo: una sorgente che rifiuta
 questa rete non viene più offerta in diretta per 15 minuti, e un certificato che questa macchina non
 accetta diventa un fatto che **ogni** modo di riprodurre porta con sé, così il player non fallisce un
-controllo che la sorgente non può superare.
+controllo che la sorgente non può superare. Anche un rifiuto deve arrivare alla scala come risposta: il
+client HTTP sotto di essa solleva un'eccezione sui `4xx`, quindi il trasporto restituisce quello stato
+come risposta — altrimenti un `403` dell'edge verrebbe archiviato come rotta fallita invece che come
+rete rifiutata, e il diretto verrebbe richiesto di nuovo a ogni clic.
 
 È un passaggio di consegne come il resto della scala: il probe legge una risposta e chiude il corpo,
 quindi nessun segmento passa mai dal servizio.

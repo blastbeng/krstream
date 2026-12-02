@@ -66,7 +66,10 @@ are asked and the one that did is named.
 What the probe settles is also what a player cannot settle on its own: a source that refuses this
 network outright is not offered directly again for 15 minutes, and a certificate this box will not
 verify becomes a fact **every** way to play carries, so the player never fails a check the source
-cannot pass.
+cannot pass. A refusal has to reach the ladder as an answer: the HTTP client under it raises on
+`4xx`, so the transport hands that status back as a response — otherwise a `403` from the edge would
+be filed as a failed route instead of a refused network, and direct would be asked again on every
+click.
 
 This is a hand-off like the rest of the ladder: the probe reads one answer and closes the body, so no
 segment ever travels through the service.

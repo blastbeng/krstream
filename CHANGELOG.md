@@ -7,6 +7,28 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.11] - 2026-12-02
+
+Verifying 0.21.10 on the box showed the source's media edge answering direct with `403` while the
+answer still offered direct second and the router's refusal memory stayed empty. The reason sat below
+the ladder: the HTTP client raises on `4xx`, so the transport reported a refusal as a transport
+failure and the router never saw the status. A refusal is now an answer — `403`/`451` reach the
+ladder, direct is skipped for that host for fifteen minutes, and a route is named once even when the
+plan carried the same address under another label.
+
+### Fixed
+
+- `mediaproxy`'s default transport returns a `MediaResponse` for a `4xx`/`5xx` answer instead of
+  raising, so the router's refusal learning (403/451) actually runs. A connection error is still a
+  `MediaProxyError`.
+- `ways_to_play()` names the proved route once: the plan no longer repeats the same address under a
+  second label, so a fallback list never offers the player the same failing way twice.
+
+### Verified
+
+- Offline: backend suite 290 passed, add-on suite 128 passed, `ruff check` and `ruff format` clean,
+  the version checker, the three-language check and the strict documentation build green.
+
 ## [0.21.10] - 2026-12-02
 
 Verifying 0.21.9 on the box found the hole the proof-first change had not closed: resolve still named

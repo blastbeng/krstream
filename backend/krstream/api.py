@@ -334,9 +334,11 @@ def create_app(
             proven = router.handoff(host, stream.url, stream.headers)
             plan = routes_for(host, avoid)
             if proven is not None and _route_label(proven) not in avoid:
+                # The proved route is named once: a plan that reached the same address under
+                # another label would offer the player the same failing way twice.
                 plan = [
                     proven,
-                    *(route for route in plan if _route_label(route) != _route_label(proven)),
+                    *(route for route in plan if route.address != proven.address),
                 ]
         else:
             plan = routes_for(host, avoid)

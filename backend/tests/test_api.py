@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
@@ -12,8 +13,11 @@ from krstream.api import create_app
 from krstream.config import Settings
 from krstream.discovery import DiscoveryError
 from krstream.httpclient import HttpClient
+from krstream.mediaproxy import MediaResponse
 from krstream.models import Category, ContentItem, ResolvedStream
 from krstream.poller import Poller
+from krstream.proxypool import ProxyCandidate, ProxyPool
+from krstream.proxyrouter import ProxyRouter
 from krstream.storage import Storage
 
 TOKEN = "x" * 24
@@ -312,6 +316,41 @@ def test_resolve_returns_a_live_url_and_caches_it(client: TestClient) -> None:
         assert body["expires_at"].startswith("2026-11-29T12:02")
 
     assert client.app.state.adapter.play_calls == 1
+
+
+def test_resolve_names_a_proved_route_and_drops_a_refused_direct() -> None:
+    # The box's media edge answers this network with 403 on a direct fetch: that is an answer, so
+    # the probe learns it before the ways are named, and direct is not offered again for the host.
+    storage = Storage(":memory:")
+    adapter = StubAdapter()
+    storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, {adapter.name: adapter}, http)
+    poller.poll(adapter.name)
+    pool = ProxyPool(limit=10)
+    pool.add_many([ProxyCandidate(address="203.0.113.9:3128", source="list")])
+
+    def transport_for(proxy: str | None, verify_tls: bool):
+        def transport(url: str, headers: dict, timeout: int) -> MediaResponse:
+            if proxy is None:
+                return MediaResponse(403, {}, io.BytesIO(b"no"))
+            return MediaResponse(206, {}, io.BytesIO(b"#EXTM3U\n"))
+
+        return transport
+
+    router = ProxyRouter(pool, attempts=4, transport_for=transport_for)
+    settings = Settings(api_token=TOKEN, adapters=(adapter.name,))
+    app = create_app(settings, storage, {adapter.name: adapter}, http, poller, router=router)
+    body = (
+        TestClient(app)
+        .post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth())
+        .json()
+    )
+    ways = body["methods"]
+    first = ways[0]["proxy"]
+    assert (first["host"], first["port"], first["type"]) == ("203.0.113.9", 3128, "http")
+    assert all(way["via"] != "direct" for way in ways)
+    assert len({(way.get("proxy") or {}).get("host") for way in ways}) == len(ways)
 
 
 def test_resolve_unknown_item_is_a_404(client: TestClient) -> None:

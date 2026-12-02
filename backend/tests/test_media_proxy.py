@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import ssl
+from urllib.error import HTTPError
 
 import pytest
 
@@ -166,6 +167,19 @@ def test_a_route_that_does_not_answer_is_a_media_error(monkeypatch) -> None:
     install(monkeypatch, OSError("connection refused"))
     with pytest.raises(MediaProxyError, match="connection refused"):
         _default_transport(None)(MEDIA_URL, {}, 5)
+
+
+def test_a_refusal_arrives_as_an_answer_so_the_ladder_can_learn_from_it(monkeypatch) -> None:
+    # urllib raises on 4xx, and the router only recognises a refusal (403/451) if it sees the
+    # status: on the box this is exactly how the media edge answers this network directly.
+    refusal = HTTPError(
+        MEDIA_URL, 403, "Forbidden", {"Content-Type": "text/plain"}, io.BytesIO(b"no")
+    )
+    install(monkeypatch, refusal)
+    response = _default_transport(None)(MEDIA_URL, {}, 5)
+    assert response.status == 403
+    assert response.read() == b"no"
+    response.close()
 
 
 # -- the settings that pick the operator's proxy ----------------------------

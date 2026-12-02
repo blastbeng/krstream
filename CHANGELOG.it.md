@@ -7,6 +7,30 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.21.11] - 2026-12-02
+
+Verificando la 0.21.10 sul box, l'edge media della sorgente rispondeva al diretto con `403` mentre la
+risposta offriva ancora il diretto per secondo e la memoria dei rifiuti del router restava vuota. Il
+motivo stava sotto la scala: il client HTTP solleva un'eccezione sui `4xx`, quindi il trasporto
+riportava un rifiuto come errore di trasporto e il router non vedeva mai lo stato. Ora un rifiuto è
+una risposta — `403`/`451` arrivano alla scala, il diretto è saltato per quell'host per quindici
+minuti, e una rotta è nominata una volta sola anche quando il piano portava lo stesso indirizzo sotto
+un'altra etichetta.
+
+### Fixed
+
+- Il trasporto predefinito di `mediaproxy` restituisce una `MediaResponse` per una risposta `4xx`/`5xx`
+  invece di sollevare, così l'apprendimento dei rifiuti (403/451) del router gira davvero. Un errore di
+  connessione resta un `MediaProxyError`.
+- `ways_to_play()` nomina la rotta provata una volta sola: il piano non ripete più lo stesso indirizzo
+  sotto una seconda etichetta, quindi la lista di fallback non offre al player due volte lo stesso modo
+  che fallisce.
+
+### Verified
+
+- Offline: suite backend 290 passati, suite add-on 128 passati, `ruff check` e `ruff format` puliti,
+  controllo versione, controllo delle tre lingue e build strict della documentazione verdi.
+
 ## [0.21.10] - 2026-12-02
 
 Verificando la 0.21.9 sul box è emerso il buco che il cambio "prima la prova" non aveva chiuso:

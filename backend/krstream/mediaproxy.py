@@ -14,6 +14,7 @@ import io
 import ssl
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from urllib.error import HTTPError
 from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
 
 # A probe reads a playlist or the first bytes of a segment; a whole video is never held here.
@@ -94,6 +95,11 @@ def _default_transport(proxy_url: str | None, verify_tls: bool = True) -> RawTra
     def transport(url: str, headers: dict[str, str], timeout: int) -> MediaResponse:
         try:
             response = opener.open(Request(url, headers=headers), timeout=timeout)
+        except HTTPError as error:
+            # A refusal is an answer, not a transport failure: urllib raises on 4xx/5xx, but 403 and
+            # 451 are how a media edge says this network is not welcome, and the ladder learns from
+            # that only if the status reaches it. The body is left readable, like any other answer.
+            return MediaResponse(error.status, dict(error.headers), error)
         except OSError as error:  # urllib.error.URLError and every socket error live under OSError
             reason = getattr(error, "reason", None) or error
             raise MediaProxyError(f"media fetch failed: {reason}") from error
