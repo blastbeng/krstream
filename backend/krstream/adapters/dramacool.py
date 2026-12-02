@@ -326,7 +326,11 @@ class DramacoolAdapter(SourceAdapter):
     name = SOURCE
     display_name = "dramacool"
     origin = "research"
-    enabled = True
+    # Parked by the 0.24.0 audit: a lane that lists but cannot play is unfinished work (§18),
+    # its feed carried no rows in the poll window (§21.3) and its two lanes are fixed API requests
+    # rather than the source's live navigation (§9.2). The module and its tests stay in the tree;
+    # it boots only when an operator names it, while a research slice looks for a playback route.
+    enabled = False
 
     def __init__(self, base_url: str, fetch=None) -> None:
         super().__init__(base_url, fetch)

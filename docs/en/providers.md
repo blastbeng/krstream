@@ -10,6 +10,19 @@ not by brand; hostnames here are the configured placeholders, never the real one
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-02 (third pass) — a live-channel index and the gate that keeps us honest
+
+The audit work of this session is in `CHANGELOG.md` (0.24.0) and in the project memory; this slice is
+the research one. Probed live from the Docker host with a plain HTTP client and `ffprobe`, no browser.
+
+| Candidate (platform and role) | Evidence | Verdict |
+| --- | --- | --- |
+| A community-maintained public index of live linear channels (the live-channels lane) | Its JSON API answers `200` to a plain client: 311 Korean channels and 89 stream entries, each carrying `url`, `user_agent`, `referrer`, `quality` and a category tag from a live list (news, sports, movies, music…). Six of six probed streams open in `ffprobe` from our exit, HLS, no account. | **Promote next session** — this is the first candidate in three passes whose list *and* media address are both available without a browser. It becomes an adapter with a live category list and click-time resolve; one adapter per session, so not this one. |
+| Official broadcaster VOD platforms (the same lane as last pass) | Carried: the listing is assembled by the page script, and the media address is derived per session. | **Rejected** — requires a browser in the backend (§4). |
+| The community catalogue lane already in the tree (`dramacool`) | Its feed carried no rows in the poll window and an episode page still carries no media address. | **Parked in 0.24.0** — it boots only when an operator names it; the module and tests stay, and the research slice keeps looking for its playback route. |
+
+No adapter was written this pass; the promoted candidate above is the next session's single slot.
+
 ## 2026-12-02 (second pass) — the menus went to the box
 
 This pass carried the navigation of step 13 to the box and probed a fresh slice from there.
@@ -22,7 +35,7 @@ This pass carried the navigation of step 13 to the box and probed a fresh slice 
 
 No candidate was promoted, so this pass's one-adapter slice is unused and no page generator changed.
 The `viki` lane is not research: it is part of the tree, and it is disabled on the box while the host
-holds no client identifier (§13, §21.3) — the reason and the follow-up are in the session audit note.
+holds no client identifier (§13, §21.3) — the reason and the follow-up are in the project memory.
 
 ## 2026-12-02 — the session a route was proved before it was named
 

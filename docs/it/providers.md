@@ -11,6 +11,21 @@ configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-02 (terzo passaggio) — un indice di canali live e il gate che ci tiene onesti
+
+Il lavoro di audit di questa sessione è in `CHANGELOG.md` (0.24.0) e nella memoria del progetto;
+questo passaggio è quello di ricerca. Verificato dal vivo sull'host Docker con un client HTTP semplice
+e `ffprobe`, senza browser.
+
+| Candidato (piattaforma e ruolo) | Evidenza | Verdetto |
+| --- | --- | --- |
+| Un indice pubblico di canali lineari live mantenuto dalla comunità (la corsia dei canali live) | La sua API JSON risponde `200` a un client semplice: 311 canali coreani e 89 voci di stream, ciascuna con `url`, `user_agent`, `referrer`, `quality` e un tag di categoria da un elenco vivo (news, sport, film, musica…). Sei stream su sei si aprono in `ffprobe` dalla nostra uscita, HLS, senza account. | **Da promuovere la prossima sessione** — è il primo candidato in tre passaggi con elenco *e* indirizzo media entrambi disponibili senza browser. Diventa un adapter con categorie lette live e resolve al clic; un adapter per sessione, quindi non questa. |
+| Le piattaforme VOD dei broadcaster ufficiali (la stessa corsia del passaggio scorso) | Confermato: l'elenco è composto dallo script della pagina e l'indirizzo media è derivato per sessione. | **Respinto** — richiede un browser nel backend (§4). |
+| La corsia di catalogo comunitario già nell'albero (`dramacool`) | Il suo feed non portava righe nella finestra di polling e una pagina episodio non porta ancora un indirizzo media. | **Parcheggiata in 0.24.0** — parte solo se un operatore la nomina; modulo e test restano, e la ricerca continua a cercare la sua via di riproduzione. |
+
+Nessun adapter è stato scritto in questo passaggio; il candidato promosso sopra è lo slot singolo
+della prossima sessione.
+
 ## 2026-12-02 (secondo passaggio) — i menu sono andati sul box
 
 Questo passaggio ha portato sul box la navigazione del passo 13 e ha sondato da lì una nuova fetta.
@@ -24,7 +39,7 @@ Questo passaggio ha portato sul box la navigazione del passo 13 e ha sondato da 
 Nessun candidato è stato promosso, quindi il posto da un adattatore di questo passaggio resta inutilizzato
 e nessun generatore di pagine è cambiato. La corsia `viki` non è ricerca: fa parte dell'albero ed è
 disattivata sul box finché l'host non ha un identificatore del client (§13, §21.3) — motivo e seguito
-sono nella nota di audit della sessione.
+sono nella memoria del progetto.
 
 ## 2026-12-02 — la sessione in cui una rotta è stata provata prima di essere nominata
 

@@ -59,7 +59,7 @@ backend si può verificare anche con `curl` e `python3` prima di toccare Kodi.
     KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
     ```
 
-    Il container esegue l'immagine che la pipeline pubblica — `blastbeng/krstream`, tag mobile
+    Il container esegue l'immagine che la pipeline pubblica — `ghcr.io/blastbeng/krstream-backend`, tag mobile
     `latest` — a meno che `KRSTREAM_IMAGE` non ne fissi una versione. `--build` la costruisce su
     questo host invece di scaricarla.
 

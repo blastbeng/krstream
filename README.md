@@ -95,7 +95,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 `deploy.sh` pulls when the stack directory is a git checkout, pulls the published image, applies
 migrations, starts the stack, waits for `/v1/health` and waits for the first poll to land rows.
 Running it twice leaves the same state and creates no duplicates. The image it runs is the one the
-pipeline publishes — `blastbeng/krstream`, floating tag `latest`. The Kodi add-on that consumes this
+pipeline publishes — `ghcr.io/blastbeng/krstream-backend`, floating tag `latest`. The Kodi add-on that consumes this
 API is attached as a zip to every [release](https://github.com/blastbeng/krstream/releases).
 
 - [Quick start](https://blastbeng.github.io/krstream/en/quick-start/) · [Install the add-on](https://blastbeng.github.io/krstream/en/install-addon/)

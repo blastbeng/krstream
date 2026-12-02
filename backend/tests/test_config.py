@@ -22,7 +22,11 @@ def test_no_source_address_is_configurable() -> None:
     fields = tuple(Settings.__dataclass_fields__)
     assert not [name for name in fields if name.endswith("_base_url")]
     settings = Settings.from_env(
-        {**BASE, "KRSTREAM_DOTORITV_BASE_URL": "https://source.invalid"}  # ignored on purpose
+        {
+            **BASE,
+            # spec-lint: allow - set on purpose to prove the settings ignore it
+            "KRSTREAM_DOTORITV_BASE_URL": "https://source.invalid",
+        }  # ignored on purpose
     )
     assert not hasattr(settings, "base_urls")
 

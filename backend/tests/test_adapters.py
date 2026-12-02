@@ -47,13 +47,14 @@ def test_registry_knows_the_shipped_adapters() -> None:
     assert set(ADAPTERS) == {"dotoritv", "nunoo", "viki", "dramacool", "kiwidisk"}
 
 
-def test_the_parked_lane_is_in_the_registry_without_joining_the_default_set() -> None:
+def test_the_parked_lanes_are_in_the_registry_without_joining_the_default_set() -> None:
     """Registry membership is the interface; the default build is what ships enabled."""
     built = build_adapters(fetch=_fetch, hosts=StubHosts())
-    assert set(built) == {"dotoritv", "nunoo", "viki", "dramacool"}
+    assert set(built) == {"dotoritv", "nunoo", "viki"}
 
-    named = build_adapters(enabled=["kiwidisk"], fetch=_fetch, hosts=StubHosts())
-    assert named["kiwidisk"].enabled is False
+    for parked in ("kiwidisk", "dramacool"):
+        named = build_adapters(enabled=[parked], fetch=_fetch, hosts=StubHosts())
+        assert named[parked].enabled is False
 
 
 def test_a_platform_with_its_own_address_needs_no_resolver() -> None:

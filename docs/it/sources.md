@@ -15,7 +15,7 @@ Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 | `dotoritv` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, caricamenti dello stesso giorno | Resolver implementato; l'host dello stream rifiuta la nostra rete (vedi sotto) | Live dal passo 4: polling, storage, feed novità, resolve |
 | `nunoo` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, date al giorno dalle titolazioni della sorgente stessa. | Riportata come bloccata: il CDN pull della piattaforma rifiuta la nostra uscita e ogni uscita del proxy media raggiungibile (vedi il rapporto di spike) | Live dal passo 9: polling, storage, feed novità, ricerca, resolve |
 | `viki` | Browse, ricerca, novità tramite l'API pubblica | Non nostra: la riproduzione resta nell'add-on di riferimento sul box | Live dal passo 8 |
-| `dramacool` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Non nostra: una pagina episodio non porta un URL media (`resolve` risponde 501) | Live dal passo 10 |
+| `dramacool` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Non nostra: una pagina episodio non porta un URL media (`resolve` risponde 501) | Parcheggiato in 0.24.0: costruito al passo 10, si avvia solo se un operatore lo nomina — una corsia che non riproduce è lavoro incompiuto (§18) |
 | `kiwidisk` | Nulla per ora: interfaccia più stub disabilitato che legge solo credenziali da env | — | Stub parcheggiato consegnato al passo 11 |
 
 ## Adapter dotoritv

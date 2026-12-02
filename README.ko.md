@@ -92,7 +92,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 `deploy.sh`는 스택 디렉터리가 git 체크아웃일 때 pull하고, 게시된 이미지를 당겨오고, 마이그레이션,
 기동, `/v1/health` 대기, 첫 폴링이 행을 넣을 때까지 대기를 한 번에 수행합니다. 두 번 실행해도 같은
 상태가 되고 중복이 생기지 않습니다. 실행하는 이미지는 파이프라인이 게시하는
-`blastbeng/krstream`이고 떠 있는 태그는 `latest`입니다. 이 API를 쓰는 Kodi 애드온은 모든
+`ghcr.io/blastbeng/krstream-backend`이고 떠 있는 태그는 `latest`입니다. 이 API를 쓰는 Kodi 애드온은 모든
 [릴리스](https://github.com/blastbeng/krstream/releases)에 zip으로 첨부됩니다.
 
 - [빠른 시작](https://blastbeng.github.io/krstream/ko/quick-start/) · [애드온 설치](https://blastbeng.github.io/krstream/ko/install-addon/)

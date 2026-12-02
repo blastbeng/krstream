@@ -7,6 +7,40 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.24.0] - 2026-12-02
+
+Il gate di build che il contratto richiede ora esiste, l'immagine è pubblicata nel registro che il
+contratto nomina e nessuna registrazione di sessione vive nell'albero.
+
+### Aggiunto
+
+- `scripts/spec_lint.py`, collegato alla CI come job `spec-lint` autonomo. Fa fallire la build su un
+  indirizzo per sorgente nella configurazione, un indirizzo di terzi compilato in un adapter, un
+  elenco di categorie scritto a mano, un ramo DRM in listato/parsing/storage/routing, una risposta
+  catturata o un documento di sessione nell'albero, una pubblicazione dell'immagine con un solo tag o
+  fuori da GHCR, uno stack che non esegue `:latest`, un import dell'add-on fuori dalla libreria
+  standard e un adapter attivo senza voce di spike o di ricerca.
+
+### Cambiato
+
+- L'immagine del backend è pubblicata su `ghcr.io/blastbeng/krstream-backend`, il registro che il
+  contratto nomina, con il `GITHUB_TOKEN` del workflow stesso; le credenziali Docker Hub lasciano il
+  repository. Una release pubblica comunque esattamente `:<version>` e `:latest` da una sola build,
+  lo stesso digest.
+- `.env.example` non fissa più lo user agent a una versione vecchia; senza valore il servizio invia
+  la propria.
+
+### Rimosso
+
+- I documenti di audit di sessione versionati sotto `docs/en|ko|it/notes/`. Il contratto tiene ogni
+  registrazione di sessione nella memoria del progetto, mai nel repository.
+
+### Corretto
+
+- La corsia `dramacool` parte parcheggiata: una corsia che elenca ma non riproduce, il cui feed non
+  portava righe nella finestra di polling, è lavoro incompiuto. Il modulo e i suoi test restano
+  nell'albero e parte quando un operatore lo nomina.
+
 ## [0.23.2] - 2026-12-02
 
 Ogni immagine pubblicata porta ora esattamente i due tag che la politica di release nomina.

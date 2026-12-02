@@ -60,7 +60,7 @@ be verified with `curl` and `python3` before you touch Kodi.
     KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
     ```
 
-    The container runs the image the pipeline publishes — `blastbeng/krstream`, floating tag
+    The container runs the image the pipeline publishes — `ghcr.io/blastbeng/krstream-backend`, floating tag
     `latest` — unless `KRSTREAM_IMAGE` pins a version. `--build` builds it on this host instead of
     pulling it.
 

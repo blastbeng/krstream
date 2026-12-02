@@ -43,6 +43,17 @@ jobs:
           echo "checking $version"
           python3 scripts/changelog_section.py "$version" > /dev/null
 
+  spec-lint:
+    name: spec-lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: the tree agrees with the contract (§17)
+        run: python3 scripts/spec_lint.py
+
   lint:
     name: lint
     runs-on: ubuntu-latest

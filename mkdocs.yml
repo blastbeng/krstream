@@ -86,7 +86,6 @@ nav:
       - "Spike: the dotoritv source resolver": en/spike-dotoritv.md
       - "Spike: the nunoo source resolver": en/spike-nunoo.md
       - "Provider research log": en/providers.md
-      - "Session audit 2026-12-02": en/notes/2026-12-02.md
   - 한국어:
       - 개요: ko/index.md
       - 빠른 시작: ko/quick-start.md
@@ -110,7 +109,6 @@ nav:
       - "스파이크: dotoritv 소스 리졸버": ko/spike-dotoritv.md
       - "스파이크: nunoo 소스 리졸버": ko/spike-nunoo.md
       - "프로바이더 리서치 로그": ko/providers.md
-      - "세션 감사 2026-12-02": ko/notes/2026-12-02.md
   - Italiano:
       - Panoramica: it/index.md
       - Avvio rapido: it/quick-start.md
@@ -134,4 +132,3 @@ nav:
       - "Spike: il resolver della sorgente dotoritv": it/spike-dotoritv.md
       - "Spike: il resolver della sorgente nunoo": it/spike-nunoo.md
       - "Registro di ricerca dei provider": it/providers.md
-      - "Audit di sessione 2026-12-02": it/notes/2026-12-02.md

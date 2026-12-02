@@ -56,7 +56,7 @@ Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Ita
     KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
     ```
 
-    컨테이너가 실행하는 이미지는 파이프라인이 게시하는 것입니다 — `blastbeng/krstream`, 떠 있는
+    컨테이너가 실행하는 이미지는 파이프라인이 게시하는 것입니다 — `ghcr.io/blastbeng/krstream-backend`, 떠 있는
     `latest` 태그 — `KRSTREAM_IMAGE`로 버전을 고정하지 않는 한 그렇습니다. `--build`는 pull 대신 이
     호스트에서 빌드합니다.
 

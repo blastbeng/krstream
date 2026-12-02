@@ -62,7 +62,7 @@ flowchart LR
 
 | 요소 | 역할 |
 | --- | --- |
-| 소스 어댑터 | 소스마다 모듈 하나, 런타임에 실시간 동작: dotoritv, nunoo, Viki 검색·탐색, dramacool 커뮤니티, 보류된 kiwidisk 스텁 |
+| 소스 어댑터 | 소스마다 모듈 하나: dotoritv, nunoo, Viki 검색·탐색은 런타임에 실시간 동작하고, dramacool 커뮤니티 레인과 kiwidisk 스텁은 보류 상태입니다 |
 | 폴링 루프 | APScheduler, 어댑터당 10–15분, 조건부 GET, 적극적 캐시, 단일 실행 보장, 지수 백오프, 호스트별 서킷 브레이커 |
 | 저장소 | SQLite: `series`, `items`(`first_seen_at` 포함), `adapters` 레지스트리. 마이그레이션은 추가만 |
 | HTTP API | `/v1/health`, `/v1/sources`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/news?limit=&offset=`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. API 키 또는 HTTP Basic, 그리고 계정용 작은 `/web` 인터페이스. |

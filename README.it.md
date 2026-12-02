@@ -96,7 +96,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 `deploy.sh` fa pull quando la directory dello stack è un checkout git, poi fa pull dell'immagine
 pubblicata, migrazioni, avvio, attesa di `/v1/health` e attesa che il primo polling inserisca righe.
 Eseguito due volte lascia lo stesso stato e non crea duplicati. L'immagine che esegue è quella che la
-pipeline pubblica — `blastbeng/krstream`, tag mobile `latest`. L'add-on Kodi che consuma questa API è
+pipeline pubblica — `ghcr.io/blastbeng/krstream-backend`, tag mobile `latest`. L'add-on Kodi che consuma questa API è
 allegato come zip a ogni [release](https://github.com/blastbeng/krstream/releases).
 
 - [Avvio rapido](https://blastbeng.github.io/krstream/it/quick-start/) · [Installare l'add-on](https://blastbeng.github.io/krstream/it/install-addon/)

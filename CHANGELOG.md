@@ -7,6 +7,37 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.0] - 2026-12-02
+
+The build gate the contract requires now exists, the image is published where the contract names it,
+and no session record lives in the tree.
+
+### Added
+
+- `scripts/spec_lint.py`, wired into CI as its own `spec-lint` job. It fails the build on a per-source
+  address in configuration, a third-party address compiled into an adapter, a hardcoded category
+  list, a DRM branch in listing/parsing/storage/routing, a captured response or a session document in
+  the tree, a single-tag or non-GHCR image publish, a stack not running `:latest`, an add-on import
+  outside the standard library, and an enabled adapter with no spike or research entry.
+
+### Changed
+
+- The backend image is published to `ghcr.io/blastbeng/krstream-backend`, the registry the contract
+  names, with the workflow's own `GITHUB_TOKEN`; the Docker Hub credentials leave the repository. A
+  release still publishes exactly `:<version>` and `:latest` from one build, the same digest.
+- `.env.example` no longer pins the user agent to an old version; unset, the service sends its own.
+
+### Removed
+
+- The committed session audit documents under `docs/en|ko|it/notes/`. The contract keeps every
+  session record in the project memory, never in the repository.
+
+### Fixed
+
+- The `dramacool` lane boots parked: a lane that lists but cannot play, whose feed carried no rows in
+  the poll window, is unfinished work. The module and its tests stay in the tree and it runs when an
+  operator names it.
+
 ## [0.23.2] - 2026-12-02
 
 Every published image now carries exactly the two tags the release policy names.

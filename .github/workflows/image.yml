@@ -8,8 +8,9 @@ name: image
 # A release publishes exactly two tags from one build: {X.Y.Z} and latest, the same
 # digest. A prerelease publishes its own version only. No branch tag exists to
 # float: the box runs latest, and the version tag is history, rollback and proof.
-# Credentials live in the repository secrets DOCKERHUB_USERNAME and
-# DOCKERHUB_TOKEN; they are never written into a committed file.
+# The registry is the GitHub Container Registry the contract names (§8), and the
+# credential is the workflow's own GITHUB_TOKEN: no long-lived registry secret
+# exists, and nothing registry-shaped is written into a committed file.
 
 on:
   push:
@@ -56,14 +57,10 @@ on:
         type: string
         required: false
         default: ''
-    secrets:
-      DOCKERHUB_USERNAME:
-        required: true
-      DOCKERHUB_TOKEN:
-        required: true
 
 permissions:
   contents: read
+  packages: write
 
 concurrency:
   # A versioned build carries its version, so it never shares a group with the
@@ -73,9 +70,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
 
 env:
-  # Where the image is published: the Docker Hub account and the repository name
-  # the documentation points at. Login itself uses the secrets, never this value.
-  IMAGE_NAME: blastbeng/krstream
+  # Where the image is published: the GitHub Container Registry path the contract
+  # names and the documentation points at. Login uses GITHUB_TOKEN, never this value.
+  IMAGE_NAME: ghcr.io/blastbeng/krstream-backend
   VERSION_FILE: backend/krstream/__init__.py
 
 jobs:
@@ -182,12 +179,13 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Login to Docker Hub
+      - name: Login to the GitHub Container Registry
         if: steps.resolve.outputs.push == 'true'
         uses: docker/login-action@v3
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Docker meta
         id: meta

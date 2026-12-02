@@ -9,7 +9,7 @@ services:
       context: ./backend
     # The published image, tagged by the image workflow. KRSTREAM_IMAGE in the secret file pins a
     # version; the build section above is only used when you ask deploy.sh for --build.
-    image: ${KRSTREAM_IMAGE:-blastbeng/krstream:latest}
+    image: ${KRSTREAM_IMAGE:-ghcr.io/blastbeng/krstream-backend:latest}
     container_name: krstream-backend
     restart: unless-stopped
     env_file:
