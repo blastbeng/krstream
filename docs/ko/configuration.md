@@ -22,6 +22,7 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_ADMIN_PASSWORD` | `admin` | 그 첫 관리자의 비밀번호. 서비스가 외부에 닿기 전에, 그리고 첫 로그인 직후에 바꾸십시오. |
 | `KRSTREAM_SESSION_HOURS` | `168` | 웹 인터페이스 브라우저 세션의 수명. API 키와 비밀번호에는 영향이 없습니다. |
 | `KRSTREAM_REGISTRATION_OPEN` | `true` | `/web/register`가 새 계정을 받을지 여부. 계정은 여전히 관리자 승인을 기다립니다. 가구 계정이 다 만들어지면 `false`로 두십시오. |
+| `KRSTREAM_PUBLIC_URL` | 비어 있음 | 리버스 프록시가 백엔드 대신 응답할 때 클라이언트가 입력할 주소, 예: `https://krstream.example.org`. 비어 있으면 "요청이 들어온 주소를 그대로 사용"하며, 이는 LAN IP, VPN 주소, `host:port` 모두에 이미 맞습니다. 스킴과 호스트만: 페이지가 루트 기준 상대 링크를 쓰므로 서비스를 경로 접두사 아래에 두는 프록시는 지원하지 않습니다. |
 | `KRSTREAM_HOST` | `0.0.0.0` | 컨테이너 내부 바인드 주소. |
 | `KRSTREAM_PORT` | `8080` | 컨테이너 내부 포트. compose가 호스트로 매핑합니다. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | 볼륨 안의 SQLite 파일 하나. |

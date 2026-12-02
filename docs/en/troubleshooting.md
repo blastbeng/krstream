@@ -50,6 +50,43 @@ docker compose run --rm --no-deps backend python -m krstream --poll-once
 The last command polls synchronously and prints one JSON line per adapter with `seen`, `new` and
 `updated`. Running it twice inside the cache window reports `new: 0` and inserts nothing.
 
+## The web interface does not open from another device
+
+`/web/login` is the only page that answers without a session; `/web` redirects to it and `/v1/*`
+needs a credential. So a request that reaches the service always gets an answer — a sign-in form or
+a `401` — never a browser timeout. Test the path from the device that cannot open it:
+
+```sh
+curl -i -m 8 http://<address>:<port>/web/login
+```
+
+- `200` with the sign-in form: the service is reachable, so the address typed in the browser was not the one this device can route.
+- `401` on `/v1/health` while `/web/login` answers `200`: correct, the API refuses anonymous callers by design.
+- Timeout or *connection refused*: the address is not routed from that device; nothing in the backend changes that.
+
+Which address to type depends on the path, and the sign-in page names the one you actually used:
+
+| You are | Type |
+| --- | --- |
+| on the same host | `http://127.0.0.1:<port>` |
+| on the LAN | the host's LAN address, `http://<lan-ip>:<port>` |
+| through a VPN | the address the VPN gives the host — the tunnel address, not the LAN one, unless the VPN routes the LAN subnet |
+| through a reverse proxy | the public name the proxy serves, e.g. `https://krstream.example.org` |
+
+A full-tunnel VPN that does not carry the LAN subnet is the usual reason a LAN address stops
+answering while the box is up: use the tunnel address, or add the LAN subnet to the profile's
+`AllowedIPs`. The address that opens `/web/login` is the one to paste into the add-on.
+
+Behind a reverse proxy, preserve the original `Host` (`ProxyPreserveHost On`, `proxy_set_header
+Host $host`) and send `X-Forwarded-Proto`; if the proxy rewrites `Host`, pin
+`KRSTREAM_PUBLIC_URL` to the public address so the dashboard hands out the right one. The compose
+file publishes the port on every interface, so a VPN-only reachability gap is routing, not the
+service.
+
+Exposing the backend to the internet is an operator decision: the API refuses anonymous callers,
+but the web interface and every account live behind that one port. Close it at the router unless
+you need it open.
+
 ## Playback fails at once while browsing works
 
 Browsing and playback answer from different places. The listing host answers this network; the media

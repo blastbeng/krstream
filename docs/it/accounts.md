@@ -19,6 +19,13 @@ dashboard con i valori che serve al box Kodi e una pagina amministratore per app
 | `/web/dashboard` | Mostra indirizzo del backend, nome utente, stato della chiave API e il pulsante per crearla o revocarla. Cambia anche la password. |
 | `/web/admin/users` | Solo amministratori: approva gli account in attesa, disabilita, abilita o elimina. |
 
+L'interfaccia risponde su qualunque indirizzo raggiunga il servizio: un IP LAN, un indirizzo VPN o
+il nome pubblico servito da un reverse proxy. La pagina di accesso mostra l'indirizzo su cui è stata
+aperta, quindi il valore da incollare nell'add-on viene dalla pagina stessa che stai guardando. Un
+dispositivo che non riceve risposta non sta raggiungendo il servizio:
+[risoluzione dei problemi](troubleshooting.md#linterfaccia-web-non-si-apre-da-un-altro-dispositivo)
+passa in rassegna i percorsi.
+
 ## Il primo amministratore
 
 Al primo avvio il backend crea un solo amministratore dall'ambiente dell'host:

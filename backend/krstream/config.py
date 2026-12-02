@@ -142,6 +142,24 @@ def _optional_text(env: Mapping[str, str], key: str) -> str | None:
     return raw or None
 
 
+def _public_url(raw: str, key: str) -> str | None:
+    """Our own address as clients reach it when a reverse proxy hides the real one.
+
+    Scheme plus host plus optional port, never a path: the web pages link with root-relative
+    URLs, so a proxy that mounts the service under a prefix is out of scope and is refused here
+    instead of producing addresses that half work.
+    """
+    raw = raw.strip()
+    if not raw:
+        return None
+    parts = urlsplit(raw)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        raise ConfigError(f"{key} must look like https://krstream.example.org, got {raw!r}")
+    if parts.path not in ("", "/") or parts.query or parts.fragment:
+        raise ConfigError(f"{key} is scheme and host only, got {raw!r}")
+    return f"{parts.scheme}://{parts.netloc}"
+
+
 def _proxy_url(raw: str, key: str) -> str:
     """A proxy is an address, not a path: scheme plus host plus optional port, nothing else."""
     value = raw.strip().rstrip("/")
@@ -241,6 +259,10 @@ class Settings:
     admin_password: str = "admin"
     session_hours: int = 24 * 7
     registration_open: bool = True
+    # The address clients type when a reverse proxy sits in front. Empty means "derive it from the
+    # request", which is what a LAN, VPN or plain LAN:port user sees anyway; a proxy that rewrites
+    # Host, or answers on a public name, names the answer here.
+    public_url: str | None = None
     db_path: str = "/data/krstream.sqlite3"
     # Where the host keeps its secrets, one file per credential. Nothing here is required: an
     # operator may hand the same values in the environment instead.
@@ -284,6 +306,7 @@ class Settings:
             admin_password=_text(source, "KRSTREAM_ADMIN_PASSWORD", "admin"),
             session_hours=_integer(source, "KRSTREAM_SESSION_HOURS", 24 * 7, minimum=1),
             registration_open=_switch(source, "KRSTREAM_REGISTRATION_OPEN", True),
+            public_url=_public_url(source.get("KRSTREAM_PUBLIC_URL", ""), "KRSTREAM_PUBLIC_URL"),
             db_path=_text(source, "KRSTREAM_DB_PATH", "/data/krstream.sqlite3"),
             secrets_dir=_optional_text(source, "KRSTREAM_SECRETS_DIR") or None,
             log_level=_text(source, "KRSTREAM_LOG_LEVEL", "INFO").upper(),

@@ -49,6 +49,43 @@ docker compose run --rm --no-deps backend python -m krstream --poll-once
 L'ultimo comando fa polling sincrono e stampa una riga JSON per adapter con `seen`, `new` e `updated`.
 Eseguito due volte dentro la finestra di cache riporta `new: 0` e non inserisce nulla.
 
+## L'interfaccia web non si apre da un altro dispositivo
+
+`/web/login` è l'unica pagina che risponde senza sessione; `/web` rimanda lì e `/v1/*` chiede una
+credenziale. Quindi una richiesta che raggiunge il servizio riceve sempre una risposta — il modulo di
+accesso o un `401` — mai un timeout del browser. Prova il percorso dal dispositivo che non si apre:
+
+```sh
+curl -i -m 8 http://<address>:<port>/web/login
+```
+
+- `200` con il modulo di accesso: il servizio è raggiungibile, quindi l'indirizzo digitato nel browser non era quello instradabile da quel dispositivo.
+- `401` su `/v1/health` mentre `/web/login` risponde `200`: corretto, l'API rifiuta per progetto le chiamate anonime.
+- Timeout o *connection refused*: l'indirizzo non è instradato da quel dispositivo; nel backend non c'è nulla da cambiare.
+
+Quale indirizzo digitare dipende dal percorso, e la pagina di accesso mostra quello realmente usato:
+
+| Sei | Digita |
+| --- | --- |
+| sullo stesso host | `http://127.0.0.1:<port>` |
+| sulla LAN | l'indirizzo LAN dell'host, `http://<lan-ip>:<port>` |
+| attraverso una VPN | l'indirizzo che la VPN dà all'host — quello del tunnel, non quello LAN, salvo che la VPN instradi la subnet LAN |
+| attraverso un reverse proxy | il nome pubblico servito dal proxy, es. `https://krstream.example.org` |
+
+Una VPN a tunnel completo che non trasporta la subnet LAN è la ragione abituale per cui un indirizzo
+LAN smette di rispondere mentre il box è acceso: usa l'indirizzo del tunnel, o aggiungi la subnet LAN
+agli `AllowedIPs` del profilo. L'indirizzo che apre `/web/login` è quello da incollare nell'add-on.
+
+Dietro un reverse proxy conserva l'`Host` originale (`ProxyPreserveHost On`, `proxy_set_header Host
+$host`) e invia `X-Forwarded-Proto`; se il proxy riscrive `Host`, fissa `KRSTREAM_PUBLIC_URL`
+all'indirizzo pubblico così la dashboard distribuisce quello giusto. Il file compose pubblica la
+porta su ogni interfaccia, quindi un problema di raggiungibilità solo in VPN è di instradamento, non
+del servizio.
+
+Esporre il backend su internet è una decisione dell'operatore: l'API rifiuta le chiamate anonime, ma
+l'interfaccia web e tutti gli account stanno dietro quell'unica porta. Tienila chiusa sul router
+finché non ti serve aperta.
+
 ## La riproduzione fallisce subito mentre la navigazione funziona
 
 Navigazione e riproduzione ricevono risposta da posti diversi. L'host dell'elenco risponde a questa

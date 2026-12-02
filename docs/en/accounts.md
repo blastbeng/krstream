@@ -20,6 +20,12 @@ that approves people.
 | `/web/dashboard` | Shows the backend address, the username, the API-key state, and the button that creates or revokes a key. Also changes the password. |
 | `/web/admin/users` | Administrators only: approve pending accounts, disable or enable accounts, delete them. |
 
+The interface answers on whatever address reaches the service: a LAN IP, a VPN address, or the
+public name a reverse proxy serves. The sign-in page prints the address it was opened on, so the
+value to paste into the add-on comes from the very page you are looking at. A device that gets no
+answer is not reaching the service at all — [troubleshooting](troubleshooting.md#the-web-interface-does-not-open-from-another-device)
+walks through the paths.
+
 ## The first administrator
 
 On its first boot the backend creates exactly one administrator from the on-host environment:

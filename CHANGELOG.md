@@ -7,6 +7,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.23.1] - 2026-12-02
+
+The web interface now names the address it was reached on, and works behind a reverse proxy.
+
+### Added
+
+- `KRSTREAM_PUBLIC_URL`: the address clients type when a reverse proxy answers for the backend
+  (scheme and host only). Empty — the default — keeps deriving it from the request.
+- The sign-in and registration pages print the address they were opened on, so a user on the LAN, a
+  VPN or a proxied name copies the address that actually works into the add-on.
+
+### Changed
+
+- The dashboard's "backend address" honours `X-Forwarded-Proto`, `X-Forwarded-Host`,
+  `X-Forwarded-Port` and the standard `Forwarded` header, so a TLS proxy publishes `https://…`
+  instead of the container's internal `http://…`.
+- Troubleshooting gains a section on reaching the interface from another device: the local, LAN, VPN
+  and reverse-proxy paths, the `curl` check that separates a routing problem from a service problem,
+  and the VPN `AllowedIPs` case where a LAN address stops answering.
+
 ## [0.23.0] - 2026-12-02
 
 Every client now authenticates. The shared bearer token and the LAN exemption are gone; an account

@@ -144,6 +144,63 @@ def test_registration_approval_and_the_two_ways_to_authenticate() -> None:
     assert api.get("/v1/stats", headers={"Authorization": "Basic " + basic}).status_code == 200
 
 
+def test_the_address_a_box_copies_follows_the_name_the_user_opened() -> None:
+    """A LAN IP, a VPN address and a proxied name are all just different Host headers."""
+    home = make_client()
+
+    for origin, headers in (
+        ("http://192.0.2.10:8787", {}),
+        ("http://198.51.100.7:8787", {}),
+        # A TLS proxy terminates https and forwards the request to us as plain http.
+        ("https://krstream.example.org", {"X-Forwarded-Proto": "https"}),
+        ("http://krstream.example.org", {}),
+    ):
+        client = TestClient(home.app, base_url=origin)
+        assert sign_in(client).status_code == 303
+        page = client.get("/web/dashboard", headers=headers)
+        assert page.status_code == 200
+        assert origin in page.text
+
+
+def test_a_reverse_proxy_address_is_read_from_the_forwarded_headers() -> None:
+    home = make_client(public_url=None)
+    client = TestClient(home.app, base_url="http://198.51.100.9:8787")
+    assert sign_in(client).status_code == 303
+
+    page = client.get(
+        "/web/dashboard",
+        headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "krstream.example.org"},
+    )
+    assert page.status_code == 200
+    assert "https://krstream.example.org" in page.text
+    assert "198.51.100.9" not in page.text
+
+    standard = client.get(
+        "/web/dashboard",
+        headers={"Forwarded": "for=192.0.2.1;proto=https;host=krstream.example.org"},
+    )
+    assert standard.status_code == 200
+    assert "https://krstream.example.org" in standard.text
+
+
+def test_a_pinned_public_url_wins_over_per_request_addresses() -> None:
+    home = make_client(public_url="https://krstream.example.com")
+    client = TestClient(home.app, base_url="http://192.0.2.44:8787")
+    assert sign_in(client).status_code == 303
+
+    page = client.get("/web/dashboard")
+    assert page.status_code == 200
+    assert "https://krstream.example.com" in page.text
+    assert "192.0.2.44" not in page.text
+
+
+def test_the_login_page_names_the_address_it_was_reached_on() -> None:
+    client = make_client()
+    page = client.get("/web/login", headers={"Host": "198.51.100.7:8787"})
+    assert page.status_code == 200
+    assert "http://198.51.100.7:8787" in page.text
+
+
 def test_only_an_admin_sees_the_approval_page() -> None:
     admin = make_client()
     sign_in(admin)

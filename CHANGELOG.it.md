@@ -7,6 +7,28 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.23.1] - 2026-12-02
+
+L'interfaccia web mostra l'indirizzo su cui è stata raggiunta e funziona dietro un reverse proxy.
+
+### Aggiunto
+
+- `KRSTREAM_PUBLIC_URL`: l'indirizzo che i client digitano quando un reverse proxy risponde al posto
+  del backend (solo schema e host). Vuoto — il valore predefinito — continua a derivarlo dalla
+  richiesta.
+- Le pagine di accesso e registrazione mostrano l'indirizzo su cui sono state aperte, così chi arriva
+  da LAN, VPN o nome proxato copia nell'add-on l'indirizzo che funziona davvero.
+
+### Cambiato
+
+- L'"indirizzo del backend" nella dashboard rispetta `X-Forwarded-Proto`, `X-Forwarded-Host`,
+  `X-Forwarded-Port` e l'header standard `Forwarded`: un proxy TLS pubblica `https://…` invece
+  dell'`http://…` interno al container.
+- La risoluzione dei problemi guadagna una sezione per raggiungere l'interfaccia da un altro
+  dispositivo: i percorsi locale, LAN, VPN e reverse proxy, il controllo `curl` che separa un problema
+  di instradamento da uno del servizio, e il caso `AllowedIPs` della VPN in cui un indirizzo LAN
+  smette di rispondere.
+
 ## [0.23.0] - 2026-12-02
 
 Ora ogni client si autentica. Il token bearer condiviso e l'eccezione LAN sono spariti: l'unico modo

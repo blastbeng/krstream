@@ -193,9 +193,60 @@ def _message(request: Request) -> str:
     return f'<p class="{kind}">{_e(text)}</p>' if text else ""
 
 
-def _base_url(request: Request) -> str:
-    """The address a Kodi box should type: the one this request arrived on, no trailing slash."""
+def _first_header(request: Request, name: str) -> str:
+    """The first value of a comma-separated header: a proxy chain lists the client-facing one first."""
+    return (request.headers.get(name, "") or "").split(",")[0].strip()
+
+
+def _forwarded(request: Request) -> tuple[str, str, str]:
+    """Scheme, host and port as a reverse proxy reports them, empty where it says nothing.
+
+    Both the de-facto ``X-Forwarded-*`` headers and the standard ``Forwarded`` one are read: a
+    proxy on the host may speak either, and the only thing built from them is the address the web
+    page tells the user to type, so a wrong or absent header falls back to the request itself.
+    """
+    scheme = _first_header(request, "x-forwarded-proto")
+    host = _first_header(request, "x-forwarded-host")
+    port = _first_header(request, "x-forwarded-port")
+    if not (scheme or host or port):
+        standard = _first_header(request, "forwarded")
+        for part in standard.split(";"):
+            key, _, value = part.partition("=")
+            value = value.strip().strip('"')
+            if not value:
+                continue
+            if key.strip().lower() == "proto" and not scheme:
+                scheme = value
+            elif key.strip().lower() == "host" and not host:
+                host = value
+    return scheme, host, port
+
+
+def _base_url(request: Request, settings: Settings) -> str:
+    """The address a Kodi box should type: configured if the operator pinned one, else this request.
+
+    A LAN address, a VPN address and a reverse-proxied name all arrive as different ``Host``
+    headers, so the request itself is the answer everywhere except behind a proxy that rewrites
+    them; there the forwarded headers (or ``KRSTREAM_PUBLIC_URL``) carry the name the user typed.
+    """
+    if settings.public_url:
+        return settings.public_url
+    scheme, host, port = _forwarded(request)
+    if host:
+        parts = host.split(":", 1)[0]
+        if port and ":" not in host:
+            host = f"{parts}:{port}"
+        return f"{scheme or request.url.scheme}://{host}".rstrip("/")
     return str(request.base_url).rstrip("/")
+
+
+def _reached(request: Request, settings: Settings) -> str:
+    """The address this page was opened on, named so it can be copied straight into Kodi."""
+    return (
+        '<p class="muted">This page is served at <span class="code">'
+        f"{_e(_base_url(request, settings))}</span> — the address to type into the add-on when "
+        "this is how you reached it.</p>"
+    )
 
 
 def _status(user: Mapping) -> str:
@@ -217,6 +268,7 @@ def build_web(auth: AuthService, settings: Settings) -> APIRouter:
             '<div class="card"><h1>Sign in</h1>'
             '<p class="lead">The same account your Kodi add-on uses. Sign in to manage its '
             "credentials and to approve new accounts.</p>"
+            + _reached(request, settings)
             + (f'<p class="bad">{_e(error)}</p>' if error else "")
             + f'<form method="post" action="/web/login">{_csrf_field(request)}'
             '<label for="username">Username</label>'
@@ -233,7 +285,7 @@ def build_web(auth: AuthService, settings: Settings) -> APIRouter:
 
     def _dashboard(request: Request, user: dict, *, key: str = "", error: str = "") -> HTMLResponse:
         details = [
-            ("Backend address", _base_url(request)),
+            ("Backend address", _base_url(request, settings)),
             ("Username", user["username"]),
             (
                 "API key",
@@ -428,7 +480,8 @@ def build_web(auth: AuthService, settings: Settings) -> APIRouter:
             '<div class="card"><h1>Register</h1>'
             '<p class="lead">Create the account your Kodi box will authenticate with. An '
             "administrator approves it before it can watch.</p>"
-            f'<form method="post" action="/web/register">{_csrf_field(request)}'
+            + _reached(request, settings)
+            + f'<form method="post" action="/web/register">{_csrf_field(request)}'
             '<label for="username">Username</label>'
             '<input id="username" name="username" type="text" autocomplete="username" '
             'pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" required>'

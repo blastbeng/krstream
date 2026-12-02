@@ -67,6 +67,18 @@ def test_registration_can_be_closed() -> None:
     )
 
 
+def test_a_public_url_names_the_address_a_reverse_proxy_answers_on() -> None:
+    assert Settings.from_env(BASE).public_url is None
+    pinned = Settings.from_env({**BASE, "KRSTREAM_PUBLIC_URL": "https://krstream.example.org/"})
+    assert pinned.public_url == "https://krstream.example.org"
+
+
+def test_a_public_url_is_scheme_and_host_only() -> None:
+    for value in ("krstream.example.org", "ftp://krstream.example.org", "https://x/krstream"):
+        with pytest.raises(ConfigError, match="KRSTREAM_PUBLIC_URL"):
+            Settings.from_env({**BASE, "KRSTREAM_PUBLIC_URL": value})
+
+
 def test_poll_interval_below_ten_minutes_is_rejected() -> None:
     with pytest.raises(ConfigError, match="at least 10"):
         Settings.from_env({**BASE, "KRSTREAM_POLL_INTERVAL_MINUTES": "5"})

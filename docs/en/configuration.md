@@ -23,6 +23,7 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_ADMIN_PASSWORD` | `admin` | Password of that first administrator. Change it on the host before exposing the service, and immediately after the first sign-in. |
 | `KRSTREAM_SESSION_HOURS` | `168` | Lifetime of a browser session on the web interface. It does not affect API keys or passwords. |
 | `KRSTREAM_REGISTRATION_OPEN` | `true` | Whether `/web/register` accepts new accounts. They still wait for an administrator's approval. Set `false` once the household has its accounts. |
+| `KRSTREAM_PUBLIC_URL` | empty | The address clients type when a reverse proxy answers for the backend, e.g. `https://krstream.example.org`. Empty means "use the address the request arrived on", which is already correct for a LAN IP, a VPN address or `host:port`. Scheme and host only: the pages link root-relative, so a proxy that mounts the service under a path prefix is not supported. |
 | `KRSTREAM_HOST` | `0.0.0.0` | Bind address inside the container. |
 | `KRSTREAM_PORT` | `8080` | Port inside the container; compose maps it to the host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | The one SQLite file, in the container volume. |

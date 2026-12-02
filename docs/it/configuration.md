@@ -24,6 +24,7 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_ADMIN_PASSWORD` | `admin` | Password di quel primo amministratore. Cambiala sull'host prima di esporre il servizio, e subito dopo il primo accesso. |
 | `KRSTREAM_SESSION_HOURS` | `168` | Durata di una sessione browser sull'interfaccia web. Non tocca chiavi API né password. |
 | `KRSTREAM_REGISTRATION_OPEN` | `true` | Se `/web/register` accetta nuovi account. Restano comunque in attesa di approvazione. Metti `false` quando il nucleo familiare ha i suoi account. |
+| `KRSTREAM_PUBLIC_URL` | vuoto | L'indirizzo che i client digitano quando un reverse proxy risponde al posto del backend, es. `https://krstream.example.org`. Vuoto significa "usa l'indirizzo su cui è arrivata la richiesta", già corretto per un IP LAN, un indirizzo VPN o `host:port`. Solo schema e host: le pagine usano link relativi alla radice, quindi un proxy che monta il servizio sotto un prefisso di percorso non è supportato. |
 | `KRSTREAM_HOST` | `0.0.0.0` | Indirizzo di bind nel container. |
 | `KRSTREAM_PORT` | `8080` | Porta nel container; compose la mappa sull'host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | L'unico file SQLite, nel volume del container. |
