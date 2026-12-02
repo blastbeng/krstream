@@ -290,3 +290,26 @@ def test_a_stream_the_user_paused_is_not_taken_for_a_dead_route(kodi, addon):
 
     assert player.played == []
     assert playback.read_record(PROFILE) is not None
+
+
+def test_a_route_that_stops_answering_before_video_starts_is_replaced(kodi, addon):
+    """Kodi keeps the player open and says "not playing" while it buffers: the note must survive."""
+    clock = Clock()
+    player = Player(position=0.0, total=0.0)
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()  # the note is read
+    clock.advance(2.0)
+    service.tick()  # and the stream is seen playing
+    player.playing = False  # the proxy stopped answering: the player is open, nothing arrives
+    for _ in range(12):
+        clock.advance(2.0)
+        service.tick()
+        if player.played:
+            break
+
+    assert len(player.played) == 1
+    asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+    assert asked and asked[0][1]["error"] == "route stopped carrying the stream"

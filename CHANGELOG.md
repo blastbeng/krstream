@@ -7,6 +7,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.3] - 2026-12-02
+
+A route that never brings the picture up is now replaced instead of leaving the user with a spinner
+and no playback.
+
+### Fixed
+
+- **A proxy that never starts delivering is replaced.** Kodi keeps the player open while it buffers
+  and reports "not playing" until audio and video actually start; the service read that as the end of
+  the playback and dropped its note, so a route that never came up left the user stuck with nothing
+  watching it. A player that is open but not playing for **10 seconds** is now a dead route: the next
+  way to play is asked for and handed over.
+- **A player that closes itself far from the end is a dead route**, not a user stop; only a close
+  that arrives right after the picture moved is left alone as the user's decision.
+
 ## [0.25.2] - 2026-12-02
 
 A route that only trickles picture is now recognised for what it is — a rate-limited proxy — and

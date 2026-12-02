@@ -165,8 +165,11 @@ ha risposto al clic: **Kodi ferma lo script del plugin appena l'elemento è riso
 tramite una piccola nota nel profilo dell'add-on: quale elemento sta suonando, su quale rotta, e quali
 modi sono già stati segnalati come morti.
 
-Il servizio segue la riproduzione e la dichiara morta su quattro osservazioni:
+Il servizio segue la riproduzione e la dichiara morta su queste osservazioni:
 
+- il player è aperto ma **non riproduce affatto per 10 secondi** — Kodi tiene su il player mentre
+  bufferizza e dice "non sta riproducendo" finché audio e video non partono davvero, ed è l'aspetto
+  di un proxy che smette di rispondere;
 - la posizione si ferma per **25 secondi mentre il player dice ancora che sta riproducendo**;
 - su una **finestra di 40 secondi la rotta consegna meno di metà del tempo reale** — un proxy che
   limita la banda dopo un po' tiene su il player e lascia avanzare l'orologio a rilento, cosa che il

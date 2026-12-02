@@ -29,6 +29,8 @@ STARVE_WINDOW_SECONDS = 40.0
 STARVE_RATIO = 0.5
 # An end this far from the stream's own end is not an end: Kodi reads a truncated stream as EOF.
 EARLY_END_SECONDS = 60.0
+# A player that is open but not playing for this long is not buffering: nothing is coming.
+IDLE_SECONDS = 10.0
 TICK_SECONDS = 2.0
 # Kodi takes tens of seconds to open a proxied stream; nothing is decided before then.
 START_GRACE_SECONDS = 90.0
@@ -152,6 +154,10 @@ class PlaybackService:
         except Exception:  # noqa: BLE001 - a player that cannot answer has no verdict
             return
         if not playing:
+            if _speed(player) == 0:
+                # Paused: the player still holds the stream, and the clock starts again on resume.
+                state["moved_at"] = now
+                return
             # Kodi has not opened the stream yet: the hand-over is younger than its start window.
             if not state["seen"]:
                 if now - state["since"] < START_GRACE_SECONDS:
@@ -160,18 +166,33 @@ class PlaybackService:
                 # the next way to play is asked for exactly as it would be after a stall.
                 self._replace(record, "route did not play")
                 return
-            if self._watch is not None and self._watch.stopped and not self._watch.ended:
-                # The user stopped it: a decision, not a broken route. Starting it again would be
-                # rude, and no dialog is owed to anyone.
-                self._forget()
-                return
             total = state.get("total")
             last = state.get("position")
-            if total and last is not None and total - last > EARLY_END_SECONDS:
+            if self._watch is not None and self._watch.ended:
+                self._forget()
+                return
+            if total and last is not None and total - last <= EARLY_END_SECONDS:
+                # The stream reached (or nearly reached) its own end: finished, not broken.
+                self._forget()
+                return
+            stopped = self._watch is not None and self._watch.stopped
+            ended = self._watch is not None and self._watch.ended
+            near_end = bool(total and last is not None and total - last <= EARLY_END_SECONDS)
+            if ended and near_end:
+                self._forget()
+                return
+            if stopped and now - state["moved_at"] < IDLE_SECONDS:
+                # The player closed right after the picture moved: that is the user's own decision.
+                self._forget()
+                return
+            if now - state["moved_at"] >= IDLE_SECONDS or not near_end:
+                # The player is open but nothing arrives, or it closed itself far from the end.
+                # A stream that dies under the player looks exactly like this — Kodi keeps the
+                # player up while it buffers and says "not playing" until audio and video start,
+                # which is what a rate-limited proxy leaves behind when it stops answering.
                 self._replace(record, "route stopped carrying the stream")
                 return
             self._forget()
-            return
         if not state["seen"]:
             state["seen"] = True
             self._log(f"following playback on {record.get('label') or 'direct'}", xbmc.LOGINFO)

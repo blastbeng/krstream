@@ -7,6 +7,23 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.25.3] - 2026-12-02
+
+Una rotta che non porta mai su l'immagine viene ora sostituita, invece di lasciare l'utente davanti a
+una rotella e a niente da guardare.
+
+### Corretto
+
+- **Un proxy che non inizia mai a consegnare viene sostituito.** Kodi tiene aperto il player mentre
+  bufferizza e riporta "non sta riproducendo" finché audio e video non partono davvero; il servizio
+  lo leggeva come fine della riproduzione e scartava la sua nota, quindi una rotta che non saliva mai
+  lasciava l'utente fermo senza che nessuno la controllasse. Un player aperto ma che non riproduce per
+  **10 secondi** è ora una rotta morta: il modo successivo di riprodurre viene richiesto e passato al
+  player.
+- **Un player che si chiude da solo molto prima della fine è una rotta morta**, non uno stop
+  dell'utente; solo una chiusura arrivata subito dopo che l'immagine si è mossa resta com'è, come
+  decisione dell'utente.
+
 ## [0.25.2] - 2026-12-02
 
 Una rotta che lascia arrivare solo un filo di immagine viene ora riconosciuta per quello che è — un

@@ -159,8 +159,11 @@ not one line after it runs). So the add-on ships a background **service** with t
 zip, one install — and the two halves talk through a small note in the add-on profile: which item is
 playing, on which route, and which ways were already reported dead.
 
-The service follows the playback and calls it dead on four observations:
+The service follows the playback and calls it dead on these observations:
 
+- the player is open but **not playing at all for 10 seconds** — Kodi keeps the player up while it
+  buffers and says "not playing" until audio and video actually start, which is what a proxy that
+  stops answering looks like;
 - the position stops moving for **25 seconds while the player still says it is playing**;
 - over a **40-second window, the route delivers less than half of real time** — a proxy that
   rate-limits after a while keeps the player up and lets the clock crawl, which the freeze watch
