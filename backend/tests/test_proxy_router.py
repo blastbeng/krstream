@@ -684,6 +684,40 @@ def test_a_failed_method_is_answered_with_the_next_route_and_counted_against_the
     assert pool.get(PROXY_A).failures == 1
 
 
+def test_an_address_reported_dead_under_another_name_is_not_handed_again() -> None:
+    """The player saw the route fail; a second label for the same address is the same failing way.
+
+    The pool keeps a route sticky under the name it was proved with, and the next answer can name
+    the same host under a different label. What the player reported dead is the ADDRESS, so the
+    next way must not travel through it again — otherwise the fallback loops on the dead route.
+    """
+    router, _, wire, _ = build(PROXY_A, PROXY_B)
+    wire.routes[None] = (200, {}, b"#EXTM3U\n")
+    client = make_client(router)
+    client.post("/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth())
+
+    nxt = client.post(
+        "/v1/playback/failed",
+        json={
+            "source": "dotoritv",
+            "id": "v91",
+            "method_tried": f"proxy:sticky {PROXY_A}",
+            "tried": ["direct", f"proxy:sticky {PROXY_A}"],
+            "error": "route stopped carrying the stream",
+        },
+        headers=auth(),
+    ).json()
+
+    assert nxt["exhausted"] is False
+    addresses = [
+        f"{method['proxy']['host']}:{method['proxy']['port']}"
+        for method in nxt["methods"]
+        if method.get("proxy")
+    ]
+    assert PROXY_A not in addresses
+    assert PROXY_B in addresses
+
+
 def test_the_direct_route_the_player_reported_dead_is_not_handed_again() -> None:
     router, _, wire, _ = build(PROXY_A, PROXY_B)
     wire.routes[None] = (200, {}, b"#EXTM3U\n")
@@ -860,3 +894,21 @@ def test_a_proof_answers_the_next_click_and_is_asked_again_once_it_is_old() -> N
     clock.now += timedelta(seconds=PROVEN_SECONDS + 1)
     client.post("/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth())
     assert wire.calls == [None, None]  # an old proof is not trusted blindly
+
+
+def test_a_click_the_ladder_cannot_prove_sweeps_the_rest_of_the_pool() -> None:
+    """A free proxy dies within minutes: the route that works today is often not the ranked one."""
+    addresses = [f"203.0.113.{number}:8080" for number in range(10, 16)]
+    router, pool, wire, _ = build(*addresses, attempts=1, parallel=1)
+    wire.routes[None] = (403, {}, b"")
+    for address in addresses[:-1]:
+        wire.routes[f"http://{address}"] = (403, {}, b"")
+    winner = addresses[-1]
+    wire.routes[f"http://{winner}"] = (200, {}, b"playlist")
+
+    route = router.handoff(HOST, MEDIA_URL, {})
+
+    assert route is not None and route.address == winner
+    # the proof is remembered for that host, so the next click names it without the sweep
+    assert pool.host_memory(winner, HOST) is not None
+    assert router.plan(HOST)[0].address == winner

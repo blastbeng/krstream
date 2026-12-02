@@ -8,10 +8,9 @@ backend's job.
 from __future__ import annotations
 
 import sys
-import time
 from contextlib import suppress
 from datetime import datetime, timezone
-from urllib.parse import parse_qsl, quote_plus, urlencode, urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import xbmc
 import xbmcaddon
@@ -19,7 +18,7 @@ import xbmcgui
 import xbmcplugin
 import xbmcvfs
 
-from krstream import __version__, i18n, probe, views
+from krstream import __version__, i18n, playback, probe, views
 from krstream.api import ApiError, Client
 from krstream.kodiproxy import KodiProxy
 from krstream.selfupdate import Updater
@@ -27,72 +26,9 @@ from krstream.state import Cursor
 
 ADDON_ID = "plugin.video.krstream"
 
-# Kodi's own interface for a DRM stream, so the names below are not ours to invent: the manifest is
-# handed to inputstream.adaptive, which asks for the licence itself. The backend never proxies DRM.
-INPUTSTREAM = "inputstream.adaptive"
-# ``license_key`` is "<license url>|<headers for the licence request>|<challenge>|<response type>",
-# and the challenge placeholder is what inputstream.adaptive fills in with the CDM's own data.
-LICENSE_KEY_FORMAT = "{}|{}|R{{SSM}}|"
-MANIFEST_TYPES = {".m3u8": "hls", ".mpd": "mpd", ".ism": "smooth"}
-
-# How long the add-on watches for the player to start before calling a handed-off route failed. A
-# route through a proxy opens the stream in ten to twenty seconds on the box, so a short window
-# would call a working route dead and spend its good name on a false report.
-PLAYBACK_WATCH_SECONDS = 20.0
-
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-
-
-def _header_pairs(headers: dict, *, encode: bool = False) -> str:
-    """The ``Key=value&Key2=value2`` form, in a stable order so a cached answer looks the same."""
-    pairs = [
-        f"{key}={quote_plus(value) if encode else value}"
-        for key, value in sorted((headers or {}).items())
-        if isinstance(key, str) and isinstance(value, str) and value
-    ]
-    return "&".join(pairs)
-
-
-def _with_headers(url: str, headers: dict) -> str:
-    """Kodi's ffmpeg input accepts ``url|Header=value&Header=value`` for a direct stream."""
-    pairs = _header_pairs(headers)
-    return url if not pairs else url + "|" + pairs
-
-
-def _manifest_type(url: str, declared: str | None) -> str | None:
-    """Which manifest Kodi is being handed: the payload decides, the extension is the fallback."""
-    if declared:
-        return declared
-    path = urlsplit(url).path.lower()
-    for suffix, kind in MANIFEST_TYPES.items():
-        if path.endswith(suffix):
-            return kind
-    return None
-
-
-def _drm_fields(drm: dict) -> tuple[str, str, dict, str | None]:
-    """Licence address, key system, extra licence headers and manifest type, as the payload gives them."""
-    license_url = drm.get("license_url") if isinstance(drm.get("license_url"), str) else ""
-    keysystem = drm.get("keysystem") if isinstance(drm.get("keysystem"), str) else ""
-    license_headers = (
-        drm.get("license_headers") if isinstance(drm.get("license_headers"), dict) else {}
-    )
-    declared = drm.get("manifest_type") if isinstance(drm.get("manifest_type"), str) else None
-    return license_url, keysystem, license_headers, declared
-
-
-def _subtitle_paths(subtitles) -> list[str]:
-    """Subtitle addresses the backend handed over, in the order it listed them."""
-    paths: list[str] = []
-    for subtitle in subtitles or []:
-        if not isinstance(subtitle, dict):
-            continue
-        url = subtitle.get("url")
-        if isinstance(url, str) and url:
-            paths.append(url)
-    return paths
 
 
 def _route_key(payload: dict) -> tuple[str, str, str]:
@@ -181,6 +117,10 @@ class Plugin:
                 cache_ttl=cache_ttl,
             )
         return self._client
+
+    @property
+    def profile(self) -> str:
+        return _profile_path(self.addon)
 
     @property
     def cursor(self) -> Cursor:
@@ -486,27 +426,17 @@ class Plugin:
                 continue
             seen.add(key)
             label = _method_label(method)
-            if not self._route_answers(method):
-                # The player is not asked to open what the source already refused: one small
-                # request replaces a failed playback and the dialog that comes with it.
-                tried.append(label)
-                self._log(f"route refused for {source} ({item_id}): {label}", xbmc.LOGWARNING)
-            else:
-                handed = self._hand_over(method)
-                if handed is None:
+            if self._route_answers(method):
+                # The answer Kodi asked for, and the whole of what a plugin may do here: its script
+                # is stopped the moment the item is resolved, so everything after playback starts
+                # belongs to the service, which reads the note written by the hand-over.
+                if self._hand_over(method, tried=tried) is None:
                     return
-                hint, url = handed
-                started = self._playback_started()
-                if started is None:
-                    return
-                if hint:
-                    # Only a route the service named can be judged: a direct address is the
-                    # source's own, and the pool learns nothing from a source refusing its URL.
-                    self._report_outcome(source, url, hint, started=started)
-                if started:
-                    return
-                tried.append(label)
-                self._log(f"route did not play for {source} ({item_id}): {label}", xbmc.LOGWARNING)
+                return
+            # The player is not asked to open what the source already refused: one small request
+            # replaces a failed playback and the dialog that comes with it.
+            tried.append(label)
+            self._log(f"route refused for {source} ({item_id}): {label}", xbmc.LOGWARNING)
             if pending:
                 continue
             try:
@@ -515,7 +445,7 @@ class Plugin:
                     item_id,
                     method_tried=label,
                     tried=tried,
-                    error="route did not play",
+                    error="route did not answer",
                 )
             except ApiError as error:
                 self._log(f"next route not asked: {error.kind}", xbmc.LOGWARNING)
@@ -528,61 +458,54 @@ class Plugin:
         if tried:
             self._give_up(source, item_id, tried)
 
-    def _hand_over(self, method: dict) -> tuple[dict | None, str] | None:
-        """Give the player one way to play this item; ``None`` when it could not be handed over.
+    def _hand_over(
+        self, method: dict, *, tried: list[str] | None = None
+    ) -> tuple[dict | None, str] | None:
+        """Answer Kodi with one way to play, and leave the note the service follows.
 
-        Playback starts from the plugin itself instead of through ``setResolvedUrl``: Kodi ends the
-        plugin process as soon as a resolved item fails, which would leave nobody to hand over the
-        next route. Calling the player keeps the script alive for that watch; a Kodi without a
-        player object still gets the item the usual way.
+        ``setResolvedUrl`` is the only answer Kodi accepts from the plugin it asked to play an item;
+        a plugin that starts the player itself and never resolves leaves the request unanswered, and
+        Kodi puts its error dialog on top of a stream that is already playing. That is the reported
+        bug. The cost of answering is measured too: Kodi stops this script the moment the item is
+        resolved, so the note below is what carries the playback into the service, where the rest of
+        the fallback happens.
         """
-        url = method.get("url") if isinstance(method.get("url"), str) else ""
-        if not url:
-            self._notify(30031)
+        item, message = playback.build_item(method, title=self.params.get("title"))
+        if item is None:
+            if message is not None:
+                self._notify(message)
             self._fail()
             return None
-        headers = (
-            dict(method.get("headers") or {}) if isinstance(method.get("headers"), dict) else {}
-        )
-        tls = method.get("tls") if isinstance(method.get("tls"), dict) else None
-        if tls is not None and tls.get("verify") is False:
-            # The service proved this media host serves a certificate this box will not accept;
-            # Kodi can be told to skip that check for this one address, and nothing else.
-            headers["verifypeer"] = "false"
-        drm = method.get("drm") if isinstance(method.get("drm"), dict) else None
+        url = method.get("url") if isinstance(method.get("url"), str) else ""
         hint = method.get("proxy") if isinstance(method.get("proxy"), dict) else None
         # A named route means the service expects the player to ask the source itself, through a
         # proxy. Kodi 21 can only be told that globally, so the settings are borrowed for this click.
         proxied = bool(hint) and self._use_proxy() and self.kodiproxy.apply(hint)
         if hint and not proxied:
             self._log("a proxy route was named but not applied: playing direct", xbmc.LOGWARNING)
-        item = xbmcgui.ListItem(path=url if drm else _with_headers(url, headers))
-        item.setProperty("IsPlayable", "true")
-        if drm:
-            reason = self._apply_drm(item, url, drm, headers)
-            if reason is not None:
-                self._notify(reason)
-                self._fail()
-                return None
-        subtitles = _subtitle_paths(method.get("subtitles"))
-        if subtitles:
-            item.setSubtitles(subtitles)
-        title = self.params.get("title")
-        if title:
-            item.setInfo("video", {"title": title})
-        kind = method.get("kind") if isinstance(method.get("kind"), str) else ("drm" if drm else "")
-        via = method.get("via") if isinstance(method.get("via"), str) else (kind or "direct")
+        kind = (
+            method.get("kind")
+            if isinstance(method.get("kind"), str)
+            else ("drm" if method.get("drm") else "direct")
+        )
+        via = method.get("via") if isinstance(method.get("via"), str) else kind
         self._log(
             f"resolve ok for {self.params.get('source', '')} ({self.params.get('id', '')}) "
-            f"{via} subs={len(subtitles)}"
+            f"{via} subs={len(playback.subtitle_paths(method.get('subtitles')))}"
         )
-        player = self._player()
-        if player is not None and hasattr(player, "play"):
-            # ``play`` takes the address and the item beside it: Kodi's own binding refuses an item
-            # as the first argument, and the address carries the headers this method was given.
-            player.play(item.getPath(), item)
-        else:
-            xbmcplugin.setResolvedUrl(self.handle, True, item)
+        playback.write_record(
+            self.profile,
+            {
+                "source": self.params.get("source", ""),
+                "id": self.params.get("id", ""),
+                "title": self.params.get("title", ""),
+                "url": url,
+                "method": method,
+                "label": _method_label(method),
+                "tried": list(tried or []),
+            },
+        )
+        xbmcplugin.setResolvedUrl(self.handle, True, item)
         return (hint if proxied else None), url
 
     @staticmethod
@@ -605,12 +528,21 @@ class Plugin:
         raw = (self._setting("use_proxy", "true") or "true").strip().lower()
         return raw not in ("false", "0", "no", "off")
 
-    def _report_outcome(self, source: str, url: str, hint: dict, *, started: bool) -> None:
+    def _report_outcome(
+        self,
+        source: str,
+        url: str,
+        hint: dict,
+        *,
+        started: bool,
+        reason: str | None = None,
+    ) -> None:
         """Tell the service whether the handed-off route actually played.
 
         The stream never passes through the service, so this report is the only evidence the pool
         can learn from: a route that plays becomes sticky for that host, one that does not is
-        counted against it.
+        counted against it — including a route that played for a while and then stopped carrying
+        the stream, which is how a rate-limited proxy presents itself.
         """
         host = urlsplit(url).netloc
         address = f"{hint.get('host')}:{hint.get('port')}"
@@ -620,70 +552,10 @@ class Plugin:
                 address,
                 ok=started,
                 source=source,
-                reason=None if started else "player did not start",
+                reason=None if started else (reason or "player did not start"),
             )
         except ApiError as error:
             self._log(f"proxy outcome not recorded: {error.kind}")
-
-    @staticmethod
-    def _player():
-        """Kodi's player, or ``None`` when this build has none to ask."""
-        factory = getattr(xbmc, "Player", None)
-        if factory is None:
-            return None
-        try:
-            return factory()
-        except Exception:  # noqa: BLE001 - no player means no verdict, not a failure
-            return None
-
-    @classmethod
-    def _playback_started(cls, timeout: float | None = None) -> bool | None:
-        """Whether the player started, or ``None`` when this build has no player to ask."""
-        timeout = PLAYBACK_WATCH_SECONDS if timeout is None else timeout
-        player = cls._player()
-        if player is None:
-            return None
-        sleep = getattr(xbmc, "sleep", None)
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            try:
-                if player.isPlaying():
-                    return True
-            except Exception:  # noqa: BLE001 - a player that cannot answer is not a verdict
-                return None
-            if sleep is not None:
-                sleep(250)
-            else:
-                time.sleep(0.25)
-        return False
-
-    @staticmethod
-    def _apply_drm(item, url: str, drm: dict, headers: dict) -> int | None:
-        """Set the properties that let the player open a DRM manifest and fetch its own licence.
-
-        Returns the id of the message explaining why the hand-over cannot happen, or ``None``.
-        """
-        license_url, keysystem, license_headers, declared = _drm_fields(drm)
-        if not license_url:
-            return 30029
-        manifest = _manifest_type(url, declared)
-        if manifest is None:
-            return 30024
-        item.setContentLookup(False)
-        item.setProperty("inputstream", INPUTSTREAM)
-        item.setProperty(f"{INPUTSTREAM}.manifest_type", manifest)
-        if keysystem:
-            item.setProperty(f"{INPUTSTREAM}.license_type", keysystem)
-        item.setProperty(
-            f"{INPUTSTREAM}.license_key",
-            LICENSE_KEY_FORMAT.format(license_url, _header_pairs(license_headers, encode=True)),
-        )
-        stream_headers = _header_pairs(headers, encode=True)
-        if stream_headers:
-            item.setProperty(f"{INPUTSTREAM}.stream_headers", stream_headers)
-        return None
-
-    # -- rendering ---------------------------------------------------------
 
     def _url(self, **params) -> str:
         clean = {key: value for key, value in params.items() if value not in (None, "")}
@@ -797,4 +669,10 @@ def main(argv=None) -> None:
     handle = int(argv[1]) if len(argv) > 1 else -1
     base_url = (argv[0] if argv else "plugin://" + ADDON_ID).split("?", 1)[0]
     query = argv[2] if len(argv) > 2 else ""
-    Plugin(handle, base_url, _params(query)).run()
+    try:
+        Plugin(handle, base_url, _params(query)).run()
+    except Exception:
+        import traceback
+
+        xbmc.log("[krstream] TRACE main failed: " + traceback.format_exc(), xbmc.LOGERROR)
+        raise

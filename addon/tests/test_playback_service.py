@@ -1,0 +1,234 @@
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "plugin.video.krstream" / "resources" / "lib")
+)
+
+from krstream.plugin import Plugin  # noqa: E402
+from krstream.service import PlaybackService  # noqa: E402
+from test_plugin import PROFILE, FakeClient, _answer, _method  # noqa: E402
+
+from krstream import playback  # noqa: E402
+
+URL = "https://e8.source.invalid/A/20261130/x.m3u8"
+
+
+class Clock:
+    """A clock a test can move; the service never reads the real one."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
+class Player:
+    """Kodi's player, as far as the service asks: what is playing, and where."""
+
+    def __init__(self, *, playing=True, position=30.0, total=3600.0):
+        self.playing = playing
+        self.position = position
+        self.total = total
+        self.played = []
+
+    def isPlaying(self):
+        return self.playing
+
+    def getTime(self):
+        return self.position if self.playing else 0.0
+
+    def getTotalTime(self):
+        return self.total
+
+    def play(self, path, item):
+        assert path == item.getPath(), "the address handed to the player is the item's own"
+        self.played.append(item)
+        self.playing = True
+        self.position = 30.0
+
+
+class Watch:
+    def __init__(self, *, stopped=False, ended=False):
+        self.stopped = stopped
+        self.ended = ended
+
+
+def make_service(*, client=None, addon, player=None, watch=None, clock=None):
+    client = client or FakeClient()
+    plugin = Plugin(-1, "plugin://plugin.video.krstream/", {}, addon=addon, client=client)
+    return PlaybackService(
+        addon=addon,
+        plugin=plugin,
+        player=player,
+        watch=watch,
+        clock=clock or Clock(),
+        log=lambda message, level=None: None,
+    )
+
+
+def hand_over(label="proxy:sticky 203.0.113.7:8080", tried=()):
+    playback.write_record(
+        PROFILE,
+        {
+            "source": "dotoritv",
+            "id": "a1",
+            "title": "생방송 투데이",
+            "url": URL,
+            "method": _method(proxy=("203.0.113.7", 8080), label="sticky", via="proxy:sticky"),
+            "label": label,
+            "tried": list(tried),
+        },
+    )
+
+
+def next_route():
+    return _answer(_method(proxy=("203.0.113.8", 3128), label="pool", via="proxy:pool"))
+
+
+def test_a_route_that_stops_carrying_the_stream_is_replaced(kodi, addon):
+    """A rate-limited proxy: the position froze while the player still says it is playing."""
+    xbmc, _, _ = kodi
+    clock = Clock()
+    player = Player(position=120.0)
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()  # the note is read: the watch starts
+    assert player.played == []
+    for _ in range(30):
+        clock.advance(2.0)
+        service.tick()
+        if player.played:
+            break
+
+    assert len(player.played) == 1
+    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == "203.0.113.8"
+    asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+    assert asked and asked[0][1]["error"] == "route stopped carrying the stream"
+    assert asked[0][1]["tried"] == ["proxy:sticky 203.0.113.7:8080"]
+    note = playback.read_record(PROFILE)
+    assert note["label"] == "proxy:pool 203.0.113.8:3128"
+    assert note["tried"] == ["proxy:sticky 203.0.113.7:8080"]
+
+
+def test_a_stream_cut_mid_way_is_replaced(kodi, addon):
+    """Kodi reads a truncated stream as the end of the file: the distance to the total tells."""
+    clock = Clock()
+    player = Player(position=300.0, total=3600.0)
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()  # the note is read
+    clock.advance(2.0)
+    service.tick()  # and the stream is seen playing
+    player.playing = False
+    player.position = 300.0
+    service.tick()
+
+    assert len(player.played) == 1
+    asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+    assert asked and asked[0][1]["error"] == "route stopped carrying the stream"
+
+
+def test_a_stream_the_user_stopped_is_left_alone(kodi, addon):
+    """A stop is a decision, not a broken route."""
+    clock = Clock()
+    player = Player(position=300.0, total=3600.0)
+    service = make_service(
+        client=FakeClient(), addon=addon, player=player, clock=clock, watch=Watch(stopped=True)
+    )
+    hand_over()
+
+    service.tick()
+    clock.advance(2.0)
+    service.tick()  # the stream is seen playing
+    player.playing = False
+    service.tick()
+
+    assert player.played == []
+    assert not [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+    assert playback.read_record(PROFILE) is None
+
+
+def test_a_stream_that_reached_its_end_is_not_replaced(kodi, addon):
+    clock = Clock()
+    player = Player(position=3595.0, total=3600.0)
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    hand_over()
+
+    service.tick()
+    clock.advance(2.0)
+    service.tick()  # the stream is seen playing
+    player.playing = False
+    service.tick()
+
+    assert player.played == []
+    assert playback.read_record(PROFILE) is None
+
+
+def test_a_route_that_never_starts_is_replaced_after_the_start_window(kodi, addon):
+    """The client asks for the next way by itself when the handed route never comes up."""
+    clock = Clock()
+    player = Player(playing=False)
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()
+    clock.advance(30.0)
+    service.tick()  # still inside the window: Kodi may simply be opening the stream
+    assert player.played == []
+
+    clock.advance(90.0)
+    service.tick()
+
+    assert len(player.played) == 1
+    asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+    assert asked and asked[0][1]["error"] == "route did not play"
+
+
+def test_when_no_route_is_left_the_message_names_what_was_tried(kodi, addon):
+    _, xbmcgui, _ = kodi
+    clock = Clock()
+    player = Player(playing=False)
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    service.plugin.client.payloads["playback_failed"] = {
+        "exhausted": True,
+        "tried": ["proxy:sticky 203.0.113.7:8080"],
+        "methods": [],
+        "reason": "no route left",
+    }
+    hand_over()
+
+    service.tick()
+    clock.advance(120.0)
+    service.tick()
+
+    assert player.played == []
+    assert xbmcgui.NOTIFICATIONS[-1][1] == (
+        "Playback stopped: every route failed (proxy:sticky 203.0.113.7:8080)"
+    )
+    assert playback.read_record(PROFILE) is None
+
+
+def test_a_note_from_a_finished_session_is_cleared_when_nothing_plays(kodi, addon):
+    clock = Clock()
+    player = Player(playing=False)
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    hand_over()
+
+    service.tick()
+    clock.advance(600.0)
+    service.tick()
+
+    assert playback.read_record(PROFILE) is None
+    assert player.played == []

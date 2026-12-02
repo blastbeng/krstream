@@ -121,7 +121,7 @@ whose certificate is fine carries no `tls` block. Every method is asked before i
 direct included: one 2 KB range request with the same headers (and through the same route) replaces a
 failed playback and the dialog that comes with it. A refusal — an HTTP error status or an unreachable
 host — moves on to the next method; a slow answer is not a refusal, so that route is still tried. Once
-handed over, the player is watched too.
+handed over, the add-on's service watches the player.
 
 "The player fetches it through the route" is two things on Kodi 21.3, measured on the box. Kodi uses
 two network stacks for one stream: its own HTTP layer reads the global proxy settings, and the player
@@ -151,19 +151,35 @@ being added on a client's word.
 
 ### When a route dies under the player
 
-The probe catches a refusal, so what reaches the player is a route that answered. When that route
-still does not come up, the add-on sends what it tried to `POST /v1/playback/failed`:
+The probe catches a refusal, so what reaches the player is a route that answered. A route can still
+stop carrying the stream after minutes of playback — a proxy that starts rate-limiting looks exactly
+like that — and somebody has to notice. It cannot be the code that answered the click: **Kodi stops a
+plugin's script the moment the item is resolved**, measured on the box (`setResolvedUrl` returns and
+not one line after it runs). So the add-on ships a background **service** with the same add-on — one
+zip, one install — and the two halves talk through a small note in the add-on profile: which item is
+playing, on which route, and which ways were already reported dead.
+
+The service follows the playback and calls it dead on three observations:
+
+- the position stops moving for **25 seconds while the player still says it is playing**;
+- playback **ends far from its own end** (more than a minute before the total) — Kodi reads a
+  truncated stream as the end of the file;
+- the route **never starts** at all within its 90-second start window.
+
+A stop that came **without an end** is the user's own decision: the note is dropped, nothing is
+started again, no dialog appears. When a route is dead the service sends what was tried to
+`POST /v1/playback/failed`:
 
 ```json
-{"source": "dotoritv", "id": "a497548", "method_tried": "proxy:sticky 203.0.113.7:8080", "error": "OpenDemuxStream"}
+{"source": "dotoritv", "id": "a497548", "method_tried": "proxy:sticky 203.0.113.7:8080", "error": "route stopped carrying the stream"}
 ```
 
-The service counts the named route against the pool, remembers it for that item so a later click is
-not handed it again, and answers with the next way to play — a full resolve payload. The add-on hands
-that to the player and watches again: no prompt, no retry dialog, nothing in the way. Only when the
-answer says `exhausted`, with `tried` listing every route, does a message appear, and it names what
-was tried instead of leaving you on a dead item. A stream with no second route answers `exhausted` at
-once: there is nothing to swap.
+The service counts the named route against the pool, remembers it for that item, and answers with the
+next way to play — a full resolve payload, the same shape as any other answer. The add-on applies its
+route (Kodi's proxy settings are borrowed again) and hands it to the player: no prompt, no retry
+dialog. Only when the answer says `exhausted`, with `tried` listing every route, does a message
+appear, and it names what was tried. A dead address is excluded **by address**, not only by the label
+it carried, so the same proxy cannot come back under a second name and make the fallback loop.
 
 ## Which proxies are usable
 

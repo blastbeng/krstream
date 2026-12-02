@@ -13,6 +13,8 @@ import logging
 import os
 import re
 import sys
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -123,8 +125,107 @@ def _probe_via(proxy_url: str, url: str, timeout: int) -> tuple[int, str]:
         response.close()
 
 
+def _media_probe_via(proxy_url: str, url: str, headers: Mapping[str, str], timeout: int):
+    """Our content through one proxy, along the hops a player asks for: status, bytes read.
+
+    One range request is what a dead proxy and a working one both answer; the difference shows on
+    the second and third request, when a playlist has to be followed to a variant and a segment. The
+    proof walks those hops through the same route, so a proxy that accepts one connection and drops
+    the next is never recorded as working for that host.
+    """
+    from urllib.parse import urljoin
+
+    from krstream.proxysources import MEDIA_PROOF_BYTES, MEDIA_PROOF_RANGE
+
+    transport = _default_transport(proxy_url)
+
+    def fetch(target: str) -> tuple[int, bytes]:
+        request_headers = dict(HONEST_HEADERS, **dict(headers))
+        request_headers["Range"] = MEDIA_PROOF_RANGE
+        response = transport(target, request_headers, timeout)
+        try:
+            if response.status >= 400:
+                return response.status, b""
+            return response.status, response.read(MEDIA_PROOF_BYTES)
+        finally:
+            response.close()
+
+    status, body = fetch(url)
+    if status >= 400 or not body:
+        return status, 0
+    read = len(body)
+    current = url
+    for _hop in range(2):
+        if not body.startswith(b"#EXTM3U"):
+            break
+        target = ""
+        for line in body.decode("utf-8", "replace").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                target = urljoin(current, line)
+                break
+        if not target:
+            break
+        status, body = fetch(target)
+        if status >= 400 or not body:
+            return status, 0
+        read += len(body)
+        current = target
+    return status, read
+
+
+def _stream_samples(
+    adapters: Mapping[str, SourceAdapter], storage: Storage
+) -> Callable[[], list[tuple[str, str, Mapping[str, str]]]]:
+    """A callable that names one live media address per enabled source, cached for a few minutes.
+
+    This is what the pool proves a candidate against, so it is asked of the sources themselves: the
+    newest row, resolved at proof time, exactly as a click would. A source that cannot answer this
+    cycle is left out instead of failing the cycle, and the cache keeps a discovery run from paying
+    one resolve per candidate.
+    """
+    from urllib.parse import urlsplit
+
+    from krstream.api import _content_item
+
+    cache: dict[str, object] = {"at": 0.0, "samples": []}
+    ttl_seconds = 600
+
+    def samples() -> list[tuple[str, str, Mapping[str, str]]]:
+        now = time.monotonic()
+        if now - float(cache["at"]) < ttl_seconds:
+            return list(cache["samples"])  # type: ignore[arg-type]
+        found: list[tuple[str, str, Mapping[str, str]]] = []
+        for name in sorted(adapters):
+            adapter = adapters[name]
+            if not adapter.enabled:
+                continue
+            row = storage.newest_item(name)
+            if row is None:
+                continue
+            try:
+                stream = adapter.resolve(_content_item(row))
+            except Exception as error:  # noqa: BLE001 - a lane that cannot resolve is skipped
+                LOGGER.info(
+                    "media proof: %s did not resolve a sample (%s)", name, type(error).__name__
+                )
+                continue
+            if not stream.is_direct:
+                # An address the source already answered with somebody else's route cannot prove
+                # which exit carried it, so it says nothing about a candidate.
+                continue
+            found.append((urlsplit(stream.url).netloc, stream.url, dict(stream.headers)))
+        cache["at"], cache["samples"] = now, found
+        return list(found)
+
+    return samples
+
+
 def build_media_router(
-    settings: Settings, storage: Storage, client: HttpClient
+    settings: Settings,
+    storage: Storage,
+    client: HttpClient,
+    adapters: Mapping[str, SourceAdapter] | None = None,
 ) -> tuple[ProxyRouter | None, ProxyDiscovery | None]:
     """The route ladder the clients are handed, and the pool that feeds it.
 
@@ -146,16 +247,6 @@ def build_media_router(
             store=storage,
         )
         loaded = pool.load()
-        router = ProxyRouter(
-            pool,
-            static_proxy=settings.media_proxy_url,
-            attempts=settings.proxy_attempts,
-            parallel=settings.proxy_parallel,
-            direct_timeout_seconds=settings.request_timeout_seconds,
-            attempt_timeout_seconds=settings.proxy_probe_timeout_seconds,
-            deadline_seconds=settings.proxy_route_deadline_seconds,
-            tls_verify=settings.media_tls_verify,
-        )
         discovery = ProxyDiscovery(
             pool,
             lists=settings.proxy_list_urls,
@@ -165,6 +256,19 @@ def build_media_router(
             fetch=lambda url: client.get(url, cache_seconds=0),
             probe=_probe_via,
             store=storage,
+            targets=_stream_samples(adapters, storage) if adapters else None,
+            media_probe=_media_probe_via,
+        )
+        router = ProxyRouter(
+            pool,
+            static_proxy=settings.media_proxy_url,
+            attempts=settings.proxy_attempts,
+            parallel=settings.proxy_parallel,
+            direct_timeout_seconds=settings.request_timeout_seconds,
+            attempt_timeout_seconds=settings.proxy_probe_timeout_seconds,
+            deadline_seconds=settings.proxy_route_deadline_seconds,
+            tls_verify=settings.media_tls_verify,
+            fresh=discovery.fresh_candidates,
         )
         LOGGER.info("media router: %s proxy(ies) remembered", loaded)
     return router, discovery
@@ -231,7 +335,7 @@ def main(argv: list[str] | None = None) -> int:
         runtime.adapters,
         runtime.poller,
     )
-    router, discovery = build_media_router(settings, storage, client)
+    router, discovery = build_media_router(settings, storage, client, runtime.adapters)
     try:
         if args.poll_once:
             return _report(poller.poll_all())

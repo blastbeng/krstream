@@ -149,6 +149,11 @@ class Storage:
         with self._lock:
             return db.find_item(self._conn, source, source_id)
 
+    def newest_item(self, source: str) -> dict | None:
+        """The newest row a source has: what the pool proves a candidate against."""
+        with self._lock:
+            return db.newest_item(self._conn, source)
+
     def search(self, query: str, *, source: str | None = None, limit: int = 100) -> list[dict]:
         with self._lock:
             return db.search_items(self._conn, query, source=source, limit=limit)

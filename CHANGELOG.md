@@ -7,6 +7,33 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.0] - 2026-12-02
+
+A click is answered to Kodi, and a stream that stops carrying the picture is repaired by the
+add-on's own service.
+
+### Fixed
+
+- **The "Playback failed" dialog over a playing stream is gone.** The add-on started the player
+  itself and never answered Kodi's request, so Kodi reported the item as failed and drew its dialog
+  on top of the video; pressing OK stopped the stream. The hand-over is now answered with
+  `setResolvedUrl`, which is the answer Kodi asked for.
+- **A route that stops carrying the stream mid-playback is replaced without a prompt.** Kodi stops
+  a plugin's script the moment the item is resolved, so the add-on now ships a background service
+  (`xbmc.service`) that follows the playback: a position that stops moving for 25 seconds, or a
+  stream that ends far from its own end, is a route that died. The service asks the backend for the
+  next way to play and hands it to the player; a stop the user asked for is left alone.
+- **A dead address is never handed back under another name.** The next way to play used to be
+  excluded by route label only, so the same proxy could return under a second label and the
+  fallback looped on it. Reported addresses are now excluded by address as well.
+- A route that never starts is replaced by the service after its start window, instead of leaving
+  the user with a black screen.
+
+### Changed
+
+- Playback item construction (headers, DRM properties, subtitles) lives in `krstream.playback`, so
+  the plugin and the service hand Kodi exactly the same item.
+
 ## [0.24.4] - 2026-12-02
 
 The signed lifetime of an older-gallery address is read where the edge actually puts it.

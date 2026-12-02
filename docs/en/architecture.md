@@ -106,6 +106,20 @@ reads JSON and refuses to resolve, and the parked kiwidisk lane is
 `backend/krstream/adapters/kiwidisk.py`: the interface, implemented by a module that boots disabled,
 asks the network nothing and answers only about the credentials in its environment.
 
+## The add-on's two halves
+
+The Kodi add-on is one installable zip with two entry points, and the split is a measured fact:
+Kodi stops a plugin's script the moment it resolves an item, so a click cannot watch what it started.
+
+| Entry point | What it does |
+| --- | --- |
+| `default.py` → `krstream.plugin` | The menus, the wizard, the settings and the click: it asks `/v1/resolve`, borrows Kodi's proxy for the named route, writes the hand-over note and answers Kodi with `setResolvedUrl`. Everything after that line belongs to the service. |
+| `service.py` → `krstream.service` | Runs for the whole Kodi session. It reads the note, follows the position and the distance to the end, and when a route stops carrying the stream it asks `/v1/playback/failed`, applies the next route and hands it to the player. A stop the user asked for is left alone. |
+
+Both halves build the player item through `krstream.playback`, so a route handed over by the service
+is byte-for-byte the same item the plugin would have handed over, headers, DRM properties and
+subtitles included.
+
 ## Database
 
 Additive migrations only, applied in file-name order from `backend/krstream/migrations/` and recorded

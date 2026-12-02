@@ -32,11 +32,12 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from krstream.mediaproxy import (
     MediaProxyError,
@@ -61,6 +62,19 @@ HANDOFF_SECONDS = 900
 # Short enough that a click still feels like a click: a free proxy either answers a manifest quickly
 # or does not answer at all.
 HANDOFF_PROBE_SECONDS = 8
+
+# When the ladder proves nothing, the click sweeps a wider slice of the pool before it answers: a
+# free proxy dies within minutes, so the route that carries this host today is often one the ladder
+# never named. The sweep is bounded by time, not by a candidate count, because a click is a click.
+SWEEP_SECONDS = 18
+# Pool entries the sweep re-asks: the pool's ranking is a cache, and a stale cache must not eat the
+# click's whole budget before the fresh lists are reached.
+SWEEP_POOL_CANDIDATES = 12
+# One sweep attempt is a cheap question, so it is given less time than a ladder attempt: more
+# candidates fit in the same seconds, which is what the hit rate of a free-proxy list needs.
+SWEEP_ATTEMPT_SECONDS = 5
+# How many fresh candidates the sweep asks for, in parallel, per wave.
+SWEEP_WORKERS = 12
 
 # After a probe that proved nothing, how long this host is spared another one. A pool that is empty
 # for a host must not cost every click eight seconds, and the background discovery is what refills it.
@@ -154,8 +168,13 @@ class ProxyRouter:
         parallel: int = 3,
         transport_for: Callable[[str | None, bool], RawTransport] = _default_transport,
         clock: Callable[[], datetime] = utcnow,
+        fresh: Callable[[], Sequence[str]] | None = None,
     ) -> None:
         self.pool = pool
+        # Where new candidate addresses come from when the pool cannot carry a host: the same lists
+        # the discovery cycle reads, asked at click time. Free proxies die faster than any cycle can
+        # follow, so the pool is a cache of candidates, and this is the refresh behind it.
+        self._fresh = fresh
         self.static_proxy = static_proxy
         self.attempts = max(1, attempts)
         self.parallel = max(1, parallel)
@@ -255,15 +274,152 @@ class ProxyRouter:
                 url, headers, host=host, deadline_seconds=HANDOFF_PROBE_SECONDS
             )
         except MediaProxyError:
+            # The ladder is short on purpose: it names the routes worth trying first, not every one
+            # the pool holds. A click that finds nothing there sweeps the rest of the pool before it
+            # gives up, because a free proxy dies within minutes and today's route for this host is
+            # often one the ladder never reached.
+            route = self._sweep(host, url, headers)
+            if route is None:
+                with self._lock:
+                    self._probe_failed_until[host] = now + timedelta(seconds=HANDOFF_PROBE_COOLDOWN)
+                    self._proved.pop(host, None)
+                return None
             with self._lock:
-                self._probe_failed_until[host] = now + timedelta(seconds=HANDOFF_PROBE_COOLDOWN)
-                self._proved.pop(host, None)
-            return None
+                self._probe_failed_until.pop(host, None)
+                self._proved[host] = (route, now + timedelta(seconds=PROVEN_SECONDS))
+            return route
+        body = response.read(4096)
         response.close()
+        if not self._confirm(route, url, headers, body):
+            self._note_failure(route, host, refused=False)
+            route = self._sweep(host, url, headers)
+            if route is None:
+                with self._lock:
+                    self._probe_failed_until[host] = now + timedelta(seconds=HANDOFF_PROBE_COOLDOWN)
+                    self._proved.pop(host, None)
+                return None
         with self._lock:
             self._probe_failed_until.pop(host, None)
             self._proved[host] = (route, now + timedelta(seconds=PROVEN_SECONDS))
         return route
+
+    def _confirm(self, route: Route, url: str, headers: Mapping[str, str], body: bytes) -> bool:
+        """Ask the same route for the next thing the player will ask for.
+
+        A free proxy answers one request and drops the next often enough that a single answer is not
+        proof of a route: the player fetches a playlist and then a variant or a segment, and a route
+        that cannot do the second request never plays. So a route that answered a playlist is asked
+        for the first address the playlist names, through the same route, before it is named to a
+        client. A body that is not a playlist (a segment, already) needs no second question.
+        """
+        if not body.startswith(b"#EXTM3U"):
+            return True
+        # A master playlist points at a variant, a variant points at segments: the player follows
+        # both. Two hops are asked for, through the same route, because that is the shape of the
+        # request a playlist actually costs — a proxy that carries one connection and drops the
+        # next is exactly the route that plays for a second and then dies.
+        current = url
+        for _hop in range(2):
+            next_url = ""
+            for line in body.decode("utf-8", "replace").splitlines():
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    next_url = urljoin(current, line)
+                    break
+            if not next_url:
+                return True
+            started = time.monotonic()
+            try:
+                outcome = self._run(
+                    0,
+                    route,
+                    next_url,
+                    dict(headers),
+                    urlsplit(url).netloc,
+                    False,
+                    note=False,
+                    timeout=SWEEP_ATTEMPT_SECONDS,
+                )
+            except Exception:  # noqa: BLE001 - anything that fails here is a route that did not answer
+                return False
+            if outcome.response is None:
+                self._note_failure(route, urlsplit(url).netloc, refused=False)
+                return False
+            body = outcome.response.read(4096)
+            outcome.response.close()
+            if not body:
+                return False
+            if not body.startswith(b"#EXTM3U"):
+                self._note_ok(route, urlsplit(url).netloc, started)
+                return True
+            current = next_url
+        self._note_ok(route, urlsplit(url).netloc, started)
+        return True
+
+    def _sweep(self, host: str, url: str, headers: Mapping[str, str]) -> Route | None:
+        """Ask the rest of the pool, in windows, until one route carries the stream or time is up.
+
+        Only routes the ladder did not already ask are tried, so no address is probed twice for one
+        click. The first window that answers wins, and every outcome is counted: a route that failed
+        here is a strike for the pool, which is what keeps a dead proxy out of the next click.
+        """
+        asked = {route.address for route in self._ladder(host)}
+        addresses: list[str] = [
+            entry.address for entry in self.pool.candidates(host, limit=SWEEP_POOL_CANDIDATES)
+        ]
+        if self._fresh is not None:
+            with suppress(Exception):  # a list being down is not a failed click
+                addresses.extend(self._fresh())
+        plan: list[Route] = []
+        seen = set(asked)
+        for address in addresses:
+            if address in seen:
+                continue
+            seen.add(address)
+            plan.append(Route("pool", address))
+        if not plan:
+            return None
+        workers = max(6, SWEEP_WORKERS)
+        started = time.monotonic()
+        position = 0
+        while position < len(plan) and time.monotonic() - started <= SWEEP_SECONDS:
+            window = list(enumerate(plan))[position : position + workers]
+            position += len(window)
+            with ThreadPoolExecutor(max_workers=len(window)) as pool:
+                outcomes = list(
+                    pool.map(
+                        lambda pair: self._run(
+                            pair[0],
+                            pair[1],
+                            url,
+                            dict(headers),
+                            host,
+                            False,
+                            timeout=SWEEP_ATTEMPT_SECONDS,
+                        ),
+                        window,
+                    )
+                )
+            winner = next(
+                (
+                    (pair, outcome)
+                    for pair, outcome in zip(window, outcomes, strict=False)
+                    if outcome.response
+                ),
+                None,
+            )
+            if winner is not None:
+                for pair, outcome in zip(window, outcomes, strict=False):
+                    route = pair[1]
+                    if outcome.response is None:
+                        continue
+                    body = outcome.response.read(4096)
+                    outcome.response.close()
+                    if self._confirm(route, url, headers, body):
+                        self._note_ok(route, host, outcome.started)
+                        return route
+                return None
+        return None
 
     def note_outcome(self, host: str, address: str, *, ok: bool) -> bool:
         """Record what the client saw on a handed-off route, or refuse an address we never named.
@@ -468,15 +624,19 @@ class ProxyRouter:
         relaxed: bool,
         *,
         note: bool = True,
+        timeout: int | None = None,
     ) -> _Outcome:
         """One attempt, never raised: the caller files the verdict.
 
         ``note=False`` is for a retry of the same route: only the outcome that settles the request
         is counted, so one stall cannot take the route a media session is bound to out of this host.
         """
-        timeout = (
-            self.direct_timeout_seconds if route.address is None else self.attempt_timeout_seconds
-        )
+        if timeout is None:
+            timeout = (
+                self.direct_timeout_seconds
+                if route.address is None
+                else self.attempt_timeout_seconds
+            )
         started = time.monotonic()
         try:
             response = self._attempt(route, url, headers, timeout, host, relaxed=relaxed, note=note)

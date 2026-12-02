@@ -156,19 +156,37 @@ riportato come `recorded: false` invece di essere aggiunto sulla parola di un cl
 
 ### Quando una rotta muore sotto il player
 
-La sonda intercetta un rifiuto, quindi al player arriva una rotta che ha risposto. Quando quella
-rotta comunque non parte, l'add-on invia ciò che ha provato a `POST /v1/playback/failed`:
+La sonda intercetta un rifiuto, quindi al player arriva una rotta che ha risposto. Una rotta può
+comunque smettere di portare il flusso dopo minuti di riproduzione — un proxy che inizia a limitare
+la velocità si presenta esattamente così — e qualcuno deve accorgersene. Non può essere il codice che
+ha risposto al clic: **Kodi ferma lo script del plugin appena l'elemento è risolto**, misurato sul box
+(`setResolvedUrl` ritorna e non una riga dopo viene eseguita). Per questo l'add-on include un
+**servizio** in background nello stesso add-on — uno zip, un'installazione — e le due metà parlano
+tramite una piccola nota nel profilo dell'add-on: quale elemento sta suonando, su quale rotta, e quali
+modi sono già stati segnalati come morti.
+
+Il servizio segue la riproduzione e la dichiara morta su tre osservazioni:
+
+- la posizione si ferma per **25 secondi mentre il player dice ancora che sta riproducendo**;
+- la riproduzione **finisce molto prima della sua fine** (oltre un minuto prima del totale) — Kodi
+  legge un flusso troncato come fine del file;
+- la rotta **non parte mai** entro la sua finestra di avvio di 90 secondi.
+
+Uno stop arrivato **senza una fine** è una decisione dell'utente: la nota viene eliminata, nulla
+riparte, nessun dialogo compare. Quando una rotta è morta il servizio manda ciò che ha provato a
+`POST /v1/playback/failed`:
 
 ```json
-{"source": "dotoritv", "id": "a497548", "method_tried": "proxy:sticky 203.0.113.7:8080", "error": "OpenDemuxStream"}
+{"source": "dotoritv", "id": "a497548", "method_tried": "proxy:sticky 203.0.113.7:8080", "error": "route stopped carrying the stream"}
 ```
 
-Il servizio conta la rotta indicata nel pool, la ricorda per quell'elemento così un clic successivo non
-la riceve di nuovo, e risponde con il prossimo modo per riprodurre — un payload di resolve completo.
-L'add-on lo consegna al player e guarda di nuovo: nessun prompt, nessun dialogo di retry. Solo quando
-la risposta dice `exhausted`, con `tried` che elenca ogni rotta, compare un messaggio, e dice cosa è
-stato provato invece di lasciarti su un elemento morto. Un flusso senza seconda rotta risponde
-`exhausted` subito: non c'è nulla da scambiare.
+Il servizio conta la rotta indicata nel pool, la ricorda per quell'elemento, e risponde con il
+prossimo modo per riprodurre — lo stesso payload di resolve di qualsiasi altra risposta. L'add-on
+applica la sua rotta (le impostazioni proxy di Kodi vengono prese in prestito di nuovo) e la consegna
+al player: nessun prompt, nessun dialogo di retry. Solo quando la risposta dice `exhausted`, con
+`tried` che elenca ogni rotta, compare un messaggio, e dice cosa è stato provato. Un indirizzo morto è
+escluso **per indirizzo**, non solo per l'etichetta che portava, così lo stesso proxy non può tornare
+con un secondo nome e far girare a vuoto il fallback.
 
 ## Quali proxy sono utilizzabili
 

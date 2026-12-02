@@ -399,21 +399,13 @@ def test_unknown_action_fails_cleanly(kodi, addon):
     assert xbmcgui.NOTIFICATIONS[-1][1] == "Unexpected answer from the backend"
 
 
-class _Playing:
-    """Kodi's own player, as far as the add-on asks: did playback start?"""
+def test_a_handed_off_stream_borrows_kodis_proxy_and_leaves_the_note(kodi, addon):
+    """Kodi's proxy is borrowed for the click and the hand-over is written down for the service.
 
-    def __init__(self, playing=True):
-        self.playing = playing
-
-    def isPlaying(self):
-        return self.playing
-
-
-def test_a_handed_off_stream_borrows_kodis_proxy_and_reports_that_it_played(
-    kodi, addon, monkeypatch
-):
+    Nothing after the resolve runs — Kodi stops the script there — so everything the service needs
+    to carry the stream, and to report on the route afterwards, lives in that note.
+    """
     xbmc, _, xbmcplugin = kodi
-    monkeypatch.setattr(xbmc, "Player", lambda: _Playing(True), raising=False)
     xbmc.KODI_SETTINGS.update(
         {
             "network.usehttpproxy": False,
@@ -447,39 +439,33 @@ def test_a_handed_off_stream_borrows_kodis_proxy_and_reports_that_it_played(
     assert xbmc.KODI_SETTINGS["network.httpproxyport"] == 8080
     assert xbmc.KODI_SETTINGS["network.httpproxytype"] == 0
 
-    reported = [call for call in client.calls if call[0] == "proxy_outcome"]
-    assert reported == [
-        (
-            "proxy_outcome",
-            {
-                "host": "e8.source.invalid",
-                "proxy": "203.0.113.7:8080",
-                "ok": True,
-                "source": "dotoritv",
-                "reason": None,
-            },
-        )
-    ]
+    note = sys.modules["krstream.playback"].read_record(PROFILE)
+    assert note is not None
+    assert note["source"] == "dotoritv" and note["id"] == "a1"
+    assert note["url"] == "https://e8.source.invalid/A/20261130/x.m3u8"
+    assert note["title"] == "테이블"
+    # the label names the route the way the service answers it back, so a report matches the method
+    assert note["label"] == "proxy:203.0.113.7:8080"
+    assert note["tried"] == []
 
 
-def test_a_player_that_never_started_is_reported_as_a_failed_route(kodi, addon, monkeypatch):
-    xbmc, _, _ = kodi
-    monkeypatch.setattr(xbmc, "Player", lambda: _Playing(False), raising=False)
-    monkeypatch.setattr(xbmc, "sleep", lambda ms: None, raising=False)
+def test_the_working_route_is_answered_to_kodi_so_no_error_dialog_appears(kodi, addon):
+    """The bug this fixes: the plugin started the player and never answered Kodi's request.
+
+    Kodi then reported the item as failed while the video was already playing, and its dialog sat on
+    top of the stream. The answer is what Kodi asked for, and no player is involved in it.
+    """
+    _, _, xbmcplugin = kodi
     client = FakeClient()
-    client.payloads["resolve"] = {
-        "url": "https://e8.source.invalid/A/20261130/x.m3u8",
-        "headers": {},
-        "is_direct": True,
-        "drm": None,
-        "proxy": {"host": "203.0.113.7", "port": 8080, "type": "http"},
-        "via": "proxy:pool",
-    }
-    monkeypatch.setattr(sys.modules["krstream.plugin"], "PLAYBACK_WATCH_SECONDS", 0.01)
+    client.payloads["resolve"] = _answer(
+        _method(proxy=("203.0.113.7", 8080), label="sticky", via="proxy:sticky")
+    )
     make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
-    reported = [call for call in client.calls if call[0] == "proxy_outcome"]
-    assert reported[0][1]["ok"] is False
-    assert reported[0][1]["reason"] == "player did not start"
+
+    _, succeeded, item = xbmcplugin.RESOLVED[-1]
+    assert succeeded is True
+    assert item.path == "https://e8.source.invalid/A/20261130/x.m3u8"
+    assert not [call for call in client.calls if call[0] == "playback_failed"]
 
 
 def test_a_route_is_not_borrowed_when_the_household_turned_the_proxy_off(kodi, addon):
@@ -521,23 +507,6 @@ def test_the_next_run_gives_the_box_back_its_own_proxy_settings(kodi, addon):
     assert Cursor(PROFILE).get("kodi_proxy") is None
 
 
-class _Sequence:
-    """Kodi's player, with the second route starting when the first one never does."""
-
-    def __init__(self, playing: bool):
-        self.playing = playing
-        self.played = []
-
-    def isPlaying(self):
-        return self.playing
-
-    def play(self, path, item):
-        assert path == item.getPath(), "the address handed to the player is the item's own"
-        self.played.append(item)
-        # The first route does not come up; a later one does, which is what the fallback is for.
-        self.playing = self.playing or len(self.played) > 1
-
-
 def _method(*, proxy, label, via, url="https://e8.source.invalid/A/20261130/x.m3u8"):
     return {
         "kind": "proxy",
@@ -560,90 +529,6 @@ def _answer(*methods):
     """A resolve answer in the one shape the service uses: an ordered list, first one repeated."""
     first = methods[0]
     return {**first, "methods": list(methods)}
-
-
-def test_a_dead_route_is_replaced_with_the_next_one_without_a_word(kodi, addon, monkeypatch):
-    xbmc, xbmcgui, _ = kodi
-    player = _Sequence(playing=False)
-    monkeypatch.setattr(xbmc, "Player", lambda: player, raising=False)
-    monkeypatch.setattr(xbmc, "sleep", lambda ms: None, raising=False)
-    monkeypatch.setattr(sys.modules["krstream.plugin"], "PLAYBACK_WATCH_SECONDS", 0.01)
-    client = FakeClient()
-    client.payloads["resolve"] = _answer(
-        _method(proxy=("203.0.113.7", 8080), label="sticky", via="proxy:sticky")
-    )
-    client.payloads["playback_failed"] = _answer(
-        _method(proxy=("203.0.113.8", 3128), label="pool", via="proxy:pool")
-    )
-    make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
-
-    asked = [call for call in client.calls if call[0] == "playback_failed"]
-    assert asked == [
-        (
-            "playback_failed",
-            {
-                "source": "dotoritv",
-                "item_id": "a1",
-                "method_tried": "proxy:sticky 203.0.113.7:8080",
-                "tried": ["proxy:sticky 203.0.113.7:8080"],
-                "error": "route did not play",
-            },
-        )
-    ]
-    # the next route was handed to the player, without a notification in between
-    assert [item.path for item in player.played] == [
-        "https://e8.source.invalid/A/20261130/x.m3u8",
-        "https://e8.source.invalid/A/20261130/x.m3u8",
-    ]
-    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == "203.0.113.8"
-    assert xbmc.KODI_SETTINGS["network.httpproxyport"] == 3128
-    assert xbmcgui.NOTIFICATIONS == []
-    outcomes = [call[1] for call in client.calls if call[0] == "proxy_outcome"]
-    assert outcomes[0]["ok"] is False and outcomes[0]["proxy"] == "203.0.113.7:8080"
-    assert outcomes[-1]["ok"] is True and outcomes[-1]["proxy"] == "203.0.113.8:3128"
-
-
-def test_a_direct_route_that_never_starts_falls_through_to_the_next_one(kodi, addon, monkeypatch):
-    xbmc, xbmcgui, _ = kodi
-    player = _Sequence(playing=False)
-    monkeypatch.setattr(xbmc, "Player", lambda: player, raising=False)
-    monkeypatch.setattr(xbmc, "sleep", lambda ms: None, raising=False)
-    monkeypatch.setattr(sys.modules["krstream.plugin"], "PLAYBACK_WATCH_SECONDS", 0.01)
-    xbmc.KODI_SETTINGS.update(
-        {
-            "network.usehttpproxy": False,
-            "network.httpproxytype": 0,
-            "network.httpproxyserver": "",
-            "network.httpproxyport": 8080,
-        }
-    )
-    direct = {
-        "kind": "direct",
-        "url": "https://e8.source.invalid/A/20261130/direct.m3u8",
-        "headers": {},
-        "is_direct": True,
-        "drm": None,
-        "proxy": None,
-        "via": "direct",
-        "subtitles": [],
-        "tls": None,
-    }
-    client = FakeClient()
-    client.payloads["resolve"] = _answer(
-        direct,
-        _method(proxy=("203.0.113.8", 3128), label="pool", via="proxy:pool"),
-    )
-    make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
-
-    # The source's own address was tried first and did not play; the next way needed no question
-    # to the service, because the answer had already carried it.
-    assert [item.path for item in player.played] == [
-        "https://e8.source.invalid/A/20261130/direct.m3u8",
-        "https://e8.source.invalid/A/20261130/x.m3u8",
-    ]
-    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == "203.0.113.8"
-    assert xbmcgui.NOTIFICATIONS == []
-    assert not [call for call in client.calls if call[0] == "playback_failed"]
 
 
 def test_a_certificate_the_service_could_not_verify_is_skipped_for_that_address(kodi, addon):
@@ -671,12 +556,10 @@ def test_a_certificate_the_service_could_not_verify_is_skipped_for_that_address(
     assert "Referer=https://source.invalid/view/PLAY.php" in item.path
 
 
-def test_when_every_route_is_dead_the_message_names_them(kodi, addon, monkeypatch):
-    xbmc, xbmcgui, _ = kodi
-    player = _Sequence(playing=False)
-    monkeypatch.setattr(xbmc, "Player", lambda: player, raising=False)
-    monkeypatch.setattr(xbmc, "sleep", lambda ms: None, raising=False)
-    monkeypatch.setattr(sys.modules["krstream.plugin"], "PLAYBACK_WATCH_SECONDS", 0.01)
+def test_when_every_route_is_refused_the_message_names_them(kodi, addon, monkeypatch):
+    """Every way was asked before playback and refused: one message, naming what was tried."""
+    _, xbmcgui, _ = kodi
+    monkeypatch.setattr(Plugin, "_route_answers", staticmethod(lambda method: False))
     client = FakeClient()
     client.payloads["resolve"] = _answer(
         _method(proxy=("203.0.113.7", 8080), label="sticky", via="proxy:sticky")
@@ -689,37 +572,9 @@ def test_when_every_route_is_dead_the_message_names_them(kodi, addon, monkeypatc
     }
     make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
 
-    assert [call[0] for call in client.calls].count("playback_failed") == 1
-    assert len(player.played) == 1  # the one route was tried, and never came up
     assert xbmcgui.NOTIFICATIONS[-1][1] == (
         "Playback stopped: every route failed (proxy:sticky 203.0.113.7:8080)"
     )
-
-
-def test_the_next_way_to_play_comes_from_the_answer_without_asking(kodi, addon, monkeypatch):
-    """The answer lists every route: a dead one is replaced from the list, no request needed."""
-    xbmc, xbmcgui, _ = kodi
-    player = _Sequence(playing=False)
-    monkeypatch.setattr(xbmc, "Player", lambda: player, raising=False)
-    monkeypatch.setattr(xbmc, "sleep", lambda ms: None, raising=False)
-    monkeypatch.setattr(sys.modules["krstream.plugin"], "PLAYBACK_WATCH_SECONDS", 0.01)
-    client = FakeClient()
-    client.payloads["resolve"] = _answer(
-        _method(proxy=("203.0.113.7", 8080), label="sticky", via="proxy:sticky"),
-        _method(proxy=("203.0.113.8", 3128), label="pool", via="proxy:pool"),
-    )
-    make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
-
-    assert [call[0] for call in client.calls].count("playback_failed") == 0
-    assert [item.path for item in player.played] == [
-        "https://e8.source.invalid/A/20261130/x.m3u8",
-        "https://e8.source.invalid/A/20261130/x.m3u8",
-    ]
-    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == "203.0.113.8"
-    outcomes = [call[1] for call in client.calls if call[0] == "proxy_outcome"]
-    assert [outcome["proxy"] for outcome in outcomes] == ["203.0.113.7:8080", "203.0.113.8:3128"]
-    assert [outcome["ok"] for outcome in outcomes] == [False, True]
-    assert xbmcgui.NOTIFICATIONS == []
 
 
 def test_an_answer_without_a_list_is_still_played_once(kodi, addon):
@@ -743,9 +598,7 @@ def test_an_answer_without_a_list_is_still_played_once(kodi, addon):
 
 def test_a_route_the_source_refuses_never_reaches_the_player(kodi, addon, monkeypatch):
     """The refusal is learned before playback, so no dialog is shown for it."""
-    xbmc, xbmcgui, _ = kodi
-    player = _Sequence(playing=True)
-    monkeypatch.setattr(xbmc, "Player", lambda: player, raising=False)
+    xbmc, xbmcgui, xbmcplugin = kodi
     monkeypatch.setattr(
         Plugin,
         "_route_answers",
@@ -768,14 +621,11 @@ def test_a_route_the_source_refuses_never_reaches_the_player(kodi, addon, monkey
     )
     make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
 
-    assert [item.path for item in player.played] == ["https://e8.source.invalid/A/20261130/x.m3u8"]
+    _, succeeded, resolved = xbmcplugin.RESOLVED[-1]
+    assert succeeded is True
+    assert resolved.path == "https://e8.source.invalid/A/20261130/x.m3u8"
     assert [call[0] for call in client.calls].count("playback_failed") == 0
     assert xbmcgui.NOTIFICATIONS == []
-
-
-def test_the_watch_window_outlasts_a_proxied_stream_start():
-    """Measured on the box: a route through a proxy opens in ten to twenty seconds."""
-    assert sys.modules["krstream.plugin"].PLAYBACK_WATCH_SECONDS >= 15
 
 
 def test_channels_lists_the_live_sources_by_their_real_names(kodi, addon):

@@ -461,6 +461,28 @@ def find_item(conn: sqlite3.Connection, source: str, source_id: str) -> dict | N
     return dict(row) if row is not None else None
 
 
+def newest_item(conn: sqlite3.Connection, source: str) -> dict | None:
+    """The newest row one source has, shaped like :func:`find_item`.
+
+    The proxy pool proves a candidate against a real media address, and this is where that address
+    comes from: the newest item of a source, resolved live at proof time. Nothing is stored here.
+    """
+    row = conn.execute(
+        """
+        SELECT i.id, i.source, i.source_id, i.title, i.episode_no, i.episode_label,
+               i.published_at, i.published_hint, i.first_seen_at, i.thumb_url, i.page_path,
+               i.data_target, s.source_id AS series_id, s.title AS series_title, s.category
+        FROM items AS i
+        JOIN series AS s ON s.id = i.series_id
+        WHERE i.source = ?
+        ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC, i.id DESC
+        LIMIT 1
+        """,
+        (source,),
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
 def stats(conn: sqlite3.Connection) -> dict:
     def scalar(sql: str) -> int:
         return int(conn.execute(sql).fetchone()[0])

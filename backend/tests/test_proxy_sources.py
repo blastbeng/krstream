@@ -187,3 +187,68 @@ def test_a_proxy_that_never_answered_once_is_retired_and_deleted() -> None:
     assert pool.get("203.0.113.60:8080").retired is True
     # the deletion waits for the retention window: a retired entry is not a candidate, not a corpse
     assert pruned["deleted"] == 0
+
+
+# -- proof of our content ---------------------------------------------------
+
+
+def discovery_with_targets(pool: ProxyPool, *, probes, media):
+    """A cycle whose candidates must also carry a live media address to count as working."""
+
+    def fetch(url: str) -> str:
+        return LIST_A
+
+    def probe(proxy: str, url: str, timeout: int) -> tuple[int, str]:
+        answer = probes.get(proxy, (0, ""))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def media_probe(proxy: str, url: str, headers, timeout: int) -> tuple[int, int]:
+        answer = media.get(proxy, (0, 0))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    instance = ProxyDiscovery(
+        pool,
+        lists=("https://list-a.invalid/plain",),
+        probe_url="https://probe.invalid/trace",
+        verify_batch=20,
+        fetch=fetch,
+        probe=probe,
+        targets=lambda: [("media.example", "https://media.example/a.m3u8", {"Referer": "x"})],
+        media_probe=media_probe,
+    )
+    return instance
+
+
+def test_a_proxy_that_answers_a_status_page_but_not_our_media_is_not_working() -> None:
+    """The pool's worst failure mode: healthy in every counter, useless on a click."""
+    pool = ProxyPool(limit=50)
+    instance = discovery_with_targets(
+        pool,
+        probes={"http://203.0.113.7:8080": (200, "loc=US\n")},
+        media={"http://203.0.113.7:8080": (403, 0)},
+    )
+    instance.run()
+
+    entry = pool.get("203.0.113.7:8080")
+    assert entry is not None
+    assert entry.successes == 0  # it never carried our content
+    assert entry.failures == 1
+
+
+def test_a_proxy_that_carries_our_content_is_recorded_for_that_host() -> None:
+    pool = ProxyPool(limit=50)
+    instance = discovery_with_targets(
+        pool,
+        probes={"http://203.0.113.7:8080": (200, "loc=US\n")},
+        media={"http://203.0.113.7:8080": (206, 4096)},
+    )
+    instance.run()
+
+    entry = pool.get("203.0.113.7:8080")
+    assert entry is not None and entry.successes >= 1
+    memory = pool.host_memory("203.0.113.7:8080", "media.example")
+    assert memory is not None and memory.successes == 1

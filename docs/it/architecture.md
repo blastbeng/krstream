@@ -107,6 +107,21 @@ JSON e rifiuta di risolvere, e la corsia kiwidisk parcheggiata è
 `backend/krstream/adapters/kiwidisk.py`: l'interfaccia, implementata da un modulo che parte
 disabilitato, non chiede nulla alla rete e risponde solo delle credenziali del suo ambiente.
 
+## Le due metà dell'add-on
+
+L'add-on Kodi è un solo zip installabile con due punti d'ingresso, e la separazione è un fatto
+misurato: Kodi ferma lo script del plugin appena risolve un elemento, quindi un clic non può guardare
+ciò che ha avviato.
+
+| Punto d'ingresso | Cosa fa |
+| --- | --- |
+| `default.py` → `krstream.plugin` | I menu, la procedura guidata, le impostazioni e il clic: chiede `/v1/resolve`, prende in prestito il proxy di Kodi per la rotta indicata, scrive la nota di consegna e risponde a Kodi con `setResolvedUrl`. Tutto ciò che viene dopo quella riga appartiene al servizio. |
+| `service.py` → `krstream.service` | Gira per tutta la sessione di Kodi. Legge la nota, segue la posizione e la distanza dalla fine, e quando una rotta smette di portare il flusso chiede `/v1/playback/failed`, applica la rotta successiva e la consegna al player. Uno stop chiesto dall'utente resta com'è. |
+
+Entrambe le metà costruiscono l'elemento di riproduzione tramite `krstream.playback`, quindi una rotta
+consegnata dal servizio è lo stesso identico elemento che avrebbe consegnato il plugin, header,
+proprietà DRM e sottotitoli compresi.
+
 ## Database
 
 Solo migrazioni additive, applicate in ordine di nome da `backend/krstream/migrations/` e registrate in

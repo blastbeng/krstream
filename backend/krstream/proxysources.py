@@ -13,19 +13,25 @@ address and port. Nothing that points inside this network — private, loopback,
 address space — is ever taken from a public list, so a poisoned or careless list cannot turn the
 media proxy into a way into the LAN.
 
-Verification is what turns a candidate into something the router may use, and it is a check of the
-proxy itself: one request through it to a neutral endpoint that answers with the caller's exit
-country. That answer is stored, because the exit country is the single fact that decides whether a
-media edge will serve the request at all. Latency is measured the same way and used for ranking.
+Verification is what turns a candidate into something the router may use, and it is two checks, not
+one. The first is cheap and about the proxy itself: one request through it to a neutral endpoint
+that answers with the caller's exit country, which is the fact that decides whether a media edge
+will serve the request at all. The second is the one that counts: a real range request for OUR
+content, through the candidate, against an address one of the enabled sources minted. A proxy that
+answers the neutral endpoint but not our media is not a working route — it is the pool's worst
+failure mode, because it looks healthy in every counter and still costs the user a click. Only a
+candidate that carries our content is recorded as working for that host, and that record is what
+makes the next click instant.
 """
 
 from __future__ import annotations
 
 import ipaddress
+import itertools
 import json
 import re
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 
@@ -62,13 +68,22 @@ MAX_PER_SOURCE = 800
 VERIFY_WORKERS = 8
 
 
+# What a media proof asks for: enough of the stream to prove the route carries it, small enough to
+# stay inside the probe budget. A proxy that answers the first bytes and then stalls is filtered out
+# by the read completing, which is the "works at first, dies after a while" failure this guards.
+MEDIA_PROOF_BYTES = 64 * 1024
+MEDIA_PROOF_RANGE = f"bytes=0-{MEDIA_PROOF_BYTES - 1}"
+
+
 @dataclass(frozen=True, slots=True)
 class Verification:
-    """What one check of a proxy taught: did it answer, how fast, and from where."""
+    """What one check of a proxy taught: did it answer, how fast, from where, and for which host."""
 
     ok: bool
     latency_ms: int | None = None
     country: str | None = None
+    # The media host this proxy actually carried, when the check proved our content through it.
+    host: str | None = None
 
 
 def usable_address(address: str) -> bool:
@@ -166,6 +181,8 @@ class ProxyDiscovery:
         probe: Callable[[str, str, int], tuple[int, str]],
         store: object | None = None,
         clock: Callable[[], object] | None = None,
+        targets: Callable[[], Sequence[tuple[str, str, Mapping[str, str]]]] | None = None,
+        media_probe: Callable[[str, str, Mapping[str, str], int], tuple[int, int]] | None = None,
     ) -> None:
         self.pool = pool
         self.lists = tuple(lists)
@@ -176,6 +193,10 @@ class ProxyDiscovery:
         self._probe = probe
         self._store = store
         self._clock = clock
+        # What a candidate has to carry to count as working: one live address per enabled source.
+        self._targets = targets
+        self._media_probe = media_probe
+        self._turn = itertools.count()
 
     def run(self) -> dict:
         """Do one cycle and return what it did, for the log line and for ``/v1/stats``."""
@@ -236,12 +257,24 @@ class ProxyDiscovery:
                     latency_ms=verification.latency_ms,
                     country=verification.country,
                 )
+                if verification.ok and verification.host:
+                    # The proof is per host: the pool remembers which media edge this address
+                    # actually carried, so the next click starts there.
+                    self.pool.note_success(
+                        entry.address, verification.host, verification.latency_ms
+                    )
                 if verification.ok:
                     working += 1
         return len(batch), working
 
     def check(self, address: str) -> Verification:
-        """Ask one proxy to fetch the neutral endpoint. Never raises."""
+        """Ask one proxy to fetch the neutral endpoint, then to carry our content. Never raises.
+
+        The neutral answer says where the proxy exits; the media answer says whether that exit is
+        one our media edge serves. Only the second one makes the candidate usable, and only when a
+        source has minted an address to prove against — with an empty catalogue there is nothing to
+        carry yet, so the cheap check is all a cycle can do.
+        """
         started = time.monotonic()
         try:
             status, body = self._probe(
@@ -252,7 +285,62 @@ class ProxyDiscovery:
         latency_ms = int((time.monotonic() - started) * 1000)
         if status != 200:
             return Verification(ok=False, latency_ms=latency_ms)
-        return Verification(ok=True, latency_ms=latency_ms, country=parse_country(body))
+        country = parse_country(body)
+        targets = self._media_targets()
+        if not targets:
+            return Verification(ok=True, latency_ms=latency_ms, country=country)
+        for host, url, headers in targets:
+            started = time.monotonic()
+            try:
+                status, read = self._media_probe(
+                    f"http://{address}", url, headers, self.probe_timeout_seconds
+                )
+            except Exception:  # noqa: BLE001 - a failed media fetch is a verdict, not an error
+                continue
+            if status < 400 and read:
+                return Verification(
+                    ok=True,
+                    latency_ms=int((time.monotonic() - started) * 1000),
+                    country=country,
+                    host=host,
+                )
+        # A proxy that answers a status page and not our media is not a route: reporting it as
+        # working is exactly what makes a click wait through eight dead addresses.
+        return Verification(ok=False, latency_ms=latency_ms, country=country)
+
+    def fresh_candidates(self, limit: int = 240) -> list[str]:
+        """Read the lists right now and return the addresses in them, newest first.
+
+        The router asks this when a click cannot be carried by anything the pool remembers: the
+        pool is a cache, and a cache that is empty for a host must not be the end of the question.
+        What comes back is admitted to the pool as well, so the candidates that fail are counted
+        against it and the ones that work are remembered for the next click.
+        """
+        found: list[str] = []
+        for url in self.lists:
+            try:
+                body = self._fetch(url)
+            except Exception:  # noqa: BLE001 - a list being down is not a failed click
+                continue
+            candidates = parse_list(body, _host_of(url))
+            self.pool.add_many(candidates)
+            found.extend(candidate.address for candidate in candidates)
+            if len(found) >= limit:
+                break
+        return found[:limit]
+
+    def _media_targets(self) -> list[tuple[str, str, Mapping[str, str]]]:
+        """One live address per enabled source, asked once per cycle and rotated between checks."""
+        if self._targets is None:
+            return []
+        try:
+            targets = list(self._targets())
+        except Exception:  # noqa: BLE001 - a source that cannot be resolved this cycle is skipped
+            return []
+        if not targets:
+            return []
+        start = next(self._turn) % len(targets)
+        return targets[start:] + targets[:start]
 
 
 def _host_of(url: str) -> str:

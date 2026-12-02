@@ -7,6 +7,32 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.25.0] - 2026-12-02
+
+Il clic riceve la risposta che Kodi aspetta, e un flusso che smette di portare l'immagine viene
+riparato dal servizio dell'add-on.
+
+### Corretto
+
+- **La finestra "Riproduzione non riuscita" sopra un video che sta suonando non c'è più.** L'add-on
+  avviava il player da solo e non rispondeva alla richiesta di Kodi, che segnalava l'elemento come
+  fallito e disegnava il dialogo sopra il video; premendo OK il flusso si fermava. Ora la consegna
+  risponde con `setResolvedUrl`, che è la risposta che Kodi ha chiesto.
+- **Una rotta che smette di portare il flusso a metà riproduzione viene sostituita senza avvisi.**
+  Kodi ferma lo script del plugin appena l'elemento è risolto, quindi l'add-on include un servizio
+  in background (`xbmc.service`) che segue la riproduzione: una posizione ferma per 25 secondi, o un
+  flusso che finisce molto prima della sua fine, è una rotta morta. Il servizio chiede al backend il
+  modo successivo di riprodurre e lo consegna al player; uno stop chiesto dall'utente resta com'è.
+- **Un indirizzo morto non torna con un altro nome.** Il modo successivo era escluso solo per
+  etichetta, quindi lo stesso proxy poteva ripresentarsi con un'altra etichetta e il fallback
+  girava a vuoto. Ora gli indirizzi segnalati sono esclusi anche per indirizzo.
+- Una rotta che non parte mai viene sostituita dal servizio dopo la finestra di avvio.
+
+### Cambiato
+
+- La costruzione dell'elemento di riproduzione (header, proprietà DRM, sottotitoli) vive in
+  `krstream.playback`, così plugin e servizio consegnano a Kodi lo stesso identico elemento.
+
 ## [0.24.4] - 2026-12-02
 
 La durata firmata di un indirizzo della vecchia galleria si legge dove l'edge la mette davvero.

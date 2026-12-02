@@ -368,6 +368,9 @@ def create_app(
             relaxed = bool(router is not None and router.tls_relaxed(host))
             return [_method(stream, relaxed_tls=relaxed)]
         avoid = failed_routes.labels(key)
+        # The same address under another name is the same failing way: a proxy that was reported
+        # dead for this item is skipped by address, not only by the label it happened to carry.
+        dead = {address for label in avoid if (address := _address_in_label(label))}
         if router is not None:
             # The first way a client is told to play is one this service has just proved. The probe
             # comes before the plan, because what it learns changes the plan: a source that refuses
@@ -375,8 +378,12 @@ def create_app(
             # verify becomes a fact every method carries. A ranked guess costs the user the
             # player's whole timeout when it is wrong, so the probe is spent here, once.
             proven = router.handoff(host, stream.url, stream.headers)
-            plan = routes_for(host, avoid)
-            if proven is not None and _route_label(proven) not in avoid:
+            plan = [route for route in routes_for(host, avoid) if route.address not in dead]
+            if (
+                proven is not None
+                and _route_label(proven) not in avoid
+                and proven.address not in dead
+            ):
                 # The proved route is named once: a plan that reached the same address under
                 # another label would offer the player the same failing way twice.
                 plan = [
