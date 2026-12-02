@@ -515,7 +515,8 @@ class _Sequence:
     def isPlaying(self):
         return self.playing
 
-    def play(self, item):
+    def play(self, path, item):
+        assert path == item.getPath(), "the address handed to the player is the item's own"
         self.played.append(item)
         # The first route does not come up; a later one does, which is what the fallback is for.
         self.playing = self.playing or len(self.played) > 1

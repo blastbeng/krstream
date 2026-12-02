@@ -168,6 +168,9 @@ def _build_xbmcgui() -> types.ModuleType:
             self.content_lookup = None
             self.tag = VideoInfoTag()
 
+        def getPath(self):
+            return self.path
+
         def setArt(self, art):
             self.art.update(art)
 

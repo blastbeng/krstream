@@ -476,7 +476,9 @@ class Plugin:
         )
         player = self._player()
         if player is not None and hasattr(player, "play"):
-            player.play(item)
+            # ``play`` takes the address and the item beside it: Kodi's own binding refuses an item
+            # as the first argument, and the address carries the headers this method was given.
+            player.play(item.getPath(), item)
         else:
             xbmcplugin.setResolvedUrl(self.handle, True, item)
         return (hint if proxied else None), url

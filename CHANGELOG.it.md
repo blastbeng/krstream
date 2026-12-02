@@ -7,6 +7,22 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.21.7] - 2026-12-02
+
+Il `Player.play` di Kodi vuole l'indirizzo e, accanto, l'elemento della lista. Passargli solo
+l'elemento sollevava `TypeError: Failed to convert to input type to either a std::string or a
+p.PlayList` e il clic finiva lì; ora l'add-on passa entrambi, quindi la rotta scelta parte davvero.
+
+### Fixed
+
+- La riproduzione avviata dall'add-on chiama `player.play(item.getPath(), item)`; l'indirizzo porta
+  le intestazioni date al metodo, l'elemento porta le proprietà DRM quando ci sono.
+
+### Verified
+
+- Offline: suite backend 281 passati, suite add-on 127 passati, ruff, controllo segreti e build
+  della documentazione puliti, versione 0.21.7 in tutti e quattro i posti.
+
 ## [0.21.6] - 2026-12-02
 
 Una rotta viene interrogata prima di consegnarla al player. Una richiesta range da 2 KB, con le

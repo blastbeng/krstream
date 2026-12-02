@@ -7,6 +7,21 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를 따르며, 이 프로젝트는
 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다.
 
+## [0.21.7] - 2026-12-02
+
+Kodi의 `Player.play`는 주소와 그 옆의 목록 항목을 함께 받습니다. 항목만 넘기면 `TypeError: Failed
+to convert to input type to either a std::string or a p.PlayList`가 나고 클릭이 거기서 끝났습니다.
+이제 애드온이 둘 다 넘기므로 고른 경로가 실제로 시작합니다.
+
+### Fixed
+
+- 애드온이 시작하는 재생이 `player.play(item.getPath(), item)`을 호출합니다. 주소는 방식에 주어진
+  헤더를, 항목은 DRM 속성이 있을 때 그것을 함께 나릅니다.
+
+### Verified
+
+- 오프라인: 백엔드 281 통과, 애드온 127 통과, ruff·비밀 검사·문서 빌드 깨끗함, 네 곳 모두 버전 0.21.7.
+
 ## [0.21.6] - 2026-12-02
 
 경로를 플레이어에 넘기기 전에 먼저 물어봅니다. 같은 헤더로, 응답이 지목한 같은 프록시를 통해 보내는

@@ -7,6 +7,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.7] - 2026-12-02
+
+Kodi's `Player.play` takes the address and the list item beside it. Handing it the item alone raised
+`TypeError: Failed to convert to input type to either a std::string or a p.PlayList` and the click
+ended there; the add-on passes both now, so the route it chose actually starts.
+
+### Fixed
+
+- Playback started from the add-on now calls `player.play(item.getPath(), item)`; the address
+  carries the headers the method was given, and the item carries the DRM properties when there are.
+
+### Verified
+
+- Offline: backend suite 281 passed, add-on suite 127 passed, ruff, secret check and docs build
+  clean, version 0.21.7 in all four places.
+
 ## [0.21.6] - 2026-12-02
 
 A route is asked before the player is handed it. One 2 KB range request, with the same headers and
