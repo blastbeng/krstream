@@ -7,6 +7,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.27.2] - 2026-12-02
+
+A route that Kodi cannot open is replaced in seconds, not after a minute and a half.
+
+### Fixed
+
+- **A route handed over by the service itself that never opens now falls through at once.** Kodi
+  closes the player at the demuxer within a second, but the service waited out the whole 90-second
+  start window before asking for the next method: with the pool's routes dead, a click spent minutes
+  walking them. A player stop with no picture ever seen now counts as that route's verdict after a
+  few seconds, and the player's verdict is cleared before the next route is handed over, so one
+  route's failure is never read against the next one.
+- A regression test covers the sequence: a dead first route is replaced, and a replacement that never
+  opens is replaced again without waiting for the start window.
+
 ## [0.27.1] - 2026-12-02
 
 A player Kodi closes on its own is a dead route, not the user leaving.

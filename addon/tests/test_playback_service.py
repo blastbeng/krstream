@@ -188,6 +188,37 @@ def test_a_player_that_closes_before_any_picture_is_a_dead_route(kodi, addon):
     assert asked and asked[0][1]["error"] == "route stopped carrying the stream"
 
 
+def test_a_handed_over_route_that_never_opens_is_replaced_in_seconds(kodi, addon):
+    """Kodi closes the replacement at the demuxer: the next way comes in seconds, not in 90 of them."""
+    clock = Clock()
+    player = Player(position=0.0)  # nothing ever moved on the first route either
+    watch = Watch()
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock, watch=watch)
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()
+    clock.advance(2.0)
+    service.tick()  # the first route is seen playing
+    player.playing = False
+    player.position = 0.0
+    watch.stopped = True
+    service.tick()  # and it closes before a picture moved
+    assert len(player.played) == 1
+    assert watch.stopped is False, "the route just handed over starts with a clean verdict"
+
+    player.playing = False
+    watch.stopped = True  # this one cannot open the media either
+    for _ in range(6):
+        clock.advance(2.0)
+        service.tick()
+        if len(player.played) == 2:
+            break
+
+    assert len(player.played) == 2
+    assert clock.now - 1000.0 < 90.0, "the start window did not have to run out"
+
+
 def test_a_stream_that_reached_its_end_is_not_replaced(kodi, addon):
     clock = Clock()
     player = Player(position=3595.0, total=3600.0)

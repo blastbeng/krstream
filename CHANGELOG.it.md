@@ -7,6 +7,21 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.27.2] - 2026-12-02
+
+Una rotta che Kodi non riesce ad aprire viene sostituita in secondi, non dopo un minuto e mezzo.
+
+### Corretto
+
+- **Una rotta consegnata dal servizio stesso che non parte passa subito alla successiva.** Kodi chiude
+  il player al demuxer in meno di un secondo, ma il servizio aspettava tutta la finestra di avvio di 90
+  secondi prima di chiedere il metodo successivo: con le rotte del pool morte, un clic passava minuti
+  a percorrerle. Ora un arresto del player senza un solo fotogramma vale come verdetto di quella rotta
+  dopo pochi secondi, e il verdetto del player viene azzerato prima di consegnare la rotta successiva,
+  così il fallimento di una non viene letto contro l'altra.
+- Un test di regressione copre la sequenza: la prima rotta morta viene sostituita, e una sostituta che
+  non si apre viene sostituita di nuovo senza aspettare la finestra di avvio.
+
 ## [0.27.1] - 2026-12-02
 
 Un player che Kodi chiude da solo è una rotta morta, non l'utente che esce.

@@ -34,6 +34,9 @@ IDLE_SECONDS = 10.0
 TICK_SECONDS = 2.0
 # Kodi takes tens of seconds to open a proxied stream; nothing is decided before then.
 START_GRACE_SECONDS = 90.0
+# A route the service hands over can be closed by Kodi before a single frame (a demuxer that cannot
+# start). That is this route's own verdict, not the start window running out.
+DEAD_OPEN_SECONDS = 5.0
 MAX_WATCH_SECONDS = 6 * 3600.0
 
 
@@ -161,6 +164,14 @@ class PlaybackService:
                 return
             # Kodi has not opened the stream yet: the hand-over is younger than its start window.
             if not state["seen"]:
+                closed = self._watch is not None and (
+                    getattr(self._watch, "stopped", False) or getattr(self._watch, "ended", False)
+                )
+                if closed and now - state["since"] >= DEAD_OPEN_SECONDS:
+                    # Kodi closed this route itself before one frame of picture: it is dead now,
+                    # not after the whole start window.
+                    self._replace(record, "route did not play")
+                    return
                 if now - state["since"] < START_GRACE_SECONDS:
                     return
                 # The window passed and nothing ever played: the route is dead at the start, and
@@ -311,6 +322,9 @@ class PlaybackService:
         }
         playback.write_record(self.profile, replacement)
         self._state = {}
+        # The previous route's verdict belongs to the previous route: Kodi's player is one object
+        # for the whole session, so it is cleared before the next route is handed over.
+        self._arm()
         player.play(item.getPath(), item)
         self._log(f"handed over the next way to play: {replacement['label']}", xbmc.LOGINFO)
 
@@ -319,6 +333,14 @@ class PlaybackService:
         self._log(f"every route failed after playing: {labels or '-'}", xbmc.LOGERROR)
         self.plugin._notify(30051, labels or "-")
         self._forget()
+
+    def _arm(self) -> None:
+        """Forget what the player said about the route before: the next one has its own verdict."""
+        if self._watch is None:
+            return
+        with suppress(Exception):
+            self._watch.stopped = False
+            self._watch.ended = False
 
     def _forget(self) -> None:
         playback.clear_record(self.profile)
