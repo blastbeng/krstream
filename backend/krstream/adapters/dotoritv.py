@@ -8,6 +8,7 @@ silently fall back to a stored page at runtime.
 
 from __future__ import annotations
 
+import base64
 import re
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -31,9 +32,28 @@ _HANGUL = re.compile(r"[\uac00-\ud7a3]")
 # Relative timestamps the grid renders in Korean, e.g. "4 시간 전".
 _RELATIVE = re.compile(r"^(\d+)\s*(분|시간|일|주|달|개월|년)\s*전$")
 _MEDIA_SOURCE = re.compile(r"<source[^>]+src=\"(?P<url>[^\"]+)\"", re.IGNORECASE)
-# Some edges sign the playlist for a few minutes (``wmsAuthSign=...&validminutes=20``): the answer
-# says when it stops working instead of handing the client a route that silently expires.
-_VALID_MINUTES = re.compile(r"validminutes=(?P<minutes>\d+)")
+# Some edges sign the playlist for a few minutes and put the lifetime inside a base64 parameter
+# (``wmsAuthSign=<base64 of server_time=...&validminutes=20>``): the answer says when the address
+# stops working instead of handing the client a route that silently expires.
+_QUERY = re.compile(r"[?&](?P<key>[A-Za-z0-9_.-]+)=(?P<value>[^&]*)")
+
+
+def _signed_lifetime(url: str) -> timedelta | None:
+    """How long the URL's own signature says it stays valid, when the edge signed it at all."""
+    for match in _QUERY.finditer(url):
+        if match.group("key") != "wmsAuthSign":
+            continue
+        raw = match.group("value")
+        try:
+            decoded = base64.b64decode(raw + "=" * (-len(raw) % 4)).decode("utf-8", "replace")
+        except (ValueError, TypeError):
+            return None
+        minutes = re.search(r"validminutes=(\d+)", decoded)
+        if minutes is not None:
+            return timedelta(minutes=int(minutes.group(1)))
+    return None
+
+
 _MEDIA_ID = re.compile(r"var\s+mediaId\s*=\s*\"(?P<id>[^\"]*)\"")
 _NOT_FOUND_THUMB = "notfound"
 
@@ -267,10 +287,8 @@ class DotoritvAdapter(SourceAdapter):
             detail = f" for media {media_id.group('id')}" if media_id else ""
             raise SourceGone(f"{self.name}: player page carries no media source{detail}")
         url = match.group("url")
-        expires_at = None
-        signed = _VALID_MINUTES.search(url)
-        if signed is not None:
-            expires_at = datetime.now(UTC) + timedelta(minutes=int(signed.group("minutes")))
+        lifetime = _signed_lifetime(url)
+        expires_at = datetime.now(UTC) + lifetime if lifetime is not None else None
         return ResolvedStream(
             url=url,
             headers=self.media_headers(item),

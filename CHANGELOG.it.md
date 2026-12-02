@@ -7,6 +7,16 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.24.4] - 2026-12-02
+
+La durata firmata di un indirizzo della vecchia galleria si legge dove l'edge la mette davvero.
+
+### Corretto
+
+- La 0.24.3 annunciava un `expires_at` per gli indirizzi media firmati, ma cercava `validminutes`
+  nell'URL in chiaro, mentre l'edge lo codifica dentro `wmsAuthSign`. Ora il parametro viene decodificato
+  e un indirizzo firmato riporta il minuto in cui smette di funzionare invece di `expires_at: null`.
+
 ## [0.24.3] - 2026-12-02
 
 Un terzo del catalogo `dotoritv` torna riproducibile: le vecchie sezioni a galleria collegano la

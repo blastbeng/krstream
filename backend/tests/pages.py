@@ -170,11 +170,17 @@ def dotoritv_legacy_grid(count: int = 3) -> str:
 
 
 def dotoritv_legacy_play_page() -> str:
-    """A page of the older template: the media source is server-rendered and signed for 20 minutes."""
+    """A page of the older template: the media source is server-rendered and signed for 20 minutes.
+
+    The lifetime rides inside ``wmsAuthSign`` as base64, exactly as the edge sends it.
+    """
+    signature = base64.b64encode(
+        b"server_time=12/2/2026 11:25:48 AM&hash_value=example&validminutes=20"
+    ).decode()
     return (
         '<html><body><video id="mainVideo" class="video-js">'
         '<source src="http://e9.source.invalid/v/UCC/20180322/20180322162418279101.mp4/playlist.m3u8'
-        '?wmsAuthSign=example&validminutes=20" type="application/x-mpegURL">'
+        f'?wmsAuthSign={signature}" type="application/x-mpegURL">'
         "</video></body></html>"
     )
 

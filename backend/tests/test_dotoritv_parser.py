@@ -134,7 +134,7 @@ def test_the_older_gallery_resolves_at_click_time() -> None:
     adapter = DotoritvAdapter(BASE_URL, fake_fetch)
     stream = adapter.resolve(items[0])
     assert calls == ["https://source.invalid/cat/funny/video/20180322162418279000"]
-    assert stream.url.endswith(".mp4/playlist.m3u8?wmsAuthSign=example&validminutes=20")
+    assert ".mp4/playlist.m3u8?wmsAuthSign=" in stream.url
     assert stream.headers["Referer"] == (
         "https://source.invalid/cat/funny/video/20180322162418279000"
     )

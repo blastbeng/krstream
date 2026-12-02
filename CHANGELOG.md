@@ -7,6 +7,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.4] - 2026-12-02
+
+The signed lifetime of an older-gallery address is read where the edge actually puts it.
+
+### Fixed
+
+- 0.24.3 announced an `expires_at` for signed media addresses but looked for `validminutes` in the
+  plain URL, while the edge encodes it inside `wmsAuthSign`. The parameter is decoded now, so a
+  signed address reports the minute it stops working instead of `expires_at: null`.
+
 ## [0.24.3] - 2026-12-02
 
 Third of `dotoritv`'s catalogue is playable again: the older gallery sections link their own video
