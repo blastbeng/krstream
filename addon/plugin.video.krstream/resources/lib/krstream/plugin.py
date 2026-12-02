@@ -35,9 +35,10 @@ INPUTSTREAM = "inputstream.adaptive"
 LICENSE_KEY_FORMAT = "{}|{}|R{{SSM}}|"
 MANIFEST_TYPES = {".m3u8": "hls", ".mpd": "mpd", ".ism": "smooth"}
 
-# How long the add-on watches for the player to start before calling a handed-off route failed. The
-# stream begins as soon as Kodi resolves it, so this is a verdict window, not a wait for buffering.
-PLAYBACK_WATCH_SECONDS = 5.0
+# How long the add-on watches for the player to start before calling a handed-off route failed. A
+# route through a proxy opens the stream in ten to twenty seconds on the box, so a short window
+# would call a working route dead and spend its good name on a false report.
+PLAYBACK_WATCH_SECONDS = 20.0
 
 
 def _now_iso() -> str:

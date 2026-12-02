@@ -755,3 +755,8 @@ def test_a_route_the_source_refuses_never_reaches_the_player(kodi, addon, monkey
     assert [item.path for item in player.played] == ["https://e8.source.invalid/A/20261130/x.m3u8"]
     assert [call[0] for call in client.calls].count("playback_failed") == 0
     assert xbmcgui.NOTIFICATIONS == []
+
+
+def test_the_watch_window_outlasts_a_proxied_stream_start():
+    """Measured on the box: a route through a proxy opens in ten to twenty seconds."""
+    assert sys.modules["krstream.plugin"].PLAYBACK_WATCH_SECONDS >= 15

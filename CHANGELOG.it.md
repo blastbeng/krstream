@@ -7,6 +7,23 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.21.8] - 2026-12-02
+
+La sorveglianza che decide se una rotta consegnata ha riprodotto è più lunga. Misurato sulla
+macchina, uno stream attraverso un proxy si apre in dieci-venti secondi; la finestra di cinque
+secondi dichiarava morta una rotta che funzionava, chiedeva la successiva e riportava come fallito il
+proxy buono. Ora aspetta venti secondi, quindi una rotta che riproduce viene riportata come tale.
+
+### Fixed
+
+- `PLAYBACK_WATCH_SECONDS` vale 20 s, con la misura che lo giustifica nel commento della costante e
+  un test che la tiene a quindici o più.
+
+### Verified
+
+- Offline: suite backend 281 passati, suite add-on 128 passati, ruff, controllo segreti e build
+  della documentazione puliti, versione 0.21.8 in tutti e quattro i posti.
+
 ## [0.21.7] - 2026-12-02
 
 Il `Player.play` di Kodi vuole l'indirizzo e, accanto, l'elemento della lista. Passargli solo

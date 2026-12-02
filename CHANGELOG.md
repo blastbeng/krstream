@@ -7,6 +7,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.8] - 2026-12-02
+
+The watch that decides whether a handed-off route played is longer. Measured on the box, a stream
+through a proxy opens in ten to twenty seconds; the five-second window called a working route dead,
+asked for the next one, and reported the good proxy as failed. It now waits twenty seconds, so a
+route that plays is reported as playing.
+
+### Fixed
+
+- `PLAYBACK_WATCH_SECONDS` is 20 s, with the measurement that justifies it in the constant's comment
+  and a test that keeps it at fifteen or more.
+
+### Verified
+
+- Offline: backend suite 281 passed, add-on suite 128 passed, ruff, secret check and docs build
+  clean, version 0.21.8 in all four places.
+
 ## [0.21.7] - 2026-12-02
 
 Kodi's `Player.play` takes the address and the list item beside it. Handing it the item alone raised
