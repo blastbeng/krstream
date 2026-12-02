@@ -22,6 +22,11 @@ from .plugin import ADDON_ID, Plugin, _method_label, _methods
 
 # A position that stops moving for this long, with the player still up, is a route that stopped.
 STALL_SECONDS = 25.0
+# A route can also keep the player up while carrying almost nothing: a proxy that rate-limits after
+# a while gives a second of picture every few seconds. Over a window, a route must deliver at least
+# this share of real time, or it is starving and the next way to play is taken.
+STARVE_WINDOW_SECONDS = 40.0
+STARVE_RATIO = 0.5
 # An end this far from the stream's own end is not an end: Kodi reads a truncated stream as EOF.
 EARLY_END_SECONDS = 60.0
 TICK_SECONDS = 2.0
@@ -57,6 +62,18 @@ def _ending_watch():
         return _Watch()
     except Exception:  # noqa: BLE001 - without callbacks the position watch still works
         return None
+
+
+def _speed(player) -> float | None:
+    """The player's speed, or ``None`` when this build does not say: 0 is a pause, not a fault."""
+    getter = getattr(player, "getSpeed", None)
+    if getter is None:
+        return None
+    try:
+        value = getter()
+    except Exception:  # noqa: BLE001 - a player that cannot answer has no verdict
+        return None
+    return float(value) if isinstance(value, (int, float)) else None
 
 
 class PlaybackService:
@@ -120,6 +137,8 @@ class PlaybackService:
                 "total": None,
                 "since": self._clock(),
                 "seen": False,
+                "window_at": None,
+                "window_position": None,
             }
             return
         state = self._state
@@ -156,12 +175,22 @@ class PlaybackService:
         if not state["seen"]:
             state["seen"] = True
             self._log(f"following playback on {record.get('label') or 'direct'}", xbmc.LOGINFO)
+        if _speed(player) == 0:
+            # The user paused it: nothing is wrong with the route, and the window starts again
+            # from the position the stream resumes at.
+            state["moved_at"] = now
+            state["window_at"] = None
+            state["window_position"] = None
+            return
         if isinstance(position, (int, float)) and position >= 0:
             if state["position"] != position:
                 state["position"] = position
                 state["moved_at"] = now
             elif now - state["moved_at"] >= STALL_SECONDS:
                 self._replace(record, "route stopped carrying the stream")
+                return
+            if self._starving(state, position, now):
+                self._replace(record, "route is starving")
                 return
         else:
             # A player reports a negative position for a stream whose clock it does not know: that
@@ -172,6 +201,38 @@ class PlaybackService:
                 total = player.getTotalTime()
                 if isinstance(total, (int, float)) and total > 0:
                     state["total"] = float(total)
+
+    def _starving(self, state: dict, position: float, now: float) -> bool:
+        """Whether the route delivered too little media time over the last window.
+
+        A frozen picture is caught by the stall watch; this catches the slower failure a
+        rate-limited proxy produces — the player stays up and the clock crawls. Measured only
+        after a full window, so startup and a short hiccup are not held against the route.
+        """
+        mark_at = state.get("window_at")
+        mark_position = state.get("window_position")
+        if mark_at is None or mark_position is None:
+            state["window_at"] = now
+            state["window_position"] = position
+            return False
+        elapsed = now - mark_at
+        if elapsed < STARVE_WINDOW_SECONDS:
+            return False
+        gained = position - mark_position
+        if gained < 0:
+            # A seek backwards is not a verdict: measure again from here.
+            state["window_at"] = now
+            state["window_position"] = position
+            return False
+        if gained < elapsed * STARVE_RATIO:
+            self._log(
+                f"route delivered {gained:.1f}s of picture in {elapsed:.0f}s",
+                xbmc.LOGWARNING,
+            )
+            return True
+        state["window_at"] = now
+        state["window_position"] = position
+        return False
 
     # -- the replacement ---------------------------------------------------
 

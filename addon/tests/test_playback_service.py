@@ -32,10 +32,11 @@ class Clock:
 class Player:
     """Kodi's player, as far as the service asks: what is playing, and where."""
 
-    def __init__(self, *, playing=True, position=30.0, total=3600.0):
+    def __init__(self, *, playing=True, position=30.0, total=3600.0, speed=1):
         self.playing = playing
         self.position = position
         self.total = total
+        self.speed = speed
         self.played = []
 
     def isPlaying(self):
@@ -43,6 +44,9 @@ class Player:
 
     def getTime(self):
         return self.position if self.playing else 0.0
+
+    def getSpeed(self):
+        return self.speed
 
     def getTotalTime(self):
         return self.total
@@ -232,3 +236,57 @@ def test_a_note_from_a_finished_session_is_cleared_when_nothing_plays(kodi, addo
 
     assert playback.read_record(PROFILE) is None
     assert player.played == []
+
+
+def test_a_proxy_that_only_trickles_picture_is_replaced(kodi, addon):
+    """The rate-limited proxy: the player stays up, but the clock crawls. A freeze watch misses it."""
+    xbmc, _, _ = kodi
+    clock = Clock()
+    player = Player(position=100.0)
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()  # the note is read, the window starts here
+    for _ in range(60):
+        clock.advance(5.0)
+        player.position += 0.5  # 1 second of picture every 10 seconds of waiting
+        service.tick()
+        if player.played:
+            break
+
+    assert len(player.played) == 1
+    asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+    assert asked and asked[0][1]["error"] == "route is starving"
+    assert playback.read_record(PROFILE)["label"] == "proxy:pool 203.0.113.8:3128"
+
+
+def test_a_route_that_keeps_real_time_is_left_alone(kodi, addon):
+    clock = Clock()
+    player = Player(position=100.0)
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    hand_over()
+
+    service.tick()
+    for _ in range(180):  # three minutes of real-time playback
+        clock.advance(2.0)
+        player.position += 2.0
+        service.tick()
+
+    assert player.played == []
+    assert not [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+
+
+def test_a_stream_the_user_paused_is_not_taken_for_a_dead_route(kodi, addon):
+    clock = Clock()
+    player = Player(position=100.0, speed=0)
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    hand_over()
+
+    service.tick()
+    for _ in range(60):
+        clock.advance(2.0)
+        service.tick()
+
+    assert player.played == []
+    assert playback.read_record(PROFILE) is not None

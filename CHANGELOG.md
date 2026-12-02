@@ -7,6 +7,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.2] - 2026-12-02
+
+A route that only trickles picture is now recognised for what it is — a rate-limited proxy — and
+replaced, instead of leaving the user with a stream that crawls.
+
+### Fixed
+
+- **A proxy that rate-limits after a while is no longer kept.** The playback service judged a route
+  by a frozen picture only, so a proxy that held the player up while delivering a second of video
+  every few seconds stayed in place for the whole episode. A route now has to deliver at least half
+  of real time over a **40-second window**; a starving route is replaced exactly like a dead one,
+  reported to the backend and counted against the pool, and the next way to play is handed over.
+- **A pause is not a dead route.** The service reads the player's speed and stops measuring while
+  the stream is paused; the window starts again when playback resumes.
+- The starvation verdict is logged with the numbers behind it (`route delivered 2.0s of picture in
+  40s`), so a slow route can be recognised in `kodi.log` without guessing.
+
 ## [0.25.1] - 2026-12-02
 
 A click waits long enough for the backend to prove a route, so a playable stream is no longer lost

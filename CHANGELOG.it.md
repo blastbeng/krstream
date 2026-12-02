@@ -7,6 +7,24 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.25.2] - 2026-12-02
+
+Una rotta che lascia arrivare solo un filo di immagine viene ora riconosciuta per quello che è — un
+proxy che limita la banda — e sostituita, invece di lasciare l'utente con uno stream che arranca.
+
+### Corretto
+
+- **Un proxy che limita la banda dopo un po' non viene più tenuto.** Il servizio di riproduzione
+  giudicava una rotta solo dal blocco dell'immagine, quindi un proxy che teneva su il player
+  consegnando un secondo di video ogni pochi secondi restava al suo posto per tutto l'episodio. Ora
+  una rotta deve consegnare almeno metà del tempo reale su una **finestra di 40 secondi**; una rotta
+  affamata viene sostituita esattamente come una morta, riportata al backend e contata contro il
+  pool, e il modo successivo di riprodurre viene passato al player.
+- **Una pausa non è una rotta morta.** Il servizio legge la velocità del player e smette di misurare
+  mentre lo stream è in pausa; la finestra riparte quando la riproduzione riprende.
+- Il verdetto di fame viene registrato con i numeri che lo sostengono (`route delivered 2.0s of
+  picture in 40s`), così una rotta lenta si riconosce in `kodi.log` senza indovinare.
+
 ## [0.25.1] - 2026-12-02
 
 Un clic aspetta quanto serve al backend per provare un percorso, così uno stream riproducibile non

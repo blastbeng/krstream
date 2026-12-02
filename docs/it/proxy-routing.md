@@ -165,9 +165,14 @@ ha risposto al clic: **Kodi ferma lo script del plugin appena l'elemento è riso
 tramite una piccola nota nel profilo dell'add-on: quale elemento sta suonando, su quale rotta, e quali
 modi sono già stati segnalati come morti.
 
-Il servizio segue la riproduzione e la dichiara morta su tre osservazioni:
+Il servizio segue la riproduzione e la dichiara morta su quattro osservazioni:
 
 - la posizione si ferma per **25 secondi mentre il player dice ancora che sta riproducendo**;
+- su una **finestra di 40 secondi la rotta consegna meno di metà del tempo reale** — un proxy che
+  limita la banda dopo un po' tiene su il player e lascia avanzare l'orologio a rilento, cosa che il
+  solo controllo del blocco non vedrebbe mai. La riproduzione in tempo reale passa senza problemi;
+  l'avvio viene misurato solo dentro la finestra, e una **pausa non è un guasto** (la finestra
+  riparte quando lo stream riprende);
 - la riproduzione **finisce molto prima della sua fine** (oltre un minuto prima del totale) — Kodi
   legge un flusso troncato come fine del file;
 - la rotta **non parte mai** entro la sua finestra di avvio di 90 secondi.
