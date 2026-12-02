@@ -7,6 +7,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.4] - 2026-12-02
+
+The pool proves a route on a real piece of the stream, so a proxy that rate-limits after a few
+kilobytes is no longer handed to the player.
+
+### Fixed
+
+- **A proxy that answers and then trickles is no longer proved.** The click-time probe read four
+  kilobytes of the answer, which every rate-limited proxy can deliver; it now reads up to **256 KB**
+  of the media through the same route and requires at least **128 KB**, or a body that ends on its
+  own at **32 KB/s** — the rate below which nothing plays. A route that cannot sustain a stream is
+  never named to the player.
+- The sweep's per-attempt timeout grows to six seconds so a real proof fits inside it, and every
+  failed proof is still counted against the pool.
+
 ## [0.25.3] - 2026-12-02
 
 A route that never brings the picture up is now replaced instead of leaving the user with a spinner

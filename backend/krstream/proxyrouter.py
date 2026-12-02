@@ -72,7 +72,7 @@ SWEEP_SECONDS = 18
 SWEEP_POOL_CANDIDATES = 12
 # One sweep attempt is a cheap question, so it is given less time than a ladder attempt: more
 # candidates fit in the same seconds, which is what the hit rate of a free-proxy list needs.
-SWEEP_ATTEMPT_SECONDS = 5
+SWEEP_ATTEMPT_SECONDS = 6
 # How many fresh candidates the sweep asks for, in parallel, per wave.
 SWEEP_WORKERS = 12
 
@@ -87,6 +87,17 @@ PROVEN_SECONDS = 120
 # How long a host that needed an unverified certificate is remembered as such. Long enough that a
 # media session never starts over, short enough that a repaired certificate is verified again soon.
 TLS_RELAXED_SECONDS = 6 * 3600
+
+# A proxy that answers a manifest and then trickles the media is the failure this exists for: the
+# click-time probe used to read four kilobytes, which every rate-limited proxy can deliver. A route
+# is now asked for a real piece of the stream and must keep up while it arrives.
+CONFIRM_BYTES = 256 * 1024
+CONFIRM_MIN_BYTES = 128 * 1024
+CONFIRM_CHUNK = 64 * 1024
+# Below this, a route that ended early was still too slow to play from.
+CONFIRM_BYTES_PER_SECOND = 32 * 1024
+# An answer that ends on its own is a segment: a few kilobytes is not a segment, it is a dribble.
+CONFIRM_MIN_TAIL_BYTES = 32 * 1024
 
 TLS_VERIFY_MODES = ("auto", "strict", "off")
 
@@ -288,9 +299,7 @@ class ProxyRouter:
                 self._probe_failed_until.pop(host, None)
                 self._proved[host] = (route, now + timedelta(seconds=PROVEN_SECONDS))
             return route
-        body = response.read(4096)
-        response.close()
-        if not self._confirm(route, url, headers, body):
+        if not self._confirm(route, url, headers, response):
             self._note_failure(route, host, refused=False)
             route = self._sweep(host, url, headers)
             if route is None:
@@ -303,17 +312,36 @@ class ProxyRouter:
             self._proved[host] = (route, now + timedelta(seconds=PROVEN_SECONDS))
         return route
 
-    def _confirm(self, route: Route, url: str, headers: Mapping[str, str], body: bytes) -> bool:
-        """Ask the same route for the next thing the player will ask for.
+    def _confirm(self, route: Route, url: str, headers: Mapping[str, str], response) -> bool:
+        """Ask the same route for the next thing the player will ask for, and for real media.
 
         A free proxy answers one request and drops the next often enough that a single answer is not
         proof of a route: the player fetches a playlist and then a variant or a segment, and a route
         that cannot do the second request never plays. So a route that answered a playlist is asked
         for the first address the playlist names, through the same route, before it is named to a
-        client. A body that is not a playlist (a segment, already) needs no second question.
+        client.
+
+        Answering is not enough either: a proxy that rate-limits after a while delivers a few
+        kilobytes and then trickles, which is exactly the route that hands the user a frozen picture
+        minutes later. The body that should be media is therefore read as a real piece of the
+        stream, and the route must keep up while it arrives.
         """
+        host = urlsplit(url).netloc
+        started = time.monotonic()
+        try:
+            body = response.read(4096)
+        except Exception:  # noqa: BLE001 - a route that cannot answer is not a route
+            with suppress(Exception):
+                response.close()
+            return False
+        if not body:
+            with suppress(Exception):
+                response.close()
+            return False
         if not body.startswith(b"#EXTM3U"):
-            return True
+            return self._enough_media(body, response, started, route, host)
+        with suppress(Exception):
+            response.close()
         # A master playlist points at a variant, a variant points at segments: the player follows
         # both. Two hops are asked for, through the same route, because that is the shape of the
         # request a playlist actually costs — a proxy that carries one connection and drops the
@@ -335,7 +363,7 @@ class ProxyRouter:
                     route,
                     next_url,
                     dict(headers),
-                    urlsplit(url).netloc,
+                    host,
                     False,
                     note=False,
                     timeout=SWEEP_ATTEMPT_SECONDS,
@@ -343,18 +371,60 @@ class ProxyRouter:
             except Exception:  # noqa: BLE001 - anything that fails here is a route that did not answer
                 return False
             if outcome.response is None:
-                self._note_failure(route, urlsplit(url).netloc, refused=False)
+                self._note_failure(route, host, refused=False)
                 return False
-            body = outcome.response.read(4096)
-            outcome.response.close()
+            try:
+                body = outcome.response.read(4096)
+            except Exception:  # noqa: BLE001 - a route that cannot answer is not a route
+                outcome.response.close()
+                return False
             if not body:
+                outcome.response.close()
                 return False
             if not body.startswith(b"#EXTM3U"):
-                self._note_ok(route, urlsplit(url).netloc, started)
-                return True
+                return self._enough_media(body, outcome.response, started, route, host)
+            outcome.response.close()
             current = next_url
-        self._note_ok(route, urlsplit(url).netloc, started)
+        self._note_ok(route, host, started)
         return True
+
+    def _enough_media(self, body: bytes, response, started: float, route: Route, host: str) -> bool:
+        """Whether a route delivered a usable piece of the stream, not just its first bytes.
+
+        The player reads this same media next, so the question is the one the player will ask: can
+        this route carry a real chunk at a usable rate? A body that ends earlier than the target is
+        accepted only if it arrived fast enough to call the route alive.
+        """
+        payload = len(body)
+        ended = False
+        try:
+            while payload < CONFIRM_BYTES:
+                if response is None:
+                    ended = True
+                    break
+                chunk = response.read(CONFIRM_CHUNK)
+                if not chunk:
+                    ended = True
+                    break
+                payload += len(chunk)
+        except Exception:  # noqa: BLE001 - a read that dies is the rate-limited route this catches
+            ended = True
+        finally:
+            if response is not None:
+                with suppress(Exception):
+                    response.close()
+        elapsed = max(time.monotonic() - started, 0.001)
+        if payload >= CONFIRM_MIN_BYTES:
+            self._note_ok(route, host, started)
+            return True
+        if (
+            ended
+            and payload >= CONFIRM_MIN_TAIL_BYTES
+            and payload / elapsed >= CONFIRM_BYTES_PER_SECOND
+        ):
+            self._note_ok(route, host, started)
+            return True
+        return False
 
     def _sweep(self, host: str, url: str, headers: Mapping[str, str]) -> Route | None:
         """Ask the rest of the pool, in windows, until one route carries the stream or time is up.
@@ -413,9 +483,7 @@ class ProxyRouter:
                     route = pair[1]
                     if outcome.response is None:
                         continue
-                    body = outcome.response.read(4096)
-                    outcome.response.close()
-                    if self._confirm(route, url, headers, body):
+                    if self._confirm(route, url, headers, outcome.response):
                         self._note_ok(route, host, outcome.started)
                         return route
                 return None

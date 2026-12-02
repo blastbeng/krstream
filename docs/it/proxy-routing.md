@@ -213,6 +213,14 @@ Ciò che **non** è utilizzabile, e viene filtrato automaticamente: proxy morti 
 loopback, link-local, spazio condiviso) — una lista pubblica non deve mai poter puntare il servizio
 alla LAN.
 
+Una rotta non si dimostra con i suoi primi byte. Rispondere a un manifest e poi sgocciolare il media è
+ciò che fa un proxy che limita la banda, e un tempo superava la sonda del clic: bastavano quattro
+kilobyte di risposta. Ora la sonda legge un pezzo reale dello stream attraverso la stessa rotta — fino
+a **256 KB**, e una rotta che chiude da sola un corpo deve aver consegnato almeno **32 KB a 32 KB/s**
+— quindi un proxy che non riesce a sostenere uno stream non viene indicato al player. Il servizio
+dell'add-on continua comunque a sorvegliare la rotta dopo, perché un proxy può peggiorare dopo minuti
+di riproduzione.
+
 ## Da dove viene il pool
 
 Nove endpoint pubblici e senza chiave sono i valori predefiniti, e ognuno ha risposto dalla nostra

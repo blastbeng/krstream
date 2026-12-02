@@ -7,6 +7,21 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.25.4] - 2026-12-02
+
+Il pool prova una rotta su un pezzo reale dello stream, quindi un proxy che limita la banda dopo pochi
+kilobyte non viene più passato al player.
+
+### Corretto
+
+- **Un proxy che risponde e poi sgocciola non viene più provato.** La sonda al clic leggeva quattro
+  kilobyte della risposta, che ogni proxy limitato riesce a consegnare; ora legge fino a **256 KB** del
+  media attraverso la stessa rotta e richiede almeno **128 KB**, oppure un corpo che si chiude da solo
+  a **32 KB/s** — la velocità sotto la quale non si riproduce nulla. Una rotta che non riesce a
+  sostenere uno stream non viene mai indicata al player.
+- Il timeout per tentativo della scansione sale a sei secondi perché una prova reale ci stia dentro, e
+  ogni prova fallita viene comunque contata contro il pool.
+
 ## [0.25.3] - 2026-12-02
 
 Una rotta che non porta mai su l'immagine viene ora sostituita, invece di lasciare l'utente davanti a

@@ -904,7 +904,8 @@ def test_a_click_the_ladder_cannot_prove_sweeps_the_rest_of_the_pool() -> None:
     for address in addresses[:-1]:
         wire.routes[f"http://{address}"] = (403, {}, b"")
     winner = addresses[-1]
-    wire.routes[f"http://{winner}"] = (200, {}, b"playlist")
+    # a route is proved on real media, not on a few bytes a trickling proxy can always deliver
+    wire.routes[f"http://{winner}"] = (200, {}, b"x" * 200_000)
 
     route = router.handoff(HOST, MEDIA_URL, {})
 
@@ -912,3 +913,24 @@ def test_a_click_the_ladder_cannot_prove_sweeps_the_rest_of_the_pool() -> None:
     # the proof is remembered for that host, so the next click names it without the sweep
     assert pool.host_memory(winner, HOST) is not None
     assert router.plan(HOST)[0].address == winner
+
+
+class _Trickle:
+    """A response that hands over a few kilobytes and then stops: the rate-limited proxy."""
+
+    def read(self, size=-1):
+        raise TimeoutError("the route stopped answering")
+
+    def close(self):
+        pass
+
+
+def test_a_route_that_trickles_media_is_not_proved() -> None:
+    """Four kilobytes are what every rate-limited proxy delivers; they are not proof of a route."""
+    import time
+
+    from krstream.proxyrouter import Route
+
+    router, _pool, _wire, _clock = build(PROXY_A)
+    route = Route("pool", PROXY_A)
+    assert router._enough_media(b"x" * 4096, _Trickle(), time.monotonic(), route, HOST) is False

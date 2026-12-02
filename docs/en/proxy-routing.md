@@ -205,6 +205,14 @@ entries (this release speaks HTTP proxies only), and anything that resolves insi
 (private, loopback, link-local, shared address space) — a public list must never be able to point the
 service at the LAN.
 
+A route is not proved by its first bytes. Answering a manifest and then trickling the media is what a
+rate-limited proxy does, and it used to pass the click-time probe: four kilobytes of a response were
+enough. The probe now reads a real piece of the stream through the same route — up to **256 KB**, and
+a route that ends a body on its own must have delivered at least **32 KB at 32 KB/s** — so a proxy
+that cannot sustain a stream is not named to the player. The player's own service still watches the
+route afterwards, because a proxy can degrade after minutes of playback.
+
+
 ## Where the pool comes from
 
 Nine public, keyless endpoints are the defaults, and every one of them answered from our network the
