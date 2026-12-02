@@ -41,26 +41,42 @@ jobs:
           echo "--- release notes ---"
           cat "$RUNNER_TEMP/notes.md"
 
-      - name: package the Kodi add-on and the repository index
+      - name: package the Kodi add-on, its release aliases and the installer
         id: addon
         run: |
           set -euo pipefail
           version="${{ inputs.version }}"
           python3 scripts/build_addon.py
           zip="$(ls dist/plugin.video.krstream-*.zip | head -1)"
-          python3 - "$zip" <<'PY'
+          # The add-on reads two stable asset names from /releases/latest/download: the version
+          # text and this byte-identical copy of the release zip (plus its sha256).
+          cp "$zip" dist/plugin.video.krstream.zip
+          printf '%s\n' "$version" > dist/version.txt
+          python3 - "$zip" "dist/plugin.video.krstream.zip" <<'PY'
+          import hashlib, pathlib, sys
+          for name in sys.argv[1:]:
+              path = pathlib.Path(name)
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              checksum = path.with_suffix(path.suffix + ".sha256")
+              checksum.write_text(f"{digest}  {path.name}\n", encoding="utf-8")
+          PY
+          python3 scripts/build_installer.py --out dist
+          installer="dist/krstream-installer.zip"
+          python3 - "$installer" <<'PY'
           import hashlib, pathlib, sys
           path = pathlib.Path(sys.argv[1])
           digest = hashlib.sha256(path.read_bytes()).hexdigest()
-          checksum = path.with_suffix(path.suffix + ".sha256")
-          checksum.write_text(f"{digest}  {path.name}\n", encoding="utf-8")
-          print(checksum)
+          path.with_suffix(path.suffix + ".sha256").write_text(
+              f"{digest}  {path.name}\n", encoding="utf-8"
+          )
           PY
-          python3 scripts/build_kodi_repo.py --out repo-out
           echo "asset=${zip}" >> "$GITHUB_OUTPUT"
           echo "checksum=${zip}.sha256" >> "$GITHUB_OUTPUT"
-          echo "index=repo-out/addons.xml" >> "$GITHUB_OUTPUT"
-          echo "index_gz=repo-out/addons.xml.gz" >> "$GITHUB_OUTPUT"
+          echo "stable=dist/plugin.video.krstream.zip" >> "$GITHUB_OUTPUT"
+          echo "stable_checksum=dist/plugin.video.krstream.zip.sha256" >> "$GITHUB_OUTPUT"
+          echo "version_file=dist/version.txt" >> "$GITHUB_OUTPUT"
+          echo "installer=${installer}" >> "$GITHUB_OUTPUT"
+          echo "installer_checksum=${installer}.sha256" >> "$GITHUB_OUTPUT"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
       - name: name the image and the digest the release ships
@@ -93,9 +109,14 @@ jobs:
             echo "| Digest | \`${digest}\` |"
             echo "| Kodi add-on zip | \`$(basename "${{ steps.addon.outputs.asset }}")\` |"
             echo "| sha256 | \`${checksum}\` |"
-            echo "| Kodi repository index | \`addons.xml\` and \`addons.xml.gz\` |"
+            echo "| Stable add-on alias | \`plugin.video.krstream.zip\` (same bytes as the versioned zip) |"
+            echo "| Installer | \`krstream-installer.zip\` |"
+            echo "| Installer for Kodi | <https://blastbeng.github.io/krstream/repo/> |"
             echo ""
-            echo "Repository index for Kodi: <https://blastbeng.github.io/krstream/repo/>"
+            echo "The installer path publishes one file: \`krstream-installer.zip\`. It installs the"
+            echo "release above on first run; from then on the add-on updates itself when Kodi starts"
+            echo "and every time it is opened, reading \`version.txt\` and \`plugin.video.krstream.zip\`"
+            echo "from the newest published release."
           } >> "${RUNNER_TEMP}/notes.md"
           echo "release names ${image}:${VERSION} at ${digest}"
 
@@ -109,6 +130,9 @@ jobs:
           files: |
             ${{ steps.addon.outputs.asset }}
             ${{ steps.addon.outputs.checksum }}
-            ${{ steps.addon.outputs.index }}
-            ${{ steps.addon.outputs.index_gz }}
+            ${{ steps.addon.outputs.stable }}
+            ${{ steps.addon.outputs.stable_checksum }}
+            ${{ steps.addon.outputs.version_file }}
+            ${{ steps.addon.outputs.installer }}
+            ${{ steps.addon.outputs.installer_checksum }}
           fail_on_unmatched_files: true

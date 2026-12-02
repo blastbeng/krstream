@@ -5,8 +5,8 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "resources", "lib"))
 
-RELEASES = "https://blastbeng.github.io/krstream/"
-FALLBACK = "This build cannot start on this Kodi. Install the current release from " + RELEASES
+RELEASES = "https://blastbeng.github.io/krstream/repo/"
+FALLBACK = "This build cannot start on this Kodi. Install krstream-installer.zip from " + RELEASES
 
 
 def _explain(error: BaseException) -> None:

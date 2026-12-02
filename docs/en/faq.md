@@ -90,6 +90,6 @@ Pull on the host and run `scripts/deploy.sh`. Migrations are additive, so a rest
 keeps the catalogue. Releases are published with a changelog entry for every step of the roadmap.
 
 **Can Kodi update the add-on on its own?**
-Yes, once you install it through the [repository](install-from-repository.md): Kodi compares the version
-written in the catalogue with the one it has installed, and updates it when you allow automatic updates.
-From a zip, every update is yours to do.
+Yes: install it once with the [installer](install-from-installer.md). From then on the add-on reads the
+newest published release when Kodi starts and every time you open it, verifies the package checksum and
+replaces its own files without a dialog or a restart.

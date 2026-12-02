@@ -3,7 +3,7 @@
 [English](README.md) · 한국어 · [Italiano](README.it.md)
 
 **가이드와 사용법은 문서 사이트에 있습니다: <https://blastbeng.github.io/krstream/>** — 빠른 시작,
-설정, 애드온 설치, [저장소에서 설치](https://blastbeng.github.io/krstream/repo/), 문제 해결, FAQ.
+설정, 애드온 설치와 [설치 프로그램](https://blastbeng.github.io/krstream/repo/), 자체 업데이트, 문제 해결, FAQ.
 
 [![CI](https://github.com/blastbeng/krstream/actions/workflows/ci.yml/badge.svg)](https://github.com/blastbeng/krstream/actions/workflows/ci.yml)
 [![Docs](https://github.com/blastbeng/krstream/actions/workflows/pages.yml/badge.svg)](https://blastbeng.github.io/krstream/)
@@ -98,8 +98,8 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 - [빠른 시작](https://blastbeng.github.io/krstream/ko/quick-start/) · [애드온 설치](https://blastbeng.github.io/krstream/ko/install-addon/)
 - [설정](https://blastbeng.github.io/krstream/ko/configuration/) · [아키텍처](https://blastbeng.github.io/krstream/ko/architecture/)
 - [소스와 어댑터](https://blastbeng.github.io/krstream/ko/sources/) · [문제 해결](https://blastbeng.github.io/krstream/ko/troubleshooting/)
-- [저장소에서 설치](https://blastbeng.github.io/krstream/repo/) — `/krstream/repo/`는 항상 최신 릴리스를 가리키므로 자동 업데이트도 가능
-- 여기서 시작: [zip에서 애드온 설치](https://blastbeng.github.io/krstream/ko/tutorials-install-from-zip/), [한국어 제목 화면에 표시](https://blastbeng.github.io/krstream/ko/tutorials-korean-title-rendering/), [직접 재생이 실패할 때](https://blastbeng.github.io/krstream/ko/tutorials-when-direct-playback-fails/)
+- [설치 프로그램으로 설치](https://blastbeng.github.io/krstream/repo/) — `krstream-installer.zip` 하나면 되고, 그 뒤 애드온은 Kodi가 시작될 때와 열 때마다 스스로 업데이트합니다
+- 여기서 시작: [zip에서 애드온 설치](https://blastbeng.github.io/krstream/ko/tutorials-install-from-zip/), [애드온이 스스로 업데이트합니다](https://blastbeng.github.io/krstream/ko/self-update/), [한국어 제목 화면에 표시](https://blastbeng.github.io/krstream/ko/tutorials-korean-title-rendering/), [직접 재생이 실패할 때](https://blastbeng.github.io/krstream/ko/tutorials-when-direct-playback-fails/)
 
 ## 상태
 

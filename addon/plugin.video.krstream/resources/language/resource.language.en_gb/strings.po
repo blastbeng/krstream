@@ -185,19 +185,15 @@ msgid "Updates"
 msgstr ""
 
 msgctxt "#30045"
-msgid "Update the add-on at launch"
+msgid "Update the add-on when Kodi starts and when you open it"
 msgstr ""
 
 msgctxt "#30046"
-msgid "At launch the add-on asks the published krstream catalogue whether a newer version exists; if one does, it downloads that zip over HTTPS, replaces its own files and asks Kodi to rescan local add-ons. At most one request every six hours, no dialog, no Kodi setting touched. Turn it off to stay on the installed version until you update by hand."
+msgid "When Kodi starts, and every time you open the add-on, it asks the newest published release whether a newer version exists; if one does, it downloads that zip over HTTPS, checks its sha256, replaces its own files and asks Kodi to rescan local add-ons. No dialog, no Kodi setting touched. Turn it off to stay on the installed version until you update by hand."
 msgstr ""
 
 msgctxt "#30047"
 msgid "Update installed: %s"
-msgstr ""
-
-msgctxt "#30048"
-msgid "Update check failed: see kodi.log"
 msgstr ""
 
 msgctxt "#30049"
@@ -334,4 +330,8 @@ msgstr ""
 
 msgctxt "#30082"
 msgid "Source status"
+msgstr ""
+
+msgctxt "#30083"
+msgid "krstream could not install itself. Check that the box can reach github.com and open krstream again."
 msgstr ""

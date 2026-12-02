@@ -92,6 +92,6 @@ conserva il catalogo. Ogni release viene pubblicata con una voce di changelog pe
 roadmap.
 
 **Kodi può aggiornare l'add-on da solo?**
-Sì, a patto di installarlo tramite il [repository](install-from-repository.md): Kodi confronta la versione
-scritta nel catalogo con quella installata e aggiorna quando consenti gli aggiornamenti automatici.
-Dallo zip, ogni aggiornamento resta a carico tuo.
+Sì: installalo una volta con [l'installer](install-from-installer.md). Da allora l'add-on legge la
+release pubblicata più recente all'avvio di Kodi e ogni volta che lo apri, verifica il checksum del
+pacchetto e sostituisce i propri file senza finestre né riavvio.

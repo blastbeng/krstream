@@ -220,8 +220,6 @@ class Plugin:
             return
         if outcome.installed:
             self._notify(30047, outcome.version)
-        elif outcome.reason == "failed":
-            self._notify(30048)
 
     def open_settings(self) -> None:
         xbmc.executebuiltin(f"Addon.OpenSettings({ADDON_ID})")

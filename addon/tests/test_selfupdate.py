@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import sys
 import zipfile
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -20,30 +20,19 @@ from krstream.selfupdate import (  # noqa: E402
     Outcome,
     SelfUpdateError,
     Updater,
+    expected_checksum,
     install,
+    install_latest,
     is_newer,
-    package_url,
     published_version,
     read_package,
+    verify_checksum,
     version_key,
 )
-from krstream.selfupdate import (
-    _fetch as real_fetch,
-)
 
-from krstream import selfupdate  # noqa: E402
+from krstream import bootstrap, selfupdate  # noqa: E402
 
 ADDON_XML = '<?xml version="1.0"?><addon id="{addon_id}" version="{version}" provider-name="x"/>'
-MANIFEST = (
-    '<?xml version="1.0"?><addons>'
-    '<addon id="plugin.video.krstream" version="{version}"/>'
-    '<addon id="repository.krstream" version="{version}"/>'
-    "</addons>"
-)
-
-
-def manifest(version: str) -> bytes:
-    return MANIFEST.format(version=version).encode()
 
 
 def package(version: str = "0.19.0", *, addon_id: str = ADDON_ID, extra=None) -> bytes:
@@ -58,6 +47,10 @@ def package(version: str = "0.19.0", *, addon_id: str = ADDON_ID, extra=None) ->
         for name, payload in files.items():
             archive.writestr(f"{addon_id}/{name}", payload)
     return buffer.getvalue()
+
+
+def checksum(payload: bytes, name: str = "plugin.video.krstream.zip") -> bytes:
+    return f"{hashlib.sha256(payload).hexdigest()}  {name}\n".encode()
 
 
 class FakeCursor:
@@ -84,11 +77,15 @@ class FakeAddon:
         return self.setting if key == selfupdate.SETTING else ""
 
     def getAddonInfo(self, key):
-        return {"version": self.version, "path": self.path}.get(key, ADDON_ID)
+        return {
+            "version": self.version,
+            "path": self.path,
+            "profile": "special://profile/addon_data/plugin.video.krstream/",
+        }.get(key, ADDON_ID)
 
 
 class Fetch:
-    """One HTTP seam: the catalogue and the zip, with no socket in sight."""
+    """One HTTP seam: the version, the zip and its checksum, with no socket in sight."""
 
     def __init__(self, answers: dict[str, bytes]) -> None:
         self.answers = answers
@@ -103,24 +100,31 @@ class Fetch:
 
 
 def make_updater(
-    target: Path, *, version="0.18.0", published="0.19.0", setting="true", cursor=None
+    target: Path,
+    *,
+    version="0.18.0",
+    published="0.19.0",
+    setting="true",
+    cursor=None,
+    payload=None,
+    checksum_for=None,
 ):
     target.mkdir(parents=True, exist_ok=True)
     (target / "addon.xml").write_text(
         ADDON_XML.format(addon_id=ADDON_ID, version=version), encoding="utf-8"
     )
     (target / "default.py").write_text("old", encoding="utf-8")
-    manifest_url = selfupdate.MANIFEST_URL
+    payload = package(published) if payload is None else payload
     answers = {
-        manifest_url: manifest(published),
-        package_url(published): package(published),
+        selfupdate.VERSION_URL: published.encode(),
+        selfupdate.PACKAGE_URL: payload,
+        selfupdate.CHECKSUM_URL: checksum(payload) if checksum_for is None else checksum_for,
     }
     fetch = Fetch(answers)
     updater = Updater(
         FakeAddon(version=version, path=str(target), setting=setting),
         cursor or FakeCursor(),
         fetch=fetch,
-        manifest_url=manifest_url,
     )
     return updater, fetch
 
@@ -145,22 +149,44 @@ def test_is_newer_orders_versions_not_strings():
     assert not is_newer("", "0.18.0")
 
 
-def test_published_version_reads_the_catalogue():
-    assert published_version(manifest("0.19.0").decode()) == "0.19.0"
-    assert published_version(manifest("0.19.0").decode(), "repository.krstream") == "0.19.0"
-    assert published_version(manifest("0.19.0").decode(), "plugin.video.absent") == ""
+def test_published_version_reads_the_release_text():
+    assert published_version(b"0.19.0\n") == "0.19.0"
 
 
-def test_published_version_refuses_a_broken_catalogue():
-    with pytest.raises(SelfUpdateError):
-        published_version("<addons><addon")
+def test_published_version_refuses_what_is_not_a_version():
+    for payload in (b"", b"latest", b"<html>404</html>"):
+        with pytest.raises(SelfUpdateError):
+            published_version(payload)
 
 
-def test_package_url_follows_the_repository_layout():
-    assert package_url("0.19.0") == (
-        "https://blastbeng.github.io/krstream/repo/plugin.video.krstream/"
-        "plugin.video.krstream-0.19.0.zip"
+def test_release_assets_are_the_stable_latest_download_paths():
+    assert selfupdate.VERSION_URL == (
+        "https://github.com/blastbeng/krstream/releases/latest/download/version.txt"
     )
+    assert selfupdate.PACKAGE_URL.endswith("/plugin.video.krstream.zip")
+    assert selfupdate.CHECKSUM_URL.endswith("/plugin.video.krstream.zip.sha256")
+
+
+# -- the checksum -------------------------------------------------------------
+
+
+def test_checksum_is_read_from_the_published_file():
+    digest = hashlib.sha256(b"package").hexdigest()
+    assert expected_checksum(f"{digest}  plugin.video.krstream.zip\n".encode()).upper() == (
+        digest.upper()
+    )
+
+
+def test_checksum_file_that_is_not_a_sha256_is_refused():
+    with pytest.raises(SelfUpdateError):
+        expected_checksum(b"not-a-hash\n")
+
+
+def test_a_package_that_does_not_match_its_checksum_is_refused():
+    payload = b"package"
+    verify_checksum(payload, hashlib.sha256(payload).hexdigest())
+    with pytest.raises(SelfUpdateError):
+        verify_checksum(payload, "0" * 64)
 
 
 # -- the package --------------------------------------------------------------
@@ -241,34 +267,22 @@ def test_updater_installs_the_newer_version(tmp_path, kodi):
     updater, fetch = make_updater(tmp_path, cursor=cursor)
     outcome = updater.run()
     assert outcome == Outcome(True, "0.19.0", "installed")
-    assert fetch.calls[0] == selfupdate.MANIFEST_URL
-    assert fetch.calls[1] == package_url("0.19.0")
+    assert fetch.calls == [
+        selfupdate.VERSION_URL,
+        selfupdate.PACKAGE_URL,
+        selfupdate.CHECKSUM_URL,
+    ]
     assert (tmp_path / "default.py").read_text(encoding="utf-8") != "old"
     assert "UpdateLocalAddons" in xbmc.BUILTINS
     assert cursor.get(VERSION_KEY) == "0.19.0"
     assert cursor.get(CHECKED_KEY)
 
 
-def test_updater_does_nothing_when_the_catalogue_is_not_newer(tmp_path):
+def test_updater_does_nothing_when_the_release_is_not_newer(tmp_path):
     updater, fetch = make_updater(tmp_path, published="0.18.0")
     assert updater.run() == Outcome(False, "0.18.0", "current")
-    assert len(fetch.calls) == 1  # the catalogue, nothing else
+    assert fetch.calls == [selfupdate.VERSION_URL]
     assert (tmp_path / "default.py").read_text(encoding="utf-8") == "old"
-
-
-def test_updater_asks_at_most_once_per_interval(tmp_path):
-    stamp = datetime.now(UTC).replace(tzinfo=None).replace(microsecond=0)
-    cursor = FakeCursor(**{CHECKED_KEY: (stamp - timedelta(minutes=30)).isoformat()})
-    updater, fetch = make_updater(tmp_path, cursor=cursor)
-    assert updater.run() == Outcome(False, "0.18.0", "throttled")
-    assert fetch.calls == []
-
-
-def test_updater_checks_again_after_the_interval(tmp_path):
-    stamp = datetime.now(UTC).replace(tzinfo=None)
-    cursor = FakeCursor(**{CHECKED_KEY: (stamp - timedelta(hours=7)).isoformat()})
-    updater, _fetch = make_updater(tmp_path, cursor=cursor)
-    assert updater.run() == Outcome(True, "0.19.0", "installed")
 
 
 def test_the_setting_turns_it_off(tmp_path):
@@ -277,23 +291,63 @@ def test_the_setting_turns_it_off(tmp_path):
     assert fetch.calls == []
 
 
-def test_a_failure_is_reported_and_not_retried_every_menu_open(tmp_path):
+def test_force_installs_even_when_the_version_is_the_same(tmp_path):
+    """The installer bootstrap carries the release's own version, so it must not compare."""
+    updater, _fetch = make_updater(tmp_path, version="0.19.0", published="0.19.0")
+    assert updater.run(force=True) == Outcome(True, "0.19.0", "installed")
+    assert (tmp_path / "default.py").read_text(encoding="utf-8") != "old"
+
+
+def test_every_open_checks_again(tmp_path):
+    """No throttle: the check runs at Kodi's start and at every open of the add-on."""
     cursor = FakeCursor()
-    updater, _fetch = make_updater(tmp_path, cursor=cursor)
+    updater, fetch = make_updater(tmp_path, cursor=cursor)
+    assert updater.run().installed
+    assert updater.run().installed
+    assert fetch.calls.count(selfupdate.VERSION_URL) == 2
+
+
+def test_a_checksum_mismatch_installs_nothing(tmp_path):
+    cursor = FakeCursor()
+    updater, _fetch = make_updater(
+        tmp_path, cursor=cursor, checksum_for=b"0" * 64 + b"  plugin.video.krstream.zip\n"
+    )
+    assert updater.run() == Outcome(False, "0.18.0", "failed")
+    assert (tmp_path / "default.py").read_text(encoding="utf-8") == "old"
+    assert cursor.get(CHECKED_KEY)  # stamped for the log, not for a throttle
+
+
+def test_a_failure_is_reported_and_does_not_raise(tmp_path):
+    updater, _fetch = make_updater(tmp_path)
     updater._fetch = Fetch({})  # every URL answers 404
     assert updater.run() == Outcome(False, "0.18.0", "failed")
-    assert cursor.get(CHECKED_KEY)  # stamped, so the next launch waits
-    assert updater.run() == Outcome(False, "0.18.0", "throttled")
 
 
-def test_a_version_that_the_catalogue_does_not_list_changes_nothing(tmp_path):
-    cursor = FakeCursor()
-    fetch = Fetch({selfupdate.MANIFEST_URL: b'<?xml version="1.0"?><addons/>'})
-    updater = Updater(
-        FakeAddon(version="0.18.0", path=str(tmp_path)), cursor, fetch=fetch, interval=1
-    )
-    assert updater.run() == Outcome(False, "0.18.0", "current")
-    assert cursor.get(CHECKED_KEY)
+def test_install_latest_installs_the_published_release(tmp_path):
+    updater, fetch = make_updater(tmp_path, version="0.19.0", published="0.19.0")
+    outcome = install_latest(updater.addon, force=True, fetch=fetch)
+    assert outcome == Outcome(True, "0.19.0", "installed")
+    assert (tmp_path / "default.py").read_text(encoding="utf-8") != "old"
+
+
+# -- the installer bootstrap --------------------------------------------------
+
+
+def test_the_bootstrap_forces_the_published_release(tmp_path):
+    addon = FakeAddon(version="0.19.0", path=str(tmp_path))
+    captured = {}
+
+    def fake_install(addon, cursor=None, *, force=False, **_kwargs):
+        captured["force"] = force
+        return Outcome(True, "0.19.0", "installed")
+
+    original = bootstrap.install_latest
+    bootstrap.install_latest = fake_install
+    try:
+        assert bootstrap.install_current(addon=addon) == Outcome(True, "0.19.0", "installed")
+    finally:
+        bootstrap.install_latest = original
+    assert captured["force"] is True
 
 
 # -- the launch hook ----------------------------------------------------------
@@ -304,7 +358,7 @@ class StubUpdater:
         self.outcome = outcome
         self.calls = 0
 
-    def run(self):
+    def run(self, **_kwargs):
         self.calls += 1
         if isinstance(self.outcome, Exception):
             raise self.outcome
@@ -331,18 +385,19 @@ def test_the_menu_is_drawn_before_the_check_and_survives_it(kodi):
     assert ("krstream", "Update installed: 0.19.0", "info") in xbmcgui.NOTIFICATIONS
 
 
-def test_a_failed_install_says_so(kodi):
-    _xbmc, xbmcgui, _xbmcplugin = kodi
+def test_a_failed_install_is_logged_and_says_nothing(kodi):
+    xbmc, xbmcgui, xbmcplugin = kodi
     root_plugin(StubUpdater(Outcome(False, "0.18.0", "failed"))).root()
-    assert ("krstream", "Update check failed: see kodi.log", "info") in xbmcgui.NOTIFICATIONS
+    assert xbmcgui.NOTIFICATIONS == []
+    assert xbmcplugin.END_OF_DIRECTORY == [(7, True)]
 
 
 def test_a_quiet_outcome_says_nothing(kodi):
     _xbmc, xbmcgui, xbmcplugin = kodi
-    for reason in ("current", "throttled", "disabled"):
+    for reason in ("current", "disabled"):
         root_plugin(StubUpdater(Outcome(False, "0.18.0", reason))).root()
     assert xbmcgui.NOTIFICATIONS == []
-    assert xbmcplugin.END_OF_DIRECTORY == [(7, True)] * 3
+    assert xbmcplugin.END_OF_DIRECTORY == [(7, True)] * 2
 
 
 def test_an_updater_that_explodes_still_leaves_a_menu(kodi):
@@ -361,11 +416,48 @@ def test_the_real_updater_runs_from_the_menu(kodi, tmp_path):
     assert xbmcplugin.END_OF_DIRECTORY == [(7, True)]
 
 
-def test_the_catalogue_is_fetched_through_the_addons_own_transport(monkeypatch) -> None:
-    """``_fetch`` runs on a launch that may follow a stream, and never borrows its route.
+# -- the Kodi-start hook ------------------------------------------------------
+
+
+def test_the_service_checks_for_an_update_when_kodi_starts(kodi, monkeypatch):
+    from krstream import service
+
+    outcome = Outcome(True, "0.19.0", "installed")
+    seen = {}
+
+    class Stub:
+        def __init__(self, addon, cursor, log=None):
+            seen["addon"] = addon
+
+        def run(self, **_kwargs):
+            seen["ran"] = True
+            return outcome
+
+    monkeypatch.setattr(selfupdate, "Updater", Stub)
+    addon = sys.modules["xbmcaddon"].Addon(ADDON_ID)
+    assert service.check_for_update(addon) == outcome
+    assert seen["ran"] is True
+
+
+def test_the_service_start_survives_a_broken_check(kodi, monkeypatch):
+    from krstream import service
+
+    class Stub:
+        def __init__(self, *args, **kwargs):
+            raise RuntimeError("no updater today")
+
+    monkeypatch.setattr(selfupdate, "Updater", Stub)
+    assert service.check_for_update(sys.modules["xbmcaddon"].Addon(ADDON_ID)) is None
+
+
+# -- the transport seam -------------------------------------------------------
+
+
+def test_the_release_is_fetched_through_the_addons_own_transport(monkeypatch) -> None:
+    """``fetch_url`` runs on a launch that may follow a stream, and never borrows its route.
 
     The transport is the one place proxies are excluded (``krstream.transport``), so the check that
-    matters here is that the catalogue goes through it and not through anything that follows the
+    matters here is that the release goes through it and not through anything that follows the
     environment.
     """
     seen = {}
@@ -377,11 +469,11 @@ def test_the_catalogue_is_fetched_through_the_addons_own_transport(monkeypatch) 
 
             class Answer:
                 status_code = 200
-                content = b"<addons/>"
+                content = b"0.19.0"
 
             return Answer()
 
     monkeypatch.setattr(selfupdate, "Session", FakeSession)
-    assert real_fetch("https://example.invalid/addons.xml") == b"<addons/>"
-    assert seen["url"] == "https://example.invalid/addons.xml"
+    assert selfupdate.fetch_url("https://example.invalid/version.txt") == b"0.19.0"
+    assert seen["url"] == "https://example.invalid/version.txt"
     assert seen["user_agent"].startswith("krstream-addon/")

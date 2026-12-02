@@ -185,20 +185,16 @@ msgid "Updates"
 msgstr "업데이트"
 
 msgctxt "#30045"
-msgid "Update the add-on at launch"
-msgstr "시작할 때 애드온 업데이트"
+msgid "Update the add-on when Kodi starts and when you open it"
+msgstr "Kodi가 시작될 때와 애드온을 열 때 업데이트"
 
 msgctxt "#30046"
-msgid "At launch the add-on asks the published krstream catalogue whether a newer version exists; if one does, it downloads that zip over HTTPS, replaces its own files and asks Kodi to rescan local add-ons. At most one request every six hours, no dialog, no Kodi setting touched. Turn it off to stay on the installed version until you update by hand."
-msgstr "애드온을 시작할 때 공개된 krstream 카탈로그에 더 새로운 버전이 있는지 확인합니다. 있으면 그 zip을 HTTPS로 내려받아 자기 파일을 교체하고, Kodi에 로컬 애드온을 다시 읽으라고 요청합니다. 요청은 최대 6시간에 한 번이고, 대화상자도 Kodi 설정 변경도 없습니다. 끄면 직접 업데이트할 때까지 설치된 버전을 그대로 사용합니다."
+msgid "When Kodi starts, and every time you open the add-on, it asks the newest published release whether a newer version exists; if one does, it downloads that zip over HTTPS, checks its sha256, replaces its own files and asks Kodi to rescan local add-ons. No dialog, no Kodi setting touched. Turn it off to stay on the installed version until you update by hand."
+msgstr "Kodi가 시작될 때와 애드온을 열 때마다 가장 최근에 공개된 릴리스에 새 버전이 있는지 확인합니다. 있으면 그 zip을 HTTPS로 내려받아 sha256을 검증하고 자기 파일을 교체한 뒤, Kodi에 로컬 애드온을 다시 읽으라고 요청합니다. 대화상자도 Kodi 설정 변경도 없습니다. 끄면 직접 업데이트할 때까지 설치된 버전을 그대로 사용합니다."
 
 msgctxt "#30047"
 msgid "Update installed: %s"
 msgstr "업데이트 설치됨: %s"
-
-msgctxt "#30048"
-msgid "Update check failed: see kodi.log"
-msgstr "업데이트 확인 실패: kodi.log를 확인하세요"
 
 msgctxt "#30049"
 msgid "Use the proxy route the service names"
@@ -335,3 +331,7 @@ msgstr "비활성화됨"
 msgctxt "#30082"
 msgid "Source status"
 msgstr "소스 상태"
+
+msgctxt "#30083"
+msgid "krstream could not install itself. Check that the box can reach github.com and open krstream again."
+msgstr "krstream이 스스로 설치하지 못했습니다. 기기가 github.com에 연결되는지 확인한 뒤 krstream을 다시 열세요."

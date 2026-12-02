@@ -341,8 +341,30 @@ class PlaybackService:
         return self._player_instance
 
 
+def _log_update(message: str, level: int = xbmc.LOGINFO) -> None:
+    xbmc.log(f"[krstream] {message}", level)
+
+
+def check_for_update(addon=None):
+    """One release check at Kodi's start; ``None`` when the check itself could not be built."""
+    addon = addon if addon is not None else xbmcaddon.Addon(ADDON_ID)
+    try:
+        from .selfupdate import Updater
+        from .state import Cursor
+
+        return Updater(addon, Cursor(playback.profile_path(addon)), log=_log_update).run()
+    except Exception as error:  # noqa: BLE001 - an update problem must not cost the service
+        xbmc.log(f"[krstream] startup update check failed: {error!r}", xbmc.LOGERROR)
+        return None
+
+
 def main() -> None:
-    PlaybackService().run()
+    # Kodi starts this service once per session (``start="login|startup"``), which is the moment
+    # the add-on checks for a new release without being opened. The check never raises: a playback
+    # service must start even with no network.
+    addon = xbmcaddon.Addon(ADDON_ID)
+    check_for_update(addon)
+    PlaybackService(addon=addon).run()
 
 
 if __name__ == "__main__":

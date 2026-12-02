@@ -3,8 +3,8 @@
 [English](README.md) · [한국어](README.ko.md) · Italiano
 
 **Guide e tutorial sono sul sito della documentazione: <https://blastbeng.github.io/krstream/>** — avvio
-rapido, configurazione, installazione dell'add-on, [installazione dal repository](https://blastbeng.github.io/krstream/repo/),
-risoluzione dei problemi e FAQ.
+rapido, configurazione, installazione dell'add-on con [l'installer](https://blastbeng.github.io/krstream/repo/),
+il suo auto-aggiornamento, risoluzione dei problemi e FAQ.
 
 [![CI](https://github.com/blastbeng/krstream/actions/workflows/ci.yml/badge.svg)](https://github.com/blastbeng/krstream/actions/workflows/ci.yml)
 [![Docs](https://github.com/blastbeng/krstream/actions/workflows/pages.yml/badge.svg)](https://blastbeng.github.io/krstream/)
@@ -102,8 +102,8 @@ allegato come zip a ogni [release](https://github.com/blastbeng/krstream/release
 - [Avvio rapido](https://blastbeng.github.io/krstream/it/quick-start/) · [Installare l'add-on](https://blastbeng.github.io/krstream/it/install-addon/)
 - [Configurazione](https://blastbeng.github.io/krstream/it/configuration/) · [Architettura](https://blastbeng.github.io/krstream/it/architecture/)
 - [Sorgenti e adapter](https://blastbeng.github.io/krstream/it/sources/) · [Risoluzione dei problemi](https://blastbeng.github.io/krstream/it/troubleshooting/)
-- [Installare dal repository](https://blastbeng.github.io/krstream/repo/) — `/krstream/repo/` punta sempre all'ultima release, così gli aggiornamenti sono automatici
-- Inizia da qui: [installare l'add-on dallo zip](https://blastbeng.github.io/krstream/it/tutorials-install-from-zip/), [i titoli coreani sullo schermo](https://blastbeng.github.io/krstream/it/tutorials-korean-title-rendering/), [quando la riproduzione diretta non funziona](https://blastbeng.github.io/krstream/it/tutorials-when-direct-playback-fails/)
+- [Installare con l'installer](https://blastbeng.github.io/krstream/repo/) — un solo `krstream-installer.zip`; dopo, l'add-on si aggiorna all'avvio di Kodi e ogni volta che lo apri
+- Inizia da qui: [installare l'add-on dallo zip](https://blastbeng.github.io/krstream/it/tutorials-install-from-zip/), [l'add-on si aggiorna da solo](https://blastbeng.github.io/krstream/it/self-update/), [i titoli coreani sullo schermo](https://blastbeng.github.io/krstream/it/tutorials-korean-title-rendering/), [quando la riproduzione diretta non funziona](https://blastbeng.github.io/krstream/it/tutorials-when-direct-playback-fails/)
 
 ## Stato
 

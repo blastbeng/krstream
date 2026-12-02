@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.krstream" name="krstream" version="0.25.8" provider-name="krstream">
+<addon id="plugin.video.krstream" name="krstream" version="0.26.0" provider-name="krstream">
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
     </requires>
     <extension point="xbmc.python.pluginsource" library="default.py">
         <provides>video</provides>
     </extension>
-    <extension point="xbmc.service" library="service.py"/>
+    <extension point="xbmc.service" library="service.py" start="login|startup"/>
     <extension point="xbmc.addon.metadata">
         <summary lang="en_GB">Browse and play Korean series and films from your own backend</summary>
         <summary lang="ko_KR">자체 백엔드에서 한국 시리즈와 영화를 찾아 재생합니다</summary>

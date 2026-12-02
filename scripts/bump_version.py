@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Write one version number into every place that carries it, and nothing else.
 
-The changelog entry is written by hand: this script only keeps the four technical places in step, so a
-release never ships a manifest that disagrees with the code it packages. ``scripts/check_versions.py``
-then proves the changelogs name the same version.
+The changelog entry is written by hand: this script only keeps the three technical places in step, so a
+release never ships a manifest that disagrees with the code it packages. The installer manifest takes
+its version from the add-on manifest at build time, so it is not stamped separately.
+``scripts/check_versions.py`` then proves the changelogs name the same version.
 
     python3 scripts/bump_version.py 0.21.9
 """
@@ -17,8 +18,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PLUGIN_DIR = REPO_ROOT / "addon" / "plugin.video.krstream"
-REPO_DIR = REPO_ROOT / "addon" / "repository.krstream"
-MANIFESTS = (PLUGIN_DIR / "addon.xml", REPO_DIR / "addon.xml")
+MANIFESTS = (PLUGIN_DIR / "addon.xml",)
 MODULES = (
     PLUGIN_DIR / "resources" / "lib" / "krstream" / "__init__.py",
     REPO_ROOT / "backend" / "krstream" / "__init__.py",

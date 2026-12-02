@@ -10,8 +10,9 @@ on:
       - "README*.md"
       - "CHANGELOG*.md"
       - "addon/**"
+      - "installer/**"
       - "scripts/build_addon.py"
-      - "scripts/build_kodi_repo.py"
+      - "scripts/build_installer.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -40,14 +41,12 @@ jobs:
         run: pip install -r requirements-docs.txt
       - name: build
         run: mkdocs build --strict
-      - name: publish the Kodi repository under /repo
+      - name: publish the installer under /repo
         run: |
-          python3 scripts/build_kodi_repo.py --out site/repo
-          test -s site/repo/addons.xml
-          test -s site/repo/addons.xml.gz
+          python3 scripts/build_installer.py --out site/repo
+          test -s site/repo/krstream-installer.zip
           test -s site/repo/index.html
-          test "$(cat site/repo/addons.xml.md5)" = "$(md5sum site/repo/addons.xml | cut -d' ' -f1)"
-          echo "the Kodi repository is in the artefact:"
+          echo "the installer is in the artefact:"
           find site/repo -type f | sort
       - name: refuse private data in the published artefact
         run: |

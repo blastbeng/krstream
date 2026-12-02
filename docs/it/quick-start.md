@@ -14,8 +14,8 @@ backend si può verificare anche con `curl` e `python3` prima di toccare Kodi.
   systemd `docker-compose@<name>.service`. krstream segue quella convenzione invece di inventarne una.
 - Docker 24 o più recente con il plugin compose, `git` e `curl` oppure `python3` sull'host.
 - Una porta libera sull'host, per esempio `8080`, raggiungibile dal box Kodi.
-- Kodi 21 "Omega" su LibreELEC x86_64 o su Android, con l'add-on installato dallo zip della release o
-  dal [repository](install-from-repository.md).
+- Kodi 21 "Omega" su LibreELEC x86_64 o su Android, con l'add-on installato tramite
+  [l'installer](install-from-installer.md); dopo si mantiene aggiornato da sé.
 
 ## Passi
 

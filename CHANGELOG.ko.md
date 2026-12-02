@@ -7,6 +7,33 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를 따르며, 이 프로젝트는
 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다.
 
+## [0.26.0] - 2026-12-02
+
+설치 프로그램 zip 하나, 그리고 Kodi가 시작될 때와 열 때마다 스스로 업데이트하는 애드온.
+
+### 변경
+
+- **Pages의 `/repo` 경로는 이제 파일 하나만 공개합니다: `krstream-installer.zip`.** krstream과 같은
+  id를 가진 작은 부트스트랩 애드온으로, 첫 실행에서 가장 최근 GitHub 릴리스의 현재 버전을 내려받아
+  sha256을 검증하고 자신을 전체 애드온으로 바꿉니다.
+- **애드온은 Kodi가 시작될 때와 최상위 메뉴를 열 때마다 가장 최근에 공개된 릴리스를 확인합니다.**
+  서비스가 `login|startup`에서 실행되므로 애드온을 열지 않아도 Kodi 시작이 처리되고, 메뉴를 열
+  때마다 같은 확인이 다시 실행됩니다. 6시간 제한은 없어졌습니다.
+- `version.txt`, `plugin.video.krstream.zip`, `plugin.video.krstream.zip.sha256`을
+  `releases/latest/download`에서 읽으므로 API 호출도 토큰도 필요 없습니다.
+- 모든 릴리스에 버전이 붙은 zip, 바이트가 같은 `plugin.video.krstream.zip` 별칭, 두 체크섬,
+  `version.txt`, `krstream-installer.zip`이 첨부되며 모두 CI가 만듭니다.
+- 실패한 확인은 로그에만 남고 조용합니다. 알림은 실제로 업데이트를 설치했을 때만 나옵니다.
+  GitHub에 닿지 못하면 부트스트랩이 메시지 하나를 보여 줍니다.
+- en/ko/it 문서에서 "저장소에서 설치"를 "설치 프로그램으로 설치"로 바꾸고, 자체 업데이트 페이지에
+  새 확인 방식과 실패 형태를 적었습니다.
+
+### 제거
+
+- `addon/repository.krstream`, `scripts/build_kodi_repo.py`, `addons.xml` / `.md5` / `.gz` 생성,
+  저장소 테스트를 제거했습니다. 예전 저장소 애드온이 남아 있는 기기는 설치 프로그램 페이지의 안내대로
+  한 번 제거해야 합니다.
+
 ## [0.25.8] - 2026-12-02
 
 속도 제한은 사고가 아니라 답입니다. 호스트가 "천천히"라고 말하는 순간 클라이언트는 묻기를 멈춥니다.

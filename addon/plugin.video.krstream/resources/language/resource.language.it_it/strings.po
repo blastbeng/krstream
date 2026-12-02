@@ -185,20 +185,16 @@ msgid "Updates"
 msgstr "Aggiornamenti"
 
 msgctxt "#30045"
-msgid "Update the add-on at launch"
-msgstr "Aggiorna l'add-on all'avvio"
+msgid "Update the add-on when Kodi starts and when you open it"
+msgstr "Aggiorna l'add-on all'avvio di Kodi e quando lo apri"
 
 msgctxt "#30046"
-msgid "At launch the add-on asks the published krstream catalogue whether a newer version exists; if one does, it downloads that zip over HTTPS, replaces its own files and asks Kodi to rescan local add-ons. At most one request every six hours, no dialog, no Kodi setting touched. Turn it off to stay on the installed version until you update by hand."
-msgstr "All'avvio l'add-on chiede al catalogo krstream pubblicato se esiste una versione più recente; se c'è, scarica quello zip via HTTPS, sostituisce i propri file e chiede a Kodi di rileggere gli add-on locali. Al massimo una richiesta ogni sei ore, nessuna finestra, nessuna impostazione di Kodi toccata. Disattivalo per restare sulla versione installata finché non aggiorni a mano."
+msgid "When Kodi starts, and every time you open the add-on, it asks the newest published release whether a newer version exists; if one does, it downloads that zip over HTTPS, checks its sha256, replaces its own files and asks Kodi to rescan local add-ons. No dialog, no Kodi setting touched. Turn it off to stay on the installed version until you update by hand."
+msgstr "All'avvio di Kodi e ogni volta che apri l'add-on, chiede alla release pubblicata più recente se esiste una versione nuova; se c'è, scarica quello zip via HTTPS, ne verifica lo sha256, sostituisce i propri file e chiede a Kodi di rileggere gli add-on locali. Nessuna finestra, nessuna impostazione di Kodi toccata. Disattivalo per restare sulla versione installata finché non aggiorni a mano."
 
 msgctxt "#30047"
 msgid "Update installed: %s"
 msgstr "Aggiornamento installato: %s"
-
-msgctxt "#30048"
-msgid "Update check failed: see kodi.log"
-msgstr "Controllo aggiornamenti non riuscito: vedi kodi.log"
 
 msgctxt "#30049"
 msgid "Use the proxy route the service names"
@@ -335,3 +331,7 @@ msgstr "Disattivato"
 msgctxt "#30082"
 msgid "Source status"
 msgstr "Stato delle fonti"
+
+msgctxt "#30083"
+msgid "krstream could not install itself. Check that the box can reach github.com and open krstream again."
+msgstr "krstream non è riuscito a installarsi. Controlla che il dispositivo raggiunga github.com e riapri krstream."

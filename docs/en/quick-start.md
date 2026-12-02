@@ -15,8 +15,8 @@ be verified with `curl` and `python3` before you touch Kodi.
   inventing its own.
 - Docker 24 or newer with the compose plugin, `git`, and either `curl` or `python3` on the host.
 - A free port on the host, for example `8080`, reachable from the Kodi box.
-- Kodi 21 "Omega" on LibreELEC x86_64 or on Android, with the add-on installed from the release zip or
-  from [the repository](install-from-repository.md).
+- Kodi 21 "Omega" on LibreELEC x86_64 or on Android, with the add-on installed with
+  [the installer](install-from-installer.md); after that it keeps itself current.
 
 ## Steps
 

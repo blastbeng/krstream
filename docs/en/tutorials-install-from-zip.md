@@ -11,8 +11,9 @@ this one just holds your hand.
 - The backend already running on your network, and an approved account on it. If it is not there
   yet, stop and finish the [quick start](quick-start.md) first.
 - Kodi 21 "Omega" — on a LibreELEC box or on Android.
-- The add-on zip from the [releases page](https://github.com/blastbeng/krstream/releases):
-  `plugin.video.krstream-<version>.zip`. CI builds it from the same commit the tests ran against.
+- The installer zip from the [releases page](https://github.com/blastbeng/krstream/releases) or from
+  `https://blastbeng.github.io/krstream/repo/`: `krstream-installer.zip`. CI builds it from the same
+  commit the tests ran against, and it installs the current release.
 - A credential: the API key you create at `http://<host>:<port>/web` after signing in, or the
   username and password of your approved account. The backend answers no call without one.
 
@@ -22,11 +23,14 @@ this one just holds your hand.
    `Download` folder — the file picker starts in a sandboxed view, so put it there first.
 2. **Let Kodi read outside its own folders.** **Settings → System → Add-ons**, enable
    **Unknown sources**. Kodi asks for this once per install and forgets it after; that is normal.
-3. **Install the zip.** **Add-ons → Install from zip file**, pick the file. A notification lands when
-   it is done. Nothing else has to be installed first: the add-on declares no module dependency and
-   uses only the Python standard library that Kodi already ships.
-4. **Open the add-on.** **Add-ons → Program add-ons → krstream**. The menus are New since last
-   visit, Categories, Series, Search and Sources.
+3. **Install the zip.** **Add-ons → Install from zip file**, pick `krstream-installer.zip`. A
+   notification lands when it is done. Nothing else has to be installed first: the add-on declares
+   no module dependency and uses only the Python standard library that Kodi already ships.
+4. **Open the add-on once.** **Add-ons → Program add-ons → krstream**. The bootstrap downloads the
+   current release, verifies it and replaces itself with the full add-on. The menus are New since
+   last visit, Channels, Search and Settings.
+5. **Stop installing updates by hand.** From now on the add-on checks the newest release when Kodi
+   starts and every time you open it; see [the add-on updates itself](self-update.md).
 
 ## Point it at the backend
 

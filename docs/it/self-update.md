@@ -1,80 +1,79 @@
-# L'add-on si aggiorna da solo all'avvio
+# L'add-on si aggiorna da solo
 
 Language: [English](../en/self-update.md) · [한국어](../ko/self-update.md) · [Italiano](self-update.md)
 
-L'add-on si installa una volta. Dopo basta aprirlo ogni tanto: se è pubblicata una release più recente,
-l'add-on la scarica via HTTPS e sostituisce i propri file, senza finestre, senza schermata delle
-impostazioni e senza riavviare Kodi. Questa pagina dice cosa fa, cosa è stato misurato per dimostrarlo e
-come disattivarlo.
+krstream si installa una volta, con l'[installer](install-from-installer.md). Dopo non c'è alcun
+catalogo a cui iscriversi e nessun aggiornamento da installare a mano: l'add-on controlla la release
+pubblicata più recente **all'avvio di Kodi** e **ogni volta che apri l'add-on**. Se esiste una release
+più nuova la scarica via HTTPS, la verifica e sostituisce i propri file — nessuna finestra, nessuna
+schermata impostazioni, nessun riavvio di Kodi. Questa pagina dice esattamente cosa succede e come
+disattivarlo.
 
-## Cosa succede all'avvio
+## Cosa succede all'avvio di Kodi e a ogni apertura
 
-Ogni volta che apri **krstream** dall'elenco degli add-on di Kodi, dopo che il menu è già sullo schermo:
+1. L'add-on legge `version.txt` dalla release pubblicata più recente:
+   `https://github.com/blastbeng/krstream/releases/latest/download/version.txt`.
+2. Se quella versione è più nuova di quella in esecuzione, scarica `plugin.video.krstream.zip` dalla
+   stessa release e il suo file `.sha256`.
+3. Verifica il checksum, scompatta lo zip sopra la propria cartella, elimina il bytecode vecchio e
+   chiede a Kodi di rileggere gli add-on locali.
+4. Ricevi una notifica: *Aggiornamento installato: 0.26.0*. Quando la release non è più nuova non
+   succede nulla e non viene mostrato nulla.
 
-1. l'add-on chiede al catalogo pubblicato — `https://blastbeng.github.io/krstream/repo/addons.xml` —
-   quale versione di `plugin.video.krstream` è quella corrente;
-2. se quella versione è più recente di quella in esecuzione, scarica lo zip corrispondente dallo stesso
-   repository;
-3. scompatta lo zip sopra la propria directory, elimina il bytecode vecchio e chiede a Kodi di rileggere
-   gli add-on locali;
-4. ricevi una sola notifica: *Aggiornamento installato: 0.18.0*.
+Non c'è un timer né un intervallo di sei ore: il controllo parte al login/avvio di Kodi, tramite il
+servizio dell'add-on, e di nuovo ogni volta che si apre il menu principale. Un controllo fallito — rete
+assente, GitHub irraggiungibile, pacchetto che non si valida — finisce in `kodi.log` e l'add-on
+continua a sfogliare e riprodurre ciò che ha già. Il prossimo avvio o apertura riprova.
 
-Al massimo un controllo ogni sei ore per installazione — l'intervallo che userebbe Kodi stesso — e non
-succede nulla quando il catalogo non è più recente. Un controllo fallito viene registrato nel log e non
-ripetuto per sei ore, così un'interruzione di rete non diventa una richiesta a ogni apertura del menu.
-
-## Perché esiste questa via
+## Perché esiste questo canale
 
 Tutto quanto segue è stato misurato su Kodi 21.3 (LibreELEC 12.2.1, x86_64) durante lo spike che ha
 prodotto questa funzione, non dato per scontato:
 
 - Un plugin **può** sostituire i propri file mentre è in esecuzione. Sostituendo l'albero e lanciando
-  `UpdateLocalAddons`, il Kodi in esecuzione ha riportato la nuova versione in circa un secondo, senza
-  riavvio e senza finestre.
-- La via è stata poi eseguita per intero via HTTPS sul box: prima l'elenco del menu, `0.17.0 -> 0.18.0`
-  nel log, 15 file scritti in circa 300 ms, e Kodi che risponde `0.18.0` a `Addons.GetAddonDetails`
-  subito dopo. Un secondo avvio nella stessa ora ha registrato il confronto senza fare richieste.
+  `UpdateLocalAddons`, Kodi ha riportato la nuova versione in circa un secondo, senza riavvio e senza
+  finestre.
+- Il canale è stato poi eseguito end to end via HTTPS sul dispositivo: il menu prima, `0.17.0 ->
+  0.18.0` nel log, i file scritti in circa 300 ms e Kodi che rispondeva `0.18.0` a
+  `Addons.GetAddonDetails` subito dopo.
 - L'installer di Kodi non è raggiungibile da un plugin senza un costo. `InstallAddon` su un add-on già
-  installato è un no-op: nessun job, nessuna riga di log. `InstallFromZip` — da URL o da percorso locale —
-  apre il browser file modale, e finché quel modale è aperto Kodi rifiuta le altre chiamate
-  (`Activate of window '10000' refused because there are active modal dialogs`).
-- `UpdateAddonRepos` aggiorna solo i manifest e riprogramma il controllo successivo sei ore dopo
-  (`closest next update check … in 21600s`).
-- La via del repository funziona, ma sull'orologio di Kodi: un box che aveva `repository.krstream`
-  installato ma **disattivato** non controllava nulla e restava su una release vecchia mentre il catalogo
-  ne elencava una più recente.
+  installato non fa nulla; `InstallFromZip` apre il file browser modale, e mentre è aperto Kodi rifiuta
+  le altre chiamate add-on.
+- Un repository Kodi funziona, ma sull'orologio di Kodi: un dispositivo con l'add-on repository
+  installato ma **disattivato** non controllava mai nulla. Il vecchio percorso a catalogo richiedeva
+  anche un secondo add-on (`repository.krstream`) da tenere aggiornato a mano.
 
-Quindi la [via del repository](install-from-repository.md) resta il modo giusto per installare e per
-tenere una casa aggiornata tramite Kodi stesso; questa via chiude la distanza tra "la release è
-pubblicata" e "il box la esegue", per chi ha installato lo zip a mano.
+Per questo il percorso distribuito ora è un installer zip più un add-on che si aggiorna da solo, senza
+repository Kodi in mezzo.
 
-## Cosa non fa
+## Cosa non farà
 
-- Non tocca impostazioni di Kodi, repository o altri add-on. Scrive solo dentro la propria directory.
-- Non installa nulla da terzi: il catalogo e lo zip sono il nostro sito Pages, costruito dal workflow
-  della documentazione a partire dalla release pubblicata.
-- Non gira quando l'add-on è inattivo: il controllo avviene quando apri l'add-on.
-- Non si lascia rompere da un pacchetto difettoso: i file sostituiti vengono ripristinati se una scrittura
-  fallisce, e la versione elencata nel catalogo deve coincidere con quella dentro lo zip.
+- Non tocca impostazioni Kodi, repository o altri add-on. Scrive solo dentro la propria cartella.
+- Non installa nulla da terzi: `version.txt`, lo zip e il checksum sono asset della nostra release
+  GitHub, prodotti dalla CI per quel tag.
+- Non gira quando l'add-on è inattivo: i controlli avvengono all'avvio di Kodi e quando lo apri.
+- Non sopravvive a un pacchetto rotto: un checksum sbagliato non installa nulla, i file sostituiti
+  vengono ripristinati se una scrittura fallisce, e la versione dentro lo zip deve coincidere con
+  `version.txt`.
 
 ## Disattivarlo
 
-**Impostazioni → Add-on → krstream → Aggiornamenti → Aggiorna l'add-on all'avvio**: spegni l'interruttore.
-L'add-on resta sulla versione installata finché non installi a mano uno zip più recente o non aggiorni
-tramite il [repository](install-from-repository.md). Riaccendendolo, i controlli riprendono dall'avvio
-successivo.
+**Impostazioni → Add-on → krstream → Aggiornamenti → Aggiorna l'add-on all'avvio di Kodi e quando lo
+apri** — spegni l'interruttore. L'add-on resta sulla versione installata finché non reinstalli
+l'installer o sostituisci l'add-on a mano. Riaccendendolo, i controlli riprendono dal prossimo avvio o
+apertura.
 
 ## Cosa si vede nel log
 
 ```
-[krstream 0.18.0] self-update: running 0.17.0, published 0.18.0
-[krstream 0.18.0] self-update: 0.17.0 -> 0.18.0
-[krstream 0.18.0] self-update: wrote 15 files for 0.18.0, Kodi rescans local add-ons
+[krstream 0.26.0] self-update: running 0.25.8, published 0.26.0
+[krstream 0.26.0] self-update: 0.25.8 -> 0.26.0
+[krstream 0.26.0] self-update: wrote 42 files for 0.26.0, Kodi rescans local add-ons
 ```
 
-Un errore si legge come `self-update failed:` con il motivo: un URL che ha risposto, un pacchetto che non
-ha superato la verifica, una directory non scrivibile. Nulla di questo impedisce di sfogliare e
-riprodurre ciò che è già installato.
+Un errore si legge come `self-update failed:` con il motivo — un URL che ha risposto, un checksum che
+non coincide, una cartella non scrivibile. Nulla di quella lista impedisce all'add-on di sfogliare e
+riprodurre ciò che ha già.
 
-Poi valgono la solita [Risoluzione dei problemi](troubleshooting.md) e le [Domande frequenti](faq.md).
-Sei responsabile dei diritti sui contenuti a cui accedi.
+Poi valgono le solite [Soluzioni dei problemi](troubleshooting.md) e le [FAQ](faq.md). Sei responsabile
+dei diritti sui contenuti a cui accedi.

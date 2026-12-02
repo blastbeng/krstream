@@ -69,7 +69,7 @@ nav:
       - Accounts and the web interface: en/accounts.md
       - Install the Kodi add-on: en/install-addon.md
       - The menus in Kodi: en/navigation.md
-      - Install from the repository: en/install-from-repository.md
+      - Install with the installer: en/install-from-installer.md
       - The add-on updates itself: en/self-update.md
       - Tutorials:
           - Install the add-on from the zip: en/tutorials-install-from-zip.md
@@ -92,7 +92,7 @@ nav:
       - 계정과 웹 인터페이스: ko/accounts.md
       - Kodi 애드온 설치: ko/install-addon.md
       - Kodi 메뉴: ko/navigation.md
-      - 저장소에서 설치: ko/install-from-repository.md
+      - 설치 프로그램으로 설치: ko/install-from-installer.md
       - 애드온이 스스로 업데이트하기: ko/self-update.md
       - 자습서:
           - zip에서 애드온 설치하기: ko/tutorials-install-from-zip.md
@@ -115,7 +115,7 @@ nav:
       - Account e interfaccia web: it/accounts.md
       - Installare l'add-on Kodi: it/install-addon.md
       - I menu in Kodi: it/navigation.md
-      - Installare dal repository: it/install-from-repository.md
+      - Installare con l'installer: it/install-from-installer.md
       - L'add-on si aggiorna da solo: it/self-update.md
       - Tutorial:
           - Installare l'add-on dallo zip: it/tutorials-install-from-zip.md

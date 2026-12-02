@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Fail when the version number disagrees anywhere it is written.
 
-One version lives in four places, and the changelog names it in three languages: the add-on manifest,
-the repository manifest, both ``krstream/__init__.py`` files (add-on and backend) and the newest entry
-of ``CHANGELOG.md`` / ``CHANGELOG.ko.md`` / ``CHANGELOG.it.md``. The tag and the release title follow
-the manifest. CI runs this so a half-finished bump cannot be shipped.
+One version lives in three places, and the changelog names it in three languages: the add-on manifest,
+both ``krstream/__init__.py`` files (add-on and backend) and the newest entry of ``CHANGELOG.md`` /
+``CHANGELOG.ko.md`` / ``CHANGELOG.it.md``. The installer manifest carries the same version but is
+templated at build time from the add-on manifest, so it is not a fourth stamp. The tag and the release
+title follow the manifest. CI runs this so a half-finished bump cannot be shipped.
 
     python3 scripts/check_versions.py            # compare the files
     python3 scripts/check_versions.py --tag v1.2.3   # also compare the tag being released
@@ -21,8 +22,7 @@ from xml.etree import ElementTree
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PLUGIN_DIR = REPO_ROOT / "addon" / "plugin.video.krstream"
-REPO_DIR = REPO_ROOT / "addon" / "repository.krstream"
-MANIFESTS = (PLUGIN_DIR / "addon.xml", REPO_DIR / "addon.xml")
+MANIFESTS = (PLUGIN_DIR / "addon.xml",)
 MODULES = (
     PLUGIN_DIR / "resources" / "lib" / "krstream" / "__init__.py",
     REPO_ROOT / "backend" / "krstream" / "__init__.py",

@@ -10,8 +10,9 @@ Language: [English](../en/tutorials-install-from-zip.md) · [한국어](tutorial
 - 네트워크에서 이미 돌아가는 백엔드와 그 안의 승인된 계정. 아직 준비되지 않았다면 여기서 멈추고
   [빠른 시작](../ko/quick-start.md)을 먼저 끝내세요.
 - Kodi 21 "Omega" — LibreELEC 기기든 Android든.
-- [릴리스 페이지](https://github.com/blastbeng/krstream/releases)의 애드온 zip:
-  `plugin.video.krstream-<version>.zip`. CI가 테스트가 지난 그 커밋에서 만든 zip입니다.
+- [릴리스 페이지](https://github.com/blastbeng/krstream/releases) 또는
+  `https://blastbeng.github.io/krstream/repo/`의 설치 프로그램 zip: `krstream-installer.zip`. CI가
+  테스트가 지난 그 커밋에서 만들며 현재 릴리스를 설치합니다.
 - 자격 증명: `http://<host>:<port>/web`에 로그인해 만든 API 키, 또는 승인된 계정의 사용자 이름과
   비밀번호. 백엔드는 자격 증명 없이는 어떤 호출에도 답하지 않습니다.
 
@@ -22,11 +23,14 @@ Language: [English](../en/tutorials-install-from-zip.md) · [한국어](tutorial
    거기에 두는 것입니다.
 2. **Kodi가 자기 폴더 밖을 읽게 하세요.** **설정 → 시스템 → 애드온**에서 **알 수 없는 소스**를
    켭니다. Kodi는 설치마다 한 번 이를 요구하며 끝나면 잊습니다 — 정상입니다.
-3. **zip을 설치하세요.** **애드온 → zip 파일에서 설치**에서 파일을 고르면 완료 알림이 뜹니다.
-   먼저 설치할 것은 없습니다. 애드온은 외부 모듈을 선언하지 않고 Kodi에 이미 있는 파이썬 표준
-   라이브러리만 사용합니다.
-4. **애드온을 엽니다.** **애드온 → 프로그램 애드온 → krstream**. 메뉴는 이전 방문 이후 새 항목,
-   카테고리, 시리즈, 검색, 소스입니다.
+3. **zip을 설치하세요.** **애드온 → zip 파일에서 설치**에서 `krstream-installer.zip`을 고르면 완료
+   알림이 뜹니다. 먼저 설치할 것은 없습니다. 애드온은 외부 모듈을 선언하지 않고 Kodi에 이미 있는
+   파이썬 표준 라이브러리만 사용합니다.
+4. **애드온을 한 번 엽니다.** **애드온 → 프로그램 애드온 → krstream**. 부트스트랩이 현재 릴리스를
+   내려받아 검증하고 자신을 전체 애드온으로 바꿉니다. 메뉴는 이전 방문 이후 새 항목, 채널, 검색,
+   설정입니다.
+5. **업데이트를 손으로 설치하지 마세요.** 이제 애드온은 Kodi가 시작될 때와 애드온을 열 때마다 가장
+   최근 릴리스를 확인합니다. [애드온이 스스로 업데이트합니다](self-update.md)를 보세요.
 
 ## 백엔드로 방향을 잡기
 

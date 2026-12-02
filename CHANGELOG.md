@@ -7,6 +7,33 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.26.0] - 2026-12-02
+
+One installer zip, and an add-on that updates itself at Kodi's start and at every open.
+
+### Changed
+
+- **The Pages `/repo` path publishes exactly one file: `krstream-installer.zip`.** It is a small
+  bootstrap add-on with krstream's own id; on first run it downloads the current release from the
+  newest GitHub release, verifies its sha256 and replaces itself with the full add-on.
+- **The add-on checks the newest published release when Kodi starts and every time the top-level
+  menu is opened.** The service runs at `login|startup`, so Kodi's start is covered without opening
+  the add-on; the menu triggers the same check on every open. The six-hour throttle is gone.
+- `version.txt`, `plugin.video.krstream.zip` and `plugin.video.krstream.zip.sha256` are read from
+  `releases/latest/download`, so there is no API call and no token.
+- Every release attaches the versioned zip, a byte-identical `plugin.video.krstream.zip` alias, both
+  checksums, `version.txt` and `krstream-installer.zip`; CI builds all of them.
+- A failed check is logged and otherwise silent; a notification appears only when an update was
+  actually installed. The bootstrap shows one message when GitHub cannot be reached.
+- Documentation in en/ko/it replaces "install from the repository" with "install with the
+  installer"; the self-update page describes the new checks and the failure modes.
+
+### Removed
+
+- `addon/repository.krstream`, `scripts/build_kodi_repo.py`, the `addons.xml` / `.md5` / `.gz`
+  generation and the repository tests. A box that still has the old repository add-on must uninstall
+  it once, as the installer page explains.
+
 ## [0.25.8] - 2026-12-02
 
 A rate limit is an answer, not a hiccup: the client stops asking the moment a host says "slow down".

@@ -7,6 +7,35 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.26.0] - 2026-12-02
+
+Un solo installer zip, e un add-on che si aggiorna all'avvio di Kodi e a ogni apertura.
+
+### Modificato
+
+- **Il percorso Pages `/repo` pubblica esattamente un file: `krstream-installer.zip`.** È un piccolo
+  add-on bootstrap con lo stesso id di krstream; alla prima esecuzione scarica la release corrente
+  dalla release GitHub più recente, ne verifica lo sha256 e sostituisce se stesso con l'add-on
+  completo.
+- **L'add-on controlla la release pubblicata più recente all'avvio di Kodi e ogni volta che si apre
+  il menu principale.** Il servizio parte a `login|startup`, quindi l'avvio di Kodi è coperto senza
+  aprire l'add-on; il menu rilancia lo stesso controllo a ogni apertura. Il limite di sei ore è
+  sparito.
+- `version.txt`, `plugin.video.krstream.zip` e `plugin.video.krstream.zip.sha256` si leggono da
+  `releases/latest/download`: nessuna chiamata API e nessun token.
+- Ogni release allega lo zip versionato, un alias `plugin.video.krstream.zip` identico byte per byte,
+  entrambi i checksum, `version.txt` e `krstream-installer.zip`; li costruisce tutti la CI.
+- Un controllo fallito finisce solo nel log; la notifica appare solo quando un aggiornamento è stato
+  davvero installato. Il bootstrap mostra un messaggio quando GitHub non è raggiungibile.
+- La documentazione en/ko/it sostituisce "installare dal repository" con "installare con
+  l'installer"; la pagina dell'auto-aggiornamento descrive i nuovi controlli e i modi di fallire.
+
+### Rimosso
+
+- `addon/repository.krstream`, `scripts/build_kodi_repo.py`, la generazione di `addons.xml` / `.md5` /
+  `.gz` e i test del repository. Un dispositivo che ha ancora il vecchio repository add-on deve
+  disinstallarlo una volta, come spiega la pagina dell'installer.
+
 ## [0.25.8] - 2026-12-02
 
 Un limite di frequenza è una risposta, non un intoppo: il client smette di chiedere appena un host
