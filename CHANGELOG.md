@@ -7,6 +7,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.8] - 2026-12-02
+
+A rate limit is an answer, not a hiccup: the client stops asking the moment a host says "slow down".
+
+### Fixed
+
+- **HTTP 429 is no longer retried inside the same call.** The client treated a rate limit as a
+  transient failure and asked again twice with a short pause; each retry re-armed the refusal and
+  left the search endpoint empty for the requests that followed, which is exactly how the finder
+  lost the primaries' address while the address itself was answering. A 429 now returns to the
+  caller at once and counts against the per-host breaker, so the next request waits instead of
+  burning the budget.
+
 ## [0.25.7] - 2026-12-02
 
 A front that failed once is retired, not erased: a refused search can no longer strand a live source.

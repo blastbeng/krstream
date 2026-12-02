@@ -10,6 +10,24 @@ not by brand; hostnames here are the configured placeholders, never the real one
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-02 (fifth pass) — the finder itself, and a lane that lists but does not play
+
+This pass spent its slice on the discovery route, because the audit found it to be the live blocker:
+the two primaries are the committed core, and `dotoritv.com` had lost its address after a failed
+fetch while every search endpoint this service can ask without a key was refusing or useless. Probed
+live from the Docker host with a plain client, no browser.
+
+| Candidate (platform and role) | Evidence | Verdict |
+| --- | --- | --- |
+| The community-maintained public index of live linear channels (the live-channels lane, carried since the third pass) | Its JSON API answers `200` to a plain client today: **311 Korean channels** and **89 stream addresses**, with the live category list (animation, business, cooking, culture, documentary, education, entertainment, general, kids, legislative…). But **0 of 12** stream addresses opened with `ffprobe` from our exit (HLS and plain HTTP alike). | **Carried, not promoted** — the list is browser-free, the media route is not: the engine keeps looking for an address that plays, and the adapter is not written on a list alone (§4, §18) |
+| The search route the finder depends on (a platform, not a source) | Brave answers `200` to a single honest request from our exit and `429` to a burst; Bing answers with redirect shells the finder cannot decode into the lane; Naver answers without the front; Mojeek answers `403`. | **Reported** — a refused engine is not evidence that a source moved, and the finder now retires an address instead of deleting it, re-proving it with one live page test before any search |
+| Official broadcaster VOD platforms | Carried: the listing and the media address are assembled by the page script. | **Rejected** — needs a browser in the backend (§4) |
+| Community metadata indexers / the drama-index lane | Carried: metadata only, and `403` as in the last passes. | **Parked** — carried |
+
+No adapter was written: the promoted candidate of the third pass is blocked at playback today, so it
+stays the next slot only when a route that plays is found, and the pass went into keeping the two
+primaries addressable instead.
+
 ## 2026-12-02 (fourth pass) — what the playback verification found at the media edges
 
 This pass spent its slice on the primaries' playback rather than on a new candidate; the audit and the

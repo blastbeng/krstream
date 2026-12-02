@@ -7,6 +7,20 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.25.8] - 2026-12-02
+
+Un limite di frequenza è una risposta, non un intoppo: il client smette di chiedere appena un host
+dice "rallenta".
+
+### Corretto
+
+- **HTTP 429 non viene più ritentato nella stessa chiamata.** Il client trattava il limite di
+  frequenza come un guasto transitorio e richiedeva due volte con una pausa breve; ogni tentativo
+  riarmava il rifiuto e lasciava l'endpoint di ricerca vuoto per le richieste successive: è
+  esattamente così che il finder ha perso l'indirizzo dei primari mentre l'indirizzo stesso
+  rispondeva. Ora un 429 torna subito al chiamante e conta sul breaker per host, così la richiesta
+  successiva aspetta invece di bruciare il budget.
+
 ## [0.25.7] - 2026-12-02
 
 Un frontend che ha fallito una volta viene ritirato, non cancellato: una ricerca rifiutata non può

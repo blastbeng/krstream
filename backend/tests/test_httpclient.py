@@ -90,6 +90,17 @@ def test_server_error_is_retried_once_then_succeeds() -> None:
     assert len(transport.calls) == 2
 
 
+def test_a_rate_limit_is_not_retried_in_the_same_call() -> None:
+    """Asking again after "slow down" only re-arms the refusal: one request, then the breaker."""
+    clock = FakeClock()
+    transport = Transport(TransportResponse(429), page())
+    client = make_client(transport, clock, max_retries=2)
+
+    with pytest.raises(FetchError, match="HTTP 429"):
+        client.get(URL)
+    assert len(transport.calls) == 1
+
+
 def test_client_error_is_not_retried() -> None:
     clock = FakeClock()
     transport = Transport(TransportResponse(404), page())

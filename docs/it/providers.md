@@ -11,6 +11,24 @@ configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-02 (quinto passaggio) — il finder stesso, e una corsia che elenca ma non riproduce
+
+Questo passaggio ha speso la sua fetta sulla rotta di scoperta, perché l'audit l'ha trovata il vero
+blocco: i due primari sono il nucleo fisso, e `dotoritv.com` aveva perso l'indirizzo dopo un fetch
+fallito mentre ogni endpoint di ricerca interrogabile senza chiave rifiutava o non serviva. Sondato
+dal vivo dal Docker host con un client semplice, senza browser.
+
+| Candidato (piattaforma e ruolo) | Prove | Verdetto |
+| --- | --- | --- |
+| L'indice pubblico comunitario dei canali lineari dal vivo (la corsia live-channels, in carico dal terzo passaggio) | La sua API JSON risponde `200` a un client semplice oggi: **311 canali coreani** e **89 indirizzi di flusso**, con la lista viva delle categorie (animazione, business, cucina, cultura, documentari, educazione, intrattenimento, generalisti, bambini, legislativo…). Ma **0 su 12** indirizzi di flusso si sono aperti con `ffprobe` dalla nostra uscita (HLS e HTTP semplice). | **Riportato, non promosso** — la lista non richiede un browser, la rotta media non c'è: il motore continua a cercare un indirizzo che riproduca, e l'adapter non si scrive su una lista sola (§4, §18) |
+| La rotta di ricerca da cui dipende il finder (una piattaforma, non una sorgente) | Brave risponde `200` a una singola richiesta onesta dalla nostra uscita e `429` a una raffica; Bing risponde con shell di redirect che il finder non decodifica nella corsia; Naver risponde senza il frontend; Mojeek risponde `403`. | **Riportato** — un motore che rifiuta non è prova che una sorgente si sia spostata, e il finder ora ritira un indirizzo invece di cancellarlo, riprovandolo con una richiesta viva alla pagina prima di ogni ricerca |
+| Piattaforme VOD ufficiali delle emittenti | In carico: elenco e indirizzo media sono composti dallo script della pagina. | **Rifiutato** — richiede un browser nel backend (§4) |
+| Indici comunitari di metadati / la corsia drama-index | In carico: solo metadati, e `403` come nei passaggi precedenti. | **Parcheggiato** — in carico |
+
+Nessun adapter è stato scritto: il candidato promosso al terzo passaggio è bloccato alla riproduzione
+oggi, quindi resta lo slot successivo solo quando si trova una rotta che riproduce, e il passaggio è
+andato a tenere indirizzabili i due primari.
+
 ## 2026-12-02 (quarto passaggio) — cosa ha trovato la verifica di riproduzione ai media edge
 
 Questo passaggio ha dedicato la sua parte alla riproduzione dei primari invece che a un nuovo

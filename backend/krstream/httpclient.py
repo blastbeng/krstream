@@ -25,7 +25,10 @@ HONEST_HEADERS = {
     "Accept-Language": "ko,en;q=0.8",
 }
 
-RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+# 5xx is transient; 429 is not. A rate limiter that just said "slow down" is not helped by asking
+# again in the same call — each retry re-arms the refusal and empties the budget the next request
+# needs. The breaker counts it, and the caller waits like it does for any other refusal.
+RETRYABLE_STATUS = {500, 502, 503, 504}
 
 
 class FetchError(AdapterError):
