@@ -123,9 +123,11 @@ URL, ed è così che la shell è stata presa per la corsia. La regola ora chiede
 **e** il markup che il parser dell'adapter legge lì, e i test riproducono ogni risposta in codice, così
 entrambe le forme sono testate offline e una shell non può più passare per un elenco. Una regola più
 severa da sola, però, non avrebbe guarito la corsia: l'indirizzo era già ricordato, quindi ora anche
-un elenco che risponde *senza* la corsia lo dimentica — un frontend che serve HTTP 200 e nessuna card
-è un frontend spostato, non un guasto — e la riga nello stesso file SQLite sparisce con lui, così un
-riavvio non può restituire il frontend morto.
+un elenco che risponde *senza* la corsia lo ritira — un frontend che serve HTTP 200 e nessuna card è un
+frontend spostato, non un guasto. L'indirizzo ritirato resta nello stesso file SQLite come indizio,
+riprovato con una richiesta viva prima di ogni ricerca sul web: un frontend morto non viene mai servito
+come corrente e un motore di ricerca che ci rifiuta non può abbattere una sorgente che risponde
+ancora.
 
 Fetta di ricerca, sondata dal vivo dalla nostra uscita oggi:
 

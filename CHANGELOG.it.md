@@ -7,6 +7,28 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.25.7] - 2026-12-02
+
+Un frontend che ha fallito una volta viene ritirato, non cancellato: una ricerca rifiutata non può
+più abbattere una sorgente viva.
+
+### Corretto
+
+- **Un fetch fallito non cancella più l'unico indizio verso una sorgente.** La catena di scoperta
+  eliminava l'indirizzo ricordato a ogni fetch fallito, quindi il poll successivo dipendeva da una
+  ricerca sul web. Quando i motori di ricerca limitavano il nostro indirizzo (HTTP 429), una sorgente
+  che rispondeva ancora diventava irraggiungibile finché i motori non si riprendevano. Ora un fetch
+  fallito **ritira** l'indirizzo: la riga resta in `source_hosts` come indizio, la richiesta
+  successiva la riprova con una sola richiesta alla pagina viva prima di ogni ricerca, e solo un
+  indizio che non regge più manda il resolver di nuovo sul web.
+- I menu "Tutte le fonti" e per sorgente dell'add-on restano invariati; nessun rilascio client è
+  necessario.
+
+### Cambiato
+
+- `/v1/health` riporta l'origine di un indirizzo come `discovered`, `database`, `lead` o `platform`.
+  Un `lead` è un frontend ritirato che sta per essere riprovato, mai un indirizzo vivo.
+
 ## [0.25.6] - 2026-12-02
 
 Canali parte ora da una voce aggregata, e un menu aperto da una sorgente resta dentro quella sorgente.

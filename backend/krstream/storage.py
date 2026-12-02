@@ -237,13 +237,17 @@ class Storage:
 
     # -- where the sources answer -------------------------------------------
 
-    def source_host(self, name: str) -> tuple[str, datetime] | None:
+    def source_host(self, name: str) -> tuple[str, datetime, datetime | None] | None:
         with self._lock:
             return db.source_host(self._conn, name)
 
     def remember_source_host(self, name: str, base_url: str, at: datetime | None = None) -> None:
         with self._lock:
             db.remember_source_host(self._conn, name, base_url, at=at)
+
+    def mark_source_host_stale(self, name: str, at: datetime | None = None) -> None:
+        with self._lock:
+            db.mark_source_host_stale(self._conn, name, at=at)
 
     def forget_source_host(self, name: str) -> None:
         with self._lock:

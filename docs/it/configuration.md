@@ -86,16 +86,19 @@ spettatore:
 4. L'indirizzo è messo in cache in memoria e nella tabella `source_hosts` dello stesso file SQLite,
    così un riavvio riusa ciò che era già stato provato, e viene riprovato dopo
    `KRSTREAM_SOURCE_HOST_TTL_MINUTES`.
-5. Qualunque fetch fallito attraverso un adapter dimentica l'indirizzo, e lo stesso fa un elenco che
+5. Qualunque fetch fallito attraverso un adapter ritira l'indirizzo, e lo stesso fa un elenco che
    risponde senza la corsia: un frontend che serve HTTP 200 con una shell e nessuna card è un frontend
-   spostato, non un guasto. Dimenticare cancella anche la riga memorizzata, così la richiesta
-   successiva riscopre e un riavvio non restituisce mai il frontend morto. Una corsia che ruota il
-   frontend si ripara quindi entro una richiesta, senza riavvio e senza intervento dell'operatore.
+   spostato, non un guasto. Il ritiro non cancella la riga: la lascia come **indizio**, mai come
+   risposta corrente. La richiesta successiva la riprova con una sola richiesta alla pagina viva prima
+   di interrogare il web, e solo un indizio che non regge più manda il resolver a una ricerca. Un
+   motore di ricerca che ci rifiuta (limitano un indirizzo condiviso) non può quindi abbattere una
+   sorgente che risponde ancora, e una corsia che ruota il frontend si ripara comunque entro una
+   richiesta, senza riavvio e senza intervento dell'operatore.
 
 Due conseguenze da conoscere. Primo: un frontend che ruota non è un guasto, quindi una riproduzione
 rotta dopo una rotazione è un bug della scoperta, non un motivo per configurare un hostname — e viene
 riportato su `/v1/health` sotto `sources`, con l'indirizzo in uso, da dove viene (`discovered`,
-`cached` o `platform`), quando è stato provato l'ultima volta e le statistiche di scoperta. Secondo:
+`database`, `lead` o `platform`), quando è stato provato l'ultima volta e le statistiche di scoperta. Secondo:
 dato che nulla nomina un host, una sorgente che sparisce dai risultati di ricerca viene riportata come
 tale invece di essere servita da una costante vecchia. Nulla qui legge una pagina committata a runtime:
 gli input dei test si generano in codice, in `backend/tests/pages.py`.

@@ -169,11 +169,13 @@ RULES: dict[str, DiscoveryRule] = {
 class HostStore(Protocol):
     """The one thing the resolver remembers across restarts."""
 
-    def source_host(self, name: str) -> tuple[str, datetime] | None: ...
+    def source_host(self, name: str) -> tuple[str, datetime, datetime | None] | None: ...
 
     def remember_source_host(
         self, name: str, base_url: str, at: datetime | None = None
     ) -> None: ...
+
+    def mark_source_host_stale(self, name: str, at: datetime | None = None) -> None: ...
 
     def forget_source_host(self, name: str) -> None: ...
 
@@ -295,6 +297,7 @@ class HostResolver:
         # Re-entrant: the freshness check takes the lock while the caller already holds it.
         self._lock = threading.RLock()
         self._known: dict[str, str] = {}
+        self._lead: dict[str, str] = {}
         self._discovered_at: dict[str, datetime] = {}
         self._failed_at: dict[str, datetime] = {}
         self._statistics = {"discoveries": 0, "failures": 0, "verifications": 0}
@@ -311,23 +314,44 @@ class HostResolver:
             if known is not None and self._fresh(name):
                 return known
         remembered = self._remembered(name)
-        if remembered is not None and self._fresh(name, remembered[1]):
+        if remembered is not None and remembered[2] is None and self._fresh(name, remembered[1]):
             with self._lock:
                 self._known[name] = remembered[0]
                 self._discovered_at[name] = remembered[1]
             return remembered[0]
+        # A retired address is proved again before the web is asked: the page test is the only
+        # verdict, and a search engine that refuses us must not take a source down with it. The
+        # lead is the address this process used last, or the row a previous one left.
+        with self._lock:
+            lead = self._lead.get(name)
+        if lead is None and remembered is not None:
+            lead = remembered[0]
+        if lead:
+            proved = self._prove_remembered(name, lead, rule)
+            if proved:
+                return proved
         try:
             return self.discover(name)
         except DiscoveryError:
             # A search engine that refuses us is not evidence that the source moved. The last host
             # this service proved is still a lead, and the fetch that follows is the verdict: if it
             # fails too, the poll reports the failure loudly instead of hiding it.
-            if remembered is not None:
-                self._note(f"{name}: discovery found nothing, keeping {remembered[0]}")
+            if lead:
+                self._note(f"{name}: discovery found nothing, keeping {lead}")
                 with self._lock:
-                    self._known[name] = remembered[0]
-                return remembered[0]
+                    self._known[name] = lead
+                return lead
             raise
+
+    def _prove_remembered(self, name: str, base_url: str, rule: DiscoveryRule) -> str:
+        """The retired address is re-proved with one live request; a yes makes it current again."""
+        host = urlsplit(base_url).netloc
+        proved = self._prove(host, rule) if host else ""
+        if not proved:
+            return ""
+        self._found(name, proved)
+        self._note(f"{name}: the last proved front answers again, keeping {proved}")
+        return proved
 
     def discover(self, name: str) -> str:
         """Search the web for this source and prove a host, whatever the cache says."""
@@ -403,15 +427,22 @@ class HostResolver:
         return self._clock() - moment >= self.retry
 
     def invalidate(self, name: str, reason: str = "") -> None:
-        """Forget a front: the next request discovers again. Called when a fetch fails."""
+        """Retire a front: the next request proves it again. Called when a fetch fails.
+
+        The address is not erased. A web search can be refused (engines rate-limit a shared
+        address), and losing the only lead would strand a source that is still answering; the row
+        stays as the lead the page test decides on. Only a lead that no longer proves sends the
+        resolver back to the web.
+        """
         with self._lock:
-            self._known.pop(name, None)
+            address = self._known.pop(name, None)
+            if address is not None:
+                self._lead[name] = address
             self._discovered_at.pop(name, None)
-        # The remembered address goes too, or it would be handed back unchanged while still fresh.
         if self._store is not None:
-            self._store.forget_source_host(name)
+            self._store.mark_source_host_stale(name)
         if reason:
-            self._note(f"{name}: forgetting the front after {reason}")
+            self._note(f"{name}: retiring the front after {reason}")
 
     def known(self) -> dict[str, str]:
         with self._lock:
@@ -441,6 +472,7 @@ class HostResolver:
         moment = self._clock()
         with self._lock:
             self._known[name] = base_url
+            self._lead.pop(name, None)
             self._discovered_at[name] = moment
             self._statistics["discoveries"] += 1
         if self._store is not None:

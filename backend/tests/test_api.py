@@ -233,6 +233,22 @@ def test_health_falls_back_to_the_address_the_file_remembers() -> None:
     assert entry["last_proved_at"].startswith("2026-11-29T12:00")
 
 
+def test_health_reports_a_retired_address_as_a_lead_not_as_current() -> None:
+    """A fetch that failed leaves the row as a lead: it is reported, but never as the live address."""
+    storage = Storage(":memory:")
+    adapter = StubAdapter()
+    storage.ensure_adapter(adapter.name)
+    storage.remember_source_host(adapter.name, "https://retired.invalid", at=NOW)
+    storage.mark_source_host_stale(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, {adapter.name: adapter}, http)
+    settings = Settings(adapters=(adapter.name,))
+    app = create_app(settings, storage, {adapter.name: adapter}, http, poller, hosts=_Hosts({}))
+    entry = TestClient(app).get("/v1/health", headers=auth()).json()["sources"]["sources"][0]
+    assert entry["address"] == "https://retired.invalid"
+    assert entry["address_from"] == "lead"
+
+
 def test_every_endpoint_requires_a_valid_credential(client: TestClient) -> None:
     for path in ("/v1/categories", "/v1/stats", "/v1/new", "/v1/search?q=a"):
         assert client.get(path).status_code == 401

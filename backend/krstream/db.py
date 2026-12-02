@@ -871,23 +871,40 @@ def remember_source_host(
     with conn:
         conn.execute(
             """
-            INSERT INTO source_hosts (name, base_url, found_at) VALUES (?, ?, ?)
+            INSERT INTO source_hosts (name, base_url, found_at, stale_at) VALUES (?, ?, ?, NULL)
             ON CONFLICT (name) DO UPDATE SET
                 base_url = excluded.base_url,
-                found_at = excluded.found_at
+                found_at = excluded.found_at,
+                stale_at = NULL
             """,
             (name, base_url, iso(at or utcnow())),
         )
 
 
-def source_host(conn: sqlite3.Connection, name: str) -> tuple[str, datetime] | None:
-    """The last address proved for this source, and when: a lead, not a stored page."""
+def source_host(
+    conn: sqlite3.Connection, name: str
+) -> tuple[str, datetime, datetime | None] | None:
+    """The last address proved for this source, when, and since when it is only a lead.
+
+    A retired address stays in the file: a web search may itself be refused, and the source is not
+    gone because a search engine said no. ``stale_at`` non-null means "prove it again before use".
+    """
     row = conn.execute(
-        "SELECT base_url, found_at FROM source_hosts WHERE name = ?", (name,)
+        "SELECT base_url, found_at, stale_at FROM source_hosts WHERE name = ?", (name,)
     ).fetchone()
     if row is None:
         return None
-    return str(row["base_url"]), parse_iso(str(row["found_at"]))
+    stale_at = parse_iso(str(row["stale_at"])) if row["stale_at"] else None
+    return str(row["base_url"]), parse_iso(str(row["found_at"])), stale_at
+
+
+def mark_source_host_stale(conn: sqlite3.Connection, name: str, at: datetime | None = None) -> None:
+    """Retire a front without erasing it: the row stays as the lead the next request proves."""
+    with conn:
+        conn.execute(
+            "UPDATE source_hosts SET stale_at = ? WHERE name = ? AND stale_at IS NULL",
+            (iso(at or utcnow()), name),
+        )
 
 
 def forget_source_host(conn: sqlite3.Connection, name: str) -> None:

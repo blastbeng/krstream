@@ -112,9 +112,10 @@ name in its own URL, which is how the shell was taken for the lane. The rule now
 slug **and** the markup the adapter itself parses there, and the tests reproduce each answer in code,
 so both shapes are tested offline and a shell can no longer pass for a list. A stronger
 rule alone would not have healed the lane, though: the address was already remembered, so a listing
-that answers *without* the lane now forgets it as well — a front serving HTTP 200 and no cards is a
-moved front, not an outage — and the row in the same SQLite file goes with it, so a restart cannot
-hand the dead front back.
+that answers *without* the lane now retires it as well — a front serving HTTP 200 and no cards is a
+moved front, not an outage. The retired address stays in the same SQLite file as a lead, proved again
+with one live request before any web search, so a dead front is never served as current and a search
+engine that refuses us cannot strand a source that still answers.
 
 Research slice, probed live from our exit today:
 

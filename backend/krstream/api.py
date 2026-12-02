@@ -164,7 +164,10 @@ def _sources_report(
         if name in known:
             address, origin, proved_at = known[name], "discovery", None
         elif remembered is not None:
-            address, origin, proved_at = remembered[0], "database", _iso(remembered[1])
+            # A retired address is a lead, not a current one: the page test has to prove it again.
+            address = remembered[0]
+            origin = "lead" if remembered[2] is not None else "database"
+            proved_at = _iso(remembered[1])
         else:
             address, origin, proved_at = None, None, None
         rule = hosts.rules.get(name) if hosts is not None else None

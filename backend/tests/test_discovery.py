@@ -265,24 +265,59 @@ def test_a_restart_reuses_the_address_in_the_file_without_searching() -> None:
     assert second.host_for("dotoritv") == "https://dotoritv.invalid"
 
 
-def test_a_failed_fetch_forgets_the_front_and_the_next_request_searches_again() -> None:
+def test_a_retired_front_that_still_answers_is_re_proved_without_a_search() -> None:
+    """A failed fetch retires the address; the page test — not a search — brings it back."""
     clock = Clock()
     searched: list[str] = []
+    pages: list[str] = []
     resolver = HostResolver(
         {"dotoritv": RULES["dotoritv"]},
-        fetch=pages_by_host({"dotoritv.invalid": MARKED}, []),
+        fetch=pages_by_host({"dotoritv.invalid": MARKED}, pages),
         search_fetch=searcher({"dotoritv": read_capture("search-dotoritv.html")}, searched),
         endpoints=("https://engine.invalid/search?q={query}",),
         clock=clock,
     )
-    resolver.host_for("dotoritv")
+    assert resolver.host_for("dotoritv") == "https://dotoritv.invalid"
     resolver.invalidate("dotoritv", "network error")
-    resolver.host_for("dotoritv")
+    assert resolver.host_for("dotoritv") == "https://dotoritv.invalid"
+    assert len(searched) == 1
+    assert len(pages) == 2  # the discovery page, then the one request that re-proved the lead
+
+
+def test_a_retired_front_that_stopped_answering_sends_the_resolver_back_to_the_web() -> None:
+    clock = Clock()
+    searched: list[str] = []
+    moved: dict[str, str] = {"dotoritv.invalid": MARKED}
+
+    def fetch(url: str) -> str:
+        for host, body in moved.items():
+            if url.startswith(f"https://{host}") or url.startswith(f"http://{host}"):
+                return body
+        raise AdapterError(f"network error: nothing answers for {url}")
+
+    def search(url: str) -> str:
+        searched.append(url)
+        host = next(iter(moved))
+        return f'<html><body><a href="https://{host}/">Dotori TV</a></body></html>'
+
+    resolver = HostResolver(
+        {"dotoritv": RULES["dotoritv"]},
+        fetch=fetch,
+        search_fetch=search,
+        endpoints=("https://engine.invalid/search?q={query}",),
+        clock=clock,
+    )
+    assert resolver.host_for("dotoritv") == "https://dotoritv.invalid"
+    # The front moved: the old address stops answering, and the search names the new one.
+    moved.clear()
+    moved["dotoritv-new.invalid"] = MARKED
+    resolver.invalidate("dotoritv", "network error")
+    assert resolver.host_for("dotoritv") == "https://dotoritv-new.invalid"
     assert len(searched) == 2
 
 
-def test_a_forgotten_front_is_not_handed_back_from_the_remembered_address() -> None:
-    """Forgetting must survive the process: a fresh stored row would answer for the dead front."""
+def test_a_retired_front_survives_the_process_as_a_lead() -> None:
+    """A restart after a failed fetch keeps the last address: the page test decides, not a search."""
     storage = Storage(":memory:")
     clock = Clock()
     searched: list[str] = []
@@ -295,12 +330,58 @@ def test_a_forgotten_front_is_not_handed_back_from_the_remembered_address() -> N
         clock=clock,
     )
     assert resolver.host_for("dotoritv") == "https://dotoritv.invalid"
+    resolver.invalidate("dotoritv", "the listing answered without the lane")
+    remembered = storage.source_host("dotoritv")
+    assert remembered is not None
+    assert remembered[0] == "https://dotoritv.invalid"
+    assert remembered[2] is not None  # retired, so it is a lead and not a fresh answer
+
+    def never(url: str) -> str:  # pragma: no cover - the search must not be needed
+        raise AssertionError("a retired front that answers was searched again")
+
+    second = HostResolver(
+        {"dotoritv": RULES["dotoritv"]},
+        fetch=pages_by_host({"dotoritv.invalid": MARKED}, []),
+        search_fetch=never,
+        store=storage,
+        clock=clock,
+    )
+    assert second.host_for("dotoritv") == "https://dotoritv.invalid"
+    assert storage.source_host("dotoritv")[2] is None  # proved again: current, not a lead
+
+
+def test_a_retired_front_that_stopped_answering_is_not_handed_back_from_the_file() -> None:
+    """A dead lead is not served as current: the page test says no, and the search is asked."""
+    storage = Storage(":memory:")
+    clock = Clock()
+    searched: list[str] = []
+    resolver = HostResolver(
+        {"dotoritv": RULES["dotoritv"]},
+        fetch=pages_by_host({"dotoritv.invalid": MARKED}, []),
+        search_fetch=searcher({"dotoritv": read_capture("search-dotoritv.html")}, searched),
+        store=storage,
+        endpoints=("https://engine.invalid/search?q={query}",),
+        clock=clock,
+    )
+    assert resolver.host_for("dotoritv") == "https://dotoritv.invalid"
+    resolver.invalidate("dotoritv", "network error")
     assert storage.source_host("dotoritv") is not None
 
-    resolver.invalidate("dotoritv", "the listing answered without the lane")
-    assert storage.source_host("dotoritv") is None
-    assert resolver.host_for("dotoritv") == "https://dotoritv.invalid"
-    assert len(searched) == 2
+    def nothing(url: str) -> str:
+        raise AdapterError("nothing answers")
+
+    dead = HostResolver(
+        {"dotoritv": RULES["dotoritv"]},
+        fetch=nothing,
+        search_fetch=searcher({"dotoritv": read_capture("search-dotoritv.html")}, searched),
+        store=storage,
+        endpoints=("https://engine.invalid/search?q={query}",),
+        clock=clock,
+    )
+    # The stored lead is dead and the search names the same dead front: the search is attempted,
+    # and only the last lead is handed back as the fetch that follows will report the failure.
+    assert dead.host_for("dotoritv") == "https://dotoritv.invalid"
+    assert len([url for url in searched if "engine.invalid" in url]) == 2
 
 
 def test_a_refused_search_keeps_the_last_proved_address_instead_of_raising() -> None:
@@ -313,6 +394,32 @@ def test_a_refused_search_keeps_the_last_proved_address_instead_of_raising() -> 
     def refused(url: str) -> str:
         raise AdapterError("search engine refused")
 
+    def nothing(url: str) -> str:
+        raise AdapterError("nothing answers")
+
+    resolver = HostResolver(
+        {"dotoritv": RULES["dotoritv"]},
+        fetch=nothing,
+        search_fetch=refused,
+        store=storage,
+        endpoints=("https://engine.invalid/search?q={query}",),
+        clock=clock,
+    )
+    assert resolver.host_for("dotoritv") == "https://dotoritv.invalid"
+    assert resolver.statistics()["failures"] == 1
+
+
+def test_a_stale_row_that_answers_is_re_proved_before_any_search() -> None:
+    """A row older than the TTL is a lead: one live request makes it current, no search needed."""
+    storage = Storage(":memory:")
+    clock = Clock()
+    storage.remember_source_host(
+        "dotoritv", "https://dotoritv.invalid", clock.now - timedelta(days=2)
+    )
+
+    def refused(url: str) -> str:  # pragma: no cover - the search must not be needed
+        raise AssertionError("a stale front that answers was searched again")
+
     resolver = HostResolver(
         {"dotoritv": RULES["dotoritv"]},
         fetch=pages_by_host({"dotoritv.invalid": MARKED}, []),
@@ -322,7 +429,7 @@ def test_a_refused_search_keeps_the_last_proved_address_instead_of_raising() -> 
         clock=clock,
     )
     assert resolver.host_for("dotoritv") == "https://dotoritv.invalid"
-    assert resolver.statistics()["failures"] == 1
+    assert storage.source_host("dotoritv")[2] is None
 
 
 def test_a_source_without_a_rule_says_so_instead_of_inventing_an_address() -> None:

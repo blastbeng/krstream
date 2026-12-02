@@ -7,6 +7,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.7] - 2026-12-02
+
+A front that failed once is retired, not erased: a refused search can no longer strand a live source.
+
+### Fixed
+
+- **A transient fetch failure no longer deletes the only lead to a source.** The discovery chain
+  dropped the remembered address on every failed fetch, so the next poll depended on a web search.
+  When the search engines rate-limited our address (HTTP 429), a source that was still answering
+  became unreachable until the engines recovered. A failed fetch now **retires** the address: the
+  row stays in `source_hosts` as a lead, the next request re-proves it with one live page test
+  before any search, and only a lead that no longer proves sends the resolver back to the web.
+- The add-on's "All sources" and per-source menus are unchanged; no client release is needed.
+
+### Changed
+
+- `/v1/health` reports where an address came from as `discovered`, `database`, `lead` or `platform`.
+  A `lead` is a retired front that is about to be proved again, never a live address.
+
 ## [0.25.6] - 2026-12-02
 
 Channels now leads with an aggregate entry, and a menu reached through one source stays inside it.

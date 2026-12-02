@@ -81,16 +81,18 @@ from its own name and finds its current address on the web, the same way a viewe
 4. The address is cached in memory and in the `source_hosts` table of the same SQLite file, so a
    restart reuses what was already proved, and is re-proved after
    `KRSTREAM_SOURCE_HOST_TTL_MINUTES`.
-5. Any failed fetch through an adapter forgets the address, and so does a listing that answers
+5. Any failed fetch through an adapter retires the address, and so does a listing that answers
    without the lane: a front that serves HTTP 200 with a shell and no cards is a moved front, not an
-   outage. Forgetting drops the stored row too, so the next request discovers again and a restart
-   never hands the dead front back. A lane that rotates its front therefore fixes itself within one
-   request, with no restart and no operator edit.
+   outage. Retiring keeps the row as a **lead**, never as a current answer: the next request proves
+   it again with one live page test before the web is asked, and only a lead that no longer proves
+   sends the resolver back to a search. A search engine that refuses us (they rate-limit a shared
+   address) therefore cannot strand a source that is still answering, and a lane that rotates its
+   front still fixes itself within one request — no restart, no operator edit.
 
 Two consequences worth knowing. First: a front that rotates is not an outage, so a broken play after
 a rotation is a discovery bug, not a reason to configure a hostname — and it is reported on
-`/v1/health` under `sources`, with the address in use, where it came from (`discovered`, `cached` or
-`platform`), when it was last proved, and the discovery statistics. Second: because nothing names a
+`/v1/health` under `sources`, with the address in use, where it came from (`discovered`, `database`,
+`lead` or `platform`), when it was last proved, and the discovery statistics. Second: because nothing names a
 host, a source that disappears from the search results is reported as such instead of being served
 from a stale constant. Nothing here reads a file at runtime, and no captured page lives in the tree: the tests build their
 inputs in code under `backend/tests/`.
