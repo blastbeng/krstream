@@ -39,6 +39,24 @@ produced by CI for that tag; nothing is built by hand.
 The add-on needs no module dependency: it runs on the Python standard library that Kodi ships, so
 nothing else has to be present in your repositories for the install to succeed.
 
+## Install straight from the browsable directory
+
+Kodi's **Install from zip file** can walk an HTTPS directory, so the same file is also published at a
+stable address on the documentation site:
+
+`https://blastbeng.github.io/krstream/repo/`
+
+1. In Kodi open **Settings → File manager → Add source**, choose **<None>**, type
+   `https://blastbeng.github.io/krstream/repo/` and give it a name, for example `krstream`.
+2. **Add-ons → Install from zip file → krstream → krstream-installer.zip**, and continue from step 4
+   of [Install](#install) above.
+
+That directory holds exactly the three release assets — the zip, its `.sha256` and `version.txt` —
+copied from the newest Release only after their checksum was verified. It is a mirror of one file,
+not a second build and not a Kodi repository: Kodi does not subscribe to it, nothing in it updates
+the add-on, and it serves no catalogue. Updates keep arriving through the add-on's own updater, which
+reads the GitHub Release ([The add-on updates itself](self-update.md)).
+
 ## What the installer does, and what it does not
 
 - It validates the bundled `addon.xml` (same id, the installer's own version) and refuses any zip

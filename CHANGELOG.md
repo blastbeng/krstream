@@ -7,6 +7,31 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.27.3] - 2026-12-02
+
+The one installer zip is also reachable from Kodi's own file browser.
+
+### Added
+
+- **A browsable installer directory on the documentation site:**
+  `https://blastbeng.github.io/krstream/repo/`. Kodi's **Install from zip file** can walk an HTTPS
+  directory, so `krstream-installer.zip`, its `.sha256` and `version.txt` are mirrored there from the
+  newest Release — after the checksum is verified — under a plain page of links. The bytes on Pages
+  are the bytes of the Release: nothing is rebuilt and nothing is signed a second time.
+- The Pages workflow also runs when a Release is published, so the directory follows every release
+  without a manual step.
+
+### Changed
+
+- **Spec amendment (§7.4, §11, §17, §23).** Pages may host the single Kodi artifact as a browsable
+  directory that Kodi can install from. Pages still publishes no Kodi repository index, no
+  `addons.xml`, no second zip and no update path: the add-on keeps updating itself from the GitHub
+  Release, and the directory holds nothing Kodi subscribes to. Reason: the artifact has to be
+  installable from Kodi's own file browser at a stable address, and that is the only HTTP location we
+  publish; mirroring the CI-built file keeps one artifact and one build.
+- The install pages explain the directory in English, Korean and Italian, including the file manager
+  source and the fact that updates still come from the add-on's own updater.
+
 ## [0.27.2] - 2026-12-02
 
 A route that Kodi cannot open is replaced in seconds, not after a minute and a half.

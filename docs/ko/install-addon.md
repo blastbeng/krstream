@@ -23,7 +23,9 @@ HTTP로 백엔드에서 가져옵니다.
 
 1. [Releases](https://github.com/blastbeng/krstream/releases)에서 `krstream-installer.zip`을
    내려받아 Kodi가 읽을 수 있는 곳에 둡니다. Android는 `Download` 폴더, LibreELEC는 박스가 접근
-   가능한 공유 폴더면 됩니다.
+   가능한 공유 폴더면 됩니다. Kodi의 탐색 가능한 디렉터리
+   `https://blastbeng.github.io/krstream/repo/`에서 바로 설치할 수도 있습니다
+   ([설치 프로그램으로 설치](install-from-installer.md)).
 2. Kodi에서 **설정 → 시스템 → 애드온**으로 가서 **알 수 없는 출처**를 켭니다(한 번만).
 3. **애드온 → zip 파일로 설치**에서 `krstream-installer.zip`을 선택하고 설치 완료 알림을
    기다립니다.

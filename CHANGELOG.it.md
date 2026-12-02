@@ -7,6 +7,31 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.27.3] - 2026-12-02
+
+L'unico zip dell'installer si raggiunge anche dal browser di file di Kodi.
+
+### Aggiunto
+
+- **Una cartella navigabile per l'installer sul sito della documentazione:**
+  `https://blastbeng.github.io/krstream/repo/`. **Installa da file zip** di Kodi sa percorrere una
+  cartella HTTPS, quindi `krstream-installer.zip`, il suo `.sha256` e `version.txt` vengono copiati lì
+  dalla Release più recente — dopo la verifica del checksum — sotto una pagina di link. I byte su Pages
+  sono i byte della Release: niente viene ricostruito e niente viene firmato due volte.
+- Il workflow di Pages parte anche alla pubblicazione di una Release, così la cartella segue ogni
+  release senza passi manuali.
+
+### Cambiato
+
+- **Modifica alla specifica (§7.4, §11, §17, §23).** Pages può ospitare l'unico artefatto Kodi come
+  cartella navigabile da cui Kodi installa. Pages continua a non pubblicare indice di repository Kodi,
+  né `addons.xml`, né un secondo zip, né un percorso di aggiornamento: l'add-on si aggiorna dalla
+  Release GitHub e nella cartella non c'è nulla a cui Kodi si iscriva. Motivo: l'artefatto deve essere
+  installabile dal browser di file di Kodi a un indirizzo stabile, e questa è l'unica posizione HTTP
+  che pubblichiamo; copiare il file costruito dalla CI mantiene un solo artefatto e una sola build.
+- Le pagine di installazione spiegano la cartella in inglese, coreano e italiano, inclusa la sorgente
+  nel gestore file e il fatto che gli aggiornamenti arrivano sempre dall'updater dell'add-on.
+
 ## [0.27.2] - 2026-12-02
 
 Una rotta che Kodi non riesce ad aprire viene sostituita in secondi, non dopo un minuto e mezzo.

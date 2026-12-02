@@ -104,9 +104,9 @@ NO_DRM_BRANCH = (
 CAPTURED_SUFFIXES = (".html", ".htm", ".json", ".m3u", ".m3u8", ".mpd", ".har", ".dump")
 CAPTURED_DIRS = {"fixtures", "fixture", "samples", "cassettes", "recordings"}
 
-# §7.4, §8, §11: one Kodi artifact on the Release; Pages is documentation only.
+# §7.4, §8, §11: one Kodi artifact. Pages mirrors that Release asset under /repo for Kodi's zip
+# installer; it never builds a zip of its own and never publishes a repository index.
 SECOND_KODI_ARTIFACT = re.compile(r"plugin\.video\.krstream\.zip")
-PAGES_FILE_SOURCE = re.compile(r"blastbeng\.github\.io/krstream/repo")
 
 SESSION_RECORD_DIRS = {"notes", "diary", "drafts", "scratch"}
 SESSION_RECORD_NAMES = {"todo.md", "tasks.md", "plan.md", "progress.md", "status.md", "notes.md"}
@@ -336,7 +336,13 @@ class Lint:
             self.fail(
                 ".github/workflows/pages.yml",
                 None,
-                "Pages builds a zip; it carries documentation only (§7.4, §8, §17)",
+                "Pages builds a zip of its own; it mirrors the Release asset (§7.4, §8, §17)",
+            )
+        if "publish_installer_dir.py" not in pages:
+            self.fail(
+                ".github/workflows/pages.yml",
+                None,
+                "the browsable /repo directory is not filled from the Release (§7.4, §8, §17)",
             )
 
         for path in self.text_files():
@@ -354,12 +360,6 @@ class Lint:
                         index + 1,
                         "a second Kodi artifact; the Release ships krstream-installer.zip only "
                         "(§11, §17)",
-                    )
-                if PAGES_FILE_SOURCE.search(line):
-                    self.fail(
-                        str(path),
-                        index + 1,
-                        "a zip on Pages; installation comes from the Release (§7.4, §8, §17)",
                     )
 
     # -- §11, §17: the add-on is stdlib only -----------------------------

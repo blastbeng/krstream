@@ -16,6 +16,7 @@ on:
 permissions:
   contents: write
   packages: read
+  actions: write
 
 env:
   PYTHON_VERSION: "3.12"
@@ -97,6 +98,7 @@ jobs:
             echo "| Kodi artifact | \`krstream-installer.zip\` |"
             echo "| sha256 | \`${checksum}\` |"
             echo "| Download | <https://github.com/blastbeng/krstream/releases/latest/download/krstream-installer.zip> |"
+            echo "| Kodi directory | <https://blastbeng.github.io/krstream/repo/> (the same file, for Install from zip) |"
             echo ""
             echo "There is one Kodi artifact. \`krstream-installer.zip\` carries this release's add-on"
             echo "inside it, so installing it needs no network; from then on the add-on updates itself"
@@ -117,3 +119,9 @@ jobs:
             ${{ steps.addon.outputs.installer_checksum }}
             ${{ steps.addon.outputs.version_file }}
           fail_on_unmatched_files: true
+
+      - name: mirror the release into the browsable installer directory
+        if: ${{ !inputs.draft }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml --ref main

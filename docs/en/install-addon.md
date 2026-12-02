@@ -23,7 +23,9 @@ your krstream backend over HTTP.
 
 1. Download `krstream-installer.zip` from the [Releases](https://github.com/blastbeng/krstream/releases)
    page and put it where Kodi can read it: the `Downloads` folder on Android, or any share the box
-   can see on LibreELEC.
+   can see on LibreELEC. Kodi can also install it straight from the browsable directory
+   `https://blastbeng.github.io/krstream/repo/` — see
+   [Install with the installer](install-from-installer.md#install-straight-from-the-browsable-directory).
 2. In Kodi open **Settings → System → Add-ons** and enable **Unknown sources** (Kodi asks for this
    once).
 3. Go to **Add-ons → Install from zip file**, pick `krstream-installer.zip`, and wait for the
