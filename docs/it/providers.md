@@ -11,6 +11,23 @@ configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-02 (quarto passaggio) — cosa ha trovato la verifica di riproduzione ai media edge
+
+Questo passaggio ha dedicato la sua parte alla riproduzione dei primari invece che a un nuovo
+candidato; l'audit e le modifiche al codice sono in `CHANGELOG.md` (0.25.1–0.25.5) e nella memoria del
+progetto. Verificato dal vivo dall'host Docker e dal box Kodi, con client HTTP semplici e `ffprobe`,
+senza browser.
+
+| Candidato (piattaforma e ruolo) | Evidenza | Verdetto |
+| --- | --- | --- |
+| I media edge dei due primari (non un candidato: il nucleo stabilito) | L'host media di `dotoritv.com` risponde **403** a un client semplice e a `ffprobe` dalla nostra uscita, sia in `https` sia in `http`; il media della famiglia nunoo sta su una CDN che risponde **403** allo stesso client con e senza referer. Una sonda su 60 indirizzi del pool ha consegnato **0 su 60** un range di 256 KB, e proxy che la sonda al clic aveva provato pochi secondi prima erano già morti quando il player li ha chiesti. | **Riportato, non parcheggiato** — le sorgenti elencano, analizzano e risolvono; la riproduzione dipende da rotte di terzi che in questa data erano inaffidabili. Il motore ora prova una rotta su **128 KB** di media reale e il servizio del player sostituisce una rotta che affama o non parte mai, quindi appena una rotta porta lo stream la riproduzione tiene. |
+| Un indice di canali live appena promosso (dal terzo passaggio) | Riportato: resta l'unico candidato che ha superato il suo spike. | **Slot della prossima sessione** — un adapter per sessione. |
+| Le piattaforme VOD dei broadcaster ufficiali | Riportato: elenco e indirizzo media sono derivati da script della pagina. | **Respinto** — richiede un browser nel backend (§4). |
+
+Nessun adapter è stato scritto in questo passaggio: un candidato che fallisce il suo spike non viene
+mai costruito, e il media edge bloccato dei primari è un fatto tecnico da riportare, non una ragione
+per retrocederli.
+
 ## 2026-12-02 (terzo passaggio) — un indice di canali live e il gate che ci tiene onesti
 
 Il lavoro di audit di questa sessione è in `CHANGELOG.md` (0.24.0) e nella memoria del progetto;

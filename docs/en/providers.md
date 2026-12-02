@@ -10,6 +10,21 @@ not by brand; hostnames here are the configured placeholders, never the real one
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-02 (fourth pass) — what the playback verification found at the media edges
+
+This pass spent its slice on the primaries' playback rather than on a new candidate; the audit and the
+code changes are in `CHANGELOG.md` (0.25.1–0.25.5) and in the project memory. Probed live from the
+Docker host and from the Kodi box, plain HTTP clients and `ffprobe`, no browser.
+
+| Candidate (platform and role) | Evidence | Verdict |
+| --- | --- | --- |
+| The two primaries' media edges (not a candidate: the committed core) | `dotoritv.com`'s media host answers **403** to a plain client and to `ffprobe` from our exit, over both `https` and `http`; the nunoo family's media sits on a CDN that answers **403** to the same client with and without a referer. A 60-address probe of the pool delivered **0 of 60** a 256 KB range, and proxies the click-time probe had proved seconds earlier were already dead when the player asked. | **Reported, not parked** — the sources list, parse and resolve; playback depends on third-party routes that were unreliable on this date. The engine now proves a route on **128 KB** of real media and the player's service replaces a route that starves or never starts, so the moment a route carries the stream, playback holds. |
+| A newly promoted live-channels index (from the third pass) | Carried: still the one candidate that passed its spike. | **Next session's slot** — one adapter per session. |
+| Official broadcaster VOD platforms | Carried: the listing and the media address are derived by page scripts. | **Rejected** — needs a browser in the backend (§4). |
+
+No adapter was written this pass: a candidate that fails its spike is never built, and the primaries'
+blocked media edge is a technical fact to report, not a reason to demote them.
+
 ## 2026-12-02 (third pass) — a live-channel index and the gate that keeps us honest
 
 The audit work of this session is in `CHANGELOG.md` (0.24.0) and in the project memory; this slice is
