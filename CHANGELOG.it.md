@@ -7,6 +7,17 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.24.2] - 2026-12-02
+
+`deploy.sh` non può più avviare lo stack sui valori predefiniti per errore.
+
+### Corretto
+
+- Quando esisteva solo il `./.env` generato, lo script lo leggeva come file dei segreti, scriveva una
+  configurazione che puntava a se stessa e avviava il container senza le variabili dell'operatore (un
+  adapter invece di due, nessun indirizzo dell'host). Ora segue il percorso che il file generato
+  nomina, e rifiuta con un messaggio chiaro quando quel percorso riporta a se stesso.
+
 ## [0.24.1] - 2026-12-02
 
 `deploy.sh` accetta il percorso del registro che la release ora nomina.

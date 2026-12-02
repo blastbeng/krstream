@@ -7,6 +7,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.2] - 2026-12-02
+
+`deploy.sh` can no longer start the stack on defaults by accident.
+
+### Fixed
+
+- When only the generated `./.env` was present, the script read it as the secrets file, wrote a
+  configuration that pointed at itself and started the container with none of the operator's
+  variables (one adapter instead of two, no on-host address). It now follows the path the generated
+  file names, and refuses with a clear message when that path leads back to itself.
+
 ## [0.24.1] - 2026-12-02
 
 `deploy.sh` accepts the registry path the release now names.
