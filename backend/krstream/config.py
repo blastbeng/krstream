@@ -27,8 +27,8 @@ KIWIDISK_USERNAME_ENV = "KIWIDISK_USERNAME"
 KIWIDISK_PASSWORD_ENV = "KIWIDISK_PASSWORD"
 
 # Which variables belong to which adapter, so the one module that knows names also says who uses
-# them. The parked lane is the only one with user credentials: the Viki lane's client values are
-# public and built into its adapter.
+# them. No client identifier or secret is built into any adapter: a lane that needs one asks the
+# credential provider, and the operator names it in the environment or in the secrets directory.
 CREDENTIAL_ENV_VARS: dict[str, tuple[str, str]] = {
     "kiwidisk": (KIWIDISK_USERNAME_ENV, KIWIDISK_PASSWORD_ENV)
 }
@@ -226,12 +226,32 @@ def _tls_verify_mode(raw: str) -> str:
     return value
 
 
+def _switch(env: Mapping[str, str], key: str, default: bool) -> bool:
+    """A yes/no setting: unset keeps the default, anything unclear is refused, never guessed."""
+    raw = env.get(key)
+    if raw is None or not raw.strip():
+        return default
+    value = raw.strip().lower()
+    if value in ("1", "true", "yes", "on"):
+        return True
+    if value in ("0", "false", "no", "off"):
+        return False
+    raise ConfigError(f"{key} must be true or false, got {raw!r}")
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     api_token: str
     host: str = "0.0.0.0"
     port: int = 8080
+    # A client on the household network that talks to this service directly is already inside the
+    # one trust boundary the token guards; asking it for the token buys nothing and costs a setup
+    # step on every device. Anything arriving through a proxy, or from outside, still needs it.
+    lan_open_access: bool = True
     db_path: str = "/data/krstream.sqlite3"
+    # Where the host keeps its secrets, one file per credential. Nothing here is required: an
+    # operator may hand the same values in the environment instead.
+    secrets_dir: str | None = None
     log_level: str = "INFO"
     adapters: tuple[str, ...] = ("dotoritv",)
     poll_interval_minutes: int = 12
@@ -268,7 +288,9 @@ class Settings:
             api_token=_token(_text(source, "KRSTREAM_API_TOKEN")),
             host=_text(source, "KRSTREAM_HOST", "0.0.0.0"),
             port=_integer(source, "KRSTREAM_PORT", 8080, minimum=1, maximum=65535),
+            lan_open_access=_switch(source, "KRSTREAM_LAN_OPEN_ACCESS", True),
             db_path=_text(source, "KRSTREAM_DB_PATH", "/data/krstream.sqlite3"),
+            secrets_dir=_optional_text(source, "KRSTREAM_SECRETS_DIR") or None,
             log_level=_text(source, "KRSTREAM_LOG_LEVEL", "INFO").upper(),
             adapters=adapters,
             poll_interval_minutes=_integer(

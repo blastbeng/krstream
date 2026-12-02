@@ -25,10 +25,61 @@ def series_key(source: str, series_title: str) -> str:
     return digest[:16]
 
 
+KIND_MOVIE = "movie"
+KIND_TV = "tvshow"
+KIND_OTHER = "other"
+
+# The vocabulary the sources themselves use in their own navigation, used only to group a live
+# category list into the type menus the client draws. It never filters anything: a category whose
+# label matches no word below is still listed, under "other". The order matters — "극장판 영화" is a
+# film even though it also says 애니메이션.
+_KIND_WORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (KIND_MOVIE, ("영화", "극장", "movie", "film")),
+    (
+        KIND_TV,
+        (
+            "드라마",
+            "연예",
+            "오락",
+            "예능",
+            "시사",
+            "교양",
+            "다큐",
+            "drama",
+            "variety",
+            "entertainment",
+            "documentary",
+        ),
+    ),
+)
+
+
+def classify_kind(title: str) -> str:
+    """Which of the client's type menus a live category belongs to, from the source's own label.
+
+    A hint, never a rule: the category is listed whatever this returns, because the source exposes
+    it and hiding a category the source published would be the service deciding for the user.
+    """
+    lowered = title.lower()
+    for kind, words in _KIND_WORDS:
+        if any(word.lower() in lowered for word in words):
+            return kind
+    return KIND_OTHER
+
+
 @dataclass(frozen=True, slots=True)
 class Category:
+    """One browse section the source itself exposes right now.
+
+    ``key`` is the stable slug used in URLs and in the database, ``title`` is the label the source
+    printed, ``path`` is where the source links it (runtime data, never a constant) and ``kind`` is
+    the type menu it groups under.
+    """
+
     key: str
     title: str
+    path: str = ""
+    kind: str = KIND_OTHER
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +100,10 @@ class ContentItem:
     published_hint: str | None = None
     published_at: datetime | None = None
     uploader: str | None = None
+    # Where the source itself put this row on the page it was read from, zero-based. It is the only
+    # popularity signal a listing gives us, so "popular" means "the sources list it high", never a
+    # number this service invented.
+    rank: int | None = None
 
     @property
     def series_key(self) -> str:

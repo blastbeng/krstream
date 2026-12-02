@@ -98,9 +98,14 @@ Playback is deliberately out of scope. Viki streams are DRM protected, and the c
 that already handles them is installed on the box: krstream does not reimplement it, does not touch
 its session and does not proxy its license traffic.
 
-The API credentials used by that add-on are public client credentials published in its source, not
-user credentials; they are therefore committed with the project and documented in
-[Configuration](configuration.md). A user account, if you need one, is yours and stays on your box.
+The client identifier this lane sends is a credential like any other, and this repository is public:
+none of it is written here, and none of it was carried over from the community add-on's source. The
+lane asks `krstream.credentials` at runtime, which walks the order the contract fixes — a secret on
+the host (`VIKI_APP_ID`, or a `viki_app_id` file in the secrets directory, mode 600), then a value
+read from the provider's live public client and proved with a signed request before it is used,
+cached in SQLite with a TTL and its provenance — and reports the lane degraded in `/v1/health` when
+neither is available. A fixed value compiled into the adapter is not an option: a lane that cannot
+sign says so. A user account, if you need one, is yours and stays on your box.
 
 Attribution: the signature scheme and endpoint shapes were taken from the public community add-on
 `plugin.video.vikir` by Arias800 (GPL-2 in metadata, AGPL in file headers). krstream ships its own

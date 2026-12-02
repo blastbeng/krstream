@@ -145,21 +145,34 @@ class Client:
     def health(self) -> dict:
         return self.get("/v1/health")
 
-    def categories(self) -> dict:
-        return self.get("/v1/categories")
+    def sources(self) -> dict:
+        """The enabled sources with their real display name and the address they answer on."""
+        return self.get("/v1/sources")
+
+    def categories(self, *, source: str | None = None, kind: str | None = None) -> dict:
+        params: dict[str, Any] = {}
+        if source:
+            params["source"] = source
+        if kind:
+            params["kind"] = kind
+        return self.get("/v1/categories", params)
 
     def series(
         self,
         *,
         category: str | None = None,
         source: str | None = None,
+        kind: str | None = None,
+        sort: str = "recent",
         limit: int = 200,
     ) -> dict:
-        params: dict[str, Any] = {"limit": limit}
+        params: dict[str, Any] = {"limit": limit, "sort": sort}
         if category:
             params["category"] = category
         if source:
             params["source"] = source
+        if kind:
+            params["kind"] = kind
         return self.get("/v1/series", params)
 
     def episodes(self, series_id: str, *, source: str | None = None) -> dict:

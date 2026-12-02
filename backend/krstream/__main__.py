@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import re
 import sys
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ from krstream import __version__, db
 from krstream.adapters import AdapterError, SourceAdapter, build_adapters
 from krstream.api import create_app
 from krstream.config import ConfigError, Settings
+from krstream.credentials import CredentialProvider
 from krstream.discovery import HostResolver
 from krstream.httpclient import HONEST_HEADERS, HttpClient, make_fetcher, redact
 from krstream.mediaproxy import _default_transport
@@ -70,6 +72,7 @@ class Runtime:
     adapters: dict[str, SourceAdapter]
     poller: Poller
     hosts: HostResolver
+    credentials: CredentialProvider
 
 
 def build_runtime(settings: Settings) -> Runtime:
@@ -92,13 +95,22 @@ def build_runtime(settings: Settings) -> Runtime:
         ttl_minutes=settings.source_host_ttl_minutes,
         log=LOGGER.info,
     )
-    adapters = build_adapters(settings.adapters, make_fetcher(client), hosts)
+    # Client credentials a lane needs are never in the repository: the host names them, the
+    # provider proves them with a real request, and the SQLite file remembers only what was proved.
+    credentials = CredentialProvider(
+        storage,
+        env=os.environ,
+        secrets_dir=settings.secrets_dir,
+    )
+    adapters = build_adapters(
+        settings.adapters, make_fetcher(client), hosts, credentials=credentials
+    )
     for name in adapters:
         # A parked adapter is registered disabled: the registry's flag is the truth, so a lane that
         # was named on purpose still reports itself as not running in /v1/health.
         storage.ensure_adapter(name, enabled=adapters[name].enabled)
     poller = Poller(storage, adapters, client)
-    return Runtime(storage, client, adapters, poller, hosts)
+    return Runtime(storage, client, adapters, poller, hosts, credentials)
 
 
 def _probe_via(proxy_url: str, url: str, timeout: int) -> tuple[int, str]:
@@ -273,6 +285,7 @@ def main(argv: list[str] | None = None) -> int:
             poller,
             router,
             hosts=runtime.hosts,
+            credentials=runtime.credentials,
         )
         try:
             uvicorn.run(

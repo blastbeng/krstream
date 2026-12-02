@@ -13,6 +13,7 @@ import time
 from collections.abc import Mapping
 from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
+from ipaddress import ip_address
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -24,12 +25,35 @@ from krstream.adapters.base import AdapterError, AdapterUnsupported, SourceAdapt
 from krstream.config import Settings
 from krstream.discovery import HostResolver
 from krstream.httpclient import CircuitOpen, FetchError, HttpClient, redact
-from krstream.models import ContentItem, ResolvedStream
+from krstream.models import ContentItem, ResolvedStream, normalize_title
 from krstream.poller import Poller
 from krstream.proxyrouter import ProxyRouter, Route
 from krstream.storage import Storage
 
 DEFAULT_NEW_WINDOW_DAYS = 7
+
+# A request that carries one of these reached us through something else, so the address we see is
+# the proxy's, not the caller's: it is never treated as a household client.
+FORWARDED_HEADERS = ("x-forwarded-for", "x-real-ip", "forwarded")
+
+
+def _household_client(request: Request) -> bool:
+    """Whether this call comes from a device on the private network, straight to this service.
+
+    The token exists to keep the catalogue off the internet, not to make every Kodi box in the
+    house hold a secret. So a private-range caller that is talking to us directly is let through,
+    while a caller behind a proxy — whose address would otherwise look private too — is not.
+    """
+    if any(header in request.headers for header in FORWARDED_HEADERS):
+        return False
+    client = request.client
+    if client is None:
+        return False
+    try:
+        address = ip_address(client.host)
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_private
 
 
 class ResolveRequest(BaseModel):
@@ -64,6 +88,34 @@ def _iso(moment: datetime) -> str:
 def _label(adapter: SourceAdapter) -> str:
     """The source's real name for the client; a stub that declares none answers with its id."""
     return getattr(adapter, "label", "") or getattr(adapter, "name", "")
+
+
+def _also_on(
+    rows: list[dict],
+    index: Mapping[str, list[dict]],
+    names: Mapping[str, str],
+    *,
+    title_key: str,
+    source_key: str = "source",
+) -> None:
+    """Attach, to every row of a page, the other sources that carry the same title.
+
+    The client shows one row per source when a title is picked from a screen that mixes providers,
+    and it must not ask a second question per row to know where else the title lives. Rows from the
+    source the row already belongs to are left out: that source is the row itself.
+    """
+    for row in rows:
+        key = normalize_title(str(row.get(title_key) or ""))
+        own = str(row.get(source_key) or "")
+        row["also_on"] = [
+            {
+                "source": carrier["source"],
+                "display_name": names.get(carrier["source"], carrier["source"]),
+                "series_id": carrier["series_id"],
+            }
+            for carrier in index.get(key, [])
+            if carrier["source"] != own
+        ]
 
 
 def _since_moment(value: str | None) -> datetime | None:
@@ -289,6 +341,7 @@ def create_app(
     router: ProxyRouter | None = None,
     *,
     hosts: HostResolver | None = None,
+    credentials=None,
 ) -> FastAPI:
     app = FastAPI(
         title="krstream",
@@ -356,6 +409,8 @@ def create_app(
         return methods or [_method(stream, relaxed_tls=relaxed)]
 
     def require_token(request: Request) -> None:
+        if settings.lan_open_access and _household_client(request):
+            return
         header = request.headers.get("Authorization", "")
         scheme, _, presented = header.partition(" ")
         if scheme.lower() != "bearer" or not presented.strip():
@@ -416,6 +471,17 @@ def create_app(
                 "last_discovery_at": pool["last_discovery_at"],
             }
         payload["sources"] = _sources_report(hosts, adapters, storage)
+        if credentials is not None:
+            # What a lane needs from the host, whether it was proved, and why it is missing — never
+            # the value itself.
+            reported = [
+                credentials.status(adapter.name, credential)
+                for _, adapter in sorted(adapters.items())
+                for credential in getattr(adapter, "credential_names", ())
+            ]
+            payload["credentials"] = reported
+            if any(entry["error"] and not entry["present"] for entry in reported):
+                payload["status"] = "degraded"
         return JSONResponse(payload)
 
     @app.get("/v1/sources", dependencies=guard)
@@ -431,26 +497,49 @@ def create_app(
     # -- catalogue ----------------------------------------------------------
 
     @app.get("/v1/categories", dependencies=guard)
-    def categories() -> dict:
+    def categories(source: str | None = None, kind: str | None = None) -> dict:
+        """What each source lists as its own sections right now, grouped by source.
+
+        The rows come from the categories table the last polls wrote — each adapter reads its
+        source's navigation live on every poll — so this answer changes when the source changes and
+        never carries a list this service made up. A retired section is not offered.
+        """
         groups = []
         for name, adapter in sorted(adapters.items()):
-            try:
-                entries = [
-                    {"key": entry.key, "title": entry.title} for entry in adapter.categories()
-                ]
-            except AdapterError as error:
-                raise HTTPException(status_code=502, detail=redact(str(error))) from error
-            groups.append({"source": name, "categories": entries})
+            if source and name != source:
+                continue
+            rows = storage.list_categories(source=name, kind=kind)
+            groups.append(
+                {
+                    "source": name,
+                    "display_name": _label(adapter),
+                    "categories": [
+                        {
+                            "key": row["key"],
+                            "title": row["title"],
+                            "kind": row["kind"],
+                            "position": row["position"],
+                        }
+                        for row in rows
+                    ],
+                }
+            )
         return {"sources": groups}
 
     @app.get("/v1/series", dependencies=guard)
     def series(
         category: str | None = None,
         source: str | None = None,
+        kind: str | None = None,
+        sort: str = Query("recent", pattern="^(recent|popular)$"),
         limit: int = Query(200, ge=1, le=500),
     ) -> dict:
-        rows = storage.list_series(category=category, source=source, limit=limit)
-        return {"series": rows}
+        rows = storage.list_series(
+            category=category, source=source, kind=kind, sort=sort, limit=limit
+        )
+        names = {name: _label(adapter) for name, adapter in adapters.items()}
+        _also_on(rows, storage.carriers(), names, title_key="title")
+        return {"kind": kind, "sort": sort, "series": rows}
 
     @app.get("/v1/series/{series_id}/episodes", dependencies=guard)
     def episodes(
@@ -488,10 +577,11 @@ def create_app(
         moment = _since_moment(since)
         rows = storage.list_latest(since=moment, limit=limit, offset=offset)
         total = storage.count_latest(since=moment)
+        names = {name: _label(adapter) for name, adapter in adapters.items()}
+        _also_on(rows, storage.carriers(), names, title_key="series_title")
         groups: dict[str, list[dict]] = {}
         for row in rows:
             groups.setdefault(str(row["source"]), []).append(row)
-        names = {name: _label(adapter) for name, adapter in adapters.items()}
         return {
             "since": _iso(moment) if moment else None,
             "limit": limit,
@@ -524,6 +614,23 @@ def create_app(
         limit: int = Query(100, ge=1, le=500),
     ) -> dict:
         rows = storage.search(q, source=source, limit=limit)
+        # Every hit carries where else the same title is carried, so the client can ask the user
+        # which source to play from without a second round trip per row.
+        by_title = storage.title_sources(q)
+        names = {name: _label(adapter) for name, adapter in adapters.items()}
+        _also_on(rows, storage.carriers(), names, title_key="series_title")
+
+        def where(title: str) -> list[dict]:
+            found = by_title.get(normalize_title(title), [])
+            return [
+                {"source": name, "display_name": names.get(name, name)}
+                for name in found
+                if not source or name == source
+            ]
+
+        for row in rows:
+            row["sources"] = where(str(row["series_title"]))
+
         live: list[dict] = []
         for name, adapter in sorted(adapters.items()):
             if source and name != source:
@@ -536,19 +643,26 @@ def create_app(
                 live.append({"source": name, "error": redact(str(error))})
                 continue
             for item in found:
-                live.append(
-                    {
-                        "source": item.source,
-                        "source_id": item.source_id,
-                        "title": item.title,
-                        "series_id": item.series_key,
-                        "series_title": item.series_title,
-                        "category": item.category,
-                        "episode_no": item.episode_no,
-                        "published_at": _iso(item.published_at) if item.published_at else None,
-                        "thumb_url": item.thumb_url,
-                    }
-                )
+                entry = {
+                    "source": item.source,
+                    "source_id": item.source_id,
+                    "title": item.title,
+                    "series_id": item.series_key,
+                    "series_title": item.series_title,
+                    "category": item.category,
+                    "episode_no": item.episode_no,
+                    "published_at": _iso(item.published_at) if item.published_at else None,
+                    "thumb_url": item.thumb_url,
+                    "sources": where(item.series_title)
+                    or [
+                        {
+                            "source": item.source,
+                            "display_name": names.get(item.source, item.source),
+                        }
+                    ],
+                }
+                live.append(entry)
+        _also_on(live, storage.carriers(), names, title_key="series_title")
         return {"query": q, "items": rows, "live": live}
 
     # -- the click ----------------------------------------------------------

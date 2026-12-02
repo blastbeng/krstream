@@ -56,7 +56,7 @@ sequenceDiagram
 | `krstream/discovery.py` | 오늘 각 소스가 응답하는 주소. 레인마다 규칙 하나(질의와 후보를 증명하는 표식), 후보 순위와 소스가 될 수 없는 호스트 블록리스트, 프로브 경로를 가져와 증명하기, 결과 페이지 한 단계 진입, 일부 엔진이 응답을 감싸는 리디렉션 해독, 아무것도 못 찾은 검색 뒤의 짧은 백오프, 그리고 재시작이 검색 값을 치르지 않도록 `source_hosts` 테이블에 기억되는 주소. |
 | `krstream/mediaproxy.py` | 라우트 사다리 뒤의 프로브 전송 계층입니다. 라우트마다 작고 예산 안의 요청 하나로 우리 콘텐츠를 나르는지 증명하고, 그 실패를 보고하는 어휘를 제공합니다. API에 마운트되거나 클라이언트로 본문을 흘려보내거나 재생 목록을 다시 쓰는 것은 없습니다. |
 | `krstream/proxypool.py`, `proxysources.py`, `proxyrouter.py` | 미디어 라우터: 일정에 따라 키 없는 목록에서 발견한 공개 프록시 풀. 중립 엔드포인트로 확인해 출구 국가를 알아내고, 호스트별로 순위를 매기며, 차단·TTL 블랙리스트·증거 기반 삭제로 걷어냅니다. 라우터는 직행 → 운영자 프록시 → 고정 경로 → 풀 순으로 걷고 모든 결과를 다시 기록합니다. |
-| `krstream/poller.py` | 어댑터별 작업 하나: 카테고리마다 가져오고 파싱해 upsert합니다. 실패한 카테고리는 기록하고 정상 페이지는 유지하며, 성공한 카테고리가 없는 어댑터는 성공으로 기록하지 않습니다. |
+| `krstream/poller.py` | 어댑터별 작업 하나: 먼저 소스 자신의 카테고리 목록을 실시간으로 읽어 저장하고(읽기 실패는 마지막 저장 목록으로 대체하고 보고합니다), 그다음 카테고리마다 가져오고 파싱해 upsert합니다. 실패한 카테고리는 기록하고 정상 페이지는 유지하며, 성공한 카테고리가 없는 어댑터는 성공으로 기록하지 않습니다. |
 | `krstream/storage.py` | 잠금 하나 뒤의 SQLite 연결 하나: 스케줄러 스레드가 쓰고 API 워커가 읽으며, 마이그레이션은 시작 시 실행됩니다. |
 | `krstream/api.py` | `/v1` 라우트, 베어러 토큰 의존성, 짧은 resolve 캐시, 헬스 보고. |
 | `krstream/__main__.py` | 진입점: URL을 가리는 로깅, 마이그레이션, APScheduler(어댑터별 인터벌 작업, 60초 지터, 즉시 첫 실행), uvicorn. |
@@ -74,8 +74,13 @@ class SourceAdapter(ABC):
     name: str                     # "dotoritv", "nunoo", "viki", "dramacool", "kiwidisk"
     enabled: bool                 # 보류 어댑터는 비활성으로 배포
 
-    def categories(self) -> Sequence[Category]: ...
-    def listing_path(self, category: str) -> str: ...
+    categories_page: str = "/"     # 소스가 자기 항목 목록을 게시하는 자리
+    fetches_categories: bool = False
+
+    def fetch_categories(self) -> list[Category]: ...   # 폴링마다 실시간. 읽을 페이지가 없는
+                                                       # 소스는 lanes()를 씁니다
+    def lanes(self) -> Sequence[Category]: ...          # 페이지 없는 소스를 위한 고정 API 레인
+    def listing_path(self, category: Category) -> str: ...  # 소스가 직접 링크하는 경로
 
     def parse_listing(self, html, category, *, now=None) -> list[ContentItem]: ...  # 순수
     def play_path(self, item) -> str: ...
@@ -100,7 +105,7 @@ Viki 레인은 `backend/krstream/adapters/viki.py`에 구현되어 있습니다.
 
 ## 데이터베이스
 
-테이블 세 개, 추가만 하는 마이그레이션. `backend/krstream/migrations/`의 파일을 이름 순으로 적용하고
+추가만 하는 마이그레이션. `backend/krstream/migrations/`의 파일을 이름 순으로 적용하고
 `schema_migrations`에 기록합니다:
 
 | 테이블 | 주요 컬럼 |
@@ -108,6 +113,10 @@ Viki 레인은 `backend/krstream/adapters/viki.py`에 구현되어 있습니다.
 | `series` | `id`, `source`, `source_id`, `title`, `category`, `poster_url`, `first_seen_at`, `last_seen_at` |
 | `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `episode_label`, `published_at`, `published_hint`, `page_path`, `data_target`, `thumb_url`, `uploader`, `payload_hash`, `first_seen_at`, `last_seen_at` |
 | `adapters` | `name`, `enabled`, `last_poll_at`, `last_ok_at`, `last_error`, `breaker_state` |
+| `categories` | `source`, `key`, `title`, `path`, `kind`, `position`, `seen_at` — 폴링마다 소스의 목록으로 다시 씁니다. 소스가 없앤 항목은 더 이상 제공되지 않습니다 |
+| `source_hosts`, `endpoints` | 각 소스가 지금 답하는 주소, 출처, 상태, 마지막 증명 시각 |
+| `proxies` | 미디어 풀: 주소, 증명한 호스트, 상태, 실패 횟수, 차단 만료 |
+| `credentials` | 발견된 클라이언트 자격 증명, 출처, TTL, 마지막 검증 |
 
 두 테이블 모두 `(source, source_id)`가 유일 키이므로 같은 폴링이 반복되어도 upsert가 되고 행이
 중복되지 않습니다. `first_seen_at`은 한 번 쓰고 절대 갱신하지 않습니다. 이는 처음 발견한 시각의 기록이며,
@@ -151,6 +160,11 @@ CDM도, 라이선스 트래픽 프록시도 없습니다.
 ## 보안 태세
 
 - 공유 bearer 토큰 하나. `/v1/health`를 제외한 모든 `/v1` 호출에서 확인합니다.
+- 가구 내부 주소(루프백, `10/8`, `172.16/12`, `192.168/16`, IPv6 고유 로컬)에서 서비스에 직접 닿는
+  호출자는 토큰 없이 통과합니다. 이미 토큰이 지키는 신뢰 경계 안에 있고, Kodi 박스도 그런
+  호출자입니다. `X-Forwarded-For`, `X-Real-IP`, `Forwarded`를 달고 오는 호출은 프록시 뒤에서는
+  누구나 사설 주소로 보이므로 내부로 취급하지 않으며 토큰이 필요합니다.
+  `KRSTREAM_LAN_OPEN_ACCESS=false`는 이 예외를 완전히 없앱니다.
 - LAN 전용: 공개 노출, 터널, 문서화된 경로의 포트 포워딩 없음.
 - 비밀은 저장소 밖 호스트에 권한 600으로 두고 compose가 주입합니다.
 - 로그는 stdout으로 나가며 토큰, 쿠키, 계정 식별자는 가려집니다.

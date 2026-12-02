@@ -90,6 +90,7 @@ krstream avanza un passo di roadmap per release. La tabella è lo stato reale di
 | 11 | Stub kiwidisk: interfaccia più uno stub disabilitato | fatto |
 | 12 | Approfondimento della documentazione, screenshot, risoluzione problemi | fatto — v0.16.0 |
 | 13 | Media router: pool di proxy scoperti, fallback per host, ban, blacklist TTL, cancellazione basata sulle prove | fatto |
+| 14 | Categorie lette dal vivo per sorgente, la navigazione a quattro porte (Notizie · Canali · Ricerca · Impostazioni) con viste aggregate e per provider, e la scelta della sorgente | fatto — v0.22.0, [menu](navigation.md) |
 
 L'immagine del backend, lo stack compose e `scripts/deploy.sh` esistono dal passo 4 e sono verificati su
 un Docker host reale. Da questa release l'immagine che lo stack esegue è quella pubblicata dalla pipeline:
@@ -108,6 +109,8 @@ pianificato, non descritto come funzionante.
 
 - [Avvio rapido](quick-start.md) — cosa eseguirai e come è disposto lo stack.
 - [Installare l'add-on Kodi](install-addon.md) — da zip, poi punta al tuo backend.
+- [I menu in Kodi](navigation.md) — le quattro porte, le viste per sorgente e come un titolo viene
+  riprodotto dalla sorgente che scegli.
 - [Configurazione](configuration.md) — ogni variabile d'ambiente e impostazione dell'add-on.
 - [Architettura](architecture.md) — componenti, flusso dei dati, regole di cortesia verso le sorgenti.
 - [Sorgenti e adapter](sources.md) — cosa offre ogni adapter e cosa non offre.

@@ -102,9 +102,15 @@ La riproduzione è fuori ambito per scelta. Gli stream Viki sono protetti da DRM
 li gestisce è già installato sul box: krstream non lo reimplementa, non tocca la sua sessione e non fa
 proxy del suo traffico di licenza.
 
-Le credenziali API usate da quell'add-on sono credenziali client pubbliche pubblicate nel suo sorgente,
-non credenziali utente; per questo sono committate con il progetto e documentate in
-[Configurazione](configuration.md). Un account utente, se serve, è tuo e resta sul tuo box.
+L'identificativo client che questa corsia invia è una credenziale come le altre, e questo repository è
+pubblico: qui non ne è scritto nulla, e nulla è stato ripreso dal sorgente dell'add-on comunitario. La
+corsia interroga a runtime `krstream.credentials`, che segue l'ordine fissato dal contratto — prima un
+segreto sull'host (`VIKI_APP_ID`, oppure un file `viki_app_id` nella directory dei segreti, permessi
+600), poi un valore letto dal client pubblico vivo del provider e provato con una richiesta firmata
+prima dell'uso, messo in cache in SQLite con TTL e provenienza — e dichiara la corsia degradata in
+`/v1/health` quando nessuno dei due è disponibile. Un valore compilato dentro l'adapter non è
+un'opzione: una corsia che non sa firmare lo dice. Un account utente, se serve, è tuo e resta sul tuo
+box.
 
 Attribuzione: lo schema di firma e la forma degli endpoint derivano dall'add-on comunitario pubblico
 `plugin.video.vikir` di Arias800 (GPL-2 nei metadati, AGPL nelle intestazioni dei file). krstream

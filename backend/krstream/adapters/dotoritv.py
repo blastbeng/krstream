@@ -9,23 +9,24 @@ silently fall back to a stored page at runtime.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
-from krstream.adapters.base import AdapterError, SourceAdapter, SourceGone
+from krstream.adapters.base import SourceAdapter, SourceGone
 from krstream.htmltree import Node, parse_html
-from krstream.models import Category, ContentItem, ResolvedStream
+from krstream.models import Category, ContentItem, ResolvedStream, classify_kind
 
 SOURCE = "dotoritv"
 
-CATEGORIES: tuple[Category, ...] = (
-    Category("drama", "드라마"),
-    Category("variety", "예능"),
-    Category("news", "뉴스"),
-    Category("movie", "영화"),
-    Category("golf", "골프"),
-)
+# The page that carries this source's own category navigation. Which categories exist is read from
+# it on every poll: the source adds, renames and drops sections and nothing here may keep a copy.
+CATEGORIES_PATH = "/"
+
+# The one path shape this platform uses for a category. It turns a link the source published into a
+# key and a path; it is not a list of categories.
+_CATEGORY_LINK = re.compile(r"(?://[^/]+)?/cat/(?P<key>[A-Za-z0-9_-]+)")
+_HANGUL = re.compile(r"[\uac00-\ud7a3]")
 
 # Relative timestamps the grid renders in Korean, e.g. "4 시간 전".
 _RELATIVE = re.compile(r"^(\d+)\s*(분|시간|일|주|달|개월|년)\s*전$")
@@ -88,18 +89,41 @@ class DotoritvAdapter(SourceAdapter):
     display_name = "dotoritv.com"
     origin = "primary"
     enabled = True
-    categories_order = CATEGORIES
+    fetches_categories = True
+    categories_page = CATEGORIES_PATH
 
     def __init__(self, base_url: str, fetch=None) -> None:
         super().__init__(base_url, fetch)
 
-    def categories(self) -> Sequence[Category]:
-        return CATEGORIES
+    def parse_categories(self, body: str) -> list[Category]:
+        """The source's own navigation, read live: every category link it prints, in its order.
 
-    def listing_path(self, category: str) -> str:
-        if category not in {entry.key for entry in CATEGORIES}:
-            raise AdapterError(f"{self.name}: unknown category {category!r}")
-        return f"/cat/{category}"
+        The page prints the list twice, once in English and once in Korean. The Korean label wins
+        for the same link, because it is the name the source and its audience actually use; when a
+        link only has the other label, that one is kept — a category is never dropped for its
+        language.
+        """
+        tree = parse_html(body)
+        found: dict[str, Category] = {}
+        for anchor in tree.find_all("a"):
+            match = _CATEGORY_LINK.search(anchor.attr("href") or "")
+            if match is None:
+                continue
+            key = match.group("key")
+            title = " ".join(anchor.clean_text().split())
+            if not title:
+                continue
+            known = found.get(key)
+            if known is None or known.title != title and _HANGUL.search(title):
+                found[key] = Category(
+                    key=key,
+                    title=title,
+                    path=f"/cat/{key}",
+                    kind=classify_kind(title),
+                )
+        if not found:
+            raise SourceGone(f"{self.name}: the front page carries no category navigation")
+        return list(found.values())
 
     def play_path(self, item: ContentItem) -> str:
         if not item.data_target:
@@ -127,10 +151,10 @@ class DotoritvAdapter(SourceAdapter):
             raise SourceGone(f"{self.name}: no video cards on the {category} listing")
 
         items: dict[str, ContentItem] = {}
-        for card in cards:
+        for position, card in enumerate(cards):
             item = self._parse_card(card, category, reference)
             if item is not None and item.source_id not in items:
-                items[item.source_id] = item
+                items[item.source_id] = replace(item, rank=position)
 
         if not items:
             raise SourceGone(f"{self.name}: cards present but none carried a video id")

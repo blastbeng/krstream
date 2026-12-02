@@ -25,7 +25,7 @@ from urllib.parse import quote, urlsplit
 
 from krstream.adapters.base import AdapterError, AdapterUnsupported, SourceAdapter, SourceGone
 from krstream.htmltree import Node, parse_html
-from krstream.models import Category, ContentItem, ResolvedStream
+from krstream.models import KIND_OTHER, KIND_TV, Category, ContentItem, ResolvedStream
 
 SOURCE = "dramacool"
 
@@ -34,20 +34,23 @@ ROWS = "rows"
 
 SEARCH_CATEGORY = "search"
 
-# The lanes this adapter can list, in display order. ``korean-drama`` is the source's own lane for
-# Korean content and answers in HTML; ``latest`` is its API feed, and it is the only one of the two
-# that carries a publish time, so it is the lane the novelty feed leans on.
-CATEGORIES: tuple[Category, ...] = (
-    Category("korean-drama", "한국 드라마"),
-    Category("latest", "최신"),
+# The two lanes this API-driven source is asked for. They are requests, not a category list: the
+# source publishes no navigation this adapter reads at runtime, so nothing here claims to be the
+# source's catalogue — the entry in the research log records that open item.
+# ``korean-drama`` is the source's own genre page and answers in HTML; ``latest`` is its post feed,
+# and it is the only one of the two that carries a publish time, so it is the lane the novelty feed
+# leans on.
+_LANES: tuple[Category, ...] = (
+    Category("korean-drama", "한국 드라마", "/genres/korean-drama/", KIND_TV),
+    Category("latest", "최신", "/wp-json/wp/v2/posts", KIND_OTHER),
 )
 
-# Which lane answers in which shape, and the path that asks for it. A lane that is not in this table
-# is a mistake in this file, not something to guess at runtime.
-_LISTINGS: dict[str, tuple[str, str]] = {
-    "korean-drama": ("/genres/korean-drama/", GRID),
-    "latest": ("/wp-json/wp/v2/posts", ROWS),
-    SEARCH_CATEGORY: ("/wp-json/wp/v2/search", ROWS),
+# Which lane answers in which shape. A lane that is not in this table is a mistake in this file,
+# not something to guess at runtime.
+_SHAPES: dict[str, str] = {
+    "korean-drama": GRID,
+    "latest": ROWS,
+    SEARCH_CATEGORY: ROWS,
 }
 
 SERIES_PREFIX = "/series/"
@@ -324,25 +327,26 @@ class DramacoolAdapter(SourceAdapter):
     display_name = "dramacool"
     origin = "research"
     enabled = True
-    categories_order = CATEGORIES
 
     def __init__(self, base_url: str, fetch=None) -> None:
         super().__init__(base_url, fetch)
         # Grouping term id -> series name, filled from the live taxonomy when a JSON lane needs it.
         self._names: dict[int, str] = {}
 
-    def categories(self) -> Sequence[Category]:
-        return CATEGORIES
+    def lanes(self) -> Sequence[Category]:
+        return _LANES
 
     # -- addressing ---------------------------------------------------------
 
-    def listing_path(self, category: str) -> str:
-        if category not in _LISTINGS:
-            raise AdapterError(f"{SOURCE}: unknown category {category!r}")
-        path, kind = _LISTINGS[category]
-        if kind == ROWS:
-            return f"{path}?orderby=date&order=desc&per_page={PER_PAGE}&_fields={POSTS_FIELDS}"
-        return path if path.endswith("/") else f"{path}/"
+    def listing_path(self, category: Category) -> str:
+        if category.key not in _SHAPES:
+            raise AdapterError(f"{self.name}: unknown category {category.key!r}")
+        if _SHAPES[category.key] == ROWS:
+            return (
+                f"{category.path}?orderby=date&order=desc&per_page={PER_PAGE}"
+                f"&_fields={POSTS_FIELDS}"
+            )
+        return category.path if category.path.endswith("/") else f"{category.path}/"
 
     def search_path(self, query: str) -> str:
         return f"/wp-json/wp/v2/search?search={quote(query, safe='')}&per_page={SEARCH_PER_PAGE}"
@@ -371,8 +375,7 @@ class DramacoolAdapter(SourceAdapter):
     ) -> list[ContentItem]:
         """Parse one listing response already in memory; ``now`` is unused, this source has no clock."""
         _ = now
-        _, kind = _LISTINGS.get(category, ("", GRID))
-        if kind == ROWS:
+        if _SHAPES.get(category, GRID) == ROWS:
             return parse_rows(body, category, series_names=self._names)
         return parse_cards(body, category)
 
@@ -381,11 +384,11 @@ class DramacoolAdapter(SourceAdapter):
 
     # -- live work ----------------------------------------------------------
 
-    def fetch_listing(self, category: str) -> list[ContentItem]:
+    def fetch_listing(self, category: Category) -> list[ContentItem]:
         body = self.get(self.listing_path(category))
-        if _LISTINGS.get(category, ("", GRID))[1] == ROWS:
+        if _SHAPES.get(category.key, GRID) == ROWS:
             self._load_names(term_ids(body))
-        return self.proved_listing(body, category)
+        return self.proved_listing(body, category.key)
 
     def search(self, query: str) -> list[ContentItem]:
         if not query.strip():

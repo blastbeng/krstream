@@ -39,6 +39,9 @@ class FakeClient:
     def health(self, **kwargs):
         return self._answer("health", **kwargs)
 
+    def sources(self, **kwargs):
+        return self._answer("sources", **kwargs)
+
     def categories(self, **kwargs):
         return self._answer("categories", **kwargs)
 
@@ -85,13 +88,13 @@ def test_root_lists_the_menus_and_settings(kodi, addon):
     client = FakeClient()
     make_plugin("", client=client, addon=addon).run()
     handle, items, total = xbmcplugin.DIRECTORIES[-1]
-    assert handle == 7 and total == 6
+    assert handle == 7 and total == 4
+    labels = [item[1].label for item in items]
+    assert labels == ["News", "Channels", "Search", "Settings"]
     urls = [url for url, _, _ in items]
     assert any("action=new" in url for url in urls)
-    assert any("action=new_since" in url for url in urls)
-    assert any("action=categories" in url for url in urls)
+    assert any("action=channels" in url for url in urls)
     assert any("action=search" in url for url in urls)
-    assert any("action=sources" in url for url in urls)
     assert any("action=settings" in url for url in urls)
     assert xbmcplugin.END_OF_DIRECTORY[-1] == (7, True)
 
@@ -114,10 +117,13 @@ def test_news_lists_the_latest_and_moves_the_cursor(kodi, addon):
         "total": 1,
     }
     make_plugin("new", client=client, addon=addon, cursor=cursor).run()
-    assert client.calls[0] == ("news", {"limit": 50, "offset": 0})
+    assert client.calls[0] == ("news", {"since": None, "limit": 50, "offset": 0})
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
-    assert items[0][1].label == "테이블 17-1화"
-    assert items[0][2] is False  # playable
+    # The first row is the "new since last visit" filter, then the feed itself.
+    assert items[0][1].label == "New since last visit"
+    assert "since=2026-11-20" in items[0][0]
+    assert items[1][1].label == "테이블 17-1화"
+    assert items[1][2] is False  # playable
     stored = Cursor(PROFILE).read()
     assert stored["new_since"] > "2026-11-20"
     assert "last_visit" in stored
@@ -129,8 +135,13 @@ def test_the_new_since_filter_asks_since_the_cursor(kodi, addon):
     cursor.set(new_since="2026-11-20T00:00:00+00:00")
     client = FakeClient()
     client.payloads["news"] = {"items": [], "total": 0}
-    make_plugin("new_since", client=client, addon=addon, cursor=cursor).run()
-    assert client.calls[0] == ("news", {"since": "2026-11-20T00:00:00+00:00", "limit": 50})
+    make_plugin(
+        "new", client=client, addon=addon, cursor=cursor, since="2026-11-20T00:00:00+00:00"
+    ).run()
+    assert client.calls[0] == (
+        "news",
+        {"since": "2026-11-20T00:00:00+00:00", "limit": 50, "offset": 0},
+    )
 
 
 def test_news_offers_the_next_page_when_there_is_more(kodi, addon):
@@ -144,7 +155,8 @@ def test_news_offers_the_next_page_when_there_is_more(kodi, addon):
     }
     make_plugin("new", client=client, addon=addon).run()
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
-    assert len(items) == 51
+    # 50 rows, the filter row in front, the next-page row last.
+    assert len(items) == 52
     assert "offset=50" in items[-1][0]
 
 
@@ -324,7 +336,10 @@ def test_categories_series_episodes_keep_source_and_ids(kodi, addon):
     make_plugin("categories", client=client, addon=addon).run()
     assert "category=drama" in xbmcplugin.DIRECTORIES[-1][1][0][0]
     make_plugin("series", client=client, addon=addon, category="drama", source="dotoritv").run()
-    assert client.calls[-1] == ("series", {"category": "drama", "source": "dotoritv"})
+    assert client.calls[-1] == (
+        "series",
+        {"category": "drama", "source": "dotoritv", "kind": None, "sort": "recent"},
+    )
     assert "series_id=abc" in xbmcplugin.DIRECTORIES[-1][1][0][0]
     make_plugin("episodes", client=client, addon=addon, series_id="abc", source="dotoritv").run()
     assert client.calls[-1] == ("episodes", {"series_id": "abc", "source": "dotoritv"})
@@ -355,7 +370,7 @@ def test_search_with_a_q_parameter_skips_the_keyboard(kodi, addon):
     assert client.calls[-1] == ("search", {"query": "테이블", "limit": 50})
 
 
-def test_sources_lists_the_adapters(kodi, addon):
+def test_sources_lists_the_adapters_health(kodi, addon):
     _, _, xbmcplugin = kodi
     client = FakeClient()
     client.payloads["health"] = {
@@ -760,3 +775,147 @@ def test_a_route_the_source_refuses_never_reaches_the_player(kodi, addon, monkey
 def test_the_watch_window_outlasts_a_proxied_stream_start():
     """Measured on the box: a route through a proxy opens in ten to twenty seconds."""
     assert sys.modules["krstream.plugin"].PLAYBACK_WATCH_SECONDS >= 15
+
+
+def test_channels_lists_the_live_sources_by_their_real_names(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["sources"] = {
+        "sources": [
+            {
+                "name": "dotoritv",
+                "display_name": "dotoritv.com",
+                "address": "https://dotoritv.invalid",
+                "origin": "primary",
+                "enabled": True,
+            },
+            {"name": "kiwidisk", "display_name": "kiwidisk", "enabled": False},
+        ]
+    }
+    make_plugin("channels", client=client, addon=addon).run()
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    assert [item[1].label for item in items] == ["dotoritv.com"]
+    assert "action=types" in items[0][0] and "source=dotoritv" in items[0][0]
+
+
+def test_the_types_menu_offers_what_the_source_lists_today(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["categories"] = {
+        "sources": [
+            {
+                "source": "dotoritv",
+                "display_name": "dotoritv.com",
+                "categories": [
+                    {"key": "drama", "title": "드라마", "kind": "tvshow"},
+                    {"key": "movie", "title": "영화", "kind": "movie"},
+                ],
+            }
+        ]
+    }
+    make_plugin("types", client=client, addon=addon, source="dotoritv").run()
+    assert client.calls[-1] == ("categories", {"source": "dotoritv"})
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    assert [item[1].label for item in items] == ["All", "Movies", "TV Shows"]
+
+
+def test_a_type_menu_offers_the_aggregated_views_and_every_provider(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["categories"] = {
+        "sources": [
+            {
+                "source": "dotoritv",
+                "display_name": "dotoritv.com",
+                "categories": [{"key": "drama", "title": "드라마", "kind": "tvshow"}],
+            },
+            {
+                "source": "nunoo",
+                "display_name": "nooo42.tv",
+                "categories": [{"key": "drama", "title": "드라마", "kind": "tvshow"}],
+            },
+        ]
+    }
+    make_plugin("type_menu", client=client, addon=addon, source="dotoritv", kind="tvshow").run()
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    assert [item[1].label for item in items] == [
+        "Recently added",
+        "Categories",
+        "Popular",
+        "dotoritv.com",
+        "nooo42.tv",
+    ]
+    urls = [item[0] for item in items]
+    assert "kind=tvshow" in urls[0] and "source=" not in urls[0].split("?")[1]
+    assert "source=nunoo" in urls[-1]
+
+
+def test_a_global_row_asks_where_to_play_before_touching_the_player(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    item = {
+        "source": "dotoritv",
+        "source_id": "a1",
+        "title": "테이블 17-1화",
+        "series_title": "테이블",
+        "series_id": "s1",
+        "also_on": [{"source": "nunoo", "display_name": "nooo42.tv", "series_id": "s2"}],
+    }
+    client.payloads["news"] = {"items": [item], "total": 1}
+    make_plugin("new", client=client, addon=addon).run()
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    row_url = items[1][0]
+    assert "action=choose" in row_url and "id=a1" in row_url
+
+
+def test_the_chooser_names_each_source_and_plays_the_own_one_directly(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["sources"] = {
+        "sources": [
+            {"name": "dotoritv", "display_name": "dotoritv.com", "enabled": True},
+            {"name": "nunoo", "display_name": "nooo42.tv", "enabled": True},
+        ]
+    }
+    also = '[["nunoo","nooo42.tv","s2"]]'
+    make_plugin(
+        "choose",
+        client=client,
+        addon=addon,
+        source="dotoritv",
+        id="a1",
+        series_id="s1",
+        title="테이블",
+        also=also,
+    ).run()
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    assert [item[1].label for item in items] == ["dotoritv.com", "nooo42.tv"]
+    assert "id=a1" in items[0][0] and "&id=" not in items[1][0]
+
+
+def test_choosing_a_source_without_the_item_opens_its_episode_list(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["episodes"] = {
+        "episodes": [{"source": "nunoo", "source_id": "e1", "title": "테이블 1화"}]
+    }
+    make_plugin(
+        "from", client=client, addon=addon, source="nunoo", series_id="s2", title="테이블"
+    ).run()
+    assert client.calls[-1] == ("episodes", {"series_id": "s2", "source": "nunoo"})
+    assert xbmcplugin.CONTENTS[-1] == "episodes"
+
+
+def test_choosing_the_source_that_has_the_item_plays_it(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["resolve"] = {
+        "url": "http://media.invalid/a.m3u8",
+        "headers": {},
+        "is_direct": True,
+        "drm": None,
+    }
+    make_plugin(
+        "from", client=client, addon=addon, source="dotoritv", id="a1", title="테이블 17-1화"
+    ).run()
+    assert any(call[0] == "resolve" for call in client.calls)

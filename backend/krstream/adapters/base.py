@@ -98,13 +98,31 @@ class SourceAdapter(ABC):
 
     # -- addressing ---------------------------------------------------------
 
-    @abstractmethod
-    def categories(self) -> Sequence[Category]:
-        """Categories this adapter can list, in display order."""
+    # Where the source publishes its own category navigation. A source whose categories are read
+    # live sets ``fetches_categories``; one whose lanes are fixed API requests declares them in
+    # ``lanes()`` instead, because there is no page to read a list from.
+    categories_page: str = "/"
+    fetches_categories: bool = False
 
-    @abstractmethod
-    def listing_path(self, category: str) -> str:
-        """Path of the page that lists one category."""
+    def lanes(self) -> Sequence[Category]:
+        """Browse lanes this adapter asks for itself, when the source publishes no list to read."""
+        return ()
+
+    def parse_categories(self, body: str) -> list[Category]:
+        """Read the source's own category navigation out of a page already in memory."""
+        raise AdapterUnsupported(f"{self.name}: the category list is not parsed for this source")
+
+    def fetch_categories(self) -> list[Category]:
+        """What the source exposes as categories right now: read live, never a stored list."""
+        if not self.fetches_categories:
+            return list(self.lanes())
+        return self.parse_categories(self.get(self.categories_page))
+
+    def listing_path(self, category: Category) -> str:
+        """Path of the page that lists one category, as the source itself links it."""
+        if not category.path:
+            raise AdapterError(f"{self.name}: category {category.key!r} carries no path")
+        return category.path
 
     # -- pure parsing (source-side shapes) ----------------------------------
 
@@ -124,8 +142,8 @@ class SourceAdapter(ABC):
 
     # -- live work ----------------------------------------------------------
 
-    def fetch_listing(self, category: str) -> list[ContentItem]:
-        return self.proved_listing(self.get(self.listing_path(category)), category)
+    def fetch_listing(self, category: Category) -> list[ContentItem]:
+        return self.proved_listing(self.get(self.listing_path(category)), category.key)
 
     def proved_listing(self, body: str, category: str) -> list[ContentItem]:
         """Parse a listing already fetched, and forget a front that answers without the lane.

@@ -1,18 +1,24 @@
 from __future__ import annotations
 
 import threading
+from urllib.parse import urlsplit
 
 import pages
 
 from krstream.adapters.dotoritv import DotoritvAdapter
 from krstream.discovery import DiscoveryError
 from krstream.httpclient import FetchError, HttpClient
+from krstream.models import Category
 from krstream.poller import Poller
 from krstream.storage import Storage
 
 
 class Probe:
-    """Counts requests so a repeated poll can be proven to hit the source again."""
+    """Counts requests so a repeated poll can be proven to hit the source again.
+
+    The front page carries the source's own navigation and is served on every poll; only drama
+    answers with a grid, so the walk of the live list is exercised with the other lanes failing.
+    """
 
     def __init__(self, body: str | None) -> None:
         self.body = body
@@ -22,7 +28,10 @@ class Probe:
     def __call__(self, url: str) -> str:
         with self.lock:
             self.calls += 1
-        if self.body is None or not url.endswith("/cat/drama"):
+        path = urlsplit(url).path or "/"
+        if path == "/":
+            return pages.dotoritv_nav()
+        if self.body is None or path != "/cat/drama":
             raise FetchError("HTTP 404")
         return self.body
 
@@ -44,13 +53,13 @@ def test_one_page_fills_the_catalogue_and_a_second_poll_changes_nothing() -> Non
     assert first.categories_ok == 1
     assert first.categories_failed == 4
     assert first.new == first.seen > 0
-    assert probe.calls == 5
+    assert probe.calls == 6  # the navigation page plus the five lanes it prints
     assert storage.stats()["items"] == first.new
 
     second = poller.poll("dotoritv")
     assert second.new == 0
     assert second.updated == 0
-    assert probe.calls == 10
+    assert probe.calls == 12
     assert storage.stats()["items"] == first.new
 
 
@@ -72,8 +81,8 @@ def test_a_poll_of_an_unaddressable_source_is_reported_not_raised() -> None:
 
     result = poller.poll(adapter.name)
     assert result.ok is False
-    assert result.categories_failed == len(adapter.categories())
-    assert all("no host answered" in error for error in result.errors)
+    assert result.categories_ok == 0
+    assert result.errors and all("no host answered" in error for error in result.errors)
 
     row = {entry["name"]: entry for entry in storage.stats()["adapters"]}[adapter.name]
     assert "no host answered" in row["last_error"]
@@ -96,7 +105,7 @@ def test_a_dead_source_is_not_recorded_as_a_successful_poll() -> None:
     result = poller.poll("dotoritv")
     assert result.ok is False
     assert result.categories_failed == 5
-    assert probe.calls == 5
+    assert probe.calls == 6
     row = {entry["name"]: entry for entry in storage.stats()["adapters"]}["dotoritv"]
     assert row["last_ok_at"] is None
     assert row["last_poll_at"] is not None
@@ -126,12 +135,10 @@ def test_an_adapter_that_raises_a_plain_exception_is_contained() -> None:
         name = "dotoritv"
         base_url = "https://source.invalid"
 
-        def categories(self):
-            from krstream.models import Category
-
+        def fetch_categories(self):
             return [Category("drama", "드라마")]
 
-        def fetch_listing(self, category: str):
+        def fetch_listing(self, category: Category):
             raise RuntimeError("parser bug")
 
     storage = Storage(":memory:")

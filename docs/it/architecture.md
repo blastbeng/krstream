@@ -57,7 +57,7 @@ sequenceDiagram
 | `krstream/discovery.py` | Dove risponde oggi ogni sorgente: una regola per corsia (le query e il marcatore che dimostra un candidato), il ranking dei candidati e la blocklist degli host che non sono mai una sorgente, la prova scaricando il percorso di sonda, un salto nelle pagine di risultato, la decodifica dei redirect con cui alcuni motori avvolgono le risposte, un breve backoff dopo una ricerca che non ha trovato nulla, e l'indirizzo ricordato nella tabella `source_hosts` così un riavvio non paga una ricerca. |
 | `krstream/mediaproxy.py` | Il trasporto delle sonde dietro la scala delle rotte: una richiesta piccola e a budget per rotta, per dimostrare che porta il nostro contenuto, più il vocabolario con cui si riportano i suoi errori. Niente qui è montato sull'API, trasmette un corpo a un client o riscrive una playlist. |
 | `krstream/proxypool.py`, `proxysources.py`, `proxyrouter.py` | Il router media: un pool di proxy pubblici scoperti da liste senza chiave a intervalli, verificati tramite un endpoint neutro che rivela il paese d'uscita, ordinati per host e rimossi con ban, blacklist a TTL e cancellazione basata sull'evidenza. Il router percorre diretto → proxy dell'operatore → rotta fissa → pool e rimanda indietro ogni esito. |
-| `krstream/poller.py` | Un job per adapter: ogni categoria viene scaricata, interpretata e upsertata. Una categoria fallita viene registrata e le pagine buone restano; un adapter senza categorie riuscite non viene segnato come riuscito. |
+| `krstream/poller.py` | Un job per adapter: prima legge dal vivo la lista di categorie della sorgente e la salva (una lettura fallita ripiega sull'ultima lista salvata e viene riportata), poi scarica, interpreta e upserta ogni categoria. Una categoria fallita viene registrata e le pagine buone restano; un adapter senza categorie riuscite non viene segnato come riuscito. |
 | `krstream/storage.py` | Una connessione SQLite dietro un lock: il thread dello scheduler scrive, i worker dell'API leggono, le migrazioni partono all'avvio. |
 | `krstream/api.py` | Le rotte `/v1`, la dipendenza bearer token, la cache breve di resolve e il report di health. |
 | `krstream/__main__.py` | Entry point: logging con URL oscurati, migrazioni, APScheduler (un job a intervallo per adapter, jitter 60 s, primo giro immediato) e uvicorn. |
@@ -75,8 +75,13 @@ class SourceAdapter(ABC):
     name: str                     # "dotoritv", "nunoo", "viki", "dramacool", "kiwidisk"
     enabled: bool                 # gli adapter parcheggiati arrivano disabilitati
 
-    def categories(self) -> Sequence[Category]: ...
-    def listing_path(self, category: str) -> str: ...
+    categories_page: str = "/"     # dove la sorgente pubblica la propria lista di sezioni
+    fetches_categories: bool = False
+
+    def fetch_categories(self) -> list[Category]: ...   # dal vivo a ogni poll; ``lanes()`` per una
+                                                       # sorgente senza pagina da leggere
+    def lanes(self) -> Sequence[Category]: ...          # corsie API fisse, senza pagina
+    def listing_path(self, category: Category) -> str: ...  # il percorso che la sorgente linka
 
     def parse_listing(self, html, category, *, now=None) -> list[ContentItem]: ...  # puro
     def play_path(self, item) -> str: ...
@@ -102,14 +107,18 @@ disabilitato, non chiede nulla alla rete e risponde solo delle credenziali del s
 
 ## Database
 
-Tre tabelle, solo migrazioni additive, applicate in ordine di nome da `backend/krstream/migrations/` e
-registrate in `schema_migrations`:
+Solo migrazioni additive, applicate in ordine di nome da `backend/krstream/migrations/` e registrate in
+`schema_migrations`:
 
 | Tabella | Colonne principali |
 | --- | --- |
 | `series` | `id`, `source`, `source_id`, `title`, `category`, `poster_url`, `first_seen_at`, `last_seen_at` |
 | `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `episode_label`, `published_at`, `published_hint`, `page_path`, `data_target`, `thumb_url`, `uploader`, `payload_hash`, `first_seen_at`, `last_seen_at` |
 | `adapters` | `name`, `enabled`, `last_poll_at`, `last_ok_at`, `last_error`, `breaker_state` |
+| `categories` | `source`, `key`, `title`, `path`, `kind`, `position`, `seen_at` — riscritta dalla lista della sorgente a ogni poll, così una sezione tolta smette di essere offerta |
+| `source_hosts`, `endpoints` | dove ogni sorgente risponde ora, con provenienza, stato e ultima prova |
+| `proxies` | il pool media: indirizzo, host provati, stato, strike, ban fino a |
+| `credentials` | una credenziale client scoperta, provenienza, TTL, ultima verifica |
 
 L'unicità è `(source, source_id)` su entrambe le tabelle, quindi un polling ripetuto è un upsert e non
 può duplicare righe. `first_seen_at` viene scritto una volta e mai aggiornato: è il record della
@@ -158,6 +167,12 @@ parte — i byte viaggiano da quell'host al player.
 ## Postura di sicurezza
 
 - Un token bearer condiviso, verificato su ogni chiamata `/v1` tranne `/v1/health`.
+- Un chiamante che raggiunge il servizio direttamente da un indirizzo di casa — loopback, `10/8`,
+  `172.16/12`, `192.168/16`, IPv6 unique-local — entra senza token: è già dentro il confine di fiducia
+  che il token protegge, e il box Kodi è uno di quei chiamanti. Una chiamata che arriva con
+  `X-Forwarded-For`, `X-Real-IP` o `Forwarded` non è mai considerata locale, perché dietro un reverse
+  proxy ogni chiamante sembra privato; quella chiamata ha bisogno del token.
+  `KRSTREAM_LAN_OPEN_ACCESS=false` elimina del tutto l'eccezione.
 - Solo LAN: nessuna esposizione pubblica, nessun tunnel, nessun port forwarding nel percorso documentato.
 - I segreti stanno sull'host fuori dal repository, permessi 600; compose li interpola.
 - Log su stdout con token, cookie e identificativi di account oscurati.

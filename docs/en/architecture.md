@@ -57,7 +57,7 @@ sequenceDiagram
 | `krstream/discovery.py` | Where each source answers today: one rule per lane (the queries and the marker that proves a candidate), candidate ranking and the blocklist of hosts that are never a source, proof by fetching the probe path, one hop into result pages, decoding of the redirects some engines wrap their answers in, a short back-off after a search that found nothing, and the address remembered in the `source_hosts` table so a restart does not pay for a search. |
 | `krstream/mediaproxy.py` | The probe transport behind the route ladder: one small, budgeted request per route to prove it carries our content, plus the vocabulary its failures are reported in. Nothing here is mounted on the API, streams a body to a client or rewrites a playlist. |
 | `krstream/proxypool.py`, `proxysources.py`, `proxyrouter.py` | The media router: a pool of public proxies discovered from keyless lists on a schedule, verified through a neutral endpoint that reveals their exit country, ranked per host, and removed by ban, TTL blacklist and evidence-based deletion. The router walks direct → operator proxy → sticky route → pool and feeds every outcome back. |
-| `krstream/poller.py` | One job per adapter: every category is fetched, parsed and upserted. A failed category is recorded and the good pages are kept; an adapter with no successful category is not marked successful. |
+| `krstream/poller.py` | One job per adapter: the source's own category list is read live first and stored (a failed read falls back to the last stored list and is reported), then every category is fetched, parsed and upserted. A failed category is recorded and the good pages are kept; an adapter with no successful category is not marked successful. |
 | `krstream/storage.py` | One SQLite connection behind a lock: the scheduler thread writes, API workers read, migrations run at start-up. |
 | `krstream/api.py` | The `/v1` routes, the bearer-token dependency, the short resolve cache and the health report. |
 | `krstream/__main__.py` | Entry point: logging with URL redaction, migrations, APScheduler (one interval job per adapter, 60 s jitter, immediate first run) and uvicorn. |
@@ -75,8 +75,13 @@ class SourceAdapter(ABC):
     name: str                     # "dotoritv", "nunoo", "viki", "dramacool", "kiwidisk"
     enabled: bool                 # parked adapters ship disabled
 
-    def categories(self) -> Sequence[Category]: ...
-    def listing_path(self, category: str) -> str: ...
+    categories_page: str = "/"     # where the source publishes its own section list
+    fetches_categories: bool = False
+
+    def fetch_categories(self) -> list[Category]: ...   # live, every poll; ``lanes()`` when the
+                                                       # source has no page to read
+    def lanes(self) -> Sequence[Category]: ...          # fixed API lanes, for a source without one
+    def listing_path(self, category: Category) -> str: ...  # the path the source itself links
 
     def parse_listing(self, html, category, *, now=None) -> list[ContentItem]: ...  # pure
     def play_path(self, item) -> str: ...
@@ -101,14 +106,18 @@ asks the network nothing and answers only about the credentials in its environme
 
 ## Database
 
-Three tables, additive migrations only, applied in file-name order from
-`backend/krstream/migrations/` and recorded in `schema_migrations`:
+Additive migrations only, applied in file-name order from `backend/krstream/migrations/` and recorded
+in `schema_migrations`:
 
 | Table | Key columns |
 | --- | --- |
 | `series` | `id`, `source`, `source_id`, `title`, `category`, `poster_url`, `first_seen_at`, `last_seen_at` |
 | `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `episode_label`, `published_at`, `published_hint`, `page_path`, `data_target`, `thumb_url`, `uploader`, `payload_hash`, `first_seen_at`, `last_seen_at` |
 | `adapters` | `name`, `enabled`, `last_poll_at`, `last_ok_at`, `last_error`, `breaker_state` |
+| `categories` | `source`, `key`, `title`, `path`, `kind`, `position`, `seen_at` — rewritten from the source's own list on every poll, so a section the source dropped stops being offered |
+| `source_hosts`, `endpoints` | where each source answers now, with provenance, state and the time it was last proved |
+| `proxies` | the media pool: address, the hosts it proved, state, strikes, banned until |
+| `credentials` | a discovered client credential, its provenance, TTL and last verification |
 
 Uniqueness is `(source, source_id)` on both tables, so a repeated poll is an upsert and cannot
 duplicate rows. `first_seen_at` is written once and never updated: it is the discovery record, and it
@@ -155,6 +164,12 @@ steps aside — the bytes travel from that host to the player.
 ## Security posture
 
 - One shared bearer token, checked on every `/v1` call except `/v1/health`.
+- A caller that reaches the service directly from a household address — loopback, `10/8`,
+  `172.16/12`, `192.168/16`, IPv6 unique-local — is let in without the token: it is already inside
+  the trust boundary the token guards, and the Kodi box is one of those callers. A call that arrives
+  with `X-Forwarded-For`, `X-Real-IP` or `Forwarded` is never treated as local, because behind a
+  reverse proxy every caller looks private; such a call needs the token. `KRSTREAM_LAN_OPEN_ACCESS=false`
+  removes the bypass entirely.
 - LAN only: no public exposure, no tunnel, no port forwarding in the documented path.
 - Secrets live on the host outside the repository, mode 600; compose interpolates them.
 - Logs go to stdout with tokens, cookies and account identifiers redacted.

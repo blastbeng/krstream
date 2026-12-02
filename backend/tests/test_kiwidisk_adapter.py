@@ -12,7 +12,7 @@ from krstream.adapters import (
 from krstream.adapters.kiwidisk import KiwidiskAdapter
 from krstream.config import CREDENTIAL_ENV_VARS, Settings
 from krstream.httpclient import HttpClient
-from krstream.models import ContentItem
+from krstream.models import Category, ContentItem
 from krstream.poller import Poller
 from krstream.storage import Storage
 
@@ -43,7 +43,7 @@ def test_the_stub_implements_the_whole_adapter_interface() -> None:
     """The registry's contract: every method the poll loop and the API can reach is implemented."""
     instance = adapter()
     for method in (
-        "categories",
+        "lanes",
         "listing_path",
         "parse_listing",
         "parse_play_page",
@@ -77,7 +77,7 @@ def test_the_registry_builds_the_parked_lane_only_when_it_is_named() -> None:
 def test_every_capability_refuses_with_the_same_plain_reason() -> None:
     instance = adapter()
     with pytest.raises(AdapterUnsupported, match="paid tier"):
-        instance.listing_path("drama")
+        instance.listing_path(Category(key="drama", title="drama"))
     with pytest.raises(AdapterUnsupported, match="paid tier"):
         instance.parse_listing("<html></html>", "drama")
     with pytest.raises(AdapterUnsupported, match="paid tier"):
@@ -104,7 +104,7 @@ def test_categories_answer_empty_so_a_poll_never_reaches_the_network() -> None:
     poller = Poller(storage, {lane.name: lane}, HttpClient(user_agent="krstream/test"))
 
     result = poller.poll(lane.name)
-    assert list(lane.categories()) == []
+    assert list(lane.lanes()) == []
     assert seen == []
     assert result.errors == []
     assert result.seen == 0

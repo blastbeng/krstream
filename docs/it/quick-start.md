@@ -76,7 +76,8 @@ backend si può verificare anche con `curl` e `python3` prima di toccare Kodi.
     oscurato e il `breaker_state` del circuit breaker. L'endpoint non richiede token e non espone dati
     del catalogo.
 
-5. **Leggi il catalogo** con il token del file dei segreti:
+5. **Leggi il catalogo.** Una macchina sulla tua rete entra con il proprio indirizzo, come farà il
+   box Kodi; da qualunque altro posto serve il token condiviso del file dei segreti:
 
     ```sh
     TOKEN=<the value of KRSTREAM_API_TOKEN>

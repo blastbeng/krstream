@@ -32,17 +32,19 @@ backend krstream via HTTP.
 | Impostazione | Valore | Note |
 | --- | --- | --- |
 | Base URL del backend | `http://<host>:<port>` | Lo slash finale non serve. Deve essere raggiungibile dal box Kodi, non solo dal portatile. |
-| Token API | il valore di `KRSTREAM_API_TOKEN` | Può restare vuoto solo se hai disabilitato il token sul backend, cosa che il progetto sconsiglia. |
+| Token API | il valore di `KRSTREAM_API_TOKEN` | Lascialo vuoto quando il box è sulla stessa rete del backend: un indirizzo di casa entra senza token. Compilalo quando il backend sta dietro un reverse proxy o se hai disattivato `KRSTREAM_LAN_OPEN_ACCESS`. |
 | TTL cache | secondi, default `300` | Per quanto tempo le liste dei menu vengono riusate prima di richiedere di nuovo al backend. |
 | Dimensione pagina novità | default `50` | Quanti elementi mostra "Novità dall'ultima visita" per richiesta. |
 | Lingua | default `auto` | La lingua dei menu e dei messaggi dell'add-on. `auto` segue la lingua dell'interfaccia di Kodi e ripiega sull'inglese; `en`, `ko`, `it` la fissano. |
 
 ## Verifica
 
-1. Apri **krstream → Sorgenti**. Ogni adapter deve comparire con il suo stato, esattamente come lo
-   riporta `/v1/health`. Se la lista è vuota, l'add-on non raggiunge il backend — vedi
+1. Apri **krstream → Canali**. Ogni sorgente che il backend riporta attiva deve comparire con il nome
+   che il backend le dà. Se la lista è vuota, l'add-on non raggiunge il backend — vedi
    [Risoluzione dei problemi](troubleshooting.md).
-2. Apri **Categorie**, scegli una, apri una serie, apri un episodio. L'add-on chiede al backend di
+2. Apri una sorgente, poi **Serie TV → Categorie**, scegli una categoria, apri una serie, apri un
+   episodio. Lo stato del backend è una riga più sotto, in **Canali → Stato delle sorgenti**. L'add-on
+   chiede al backend di
    risolvere lo stream in quel momento; non riproduce mai un URL salvato prima.
 3. I titoli coreani devono apparire in coreano. Il font predefinito di Estuary (Noto Sans) copre
    latino, greco e cirillico ma non l'Hangul, quindi su un'installazione stock le etichette coreane

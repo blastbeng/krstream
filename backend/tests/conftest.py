@@ -26,6 +26,18 @@ def play_page() -> str:
     return pages.dotoritv_play_page()
 
 
+@pytest.fixture(scope="session")
+def dotoritv_nav() -> str:
+    """What the primary prints as its own category navigation, read on every poll."""
+    return pages.dotoritv_nav()
+
+
+@pytest.fixture(scope="session")
+def dotoritv_nav_after_a_rotation() -> str:
+    """The same navigation on a later day: one lane renamed, one dropped, one added."""
+    return pages.dotoritv_nav_after_a_rotation()
+
+
 class FixedHosts:
     """A resolver that always answers with one address, for tests about wiring, not discovery."""
 
@@ -117,6 +129,12 @@ def dramacool_watch_page() -> str:
 
 
 # -- Primary B lane ---------------------------------------------------------
+
+
+@pytest.fixture(scope="session")
+def nunoo_nav() -> str:
+    """What the mirror family prints as its own browse navigation, read on every poll."""
+    return pages.nunoo_nav()
 
 
 @pytest.fixture(scope="session")

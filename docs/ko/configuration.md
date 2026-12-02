@@ -21,6 +21,7 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_API_TOKEN` | — (필수) | 모든 `/v1` 호출이 `Authorization: Bearer <token>`으로 제시해야 하는 공유 토큰. 없으면 서비스가 시작하지 않습니다. |
 | `KRSTREAM_HOST` | `0.0.0.0` | 컨테이너 내부 바인드 주소. |
 | `KRSTREAM_PORT` | `8080` | 컨테이너 내부 포트. compose가 호스트로 매핑합니다. |
+| `KRSTREAM_LAN_OPEN_ACCESS` | `true` | 사설 네트워크(루프백, `10/8`, `172.16/12`, `192.168/16`, IPv6 고유 로컬)에서 서비스에 직접 접속하는 클라이언트는 토큰 없이 통과합니다. 리버스 프록시를 거치거나 공인 주소에서 온 호출은 여전히 토큰이 필요합니다. 모든 호출에 토큰을 요구하려면 `false`로 두십시오. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | 볼륨 안의 SQLite 파일 하나. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. 로그는 stdout으로 나가며 민감 정보가 가려집니다. |
 | `KRSTREAM_ADAPTERS` | `dotoritv` | 활성화할 어댑터 이름을 쉼표로 구분. 빌드는 `dotoritv`, `nunoo`, `viki`, `dramacool`와 비활성 `kiwidisk` 스텁을 제공하며, 알 수 없는 이름은 무시하지 않고 기동을 거부합니다. |
@@ -49,10 +50,12 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_SOURCE_HOST_TTL_MINUTES` | `360` | 발견된 소스 주소를 다시 증명하기 전까지 신뢰하는 시간. `15` 미만은 거부됩니다. |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | 보류된 kiwidisk 스텁만 읽습니다. 설정됐는지 알 때만 읽고, 그 값으로 밖시에 보내는 것은 없습니다. 비활성으로 시작하고 유료 등급이며 구현되어 있지 않습니다. |
 
-커뮤니티 애드온 소스에 공개된 Viki 공개 클라이언트 값(앱 id, 앱 시크릿, 기기 id, 앱 버전)은
-`viki` 어댑터에 기본값으로 내장되어 있습니다. 사용자 자격 증명이 아니라 공개 클라이언트 자격
-증명이기 때문입니다: 시크릿이 아니고, 시크릿 파일에 들어가지 않습니다. Viki API 자체의 주소는
-플랫폼 상수이며 어댑터의 일부입니다.
+`viki` 레인은 호출에 서명하려면 클라이언트 식별자가 필요하고, 이 저장소는 그중 아무것도 담지
+않습니다. 앱 id도, 시크릿도, 기기 id도 없습니다. 레인은 실행 시점에 다음 순서로 물어봅니다.
+스택의 `env_file`에 있는 `VIKI_APP_ID`, 또는 비밀 디렉터리(권한 600)의 `viki_app_id` 파일. 그다음
+제공자의 라이브 공개 클라이언트에서 읽어 서명 요청으로 검증한 값은 출처와 TTL과 함께 SQLite에
+저장됩니다. 둘 다 안 되면 레인은 `/v1/health`에 이유와 함께 성능 저하 상태를 보고합니다.
+Viki API 자체의 주소는 플랫폼 상수이며 어댑터의 일부입니다.
 
 ## 소스 주소는 어디에서 오는가
 

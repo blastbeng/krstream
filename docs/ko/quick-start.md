@@ -73,7 +73,8 @@ Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Ita
     서킷 `breaker_state`가 나옵니다. 이 엔드포인트는 토큰이 필요 없고 카탈로그 데이터를 노출하지
     않습니다.
 
-5. **카탈로그 읽기.** 비밀 파일의 토큰을 사용합니다:
+5. **카탈로그 읽기.** 같은 네트워크의 기기는 Kodi 박스와 마찬가지로 주소만으로 통과합니다.
+   그 밖에서 부를 때는 비밀 파일의 공유 토큰이 필요합니다:
 
     ```sh
     TOKEN=<the value of KRSTREAM_API_TOKEN>

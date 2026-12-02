@@ -53,6 +53,7 @@ def build_adapters(
     enabled: Iterable[str] | None = None,
     fetch: Fetcher | None = None,
     hosts: HostSource | None = None,
+    credentials=None,
 ) -> dict[str, SourceAdapter]:
     """Instantiate the configured adapters.
 
@@ -73,5 +74,9 @@ def build_adapters(
         address = factory.platform_url or hosts
         if not address:
             raise AdapterError(f"adapter {name!r} has neither an address nor a discovery rule")
-        built[name] = factory(address, fetch)  # type: ignore[arg-type]
+        extra = {}
+        if credentials is not None and getattr(factory, "needs_credentials", False):
+            # The lane asks for its client id at request time; nothing is built into the module.
+            extra["credentials"] = credentials
+        built[name] = factory(address, fetch, **extra)  # type: ignore[arg-type]
     return built

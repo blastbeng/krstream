@@ -67,6 +67,7 @@ nav:
       - Overview: en/index.md
       - Quick start: en/quick-start.md
       - Install the Kodi add-on: en/install-addon.md
+      - The menus in Kodi: en/navigation.md
       - Install from the repository: en/install-from-repository.md
       - The add-on updates itself: en/self-update.md
       - Tutorials:
@@ -89,6 +90,7 @@ nav:
       - 개요: ko/index.md
       - 빠른 시작: ko/quick-start.md
       - Kodi 애드온 설치: ko/install-addon.md
+      - Kodi 메뉴: ko/navigation.md
       - 저장소에서 설치: ko/install-from-repository.md
       - 애드온이 스스로 업데이트하기: ko/self-update.md
       - 자습서:
@@ -111,6 +113,7 @@ nav:
       - Panoramica: it/index.md
       - Avvio rapido: it/quick-start.md
       - Installare l'add-on Kodi: it/install-addon.md
+      - I menu in Kodi: it/navigation.md
       - Installare dal repository: it/install-from-repository.md
       - L'add-on si aggiorna da solo: it/self-update.md
       - Tutorial:

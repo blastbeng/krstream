@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -14,7 +15,7 @@ from krstream.config import Settings
 from krstream.discovery import DiscoveryError
 from krstream.httpclient import HttpClient
 from krstream.mediaproxy import MediaResponse
-from krstream.models import Category, ContentItem, ResolvedStream
+from krstream.models import Category, ContentItem, ResolvedStream, series_key
 from krstream.poller import Poller
 from krstream.proxypool import ProxyCandidate, ProxyPool
 from krstream.proxyrouter import ProxyRouter
@@ -32,20 +33,20 @@ class StubAdapter:
     def __init__(self) -> None:
         self.play_calls = 0
 
-    def categories(self) -> Sequence[Category]:
-        return [Category("drama", "드라마")]
+    def fetch_categories(self) -> Sequence[Category]:
+        return [Category("drama", "드라마", "/cat/drama")]
 
-    def listing_path(self, category: str) -> str:
-        return f"/cat/{category}"
+    def listing_path(self, category: Category) -> str:
+        return category.path
 
-    def fetch_listing(self, category: str) -> list[ContentItem]:
+    def fetch_listing(self, category: Category) -> list[ContentItem]:
         return [
             ContentItem(
                 source=self.name,
                 source_id="v1",
                 title="테이블의 주인",
                 series_title="테이블의 주인",
-                category=category,
+                category=category.key,
                 page_path="/video/token-1",
                 data_target="token-1",
                 episode_no=1,
@@ -58,7 +59,7 @@ class StubAdapter:
                 source_id="v2",
                 title="서울의 봄",
                 series_title="서울의 봄",
-                category=category,
+                category=category.key,
                 page_path="/video/token-2",
                 data_target="token-2",
                 published_hint="어제",
@@ -67,7 +68,7 @@ class StubAdapter:
         ]
 
     def parse_listing(self, html: str, category: str, *, now=None) -> list[ContentItem]:
-        return self.fetch_listing(category)
+        return self.fetch_listing(Category(category, category))
 
     def play_path(self, item: ContentItem) -> str:
         return f"/view/PLAY.php?v={item.source_id}"
@@ -105,6 +106,19 @@ def client() -> TestClient:
 
 def auth() -> dict[str, str]:
     return {"Authorization": f"Bearer {TOKEN}"}
+
+
+def client_from(peer: tuple[str, int] | None, **overrides) -> TestClient:
+    """A client whose calls arrive from a chosen address, so the token rule can be exercised."""
+    storage = Storage(":memory:")
+    adapter = StubAdapter()
+    storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, {adapter.name: adapter}, http)
+    poller.poll(adapter.name)
+    settings = Settings(api_token=TOKEN, adapters=(adapter.name,), **overrides)
+    app = create_app(settings, storage, {adapter.name: adapter}, http, poller)
+    return TestClient(app, client=peer)
 
 
 def test_health_is_open_and_reports_adapter_state(client: TestClient) -> None:
@@ -229,10 +243,53 @@ def test_resolve_requires_the_token_too(client: TestClient) -> None:
     assert client.post("/v1/resolve", json=body, headers=auth()).status_code == 200
 
 
+def test_a_device_on_the_household_network_needs_no_token() -> None:
+    """The Kodi box in the lounge talks to the service directly: its address is proof enough."""
+    household = client_from(("fd00::20", 51234))
+    assert household.get("/v1/categories").status_code == 200
+    assert (
+        household.get("/v1/categories", headers={"Authorization": "Bearer wrong"}).status_code
+        == 200
+    )
+    assert household.post("/v1/resolve", json={"source": "stub", "id": "v1"}).status_code == 200
+
+
+def test_a_device_that_reaches_the_service_from_inside_it_needs_no_token() -> None:
+    """The stack's own healthcheck calls loopback; it is as local as a lounge box."""
+    local = client_from(("127.0.0.1", 51234))
+    assert local.get("/v1/categories").status_code == 200
+
+
+def test_the_household_bypass_can_be_switched_off() -> None:
+    household = client_from(("fd00::20", 51234), lan_open_access=False)
+    assert household.get("/v1/categories").status_code == 401
+    assert household.get("/v1/categories", headers=auth()).status_code == 200
+
+
+def test_a_call_that_came_through_a_proxy_is_not_a_household_client() -> None:
+    """Behind a reverse proxy every caller looks private, so the token is demanded again."""
+    forwarded = client_from(("fd00::20", 51234))
+    assert (
+        forwarded.get("/v1/categories", headers={"X-Forwarded-For": "8.8.8.8"}).status_code == 401
+    )
+
+
+def test_a_caller_from_outside_still_needs_the_token() -> None:
+    outside = client_from(("8.8.8.8", 51234))
+    assert outside.get("/v1/categories").status_code == 401
+    assert outside.get("/v1/categories", headers=auth()).status_code == 200
+
+
 def test_categories_are_grouped_per_source(client: TestClient) -> None:
     body = client.get("/v1/categories", headers=auth()).json()
     assert body == {
-        "sources": [{"source": "stub", "categories": [{"key": "drama", "title": "드라마"}]}]
+        "sources": [
+            {
+                "source": "stub",
+                "display_name": "stub",
+                "categories": [{"key": "drama", "title": "드라마", "kind": "other", "position": 0}],
+            }
+        ]
     }
 
 
@@ -368,3 +425,71 @@ def test_stats_reports_the_last_poll(client: TestClient) -> None:
     assert body["items"] == 2
     assert body["polls"]["stub"]["new"] == 2
     assert body["db_bytes"] >= 0
+
+
+class TwinAdapter(StubAdapter):
+    """A second source carrying the same shows under its own ids."""
+
+    name = "twin"
+
+    def fetch_listing(self, category: Category) -> list[ContentItem]:
+        return [
+            replace(item, source=self.name, source_id="t" + item.source_id)
+            for item in super().fetch_listing(category)
+        ]
+
+
+def two_source_client() -> TestClient:
+    storage = Storage(":memory:")
+    adapters = {StubAdapter().name: StubAdapter(), TwinAdapter().name: TwinAdapter()}
+    for adapter in adapters.values():
+        storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, adapters, http)
+    for name in adapters:
+        poller.poll(name)
+    settings = Settings(api_token=TOKEN, adapters=tuple(adapters))
+    app = create_app(settings, storage, adapters, http, poller)
+    return TestClient(app)
+
+
+def test_a_row_from_a_mixed_screen_names_the_other_sources_that_carry_it() -> None:
+    """The chooser asks one question per row: where else is this? The answer travels with the row."""
+    client = two_source_client()
+    body = client.get("/v1/news", headers=auth()).json()
+    by_source = {row["source"]: row for row in body["items"] if row["title"] == "테이블의 주인"}
+    assert by_source["stub"]["also_on"] == [
+        {
+            "source": "twin",
+            "display_name": "twin",
+            "series_id": series_key("twin", "테이블의 주인"),
+        }
+    ]
+    assert by_source["twin"]["also_on"] == [
+        {
+            "source": "stub",
+            "display_name": "stub",
+            "series_id": series_key("stub", "테이블의 주인"),
+        }
+    ]
+
+
+def test_a_series_page_carries_the_same_answer_per_row() -> None:
+    client = two_source_client()
+    rows = client.get("/v1/series", headers=auth()).json()["series"]
+    stub = next(row for row in rows if row["source"] == "stub" and row["title"] == "테이블의 주인")
+    assert stub["also_on"] == [
+        {
+            "source": "twin",
+            "display_name": "twin",
+            "series_id": series_key("twin", "테이블의 주인"),
+        }
+    ]
+
+
+def test_search_hits_carry_where_else_the_title_is_found() -> None:
+    client = two_source_client()
+    hits = client.get("/v1/search", params={"q": "테이블"}, headers=auth()).json()["items"]
+    assert hits
+    stub = next(row for row in hits if row["source"] == "stub")
+    assert [entry["source"] for entry in stub["also_on"]] == ["twin"]

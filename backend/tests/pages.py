@@ -608,6 +608,61 @@ def discovery_tracker_address_list() -> str:
     )
 
 
+def dotoritv_nav() -> str:
+    """The front page's own category navigation: each section twice, English then Korean."""
+    rows = [
+        ("drama", "Drama", "드라마"),
+        ("variety", "Variety", "연예/오락"),
+        ("news", "News", "시사/교양"),
+        ("movie", "Movies", "영화"),
+        ("golf", "Golf", "골프"),
+    ]
+    anchors = "".join(
+        f'<li><a href="/cat/{key}">{english}</a><a href="/cat/{key}">{korean}</a></li>'
+        for key, english, korean in rows
+    )
+    return (
+        '<html><body><nav class="navbar"><ul>'
+        f'<li><a href="/">Home</a></li>{anchors}'
+        '<li><a href="/trending">Trending</a></li>'
+        "</ul></nav></body></html>"
+    )
+
+
+def dotoritv_nav_after_a_rotation() -> str:
+    """The same source on a later day: one section renamed, one dropped, one added."""
+    rows = [
+        ("drama", "Drama", "드라마"),
+        ("variety", "Variety", "연예/오락"),
+        ("movie", "Movies", "영화"),
+        ("documentary", "Documentary", "다큐멘터리"),
+    ]
+    anchors = "".join(
+        f'<li><a href="/cat/{key}">{english}</a><a href="/cat/{key}">{korean}</a></li>'
+        for key, english, korean in rows
+    )
+    return f"<html><body><nav><ul>{anchors}</ul></nav></body></html>"
+
+
+def nunoo_nav() -> str:
+    """The mirror family's own browse navigation: the all-content lane plus its sections."""
+    rows = [
+        (None, "전체보기"),
+        ("kr_movie", "한국영화"),
+        ("drama", "드라마"),
+        ("entertainment", "예능프로그램"),
+        ("documentary", "다큐/시사"),
+    ]
+    anchors = []
+    for section, label in rows:
+        href = "/all/program_list.php" + (f"?section={section}" if section else "")
+        anchors.append(f'<li><a href="{href}">{label}</a></li>')
+    # Sort controls and pagination share the page and must not become categories.
+    anchors.append('<li><a href="/all/program_list.php?sort=hit">인기순</a></li>')
+    anchors.append('<li><a href="/all/program_list.php?page=2">2</a></li>')
+    return f'<html><body><div class="gnb"><ul>{"".join(anchors)}</ul></div></body></html>'
+
+
 __all__ = [
     "discovery_bing_redirect",
     "discovery_search_dotoritv",
@@ -616,6 +671,8 @@ __all__ = [
     "discovery_search_nunoo_trackers",
     "discovery_tracker_address_list",
     "dotoritv_grid",
+    "dotoritv_nav",
+    "dotoritv_nav_after_a_rotation",
     "dotoritv_play_page",
     "dramacool_grid",
     "dramacool_lane_cards",
@@ -628,6 +685,7 @@ __all__ = [
     "dramacool_watch_page",
     "nunoo_embed_page",
     "nunoo_listing",
+    "nunoo_nav",
     "nunoo_program_page",
     "nunoo_search_korean",
     "viki_drama",

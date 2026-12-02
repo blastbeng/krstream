@@ -212,13 +212,17 @@ class Plugin:
             self.kodiproxy.restore()
         handlers = {
             "": self.root,
-            "new": self.show_new,
-            "new_since": self.show_new_since,
+            "new": self.show_news,
+            "channels": self.show_channels,
+            "types": self.show_types,
+            "type_menu": self.show_type_menu,
             "categories": self.show_categories,
             "series": self.show_series,
             "episodes": self.show_episodes,
             "search": self.show_search,
-            "sources": self.show_sources,
+            "choose": self.show_choose,
+            "from": self.show_from,
+            "sources": self.show_source_status,
             "settings": self.open_settings,
             "play": self.play,
         }
@@ -238,17 +242,13 @@ class Plugin:
     # -- menus -------------------------------------------------------------
 
     def root(self) -> None:
+        """News, Channels, Search, Settings — the four doors, and nothing else."""
         rows = [
-            views.Row(label=self._string(30052), params={"action": "new"}),
-            views.Row(label=self._string(30001), params={"action": "new_since"}),
-            views.Row(label=self._string(30002), params={"action": "categories"}),
+            views.Row(label=self._string(30055), params={"action": "new"}),
+            views.Row(label=self._string(30056), params={"action": "channels"}),
             views.Row(label=self._string(30003), params={"action": "search"}),
-            views.Row(label=self._string(30004), params={"action": "sources"}),
             views.Row(label=self._string(30005), params={"action": "settings"}),
         ]
-        last_visit = self.cursor.get("last_visit")
-        if last_visit:
-            rows[1].info["plot"] = self._string(30036) % last_visit
         self._end(rows)
         # After the listing: the menu is already on screen, so an update can never cost the user a
         # menu, however the check ends.
@@ -270,44 +270,116 @@ class Plugin:
         self._client = None
         self.root()
 
-    def show_new(self) -> None:
-        """The latest additions across every provider, a page at a time.
+    # -- news --------------------------------------------------------------
 
-        The saved cursor does not narrow this list: it is the whole catalogue's newest first, so a
-        first visit shows something. The cursor drives :meth:`show_new_since`, the filter.
+    def show_news(self) -> None:
+        """The latest additions across every provider, with a "since your last visit" filter.
+
+        The saved cursor narrows the same feed, it does not replace it: a first visit still shows
+        the newest of everything, and the filter row is what turns the cursor on.
         """
-        offset = self._offset()
-        payload = self.client.news(limit=self._page_size(), offset=offset)
+        since = self.params.get("since") or None
+        offset = self._offset() if since is None else 0
+        payload = self.client.news(since=since, limit=self._page_size(), offset=offset)
         rows = views.new_rows(payload)
-        total = payload.get("total") if isinstance(payload.get("total"), int) else 0
-        if offset + len(rows) < total:
-            rows.append(
-                views.Row(
-                    label=self._string(30053),
-                    params={"action": "new", "offset": str(offset + len(rows))},
+        if since is None:
+            filter_params = {"action": "new"}
+            if self.cursor.get("new_since"):
+                filter_params["since"] = self.cursor.get("new_since") or ""
+            filter_row = views.Row(label=self._string(30001), params=filter_params)
+            last_visit = self.cursor.get("last_visit")
+            if last_visit:
+                filter_row.info["plot"] = self._string(30036) % last_visit
+            rows.insert(0, filter_row)
+            total = payload.get("total") if isinstance(payload.get("total"), int) else 0
+            if offset + len(rows) - 1 < total:
+                rows.append(
+                    views.Row(
+                        label=self._string(30053),
+                        params={"action": "new", "offset": str(offset + len(rows) - 1)},
+                    )
                 )
-            )
         self.cursor.set(new_since=_now_iso(), last_visit=_now_iso())
-        if not rows:
+        if len(rows) <= 1:
+            # Only the filter row (or nothing at all): the feed itself is empty.
             self._notify(30006)
         self._end(rows, content="episodes")
 
-    def show_new_since(self) -> None:
-        """The same feed narrowed to what appeared after the saved cursor."""
-        since = self.cursor.get("new_since")
-        payload = self.client.news(since=since, limit=self._page_size())
-        rows = views.new_rows(payload)
-        self.cursor.set(new_since=_now_iso(), last_visit=_now_iso())
+    # -- channels ----------------------------------------------------------
+
+    def show_channels(self) -> None:
+        """The sources themselves, by the real name and the address the backend resolved now."""
+        rows = views.source_rows(self.client.sources())
         if not rows:
-            self._notify(30006)
-        self._end(rows, content="episodes")
+            self._notify(30035)
+        self._end(rows)
+
+    def show_types(self) -> None:
+        """All · Movies · TV Shows · whatever other kind the source lists right now."""
+        source = self.params.get("source", "")
+        payload = self.client.categories(source=source)
+        rows = views.type_rows(payload, source=source, labels=self._labels())
+        if len(rows) == 1:
+            self._notify(30065)
+        self._end(rows)
+
+    def show_type_menu(self) -> None:
+        """Recently added · Categories · Popular · one row per provider that has this kind."""
+        kind = self.params.get("kind", "")
+        source = self.params.get("source", "")
+        carriers = self._kind_carriers(self.client.categories())
+        rows = views.menu_rows(source, kind, carriers, labels=self._labels())
+        self._end(rows)
+
+    def _kind_carriers(self, payload: dict) -> dict[str, dict]:
+        """Each source with its display name and the kinds its live categories fall into."""
+        carriers: dict[str, dict] = {}
+        for group in payload.get("sources") or []:
+            if not isinstance(group, dict):
+                continue
+            name = group.get("source")
+            if not isinstance(name, str) or not name:
+                continue
+            kinds = {
+                entry.get("kind")
+                for entry in group.get("categories") or []
+                if isinstance(entry, dict) and entry.get("kind")
+            }
+            carriers[name] = {
+                "display": group.get("display_name") or name,
+                "kinds": kinds,
+            }
+        return carriers
+
+    def _labels(self) -> dict[int, str]:
+        return {
+            number: self._string(number)
+            for number in (30057, 30058, 30059, 30060, 30061, 30062, 30002)
+        }
+
+    def _display_names(self) -> dict[str, str]:
+        """Slug to real name, so the chooser never shows an internal identifier."""
+        try:
+            payload = self.client.sources()
+        except ApiError as error:
+            self._log(f"source names not read: {error.kind}", xbmc.LOGWARNING)
+            return {}
+        names = {}
+        for entry in payload.get("sources") or []:
+            if isinstance(entry, dict) and isinstance(entry.get("name"), str):
+                names[entry["name"]] = entry.get("display_name") or entry["name"]
+        return names
+
+    # -- catalogue ---------------------------------------------------------
 
     def _offset(self) -> int:
         raw = self.params.get("offset", "")
         return int(raw) if raw.isdigit() else 0
 
     def show_categories(self) -> None:
-        rows = views.category_rows(self.client.categories())
+        kind = self.params.get("kind") or None
+        source = self.params.get("source") or None
+        rows = views.category_rows(self.client.categories(source=source, kind=kind), kind=kind)
         if not rows:
             self._notify(30034)
         self._end(rows)
@@ -315,7 +387,14 @@ class Plugin:
     def show_series(self) -> None:
         category = self.params.get("category") or None
         source = self.params.get("source") or None
-        rows = views.series_rows(self.client.series(category=category, source=source))
+        kind = self.params.get("kind") or None
+        sort = self.params.get("sort") or "recent"
+        rows = views.series_rows(
+            self.client.series(category=category, source=source, kind=kind, sort=sort),
+            chooser=source is None,
+        )
+        if not rows:
+            self._notify(30009)
         self._end(rows, content="tvshows")
 
     def show_episodes(self) -> None:
@@ -326,7 +405,9 @@ class Plugin:
             self._end([])
             return
         rows = views.episode_rows(
-            self.client.episodes(series_id, source=source), source=source or ""
+            self.client.episodes(series_id, source=source),
+            source=source or "",
+            series_title=self.params.get("title", ""),
         )
         self._end(rows, content="episodes")
 
@@ -348,11 +429,23 @@ class Plugin:
             self._notify(30009)
         self._end(rows, content="videos")
 
-    def show_sources(self) -> None:
-        rows = views.source_rows(self.client.health())
-        if not rows:
-            self._notify(30035)
+    # -- the cross-provider chooser ---------------------------------------
+
+    def show_choose(self) -> None:
+        """One row per source that carries the picked title, named the way the backend names it."""
+        rows = views.chooser_rows(self.params, names=self._display_names())
         self._end(rows)
+
+    def show_from(self) -> None:
+        """Play from the chosen source when it has this item, else open that source's episodes."""
+        if self.params.get("id"):
+            self.play()
+            return
+        self.show_episodes()
+
+    def show_source_status(self) -> None:
+        """Per-adapter health, kept off the main menu and reachable for troubleshooting."""
+        self._end(views.source_status_rows(self.client.health()))
 
     # -- the click ---------------------------------------------------------
 

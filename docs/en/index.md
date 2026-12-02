@@ -67,7 +67,7 @@ thin client: the backend cannot push anything into Kodi.
 | Storage | SQLite: `series`, `items` (with `first_seen_at`), `adapters` registry. Additive migrations only. |
 | HTTP API | `/v1/health`, `/v1/sources`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/news?limit=&offset=`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. One shared token. |
 | Resolver | Called on click: returns a playable URL now, or a manifest plus license URL when the stream is DRM. Never a URL baked at build time. |
-| Kodi add-on | Menus: new since last visit, categories, series, search, sources. Plays direct streams itself and hands DRM to `inputstream.adaptive`. |
+| Kodi add-on | Four doors: News · Channels · Search · Settings. Channels browses each source's own live sections, aggregated and per provider; a title found by several sources asks which one to play from. Plays direct streams itself and hands DRM to `inputstream.adaptive`. |
 
 ## Status
 
@@ -88,6 +88,7 @@ krstream is built one roadmap step per release. The table below is the honest st
 | 11 | kiwidisk stub: interface plus a disabled stub | done |
 | 12 | Documentation depth, screenshots, troubleshooting | done — v0.16.0 |
 | 13 | Media router: discovered proxy pool, per-host fallback, bans, TTL blacklist, evidence-based deletion | done |
+| 14 | Dynamic categories read live per source, the four-door navigation (News · Channels · Search · Settings) with aggregated and per-provider views, and the cross-provider chooser | done — v0.22.0, [menus](navigation.md) |
 
 The backend image, the compose stack and `scripts/deploy.sh` exist as of step 4 and are exercised
 on a real Docker host. As of this release the image the stack runs is the one the pipeline publishes:
@@ -107,6 +108,8 @@ planned rather than described as working.
 
 - [Quick start](quick-start.md) — what you will run and how the stack is laid out.
 - [Install the Kodi add-on](install-addon.md) — from a zip, then point it at your backend.
+- [The menus in Kodi](navigation.md) — the four doors, the per-source views and how a title is
+  played from the source you choose.
 - [Configuration](configuration.md) — every environment variable and add-on setting.
 - [Architecture](architecture.md) — components, data flow, politeness rules.
 - [Sources and adapters](sources.md) — what each adapter provides, and what it does not.

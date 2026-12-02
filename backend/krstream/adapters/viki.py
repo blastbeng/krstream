@@ -1,9 +1,13 @@
 """Viki lane: browse, search and a recent feed, straight from the third-party public API.
 
-The request shape and the signature scheme are the ones published in the community add-on this lane
-mirrors (see the attribution in the documentation); nothing is copied from its source. Everything the
-parser knows about responses is derived from the shapes recorded in the spike report, so the parser
-is pure: it reads a body that is already in memory and is exercised offline on pages built in code.
+The request shapes are the ones the community add-on documented (see the attribution in the docs);
+nothing is copied from its source. The parser knows only the response shapes recorded in the spike
+report, so it reads a body already in memory and is exercised offline on pages built in code.
+
+The client identifier this lane sends is a credential like any other: it is not written in this
+repository. It comes from the host secret (``VIKI_APP_ID``, or a ``viki_app_id`` file in the secrets
+directory) and is proved with a real request before use; a lane without it reports itself degraded
+instead of signing with a value compiled in here (see ``krstream.credentials``).
 
 Playback is deliberately not this adapter's job. Streams on this source are DRM protected and the
 community add-on on the box already owns them, so this module lists, searches and reports what is
@@ -12,29 +16,20 @@ new, and refuses a ``resolve`` loudly instead of pretending.
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
-import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote, urlsplit
 
 from krstream.adapters.base import AdapterError, AdapterUnsupported, SourceAdapter, SourceGone
-from krstream.models import Category, ContentItem, ResolvedStream
+from krstream.models import KIND_MOVIE, KIND_OTHER, KIND_TV, Category, ContentItem, ResolvedStream
 
 SOURCE = "viki"
 
-# The public client values published in the community add-on's source. They identify the client
-# software, not a person, which is why they can live in a public repository at all: a user account,
-# if one is ever needed, stays on the machine that runs the stack.
-APP_ID = "100005a"
-APP_SECRET = (
-    "d96704b180208dbb2efa30fe44c48bd8690441af9f567ba8fd710a72badc85198f7472"  # secret-check: allow
-)
-DEVICE_ID = "86085977d"
-APP_VERSION = "6.11.3"
+# The credential name this lane asks the provider module for. The host names it ``VIKI_APP_ID``; the
+# adapter never spells the value itself.
+APP_ID_NAME = "app_id"
 
 PER_PAGE = 40
 
@@ -44,11 +39,15 @@ VIDEOS_ENDPOINT = "/v4/videos.json"
 # A category key doubles as the browse term, so there is one mapping to keep in sync and no table of
 # translations to forget. The keys land in the database verbatim.
 SEARCH_CATEGORY = "search"
-CATEGORIES: tuple[Category, ...] = (
-    Category("drama", "드라마"),
-    Category("variety", "예능"),
-    Category("movie", "영화"),
-    Category("recent", "최신"),
+
+# The browse lanes this lane asks the API for. The API addresses its catalogue by search term, so a
+# lane here is a request shape rather than a category list read off a page: the lane is named by the
+# term it uses, and the research log records the API's own container list as an open item.
+_LANE_KINDS: tuple[tuple[str, str], ...] = (
+    ("drama", KIND_TV),
+    ("variety", KIND_TV),
+    ("movie", KIND_MOVIE),
+    ("recent", KIND_OTHER),
 )
 
 _LISTINGS: dict[str, tuple[str, dict[str, str]]] = {
@@ -70,18 +69,8 @@ _EPISODE_TYPES = frozenset({"episode", "trailer"})
 
 
 def _query(params: Mapping[str, str]) -> str:
-    """The query string exactly as the signature is computed over it: parameters sorted."""
+    """The query string exactly as the request carries it: parameters sorted."""
     return "&".join(f"{key}={quote(str(value), safe='')}" for key, value in sorted(params.items()))
-
-
-def sign_string(path: str, params: Mapping[str, str], timestamp: str) -> str:
-    """The exact string that gets signed: the path, its sorted query, then ``&t=<timestamp>``."""
-    return f"{path}?{_query(params)}&t={timestamp}"
-
-
-def signature(string: str) -> str:
-    """HMAC-SHA1 of a request string with the public client secret, as the scheme describes it."""
-    return hmac.new(APP_SECRET.encode(), string.encode(), hashlib.sha1).hexdigest()
 
 
 def _titles(entry: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -155,13 +144,51 @@ class VikiAdapter(SourceAdapter):
     display_name = "viki"
     origin = "api"
     enabled = True
-    categories_order = CATEGORIES
-    # The platform's own API endpoint, not a rotating front: there is nothing to discover for it,
-    # and the public app credentials this adapter signs with are published in its catalogue.
+    # The platform's own API endpoint: an official API does not rotate, so there is nothing to find.
     platform_url = "https://api.viki.io"
+    # Built by the registry with the credential provider; the id itself is never stored in the file.
+    needs_credentials = True
+    credential_names: tuple[str, ...] = (APP_ID_NAME,)
 
-    def categories(self) -> Sequence[Category]:
-        return CATEGORIES
+    def __init__(self, base_url, fetch=None, credentials=None) -> None:
+        super().__init__(base_url, fetch)
+        self.credentials = credentials
+
+    def lanes(self) -> list[Category]:
+        """The lanes this lane asks for. Their path is computed per request, with the credential.
+
+        Nothing about a credential is stored in a category row: the row carries the lane's key and
+        kind, and ``listing_path`` builds the request when it is actually made.
+        """
+        return [Category(key=key, title=key, kind=kind) for key, kind in _LANE_KINDS]
+
+    # -- the client id, proved before first use ------------------------------
+
+    def app_id(self) -> str:
+        """The client id this lane sends, from the host secret, proved with a real request."""
+        if self.credentials is None:
+            raise AdapterUnsupported(
+                f"{self.name}: the client id comes from the host secret; none was configured"
+            )
+        credential = self.credentials.get(self.name, APP_ID_NAME, verify=self._accepts)
+        if credential is None:
+            raise AdapterError(
+                f"{self.name}: no client id is available; set VIKI_APP_ID on the host "
+                "(the lane reports itself degraded until then)"
+            )
+        return credential.value
+
+    def _accepts(self, candidate: str) -> bool:
+        """Prove a client id with one real request: only an answered listing counts."""
+        body = self.get(f"{VIDEOS_ENDPOINT}?{_query({'app': candidate, 'per_page': '1'})}")
+        try:
+            data = json.loads(body)
+        except (TypeError, ValueError):
+            return False
+        if not isinstance(data, dict) or data.get("error"):
+            return False
+        entries = data.get("response")
+        return isinstance(entries, list) and bool(entries)
 
     # -- addressing ---------------------------------------------------------
 
@@ -171,9 +198,9 @@ class VikiAdapter(SourceAdapter):
         return _LISTINGS[category][0]
 
     def listing_params(self, category: str, *, term: str | None = None) -> dict[str, str]:
-        """The parameters of one browse request: the public app id, the page size, the browse term."""
+        """The parameters of one browse request: the client id, the page size, the browse term."""
         endpoint = self.listing_endpoint(category)
-        params = {"app": APP_ID, "per_page": str(PER_PAGE)}
+        params = {"app": self.app_id(), "per_page": str(PER_PAGE)}
         params.update(_LISTINGS[category][1])
         if term is not None:
             if endpoint != SEARCH_ENDPOINT:
@@ -181,28 +208,9 @@ class VikiAdapter(SourceAdapter):
             params["term"] = term
         return params
 
-    def listing_path(self, category: str) -> str:
-        """The unsigned listing request: deterministic, so it can be asserted offline."""
-        return f"{self.listing_endpoint(category)}?{_query(self.listing_params(category))}"
-
-    def signed_path(
-        self,
-        category: str,
-        *,
-        term: str | None = None,
-        timestamp: str | None = None,
-    ) -> str:
-        """The listing request with ``t`` and the signature appended, as the scheme describes it.
-
-        The community add-on sends the timestamp and the signature as headers. The shared HTTP client
-        handed to this adapter sends no extra headers, so they ride in the query string, which the
-        source accepts the same way.
-        """
-        endpoint = self.listing_endpoint(category)
-        params = self.listing_params(category, term=term)
-        moment = timestamp or str(int(time.time()))
-        canonical = sign_string(endpoint, params, moment)
-        return f"{canonical}&sign={signature(canonical)}"
+    def listing_path(self, category: Category) -> str:
+        """The listing request for one live lane: deterministic, so it is asserted offline."""
+        return f"{self.listing_endpoint(category.key)}?{_query(self.listing_params(category.key))}"
 
     # -- pure parsing (the body in memory is the only input, never a stored page) ---
 
@@ -294,13 +302,19 @@ class VikiAdapter(SourceAdapter):
 
     # -- live work ----------------------------------------------------------
 
-    def fetch_listing(self, category: str) -> list[ContentItem]:
-        return self.proved_listing(self.get(self.signed_path(category)), category)
+    def fetch_listing(self, category: Category) -> list[ContentItem]:
+        return self.proved_listing(self.get(self.listing_path(category)), category.key)
+
+    def search_request_path(self, query: str) -> str:
+        """The search request for one query, signed with the lane's proved client id."""
+        return (
+            f"{SEARCH_ENDPOINT}?{_query(self.listing_params(SEARCH_CATEGORY, term=query.strip()))}"
+        )
 
     def search(self, query: str) -> list[ContentItem]:
         if not query.strip():
             raise AdapterError(f"{self.name}: empty search query")
-        body = self.get(self.signed_path(SEARCH_CATEGORY, term=query.strip()))
+        body = self.get(self.search_request_path(query))
         return self.parse_listing(body, SEARCH_CATEGORY)
 
     # -- playback is not ours -----------------------------------------------

@@ -20,7 +20,7 @@ from krstream.adapters.dramacool import DramacoolAdapter
 from krstream.api import create_app
 from krstream.config import Settings
 from krstream.httpclient import HttpClient
-from krstream.models import ContentItem
+from krstream.models import Category, ContentItem
 from krstream.poller import Poller
 from krstream.storage import Storage
 
@@ -51,18 +51,25 @@ def _fetcher(bodies: dict[str, str]) -> tuple[list[str], object]:
 # -- addressing -------------------------------------------------------------
 
 
+def _lane(adapter: DramacoolAdapter, key: str) -> Category:
+    for category in adapter.lanes():
+        if category.key == key:
+            return category
+    raise AssertionError(f"no lane {key!r}")
+
+
 def test_categories_and_their_paths(adapter: DramacoolAdapter) -> None:
-    assert [category.key for category in adapter.categories()] == ["korean-drama", "latest"]
-    assert adapter.listing_path("korean-drama") == "/genres/korean-drama/"
-    assert adapter.listing_path("latest") == (
+    assert [category.key for category in adapter.lanes()] == ["korean-drama", "latest"]
+    assert adapter.listing_path(_lane(adapter, "korean-drama")) == "/genres/korean-drama/"
+    assert adapter.listing_path(_lane(adapter, "latest")) == (
         "/wp-json/wp/v2/posts?orderby=date&order=desc&per_page=40"
         "&_fields=id,slug,link,date_gmt,modified_gmt,categories,title"
     )
 
 
-def test_an_unknown_category_fails_loudly(adapter: DramacoolAdapter) -> None:
+def test_an_unknown_lane_fails_loudly(adapter: DramacoolAdapter) -> None:
     with pytest.raises(AdapterError):
-        adapter.listing_path("hollywood")
+        adapter.listing_path(Category(key="hollywood", title="hollywood"))
 
 
 def test_a_query_is_encoded_before_it_is_sent(adapter: DramacoolAdapter) -> None:
@@ -263,7 +270,7 @@ def test_a_response_that_changed_shape_fails_loudly(adapter: DramacoolAdapter) -
 def test_the_grid_lane_asks_once(adapter: DramacoolAdapter, dramacool_grid: str) -> None:
     calls, fetch = _fetcher({"/genres/korean-drama/": dramacool_grid})
     adapter = DramacoolAdapter(BASE_URL, fetch)
-    assert len(adapter.fetch_listing("korean-drama")) == 25
+    assert len(adapter.fetch_listing(_lane(adapter, "korean-drama"))) == 25
     assert calls == [f"{BASE_URL}/genres/korean-drama/"]
 
 
@@ -274,7 +281,7 @@ def test_the_feed_lane_looks_up_the_names_it_needs(
         {"wp/v2/posts": dramacool_latest, "wp/v2/categories": dramacool_taxonomy}
     )
     adapter = DramacoolAdapter(BASE_URL, fetch)
-    items = adapter.fetch_listing("latest")
+    items = adapter.fetch_listing(_lane(adapter, "latest"))
     assert len(items) == 6
     assert {item.series_title for item in items} >= {"Filing for Love (2026)"}
     assert len(calls) == 2, "one feed request, one taxonomy lookup, no more"
@@ -328,8 +335,9 @@ def test_the_api_answers_for_this_lane_end_to_end(
     adapter = DramacoolAdapter(BASE_URL, fetch)
     storage = Storage(":memory:")
     storage.ensure_adapter(adapter.name)
+    storage.replace_categories(adapter.name, list(adapter.lanes()))
     for key in ("korean-drama", "latest"):
-        storage.upsert_items(adapter.fetch_listing(key))
+        storage.upsert_items(adapter.fetch_listing(_lane(adapter, key)))
     http = HttpClient(user_agent="krstream/test")
     poller = Poller(storage, {adapter.name: adapter}, http)
     settings = Settings(api_token=TOKEN, adapters=(adapter.name,))

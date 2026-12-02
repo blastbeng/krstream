@@ -101,11 +101,11 @@ class KiwidiskAdapter(SourceAdapter):
 
     # -- the interface, refused honestly ------------------------------------
 
-    def categories(self) -> Sequence[Category]:
-        """No categories. The poll loop stops here and asks for nothing else."""
+    def lanes(self) -> Sequence[Category]:
+        """No lanes. The poll loop stops here and asks for nothing else."""
         return ()
 
-    def listing_path(self, category: str) -> str:
+    def listing_path(self, category: Category) -> str:
         raise AdapterUnsupported(NOT_IMPLEMENTED)
 
     def parse_listing(

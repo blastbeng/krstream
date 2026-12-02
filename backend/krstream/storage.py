@@ -97,10 +97,45 @@ class Storage:
         *,
         category: str | None = None,
         source: str | None = None,
+        kind: str | None = None,
+        sort: str = "recent",
         limit: int = 200,
     ) -> list[dict]:
         with self._lock:
-            return db.list_series(self._conn, category=category, source=source, limit=limit)
+            return db.list_series(
+                self._conn,
+                category=category,
+                source=source,
+                kind=kind,
+                sort=sort,
+                limit=limit,
+            )
+
+    # -- the categories each source exposes now -----------------------------
+
+    def replace_categories(
+        self,
+        source: str,
+        entries,
+        *,
+        now: datetime | None = None,
+    ) -> int:
+        with self._lock:
+            return db.replace_categories(self._conn, source, entries, now=now)
+
+    def list_categories(
+        self,
+        *,
+        source: str | None = None,
+        kind: str | None = None,
+        live_only: bool = True,
+    ) -> list[dict]:
+        with self._lock:
+            return db.list_categories(self._conn, source=source, kind=kind, live_only=live_only)
+
+    def categories_for(self, source: str):
+        with self._lock:
+            return db.categories_for(self._conn, source)
 
     def episodes(self, source: str, series_source_id: str) -> list[dict]:
         with self._lock:
@@ -117,6 +152,14 @@ class Storage:
     def search(self, query: str, *, source: str | None = None, limit: int = 100) -> list[dict]:
         with self._lock:
             return db.search_items(self._conn, query, source=source, limit=limit)
+
+    def title_sources(self, query: str, *, limit: int = 2000) -> dict[str, list[str]]:
+        with self._lock:
+            return db.title_sources(self._conn, query, limit=limit)
+
+    def carriers(self, *, limit: int = 40000) -> dict[str, list[dict]]:
+        with self._lock:
+            return db.carrier_index(self._conn, limit=limit)
 
     def stats(self) -> dict:
         with self._lock:
@@ -185,3 +228,34 @@ class Storage:
     def forget_source_host(self, name: str) -> None:
         with self._lock:
             db.forget_source_host(self._conn, name)
+
+    # -- credentials the lanes need at runtime ------------------------------
+
+    def save_credential(
+        self,
+        source: str,
+        name: str,
+        value: str,
+        *,
+        provenance: str,
+        verified_at: datetime | None = None,
+        expires_at: datetime | None = None,
+    ) -> None:
+        with self._lock:
+            db.save_credential(
+                self._conn,
+                source,
+                name,
+                value,
+                provenance=provenance,
+                verified_at=verified_at,
+                expires_at=expires_at,
+            )
+
+    def credential(self, source: str, name: str) -> dict | None:
+        with self._lock:
+            return db.credential(self._conn, source, name)
+
+    def forget_credential(self, source: str, name: str) -> None:
+        with self._lock:
+            db.forget_credential(self._conn, source, name)

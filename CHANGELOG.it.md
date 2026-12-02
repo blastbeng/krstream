@@ -7,6 +7,65 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.22.0] - 2026-12-02
+
+I menu erano ancora un elenco piatto di tutto ciò che il servizio sa fare, e le sezioni che elencavano
+erano quelle con cui gli adapter erano stati scritti. Entrambe erano derive dalla specifica: il
+contratto chiede quattro porte e categorie che siano ciò che la sorgente pubblica oggi. Questa release
+consegna il passo 13 della roadmap — la navigazione del §11 da capo a fondo — e chiude due perdite
+trovate mentre si faceva l'audit dell'albero per quel lavoro.
+
+### Aggiunto
+
+- **Le quattro porte.** L'add-on si apre su **Notizie · Canali · Ricerca · Impostazioni** e nient'altro.
+  `Canali` elenca le sorgenti col nome che il backend riporta; ognuna apre **Tutto · Film · Serie TV ·
+  qualsiasi altra sezione che la sorgente espone dal vivo**, e Film e Serie TV aprono **Aggiunti di
+  recente · Categorie · Popolari · una riga per provider**, così la vista aggregata e quella per
+  provider stanno sullo stesso livello. `Stato delle sorgenti` è l'ultima riga di `Canali` e porta la
+  salute del backend.
+- **Scegliere la sorgente.** Un titolo preso da Notizie, Ricerca o una vista aggregata mostra prima le
+  sorgenti che lo hanno, una riga per sorgente col nome reale; sceglierne una risolve solo la rotta di
+  quella sorgente. Dentro una vista per provider la sorgente è già scelta, quindi il clic riproduce.
+- `/v1/news`, `/v1/series` e `/v1/search` annotano ogni riga con `also_on`: le altre sorgenti che
+  elencano lo stesso titolo, con l'id della serie da aprire lì. `/v1/categories` raggruppa le sezioni
+  vive per sorgente; `/v1/series` accetta `kind=` e `sort=`.
+- `KRSTREAM_LAN_OPEN_ACCESS` (default `true`): un chiamante che raggiunge il servizio direttamente da un
+  indirizzo di casa (loopback, `10/8`, `172.16/12`, `192.168/16`, IPv6 unique-local) non ha bisogno di
+  token, che è ciò che il box Kodi in salotto ha sempre richiesto. Una chiamata con `X-Forwarded-For`,
+  `X-Real-IP` o `Forwarded` non è mai trattata come locale — dietro un reverse proxy ogni chiamante
+  sembra privato — e un indirizzo pubblico ha ancora bisogno del token. Mettilo a `false` per chiedere
+  il token a tutti.
+
+### Cambiato
+
+- **Le categorie si leggono dal vivo a ogni poll**, dalla navigazione della sorgente stessa, in una
+  nuova tabella `categories` riscritta ogni volta: una sezione aggiunta compare, una rinominata cambia
+  nome, una tolta smette di essere offerta, senza modifiche al codice e senza una release del client.
+  Quando la lettura viva fallisce, l'ultima lista salvata continua a servire il catalogo e l'errore
+  viene riportato.
+- L'interfaccia degli adapter è cresciuta con `fetch_categories()`, `lanes()` e `listing_path(Category)`,
+  così una sorgente le cui sezioni sono una pagina e una le cui sezioni sono corsie API fisse usano lo
+  stesso percorso.
+
+### Sicurezza
+
+- Le costanti client di Viki committate come default dell'adapter non sono più nell'albero. La corsia
+  interroga `krstream.credentials` a runtime: prima il segreto sull'host (`VIKI_APP_ID` o un file
+  `viki_app_id` nella directory dei segreti), poi un valore letto dal client pubblico vivo del provider
+  e provato con una richiesta firmata, in cache in SQLite con TTL e provenienza; con nessuno dei due la
+  corsia si dichiara degradata in `/v1/health` invece di firmare con un valore compilato. La
+  documentazione nelle tre lingue è stata riscritta di conseguenza.
+
+### Corretto
+
+- La pagina di architettura descriveva un contratto degli adapter e un database di tre tabelle che il
+  codice non aveva più; l'interfaccia, l'elenco delle tabelle e la descrizione del poll ora
+  corrispondono all'albero.
+- Un container con `KRSTREAM_API_TOKEN` più corto di sedici caratteri rifiuta di avviarsi con `exit 2`
+  e si riavvia all'infinito. Il rifiuto è corretto — il token modificato dall'operatore era di sei
+  caratteri — e questa release è stata verificata su uno stack con un token nuovo di 48 caratteri nel
+  file dei segreti sull'host, permessi 600.
+
 ## [0.21.13] - 2026-12-02
 
 Chiudendo sul box l'audit della 0.21.12 è emerso che Kodi teneva un proxy di terzi che l'add-on credeva

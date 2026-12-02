@@ -33,17 +33,19 @@ your krstream backend over HTTP.
 | Setting | Value | Notes |
 | --- | --- | --- |
 | Backend base URL | `http://<host>:<port>` | No trailing slash needed. Must be reachable from the Kodi box, not just from your laptop. |
-| API token | the value of `KRSTREAM_API_TOKEN` | Optional only if you disabled the token on the backend, which the project does not recommend. |
+| API token | the value of `KRSTREAM_API_TOKEN` | Leave it empty when the box is on the same network as the backend: a household address is let in without a token. Fill it when the backend sits behind a reverse proxy, or when you switched `KRSTREAM_LAN_OPEN_ACCESS` off. |
 | Cache TTL | seconds, default `300` | How long menu lists are reused before asking the backend again. |
 | New-feed page size | default `50` | How many items "New since last visit" shows per request. |
 | Language | default `auto` | The language of the add-on's own menus and messages. `auto` follows the Kodi interface language and falls back to English; `en`, `ko`, `it` pin it. |
 
 ## Check that it works
 
-1. Open **krstream → Sources**. Every adapter should show up with its state, exactly as `/v1/health`
-   reports it. If this list is empty, the add-on cannot reach the backend — see
+1. Open **krstream → Channels**. Every source the backend reports enabled should show up with the
+   name the backend gives it. If this list is empty, the add-on cannot reach the backend — see
    [Troubleshooting](troubleshooting.md).
-2. Open **Categories**, pick one, open a series, open an episode. The add-on asks the backend to
+2. Open a source, then **TV Shows → Categories**, pick one, open a series, open an episode. The
+   backend's own state is one row further, under **Channels → Source status**. The add-on asks the
+   backend to
    resolve the stream at that moment; it never plays a URL that was stored earlier.
 3. Korean titles must render as Korean text. Kodi's default Estuary font (Noto Sans) covers Latin,
    Greek and Cyrillic but not Hangul, so on a stock install Korean labels appear as empty boxes. The

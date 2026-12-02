@@ -6,6 +6,7 @@ import pytest
 
 from krstream.adapters.base import AdapterError, SourceGone
 from krstream.adapters.dotoritv import DotoritvAdapter, parse_relative_time
+from krstream.models import Category
 
 BASE_URL = "https://source.invalid"
 NOW = datetime(2026, 11, 29, 18, 0, tzinfo=UTC)
@@ -86,9 +87,9 @@ def test_a_page_without_cards_fails_loudly(adapter: DotoritvAdapter) -> None:
         adapter.parse_listing("<html><body>styled 404</body></html>", "drama", now=NOW)
 
 
-def test_unknown_category_is_rejected(adapter: DotoritvAdapter) -> None:
+def test_a_lane_without_a_path_is_rejected(adapter: DotoritvAdapter) -> None:
     with pytest.raises(AdapterError):
-        adapter.listing_path("does-not-exist")
+        adapter.listing_path(Category(key="does-not-exist", title="does-not-exist"))
 
 
 def test_play_path_is_built_at_click_time(items) -> None:
@@ -140,4 +141,4 @@ def test_resolve_uses_the_injected_fetcher(items) -> None:
 
 def test_fetch_listing_without_a_client_is_an_error(adapter: DotoritvAdapter) -> None:
     with pytest.raises(AdapterError):
-        adapter.fetch_listing("drama")
+        adapter.fetch_listing(Category(key="drama", title="드라마", path="/cat/drama"))

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from krstream.models import ContentItem
+from krstream.models import KIND_OTHER, Category, ContentItem, normalize_title
 
 MIGRATIONS_DIR = Path(__file__).with_name("migrations")
 
@@ -199,8 +199,8 @@ def upsert_items(
                     INSERT INTO items
                         (source, source_id, series_id, title, episode_no, episode_label,
                          published_at, published_hint, page_path, data_target, thumb_url, uploader,
-                         payload_hash, first_seen_at, last_seen_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         rank, payload_hash, first_seen_at, last_seen_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         item.source,
@@ -215,6 +215,7 @@ def upsert_items(
                         item.data_target,
                         item.thumb_url,
                         item.uploader,
+                        item.rank,
                         digest,
                         moment,
                         moment,
@@ -236,6 +237,7 @@ def upsert_items(
                         data_target = ?,
                         thumb_url = ?,
                         uploader = ?,
+                        rank = ?,
                         payload_hash = ?,
                         last_seen_at = ?
                     WHERE source = ? AND source_id = ?
@@ -251,6 +253,7 @@ def upsert_items(
                         item.data_target,
                         item.thumb_url,
                         item.uploader,
+                        item.rank,
                         digest,
                         moment,
                         item.source,
@@ -269,6 +272,105 @@ NEW_FEED_SQL = """
     JOIN series AS s ON s.id = i.series_id
     WHERE i.published_at IS NOT NULL AND i.published_at > ?
 """
+
+
+def replace_categories(
+    conn: sqlite3.Connection,
+    source: str,
+    entries: Sequence[Category],
+    *,
+    now: datetime | None = None,
+) -> int:
+    """Store the category list one poll just read from the source, and retire what it no longer has.
+
+    A retired section keeps its row (``removed_at``) instead of vanishing: the series already indexed
+    under it keep their grouping and their kind, while the menus — which only read live rows — stop
+    offering a category the source dropped. A section that comes back is revived by the next poll.
+    """
+    moment = iso(now or utcnow())
+    with conn:
+        for position, entry in enumerate(entries):
+            conn.execute(
+                """
+                INSERT INTO categories
+                    (source, key, title, path, kind, position, first_seen_at, last_seen_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (source, key) DO UPDATE SET
+                    title = excluded.title,
+                    path = excluded.path,
+                    kind = excluded.kind,
+                    position = excluded.position,
+                    last_seen_at = excluded.last_seen_at,
+                    removed_at = NULL
+                """,
+                (
+                    source,
+                    entry.key,
+                    entry.title,
+                    entry.path,
+                    entry.kind or KIND_OTHER,
+                    position,
+                    moment,
+                    moment,
+                ),
+            )
+        keys = [entry.key for entry in entries]
+        if keys:
+            placeholders = ",".join("?" for _ in keys)
+            conn.execute(
+                f"""
+                UPDATE categories SET removed_at = ?
+                WHERE source = ? AND removed_at IS NULL AND key NOT IN ({placeholders})
+                """,
+                [moment, source, *keys],
+            )
+        else:
+            conn.execute(
+                "UPDATE categories SET removed_at = ? WHERE source = ? AND removed_at IS NULL",
+                (moment, source),
+            )
+    return len(entries)
+
+
+def list_categories(
+    conn: sqlite3.Connection,
+    *,
+    source: str | None = None,
+    kind: str | None = None,
+    live_only: bool = True,
+) -> list[dict]:
+    """The categories the sources expose now, in the order each source prints them."""
+    sql = """
+        SELECT source, key, title, path, kind, position, first_seen_at, last_seen_at
+        FROM categories
+    """
+    clauses: list[str] = []
+    params: list[object] = []
+    if live_only:
+        clauses.append("removed_at IS NULL")
+    if source:
+        clauses.append("source = ?")
+        params.append(source)
+    if kind:
+        clauses.append("kind = ?")
+        params.append(kind)
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    sql += " ORDER BY source, position, key"
+    return [dict(row) for row in conn.execute(sql, params)]
+
+
+def categories_for(conn: sqlite3.Connection, source: str) -> list[Category]:
+    """The last list this process stored for one source, as adapter values (the poll fallback)."""
+    return [
+        Category(
+            key=str(row["key"]),
+            title=str(row["title"]),
+            path=str(row["path"]),
+            kind=str(row["kind"]),
+        )
+        for row in list_categories(conn, source=source)
+    ]
 
 
 def list_new(
@@ -390,25 +492,46 @@ def list_series(
     *,
     category: str | None = None,
     source: str | None = None,
+    kind: str | None = None,
+    sort: str = "recent",
     limit: int = 200,
 ) -> list[dict]:
+    """Series rows, grouped by the source's own category and type, in the requested order.
+
+    ``kind`` comes from the live category the series was listed under, not from a constant. ``recent``
+    is the last time a poll saw the series; ``popular`` is the best place the sources themselves put
+    its rows (``items.rank``), which is the only popularity signal a listing gives us.
+    """
+    if sort not in ("recent", "popular"):
+        raise ValueError(f"unknown sort {sort!r}")
+    order = (
+        "COALESCE(MIN(i.rank), 1000000) ASC, s.last_seen_at DESC"
+        if sort == "popular"
+        else "s.last_seen_at DESC"
+    )
     sql = """
         SELECT s.source, s.source_id, s.title, s.category, s.poster_url,
-               s.first_seen_at, s.last_seen_at, COUNT(i.id) AS episodes
+               s.first_seen_at, s.last_seen_at, COUNT(i.id) AS episodes,
+               COALESCE(c.kind, ?) AS kind,
+               MIN(i.rank) AS source_rank
         FROM series AS s
         LEFT JOIN items AS i ON i.series_id = s.id
+        LEFT JOIN categories AS c ON c.source = s.source AND c.key = s.category
     """
+    params: list[object] = [KIND_OTHER]
     clauses: list[str] = []
-    params: list[object] = []
     if category:
         clauses.append("s.category = ?")
         params.append(category)
     if source:
         clauses.append("s.source = ?")
         params.append(source)
+    if kind:
+        clauses.append("COALESCE(c.kind, ?) = ?")
+        params.extend((KIND_OTHER, kind))
     if clauses:
         sql += " WHERE " + " AND ".join(clauses)
-    sql += " GROUP BY s.id ORDER BY s.last_seen_at DESC LIMIT ?"
+    sql += f" GROUP BY s.id ORDER BY {order} LIMIT ?"
     params.append(limit)
     return [dict(row) for row in conn.execute(sql, params)]
 
@@ -420,6 +543,60 @@ def series_sources(conn: sqlite3.Connection, series_source_id: str) -> list[str]
         (series_source_id,),
     ).fetchall()
     return [row["source"] for row in rows]
+
+
+def carrier_index(conn: sqlite3.Connection, *, limit: int = 40000) -> dict[str, list[dict]]:
+    """Where each title is carried, by normalized title, for every row of one page.
+
+    The cross-provider rule is asked once per screen — "where else did you find what I am looking
+    at?" — so the whole answer is built in one pass instead of a query per row. Titles are grouped
+    the same way series keys are, so the same show listed under a slightly different spelling in
+    two sources still counts as the same show.
+    """
+    rows = conn.execute(
+        """
+        SELECT source, source_id, title, category
+        FROM series
+        ORDER BY source
+        LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
+    index: dict[str, list[dict]] = {}
+    for row in rows:
+        entry = {
+            "source": str(row["source"]),
+            "series_id": str(row["source_id"]),
+            "category": str(row["category"] or ""),
+        }
+        bucket = index.setdefault(normalize_title(str(row["title"])), [])
+        if not any(other["source"] == entry["source"] for other in bucket):
+            bucket.append(entry)
+    return index
+
+
+def title_sources(
+    conn: sqlite3.Connection, query: str, *, limit: int = 2000
+) -> dict[str, list[str]]:
+    """Every source that carries a series whose title matches ``query``, by normalized title.
+
+    The cross-provider rule asks one question per search hit — "where else is this title?" — and it
+    must answer from what the service already indexed, without a second live call per hit.
+    """
+    escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    rows = conn.execute(
+        """
+        SELECT DISTINCT source, title FROM series
+        WHERE title LIKE ? ESCAPE '\\'
+        ORDER BY source
+        LIMIT ?
+        """,
+        (f"%{escaped}%", limit),
+    ).fetchall()
+    grouped: dict[str, list[str]] = {}
+    for row in rows:
+        grouped.setdefault(normalize_title(str(row["title"])), []).append(str(row["source"]))
+    return {key: sorted(set(names)) for key, names in grouped.items()}
 
 
 def search_items(
@@ -657,3 +834,61 @@ def forget_source_host(conn: sqlite3.Connection, name: str) -> None:
     """Drop the remembered front, so the next request discovers where the source answers now."""
     with conn:
         conn.execute("DELETE FROM source_hosts WHERE name = ?", (name,))
+
+
+# -- credentials the lanes need at runtime ----------------------------------
+
+
+def save_credential(
+    conn: sqlite3.Connection,
+    source: str,
+    name: str,
+    value: str,
+    *,
+    provenance: str,
+    verified_at: datetime | None = None,
+    expires_at: datetime | None = None,
+) -> None:
+    """Remember a credential that was proved against the provider, and how it was obtained."""
+    with conn:
+        conn.execute(
+            """
+            INSERT INTO credentials (source, name, value, provenance, verified_at, expires_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (source, name) DO UPDATE SET
+                value = excluded.value,
+                provenance = excluded.provenance,
+                verified_at = excluded.verified_at,
+                expires_at = excluded.expires_at
+            """,
+            (
+                source,
+                name,
+                value,
+                provenance,
+                iso(verified_at or utcnow()),
+                iso(expires_at) if expires_at is not None else None,
+            ),
+        )
+
+
+def credential(conn: sqlite3.Connection, source: str, name: str) -> dict | None:
+    """The stored credential for one (source, name), with the instants as datetimes."""
+    row = conn.execute(
+        "SELECT source, name, value, provenance, verified_at, expires_at"
+        " FROM credentials WHERE source = ? AND name = ?",
+        (source, name),
+    ).fetchone()
+    if row is None:
+        return None
+    record = dict(row)
+    record["verified_at"] = parse_iso(str(record["verified_at"]))
+    record["expires_at"] = (
+        parse_iso(str(record["expires_at"])) if record["expires_at"] is not None else None
+    )
+    return record
+
+
+def forget_credential(conn: sqlite3.Connection, source: str, name: str) -> None:
+    with conn:
+        conn.execute("DELETE FROM credentials WHERE source = ? AND name = ?", (source, name))

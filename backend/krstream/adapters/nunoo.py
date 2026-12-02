@@ -27,30 +27,32 @@ no session.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from krstream.adapters.base import AdapterError, SourceAdapter, SourceGone
 from krstream.htmltree import Node, parse_html
-from krstream.models import Category, ContentItem, ResolvedStream
+from krstream.models import Category, ContentItem, ResolvedStream, classify_kind
+
+
+def urllib_path(href: str) -> str:
+    """The path and query of a link the source printed, host-free, as the finder decided the host."""
+    parts = urlsplit(href)
+    if not parts.scheme and not parts.netloc:
+        return href if href.startswith("/") else f"/{href}"
+    return parts.path + (f"?{parts.query}" if parts.query else "")
+
 
 SOURCE = "nunoo"
 
-CATEGORIES: tuple[Category, ...] = (
-    Category("latest", "최신"),
-    Category("drama", "드라마"),
-)
+# The page that carries this source's own browse navigation. The sections are read from it on every
+# poll; the front moves its domain often, the path shapes below are the platform's, and the list of
+# sections is the source's, never ours.
+CATEGORIES_PATH = "/"
 
-# The lanes the poll walks, in display order. Both answers are the source's own server-rendered
-# HTML; the genre value on the second lane is the source's own Korean word for drama, URL-encoded
-# the way its own links spell it. The default order on the first lane is what the source shows on
-# its own front page; nothing here claims to know what that order sorts by.
-_LISTINGS: dict[str, str] = {
-    "latest": "/all/program_list.php",
-    "drama": "/all/program_list.php?genre=%EB%93%9C%EB%9D%BC%EB%A7%88",
-}
+# One browse link as the source prints it: the all-content lane and the section lanes share a page.
+_CATEGORY_LINK = re.compile(r"program_list\.php(?:\?section=(?P<section>[A-Za-z0-9_]+))?$")
 
 SEARCH_CATEGORY = "search"
 
@@ -107,7 +109,7 @@ def parse_cards(html: str, category: str) -> list[ContentItem]:
         raise SourceGone(f"{SOURCE}: no {_GRID} grid in a browse response")
     items: list[ContentItem] = []
     for grid in grids:
-        for li in grid.find_all("li"):
+        for position, li in enumerate(grid.find_all("li")):
             link = li.find("a")
             if link is None or not _program_id(link.attr("href")):
                 continue
@@ -126,12 +128,13 @@ def parse_cards(html: str, category: str) -> list[ContentItem]:
                     page_path=link.attr("href"),
                     data_target="new" if any(_NEW_BADGE in n.classes for n in li.iter()) else "",
                     thumb_url=img.attr("src") if img is not None else "",
+                    rank=position,
                 )
             )
     return items
 
 
-def parse_episodes(html: str, category: str = "latest") -> list[ContentItem]:
+def parse_episodes(html: str, category: str = "all") -> list[ContentItem]:
     """Parse the episode list a program page renders server-side.
 
     Each entry is one ``li`` the source itself filters on, titled with the series name plus an
@@ -230,17 +233,39 @@ class NunooAdapter(SourceAdapter):
     display_name = "nooo42.tv"
     origin = "primary"
     enabled = True
-    categories_order = CATEGORIES
+    fetches_categories = True
+    categories_page = CATEGORIES_PATH
 
-    def categories(self) -> Sequence[Category]:
-        return CATEGORIES
+    def parse_categories(self, body: str) -> list[Category]:
+        """The sections this source links on its own front page, in the order it prints them.
 
-    # -- addressing ---------------------------------------------------------
-
-    def listing_path(self, category: str) -> str:
-        if category not in _LISTINGS:
-            raise AdapterError(f"{SOURCE}: unknown category {category!r}")
-        return _LISTINGS[category]
+        Only links that address a browse page qualify: the same page also carries sort filters and
+        pagination, and those are not categories. A section's key is the value the source itself
+        uses in the query string, so nothing is invented here.
+        """
+        tree = parse_html(body)
+        found: dict[str, Category] = {}
+        for anchor in tree.find_all("a"):
+            href = urllib_path(anchor.attr("href") or "")
+            match = _CATEGORY_LINK.search(href)
+            if match is None:
+                continue
+            title = " ".join(anchor.clean_text().split())
+            if not title:
+                continue
+            section = match.group("section")
+            key = section or "all"
+            if key in found:
+                continue
+            found[key] = Category(
+                key=key,
+                title=title,
+                path=href,
+                kind=classify_kind(title),
+            )
+        if not found:
+            raise SourceGone(f"{SOURCE}: the front page carries no browse navigation")
+        return list(found.values())
 
     def search_path(self, query: str) -> str:
         return f"{SEARCH_PATH}?{SEARCH_PARAM}={quote(query, safe='')}"
@@ -263,7 +288,7 @@ class NunooAdapter(SourceAdapter):
         _ = now
         return parse_cards(html, category)
 
-    def parse_episodes(self, html: str, category: str = "latest") -> list[ContentItem]:
+    def parse_episodes(self, html: str, category: str = "all") -> list[ContentItem]:
         return parse_episodes(html, category)
 
     def parse_search(self, html: str) -> list[ContentItem]:
@@ -274,15 +299,15 @@ class NunooAdapter(SourceAdapter):
 
     # -- live work ----------------------------------------------------------
 
-    def fetch_listing(self, category: str) -> list[ContentItem]:
-        items = self.proved_listing(self.get(self.listing_path(category)), category)
+    def fetch_listing(self, category: Category) -> list[ContentItem]:
+        items = self.proved_listing(self.get(self.listing_path(category)), category.key)
         stamped = 0
         for item in items:
             if stamped >= STAMP_BUDGET:
                 break
             if item.data_target != "new":
                 continue
-            entries = self.parse_episodes(self.get(self.play_path(item)), category)
+            entries = self.parse_episodes(self.get(self.play_path(item)), category.key)
             stamped += 1
             if entries:
                 # The source stamps its newest episode; that is the card's publish time. The

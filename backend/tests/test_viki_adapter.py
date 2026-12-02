@@ -1,13 +1,12 @@
 """The Viki lane, tested offline on the committed captures.
 
 No test here touches the network: the parser is handed a captured body, and the live path is exercised
-through an injected fetch that records the request the adapter would make.
+through an injected fetch that records the request the adapter would make. The client identifier is a
+credential supplied by a stand-in provider: nothing in this repository carries its value.
 """
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
 
@@ -17,23 +16,51 @@ from fastapi.testclient import TestClient
 from krstream.adapters import build_adapters
 from krstream.adapters import viki as lane
 from krstream.adapters.base import AdapterError, AdapterUnsupported, SourceGone
-from krstream.adapters.viki import VikiAdapter, pick_title, sign_string
+from krstream.adapters.viki import VikiAdapter, pick_title
 from krstream.api import create_app
 from krstream.config import Settings
+from krstream.credentials import Credential, CredentialProvider
 from krstream.httpclient import HttpClient
-from krstream.models import ContentItem, series_key
+from krstream.models import Category, ContentItem, series_key
 from krstream.poller import Poller
 from krstream.storage import Storage
 
 BASE_URL = "https://api.invalid"
-TIMESTAMP = "1700000000"
+CLIENT_ID = "test-client"
 TOKEN = "x" * 24
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
 
+class FakeCredentials:
+    """A stand-in for the provider: one value, never written in the repository."""
+
+    def __init__(self, value: str | None = CLIENT_ID) -> None:
+        self.value = value
+        self.asked: list[tuple[str, str]] = []
+
+    def get(self, source: str, name: str, **_):  # noqa: ANN003 - mirrors the real signature
+        self.asked.append((source, name))
+        if self.value is None:
+            return None
+        return Credential(
+            source=source,
+            name=name,
+            value=self.value,
+            provenance="host",
+            verified_at=datetime.now(UTC),
+        )
+
+
+def _lane(adapter: VikiAdapter, key: str) -> Category:
+    for category in adapter.lanes():
+        if category.key == key:
+            return category
+    raise AssertionError(f"no lane {key!r}")
+
+
 @pytest.fixture()
 def adapter() -> VikiAdapter:
-    return VikiAdapter(BASE_URL)
+    return VikiAdapter(BASE_URL, credentials=FakeCredentials())
 
 
 def _fetcher(bodies: dict[str, str]) -> tuple[list[str], object]:
@@ -53,55 +80,89 @@ def _fetcher(bodies: dict[str, str]) -> tuple[list[str], object]:
 # -- addressing -------------------------------------------------------------
 
 
-def test_categories_and_browse_paths(adapter: VikiAdapter) -> None:
-    assert [category.key for category in adapter.categories()] == [
+def test_the_browse_lanes_are_the_requests_this_lane_makes(adapter: VikiAdapter) -> None:
+    assert [category.key for category in adapter.lanes()] == [
         "drama",
         "variety",
         "movie",
         "recent",
     ]
-    assert adapter.listing_path("drama") == (
-        f"/v4/search.json?app={lane.APP_ID}&per_page=40&term=drama"
+    assert adapter.listing_path(_lane(adapter, "drama")) == (
+        f"/v4/search.json?app={CLIENT_ID}&per_page=40&term=drama"
     )
-    assert adapter.listing_path("movie") == (
-        f"/v4/search.json?app={lane.APP_ID}&per_page=40&term=movie"
+    assert adapter.listing_path(_lane(adapter, "movie")) == (
+        f"/v4/search.json?app={CLIENT_ID}&per_page=40&term=movie"
     )
-    assert adapter.listing_path("recent") == f"/v4/videos.json?app={lane.APP_ID}&per_page=40"
+    assert adapter.listing_path(_lane(adapter, "recent")) == (
+        f"/v4/videos.json?app={CLIENT_ID}&per_page=40"
+    )
 
 
-def test_an_unknown_category_fails_loudly(adapter: VikiAdapter) -> None:
+def test_an_unknown_lane_fails_loudly(adapter: VikiAdapter) -> None:
     with pytest.raises(AdapterError):
-        adapter.listing_path("golf")
+        adapter.listing_path(Category(key="golf", title="golf"))
 
 
-def test_signature_covers_the_sorted_query_and_the_timestamp(adapter: VikiAdapter) -> None:
-    canonical = sign_string(
-        "/v4/search.json",
-        {"app": lane.APP_ID, "per_page": "40", "term": "drama"},
-        TIMESTAMP,
-    )
-    assert canonical == f"/v4/search.json?app={lane.APP_ID}&per_page=40&term=drama&t={TIMESTAMP}"
-    expected = hmac.new(lane.APP_SECRET.encode(), canonical.encode(), hashlib.sha1).hexdigest()
-    assert adapter.signed_path("drama", timestamp=TIMESTAMP) == f"{canonical}&sign={expected}"
+def test_the_request_carries_no_signature(adapter: VikiAdapter) -> None:
+    """The API answers a client id alone today; nothing is signed, and no secret is kept to sign."""
+    query = parse_qs(urlsplit(adapter.listing_path(_lane(adapter, "drama"))).query)
+    assert "app" in query
+    assert "sign" not in query
+    assert "t" not in query
 
 
-def test_korean_input_is_encoded_before_it_is_signed(adapter: VikiAdapter) -> None:
-    canonical = (
-        f"/v4/search.json?app={lane.APP_ID}&per_page=40&term=%ED%85%8C%EC%9D%B4%EB%B8%94"
-        f"&t={TIMESTAMP}"
-    )
-    assert (
-        sign_string(
-            "/v4/search.json",
-            {"app": lane.APP_ID, "per_page": "40", "term": "테이블"},
-            TIMESTAMP,
+def test_korean_input_travels_encoded_in_the_query(adapter: VikiAdapter) -> None:
+    path = adapter.search_request_path("테이블")
+    assert path.startswith("/v4/search.json?")
+    assert "term=%ED%85%8C%EC%9D%B4%EB%B8%94" in path
+    assert "sign=" not in path
+
+
+# -- the credential is the host's, not the file's ---------------------------
+
+
+def test_a_lane_without_a_client_id_refuses_loudly(viki_drama: str) -> None:
+    calls, fetch = _fetcher({"term=drama": viki_drama})
+    adapter = VikiAdapter(BASE_URL, fetch)  # no credential provider at all
+    with pytest.raises(AdapterUnsupported):
+        adapter.fetch_listing(Category(key="drama", title="drama"))
+    assert calls == []
+
+
+def test_a_refused_client_id_is_reported_not_retried_blind(viki_drama: str) -> None:
+    calls, fetch = _fetcher({"term=drama": viki_drama})
+    adapter = VikiAdapter(BASE_URL, fetch, credentials=FakeCredentials(value=None))
+    with pytest.raises(AdapterError):
+        adapter.fetch_listing(Category(key="drama", title="drama"))
+    assert calls == []
+
+
+def test_the_api_reports_a_lane_without_its_credential_as_degraded(viki_drama: str) -> None:
+    calls, fetch = _fetcher({"term=drama": viki_drama})
+    adapter = VikiAdapter(BASE_URL, fetch)
+    storage = Storage(":memory:")
+    storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, {adapter.name: adapter}, http)
+    credentials = CredentialProvider(env={})
+    settings = Settings(api_token=TOKEN, adapters=(adapter.name,))
+    client = TestClient(
+        create_app(
+            settings,
+            storage,
+            {adapter.name: adapter},
+            http,
+            poller,
+            credentials=credentials,
         )
-        == canonical
     )
-    expected = hmac.new(lane.APP_SECRET.encode(), canonical.encode(), hashlib.sha1).hexdigest()
-    assert adapter.signed_path("search", term="테이블", timestamp=TIMESTAMP) == (
-        f"{canonical}&sign={expected}"
-    )
+
+    health = client.get("/v1/health").json()
+    assert health["status"] == "degraded"
+    assert [entry["name"] for entry in health["credentials"]] == ["app_id"]
+    assert health["credentials"][0]["present"] is False
+    assert CLIENT_ID not in str(health)
+    assert calls == []
 
 
 # -- the language of a title ------------------------------------------------
@@ -211,30 +272,28 @@ def test_episodes_of_one_series_share_their_parent(
 # -- the live path, exercised through an injected fetch ---------------------
 
 
-def test_the_live_browse_request_is_signed_as_documented(viki_drama: str) -> None:
+def test_the_live_browse_request_asks_the_configured_host(viki_drama: str) -> None:
     calls, fetch = _fetcher({"term=drama": viki_drama})
-    adapter = VikiAdapter(BASE_URL, fetch)
-    items = adapter.fetch_listing("drama")
+    adapter = VikiAdapter(BASE_URL, fetch, credentials=FakeCredentials())
+    items = adapter.fetch_listing(_lane(adapter, "drama"))
     assert len(items) == 8
     query = parse_qs(urlsplit(calls[0]).query)
     assert urlsplit(calls[0]).scheme == "https"
     assert urlsplit(calls[0]).netloc == "api.invalid"  # the configured base URL decides the host
-    assert query["app"] == [lane.APP_ID]
+    assert query["app"] == [CLIENT_ID]
     assert query["per_page"] == ["40"]
     assert query["term"] == ["drama"]
-    canonical = f"/v4/search.json?app={lane.APP_ID}&per_page=40&term=drama&t={query['t'][0]}"
-    expected = hmac.new(lane.APP_SECRET.encode(), canonical.encode(), hashlib.sha1).hexdigest()
-    assert query["sign"] == [expected]
+    assert "sign" not in query
 
 
 def test_live_search_sends_korean_input_through_the_query(viki_korean_query: str) -> None:
     calls, fetch = _fetcher({"term=%ED%85%8C": viki_korean_query})
-    adapter = VikiAdapter(BASE_URL, fetch)
+    adapter = VikiAdapter(BASE_URL, fetch, credentials=FakeCredentials())
     items = adapter.search("테이블")
     assert len(items) == 4
     query = parse_qs(urlsplit(calls[0]).query)
     assert query["term"] == ["테이블"]
-    assert query["sign"]
+    assert query["app"] == [CLIENT_ID]
 
 
 def test_an_empty_query_is_refused_before_the_request(adapter: VikiAdapter) -> None:
@@ -286,7 +345,9 @@ def test_the_poll_loop_can_drive_this_lane(
             "videos.json": viki_recent,
         }
     )
-    adapter = build_adapters(enabled=[lane.SOURCE], fetch=fetch)[lane.SOURCE]
+    adapter = build_adapters(enabled=[lane.SOURCE], fetch=fetch, credentials=FakeCredentials())[
+        lane.SOURCE
+    ]
     storage = Storage(":memory:")
     storage.ensure_adapter(adapter.name)
     poller = Poller(storage, {adapter.name: adapter}, HttpClient(user_agent="krstream/test"))
@@ -306,7 +367,7 @@ def test_the_poll_loop_can_drive_this_lane(
 
 def test_the_api_answers_for_this_lane_end_to_end(viki_drama: str) -> None:
     calls, fetch = _fetcher({"term=%ED%85%8C": viki_drama})
-    adapter = VikiAdapter(BASE_URL, fetch)
+    adapter = VikiAdapter(BASE_URL, fetch, credentials=FakeCredentials())
     storage = Storage(":memory:")
     storage.ensure_adapter(adapter.name)
     storage.upsert_items(adapter.parse_listing(viki_drama, "drama"))

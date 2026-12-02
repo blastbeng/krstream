@@ -223,3 +223,51 @@ msgstr ""
 msgctxt "#30054"
 msgid "This build cannot start on this Kodi. Install the current release from the krstream site: a build that fails at startup cannot update itself."
 msgstr ""
+
+msgctxt "#30055"
+msgid "News"
+msgstr ""
+
+msgctxt "#30056"
+msgid "Channels"
+msgstr ""
+
+msgctxt "#30057"
+msgid "All"
+msgstr ""
+
+msgctxt "#30058"
+msgid "Movies"
+msgstr ""
+
+msgctxt "#30059"
+msgid "TV Shows"
+msgstr ""
+
+msgctxt "#30060"
+msgid "Recently added"
+msgstr ""
+
+msgctxt "#30061"
+msgid "Popular"
+msgstr ""
+
+msgctxt "#30062"
+msgid "More sections"
+msgstr ""
+
+msgctxt "#30063"
+msgid "Choose the source"
+msgstr ""
+
+msgctxt "#30064"
+msgid "Search is across every source"
+msgstr ""
+
+msgctxt "#30065"
+msgid "The service reports no sections for this source yet"
+msgstr ""
+
+msgctxt "#30066"
+msgid "Also found on %d other source(s)"
+msgstr ""

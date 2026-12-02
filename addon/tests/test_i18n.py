@@ -71,14 +71,14 @@ def test_plugin_menus_follow_the_language_setting(kodi, kodi_lang, addon):
     addon.setSetting("language", "it")
     make_plugin("", client=FakeClient(), addon=addon).run()
     labels = [item[1].label for item in xbmcplugin.DIRECTORIES[-1][1]]
-    assert labels[:2] == ["Ultime novità", "Novità dall'ultima visita"]
+    assert labels[:2] == ["Notizie", "Canali"]
 
     # auto with a Kodi language we do not ship: the menus read in English.
     addon.setSetting("language", "auto")
     kodi_lang.LANGUAGE = "fr"
     make_plugin("", client=FakeClient(), addon=addon).run()
     labels = [item[1].label for item in xbmcplugin.DIRECTORIES[-1][1]]
-    assert labels[:2] == ["Latest additions", "New since last visit"]
+    assert labels[:2] == ["News", "Channels"]
 
 
 def test_settings_xml_declares_the_language_enum():

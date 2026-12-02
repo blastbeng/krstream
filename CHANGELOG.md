@@ -7,6 +7,61 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.22.0] - 2026-12-02
+
+The menus were still a flat list of everything the service could do, and the sections they listed were
+the ones the adapters had been written with. Both were spec drift: the contract asks for four doors and
+for categories that are whatever the source publishes today. This release delivers roadmap step 13 —
+the navigation of §11 end to end — and closes two leaks found while auditing the tree for it.
+
+### Added
+
+- **The four doors.** The add-on opens on **News · Channels · Search · Settings** and nothing else.
+  `Channels` lists the sources by the name the backend reports; each one opens
+  **All · Movies · TV Shows · any other section the source exposes live**, and Movies and TV Shows open
+  **Recently added · Categories · Popular · one row per provider**, so the aggregated view and the
+  per-provider view sit on the same level. `Source status` is the last row of `Channels` and carries
+  the backend's own health.
+- **Choosing the source.** A title taken from News, Search or an aggregated view now first shows the
+  sources that carry it, one row per source labelled with its real name; picking one resolves that
+  source's route only. Inside a provider view the source is already chosen, so a click plays.
+- `/v1/news`, `/v1/series` and `/v1/search` annotate every row with `also_on`: the other sources that
+  list the same title, with the series id to open there. `/v1/categories` groups the live sections per
+  source; `/v1/series` takes `kind=` and `sort=`.
+- `KRSTREAM_LAN_OPEN_ACCESS` (default `true`): a caller that reaches the service directly from a
+  household address (loopback, `10/8`, `172.16/12`, `192.168/16`, IPv6 unique-local) needs no token,
+  which is what the Kodi box in the lounge needed all along. A call carrying `X-Forwarded-For`,
+  `X-Real-IP` or `Forwarded` is never treated as local — behind a reverse proxy every caller looks
+  private — and a public address still needs the token. Set it to `false` to demand the token from
+  everyone again.
+
+### Changed
+
+- **Categories are read live on every poll**, from the source's own navigation, into a new `categories`
+  table that is rewritten each time: a section the source added appears, a section it renamed is
+  renamed, a section it dropped stops being offered, with no code change and no client release. When
+  the live read fails, the last stored list keeps the catalogue served and the error is reported.
+- The adapter interface grew `fetch_categories()`, `lanes()` and `listing_path(Category)`, so a source
+  whose sections are a page and a source whose sections are fixed API lanes use the same path.
+
+### Security
+
+- The Viki client constants that were committed as adapter defaults are gone from the tree. The lane
+  asks `krstream.credentials` at runtime: the host secret first (`VIKI_APP_ID` or a `viki_app_id` file
+  in the secrets directory), then a value read from the provider's live public client and proved with
+  a signed request, cached in SQLite with a TTL and its provenance; with neither, the lane reports
+  itself degraded in `/v1/health` instead of signing with a compiled-in value. The docs in three
+  languages were rewritten to say so.
+
+### Fixed
+
+- The architecture page described an adapter contract and a three-table database the code no longer
+  had; the interface, the table list and the poll description now match the tree.
+- A container whose `KRSTREAM_API_TOKEN` is shorter than sixteen characters refuses to boot with
+  `exit 2` and restarts forever. That refusal is correct — the operator's edited token was six
+  characters — and this release was verified on a stack with a fresh 48-character token in the
+  on-host secret file, mode 600.
+
 ## [0.21.13] - 2026-12-02
 
 Closing the 0.21.12 audit on the box found Kodi holding a third-party proxy the add-on believed it had

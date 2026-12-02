@@ -101,7 +101,7 @@ def test_a_listing_that_answers_without_the_lane_forgets_the_front() -> None:
         "dramacool"
     ]
     with pytest.raises(AdapterError, match="no series cards"):
-        adapter.fetch_listing("korean-drama")
+        adapter.fetch_listing(adapter.lanes()[0])
     assert hosts.forgotten and hosts.forgotten[0][0] == "dramacool"
 
 
@@ -111,7 +111,7 @@ def test_a_listing_that_serves_the_lane_keeps_the_front() -> None:
     adapter = build_adapters(enabled=["dramacool"], fetch=lambda url: cards, hosts=hosts)[
         "dramacool"
     ]
-    assert adapter.fetch_listing("korean-drama")
+    assert adapter.fetch_listing(adapter.lanes()[0])
     assert hosts.forgotten == []
 
 
@@ -125,16 +125,15 @@ def test_unknown_adapter_name_fails_loudly() -> None:
         build_adapters(enabled=["nope"], fetch=_fetch, hosts=StubHosts())
 
 
-def test_categories_and_listing_paths() -> None:
-    adapter = DotoritvAdapter("https://source.invalid")
-    assert [category.key for category in adapter.categories()] == [
-        "drama",
-        "variety",
-        "news",
-        "movie",
-        "golf",
-    ]
-    assert adapter.listing_path("movie") == "/cat/movie"
+def test_categories_are_read_from_the_front_the_source_prints() -> None:
+    adapter = DotoritvAdapter("https://source.invalid", lambda url: pages.dotoritv_nav())
+    entries = adapter.fetch_categories()
+    assert [category.key for category in entries] == ["drama", "variety", "news", "movie", "golf"]
+    # The Korean label wins over the English one for the same link, and the kind groups it.
+    assert entries[0].title == "드라마"
+    assert entries[0].path == "/cat/drama"
+    assert entries[3].kind == "movie"
+    assert adapter.listing_path(entries[3]) == "/cat/movie"
 
 
 def test_search_is_unsupported_until_its_step() -> None:

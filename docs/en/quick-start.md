@@ -77,7 +77,8 @@ be verified with `curl` and `python3` before you touch Kodi.
     `last_error` and the circuit `breaker_state`. The endpoint needs no token and exposes no
     catalogue data.
 
-5. **Read the catalogue** with the token from the secrets file:
+5. **Read the catalogue.** A machine on your own network is let in by its address, the way the
+   Kodi box will be; from anywhere else the shared token from the secrets file is required:
 
     ```sh
     TOKEN=<the value of KRSTREAM_API_TOKEN>

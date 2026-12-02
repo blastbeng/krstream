@@ -17,7 +17,7 @@ from krstream.adapters import build_adapters
 from krstream.adapters.base import AdapterError, SourceGone
 from krstream.adapters.nunoo import NunooAdapter
 from krstream.config import Settings
-from krstream.models import ContentItem
+from krstream.models import KIND_MOVIE, Category, ContentItem
 
 BASE_URL = "https://source.invalid"
 
@@ -57,17 +57,31 @@ def _item(adapter: NunooAdapter, **kwargs: str) -> ContentItem:
 # -- addressing -------------------------------------------------------------
 
 
-def test_categories_and_their_paths(adapter: NunooAdapter) -> None:
-    assert [category.key for category in adapter.categories()] == ["latest", "drama"]
-    assert adapter.listing_path("latest") == "/all/program_list.php"
-    assert (
-        adapter.listing_path("drama") == "/all/program_list.php?genre=%EB%93%9C%EB%9D%BC%EB%A7%88"
-    )
+def test_the_live_navigation_is_the_category_list(adapter: NunooAdapter, nunoo_nav: str) -> None:
+    categories = adapter.parse_categories(nunoo_nav)
+    assert [category.key for category in categories] == [
+        "all",
+        "kr_movie",
+        "drama",
+        "entertainment",
+        "documentary",
+    ]
+    assert categories[0].title == "전체보기"
+    assert categories[0].path == "/all/program_list.php"
+    assert categories[1].path == "/all/program_list.php?section=kr_movie"
+    assert categories[1].kind == KIND_MOVIE
+    # Sort controls and pagination share the page and are not categories.
+    assert {category.title for category in categories}.isdisjoint({"인기순", "2"})
 
 
-def test_an_unknown_category_fails_loudly(adapter: NunooAdapter) -> None:
+def test_a_lane_without_a_path_fails_loudly(adapter: NunooAdapter) -> None:
     with pytest.raises(AdapterError):
-        adapter.listing_path("hollywood")
+        adapter.listing_path(Category(key="hollywood", title="hollywood"))
+
+
+def test_a_front_page_without_navigation_fails_loudly(adapter: NunooAdapter) -> None:
+    with pytest.raises(SourceGone):
+        adapter.parse_categories("<html><body><p>nothing here</p></body></html>")
 
 
 def test_a_korean_query_is_encoded_before_it_is_sent(adapter: NunooAdapter) -> None:
@@ -158,7 +172,9 @@ def test_a_poll_walks_the_grid_and_stamps_what_the_source_marked(
     program = nunoo_program_page
     calls, fetch = _fetcher({"program_list.php": listing, "program_view.php": program})
     adapter._fetch = fetch  # the poll loop injects the real client the same way
-    items = adapter.fetch_listing("latest")
+    items = adapter.fetch_listing(
+        Category(key="all", title="전체보기", path="/all/program_list.php")
+    )
     # one grid, then one program page per new card within the budget — the budget is three.
     assert len(calls) == 1 + 3
     assert sum(1 for item in items if item.published_at is not None) == 3 + 3 * 25

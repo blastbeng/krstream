@@ -21,6 +21,7 @@ directory stays a plain checkout of this repository.
 | --- | --- | --- |
 | `KRSTREAM_API_TOKEN` | — (required) | The single shared token every `/v1` call must present as `Authorization: Bearer <token>`. The service refuses to start without it. |
 | `KRSTREAM_HOST` | `0.0.0.0` | Bind address inside the container. |
+| `KRSTREAM_LAN_OPEN_ACCESS` | `true` | A caller on the private network (loopback, `10/8`, `172.16/12`, `192.168/16`, IPv6 unique-local) that reaches the service directly needs no token. A call that arrives through a reverse proxy, or from a public address, still does. Set to `false` to demand the token from everyone. |
 | `KRSTREAM_PORT` | `8080` | Port inside the container; compose maps it to the host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | The one SQLite file, in the container volume. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Logs go to stdout and are redacted. |
@@ -50,10 +51,12 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_SOURCE_HOST_TTL_MINUTES` | `360` | How long a discovered source address is trusted before it is proved again. Values below `15` are rejected. |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Read only by the parked kiwidisk stub, which stays disabled, and read only to report that they are set: nothing is ever sent anywhere with them. Paid tier, not implemented. |
 
-The Viki public client values published in the community add-on source (app id, app secret, device
-id, app version) are built into the `viki` adapter as defaults, because they are public client
-credentials and not user credentials: they are not secrets, they do not belong in the secrets file.
-The Viki API's own address is a platform constant, part of the adapter.
+The `viki` lane needs a client identifier to sign its calls, and this repository carries none: not
+the app id, not any secret, not a device id. The lane asks at runtime, in this order — `VIKI_APP_ID`
+in the stack's `env_file`, or a `viki_app_id` file in the secrets directory (mode 600); then a value
+read from the provider's own live public client and proved with a signed request before use, stored
+in SQLite with its provenance and a TTL; and if neither works the lane reports itself degraded in
+`/v1/health` with the reason. The Viki API's own address is a platform constant, part of the adapter.
 
 ## Where a source address comes from
 

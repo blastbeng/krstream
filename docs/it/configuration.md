@@ -23,6 +23,7 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_API_TOKEN` | — (obbligatorio) | Il token condiviso che ogni chiamata `/v1` deve presentare come `Authorization: Bearer <token>`. Senza, il servizio non parte. |
 | `KRSTREAM_HOST` | `0.0.0.0` | Indirizzo di bind nel container. |
 | `KRSTREAM_PORT` | `8080` | Porta nel container; compose la mappa sull'host. |
+| `KRSTREAM_LAN_OPEN_ACCESS` | `true` | Un client sulla rete privata (loopback, `10/8`, `172.16/12`, `192.168/16`, unique-local IPv6) che raggiunge il servizio direttamente non ha bisogno del token. Una chiamata che arriva attraverso un reverse proxy, o da un indirizzo pubblico, lo richiede ancora. Metti `false` per pretendere il token da chiunque. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | L'unico file SQLite, nel volume del container. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Log su stdout, con dati sensibili oscurati. |
 | `KRSTREAM_ADAPTERS` | `dotoritv` | Nomi degli adapter da attivare, separati da virgola. La build pubblica `dotoritv`, `nunoo`, `viki` e `dramacool`, più lo stub `kiwidisk` disabilitato; un nome sconosciuto rifiuta l'avvio invece di essere ignorato. |
@@ -51,10 +52,13 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_SOURCE_HOST_TTL_MINUTES` | `360` | Per quanto un indirizzo di sorgente scoperto resta credibile prima di essere riprovato. Sotto `15` viene rifiutato. |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Letti solo dallo stub kiwidisk parcheggiato, che resta disabilitato, e letti solo per dire se sono impostati: nulla parte mai verso l'esterno con loro. Tier a pagamento, non implementato. |
 
-I valori pubblici del client Viki diffusi nel sorgente dell'add-on comunitario (app id, app secret,
-device id, versione app) sono incorporati come default nell'adapter `viki`, perché sono credenziali
-client pubbliche e non credenziali utente: non sono segreti e non appartengono al file dei segreti.
-L'indirizzo dell'API Viki è invece una costante di piattaforma, parte dell'adapter.
+La corsia `viki` ha bisogno di un identificativo client per firmare le chiamate, e questo repository
+non ne contiene nessuno: né l'app id, né un segreto, né un device id. La corsia chiede a runtime, in
+quest'ordine: `VIKI_APP_ID` nell'`env_file` dello stack, oppure un file `viki_app_id` nella directory
+dei segreti (permessi 600); poi un valore letto dal client pubblico vivo del provider e provato con una
+richiesta firmata prima dell'uso, salvato in SQLite con provenienza e TTL; se nessuno dei due funziona
+la corsia si dichiara degradata in `/v1/health` con il motivo. L'indirizzo dell'API Viki è invece una
+costante di piattaforma, parte dell'adapter.
 
 ## Da dove viene l'indirizzo di una sorgente
 

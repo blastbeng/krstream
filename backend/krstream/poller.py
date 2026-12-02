@@ -69,9 +69,10 @@ class Poller:
     def _poll(self, adapter: SourceAdapter) -> PollResult:
         started = self._timer()
         result = PollResult(adapter=adapter.name)
-        for category in adapter.categories():
+        categories = self._categories(adapter, result)
+        for category in categories:
             try:
-                items = adapter.fetch_listing(category.key)
+                items = adapter.fetch_listing(category)
                 summary = self.storage.upsert_items(items)
             except AdapterError as error:
                 result.categories_failed += 1
@@ -99,6 +100,26 @@ class Poller:
         self.storage.set_breaker(adapter.name, self.breaker_state(adapter))
         self.last_results[adapter.name] = result
         return result
+
+    def _categories(self, adapter: SourceAdapter, result: PollResult):
+        """The source's own category list, read live; the last stored one is the fallback.
+
+        A source that will not answer its navigation page is reported, not silently shrunk: the
+        poll keeps walking the list the previous poll stored so the catalogue stays served, and the
+        error names the live read that failed. A list that was never stored and never answers leaves
+        the adapter with nothing to walk, which the result reports as a failed poll.
+        """
+        try:
+            entries = list(adapter.fetch_categories())
+        except AdapterError as error:
+            result.errors.append(f"categories: {redact(str(error))}")
+            return self.storage.categories_for(adapter.name)
+        except Exception as error:  # noqa: BLE001 - a broken front must not kill the loop
+            result.errors.append(f"categories: {type(error).__name__}: {redact(str(error))}")
+            return self.storage.categories_for(adapter.name)
+        if entries:
+            self.storage.replace_categories(adapter.name, entries, now=self._clock())
+        return entries
 
     def breaker_state(self, adapter: SourceAdapter) -> str:
         try:
