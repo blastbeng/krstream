@@ -7,6 +7,20 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.25.5] - 2026-12-02
+
+Il proxy preso in prestito dalle impostazioni di Kodi torna al suo posto quando la riproduzione
+finisce, qualunque cosa l'abbia conclusa.
+
+### Corretto
+
+- **Un proxy preso in prestito non resta più come proxy globale del box.** Il passaggio prende in
+  prestito le impostazioni del proxy HTTP di Kodi per lo stream, e venivano restituite solo al
+  successivo avvio di Kodi: dopo uno stop dell'utente, un fallback esaurito o uno stream finito,
+  tutto il resto del box continuava a uscire attraverso una rotta appena fallita. Ora il servizio le
+  ripristina nel momento in cui dimentica il passaggio, e lo snapshot salvato rende il ripristino
+  esatto.
+
 ## [0.25.4] - 2026-12-02
 
 Il pool prova una rotta su un pezzo reale dello stream, quindi un proxy che limita la banda dopo pochi

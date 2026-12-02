@@ -7,6 +7,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.5] - 2026-12-02
+
+The proxy borrowed from Kodi's own settings goes back when playback is over, whatever ended it.
+
+### Fixed
+
+- **A borrowed proxy no longer stays as the box's global proxy.** The hand-over borrows Kodi's
+  HTTP proxy settings for the stream, and they were only put back at the next Kodi start: after a
+  user stop, an exhausted fallback or a finished stream, everything else on the box kept going out
+  through a route that had just failed. The service now restores them the moment the hand-over is
+  forgotten, and the snapshot it saved makes the restore exact.
+
 ## [0.25.4] - 2026-12-02
 
 The pool proves a route on a real piece of the stream, so a proxy that rate-limits after a few

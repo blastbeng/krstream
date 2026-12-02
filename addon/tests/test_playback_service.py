@@ -313,3 +313,38 @@ def test_a_route_that_stops_answering_before_video_starts_is_replaced(kodi, addo
     assert len(player.played) == 1
     asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
     assert asked and asked[0][1]["error"] == "route stopped carrying the stream"
+
+
+def test_the_proxy_borrowed_for_a_route_goes_back_when_playback_finishes(kodi, addon):
+    """A dead proxy must not stay the box's own proxy once nothing is playing through it."""
+    xbmc, _, _ = kodi
+    clock = Clock()
+    player = Player(position=100.0)
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()
+    for _ in range(60):
+        clock.advance(5.0)
+        player.position += 0.5  # the first route starves and is replaced
+        service.tick()
+        if player.played:
+            break
+    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == "203.0.113.8"
+    assert xbmc.KODI_SETTINGS["network.usehttpproxy"] is True
+
+    clock.advance(2.0)
+    player.position += 2.0
+    service.tick()  # the replacement is read
+    clock.advance(2.0)
+    player.position += 2.0
+    service.tick()  # and seen playing before the user stops it
+
+    service._watch = Watch(stopped=True)  # the user stops the stream
+    player.playing = False
+    clock.advance(1.0)
+    service.tick()
+
+    assert xbmc.KODI_SETTINGS["network.usehttpproxy"] is False
+    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == ""  # the box's own value, back

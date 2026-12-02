@@ -319,6 +319,10 @@ class PlaybackService:
     def _forget(self) -> None:
         playback.clear_record(self.profile)
         self._state = {}
+        # Whatever the hand-over borrowed from Kodi's own settings goes back now: leaving a dead
+        # proxy as the box's global proxy would route everything else through a route that failed.
+        with suppress(Exception):
+            self.plugin.kodiproxy.restore()
 
     # -- Kodi's own interface ---------------------------------------------
 
