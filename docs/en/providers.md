@@ -10,6 +10,21 @@ not by brand; hostnames here are the configured placeholders, never the real one
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-03 (sixth pass) — the ad-supported lanes stop at the gate
+
+This pass probed the lanes that the search answers name for Korean content. Probed live from the
+Docker host with a plain HTTP client, no browser, no account.
+
+| Candidate (platform and role) | Evidence | Verdict |
+| --- | --- | --- |
+| A pan-regional ad-supported Korean broadcaster VOD (the free catalogue lane) | The home route answers `200` with 1.3 MB, but the redirect chain ends on a signup region gate; the page carries no programme anchor and no media address of any kind. | **Parked** — the gate comes before any list, and nothing server-rendered is behind it |
+| A global ad-supported streaming catalogue (the free film/drama lane) | The category route answers `200` but resolves to a consent/region gate and serves a 2.8 KB shell: no programme anchors, no media address. | **Parked** — region and consent gates, and the listing exists only after the page script runs |
+| The two primaries' fronts (the committed core, not a candidate) | Both answer and poll after the release deploy; no address change today. | **Reported** — unchanged |
+
+No candidate was promoted, so the one-adapter slice is unused and no page generator changed. The
+live-channels lane remains carried exactly as the fifth pass recorded it: a list without a media
+route that opens from our exit.
+
 ## 2026-12-02 (fifth pass) — the finder itself, and a lane that lists but does not play
 
 This pass spent its slice on the discovery route, because the audit found it to be the live blocker:

@@ -11,6 +11,21 @@ configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-03 (sesto passaggio) — le corsie ad-supported si fermano al gate
+
+Questo passaggio ha sondato le corsie che le risposte di ricerca indicano per il contenuto coreano.
+Verificato dal vivo dal Docker host con un client HTTP semplice, senza browser e senza account.
+
+| Candidato (piattaforma e ruolo) | Prove | Verdetto |
+| --- | --- | --- |
+| Un VOD di un'emittente coreana pan-regionale ad-supported (la corsia del catalogo gratuito) | La rotta home risponde `200` con 1,3 MB, ma la catena di redirect finisce su un gate di registrazione e regione; la pagina non porta né un'ancora di programma né un indirizzo media di alcun tipo. | **Parcheggiato** — il gate viene prima di qualsiasi elenco, e dietro non c'è nulla di renderizzato dal server |
+| Un catalogo globale di streaming ad-supported (la corsia film/drama gratuita) | La rotta di categoria risponde `200` ma si risolve in un gate di consenso e regione e serve una shell da 2,8 KB: nessuna ancora di programma, nessun indirizzo media. | **Parcheggiato** — gate di regione e consenso, e l'elenco esiste solo dopo che gira lo script della pagina |
+| I fronti dei due primari (il nucleo stabilito, non un candidato) | Entrambi rispondono e fanno polling dopo il deploy della release; nessun cambio di indirizzo oggi. | **Riportato** — invariato |
+
+Nessun candidato è stato promosso, quindi lo slot da un adapter resta inutilizzato e nessun generatore
+di pagine è cambiato. La corsia dei canali live resta esattamente come l'ha registrata il quinto
+passaggio: un elenco senza una rotta media che si apra dalla nostra uscita.
+
 ## 2026-12-02 (quinto passaggio) — il finder stesso, e una corsia che elenca ma non riproduce
 
 Questo passaggio ha speso la sua fetta sulla rotta di scoperta, perché l'audit l'ha trovata il vero
