@@ -23,6 +23,7 @@ timestamps, so two runs on the same commit produce the same bytes.
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import importlib.util
 import shutil
@@ -167,6 +168,7 @@ def render_index(zips: list[tuple[str, str, int]], checksum: str) -> str:
         )
     body += [
         '  <li><a href="addons.xml">addons.xml</a> the catalogue</li>',
+        '  <li><a href="addons.xml.gz">addons.xml.gz</a> the same catalogue, compressed</li>',
         f'  <li><a href="addons.xml.md5">addons.xml.md5</a> its md5, {checksum}</li>',
         "</ul>",
         "<p>This path is rebuilt by the documentation workflow from the newest release. You are"
@@ -243,6 +245,10 @@ def build(out_dir: Path) -> list[str]:
             (out_dir / "addons.xml").read_bytes(), usedforsecurity=False
         ).hexdigest()
         (out_dir / "addons.xml.md5").write_text(checksum, encoding="utf-8")
+        # Kodi prefers the compressed catalogue and falls back to the plain one. mtime=0 keeps two
+        # runs on the same commit byte-identical, like the zips.
+        with gzip.GzipFile(out_dir / "addons.xml.gz", "wb", mtime=0) as compressed:
+            compressed.write(addons.encode("utf-8"))
 
         listed = []
         for zip_dir in sorted(p for p in out_dir.iterdir() if p.is_dir()):

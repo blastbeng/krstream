@@ -44,6 +44,7 @@ jobs:
         run: |
           python3 scripts/build_kodi_repo.py --out site/repo
           test -s site/repo/addons.xml
+          test -s site/repo/addons.xml.gz
           test -s site/repo/index.html
           test "$(cat site/repo/addons.xml.md5)" = "$(md5sum site/repo/addons.xml | cut -d' ' -f1)"
           echo "the Kodi repository is in the artefact:"
