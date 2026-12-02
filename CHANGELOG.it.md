@@ -7,6 +7,27 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.27.4] - 2026-12-03
+
+L'add-on può aggiornarsi dal sito della documentazione quando GitHub non risponde.
+
+### Aggiunto
+
+- **Lo specchio dell'installer è un vero ripiego per l'updater.** Quando l'asset della Release non
+  è leggibile, l'add-on scarica da `https://blastbeng.github.io/krstream/repo/` il
+  `krstream-installer.zip` identico byte per byte e il suo `.sha256`, e li valida esattamente come
+  prima. Un pacchetto che arriva ma non supera la validazione non viene ritentato dallo specchio:
+  stessi byte, stessa risposta.
+- **Pagine di elenco localizzate della cartella installer.** `/repo/` ora ha le controparti coreana e
+  italiana in `/ko/repo/` e `/it/repo/`, e ogni pagina mostra la versione della release, lo sha256 e
+  il link diretto.
+
+### Corretto
+
+- **La cartella navigabile non pubblica più `version.txt`.** Può contenere solo lo zip, il suo
+  `.sha256` e le pagine di elenco; la versione è stampata sulle pagine e resta un asset della Release
+  per il controllo aggiornamenti.
+
 ## [0.27.3] - 2026-12-02
 
 L'unico zip dell'installer si raggiunge anche dal browser di file di Kodi.

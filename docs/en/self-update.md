@@ -14,7 +14,10 @@ says exactly what happens and how to turn it off.
 1. The add-on reads `version.txt` from the newest published release:
    `https://github.com/blastbeng/krstream/releases/latest/download/version.txt`.
 2. If that version is newer than the one running, it downloads `krstream-installer.zip` from the
-   same release and its `.sha256` file.
+   same release and its `.sha256` file. If the Release asset cannot be read, it takes the
+   byte-identical copy from the documentation site's
+   [`/repo/` directory](https://blastbeng.github.io/krstream/repo/) instead: same file, same
+   checksum, same validation.
 3. It verifies the checksum, checks that the installer names krstream and that its version is
    strictly newer, then extracts **only** the `plugin.video.krstream` payload bundled at
    `resources/payload/`. The installer itself is never installed. The payload's `addon.xml` must
@@ -56,7 +59,9 @@ between.
 - It does not touch Kodi settings, repositories or other add-ons. It writes only inside its own
   directory.
 - It does not install anything from a third party: `version.txt`, the installer zip and the checksum
-  are assets of our own GitHub release, produced by CI for that tag.
+  are assets of our own GitHub release, produced by CI for that tag. The installer and checksum are
+  also mirrored byte-for-byte in our documentation site's `/repo/` directory, and that mirror is
+  read only when the Release asset cannot be fetched.
 - It does not install the installer over itself: only the payload bundled inside it is written.
 - It does not run when the add-on is idle: the checks happen at Kodi's start and when you open it.
 - It does not survive a broken package: a checksum mismatch installs nothing, the files it replaced

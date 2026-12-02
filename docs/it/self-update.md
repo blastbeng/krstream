@@ -14,7 +14,10 @@ riavvio di Kodi. Questa pagina dice esattamente cosa succede e come disattivarlo
 1. L'add-on legge `version.txt` dalla release pubblicata più recente:
    `https://github.com/blastbeng/krstream/releases/latest/download/version.txt`.
 2. Se quella versione è più nuova di quella in esecuzione, scarica `krstream-installer.zip` dalla
-   stessa release e il suo file `.sha256`.
+   stessa release e il suo file `.sha256`. Se l'asset della Release non è leggibile, prende la copia
+   identica byte per byte dalla
+   [cartella `/repo/`](https://blastbeng.github.io/krstream/repo/) del sito della documentazione:
+   stesso file, stesso checksum, stessa validazione.
 3. Verifica il checksum, controlla che l'installer si chiami krstream e che la sua versione sia
    strettamente più nuova, poi estrae **solo** il payload `plugin.video.krstream` incluso in
    `resources/payload/`. L'installer stesso non viene mai installato. L'`addon.xml` del payload deve
@@ -55,7 +58,9 @@ repository Kodi in mezzo.
 
 - Non tocca impostazioni Kodi, repository o altri add-on. Scrive solo dentro la propria cartella.
 - Non installa nulla da terzi: `version.txt`, l'installer zip e il checksum sono asset della nostra
-  release GitHub, prodotti dalla CI per quel tag.
+  release GitHub, prodotti dalla CI per quel tag. L'installer e il checksum sono anche specchiati
+  byte per byte nella cartella `/repo/` del nostro sito di documentazione, e quello specchio viene
+  letto solo quando l'asset della Release non è raggiungibile.
 - Non installa l'installer sopra se stesso: scrive solo il payload incluso dentro di esso.
 - Non gira quando l'add-on è inattivo: i controlli avvengono all'avvio di Kodi e quando lo apri.
 - Non sopravvive a un pacchetto rotto: un checksum sbagliato non installa nulla, i file sostituiti

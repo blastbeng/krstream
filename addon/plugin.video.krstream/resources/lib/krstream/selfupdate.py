@@ -6,7 +6,8 @@ opening the add-on checks again. The mechanism is four steps, all inside the add
 
 1. read the version published with the newest GitHub release (a tiny ``version.txt`` asset);
 2. if that version is newer than the running one, download the release's single Kodi artifact,
-   ``krstream-installer.zip``, over HTTPS;
+   ``krstream-installer.zip``, over HTTPS — the Release asset first, and the byte-identical copy
+   in the documentation site's browsable ``/repo/`` directory if that asset cannot be read;
 3. verify its sha256 and unpack the ``plugin.video.krstream`` payload bundled inside it over the
    running add-on's own directory, clearing stale bytecode;
 4. ask Kodi to rescan local add-ons, so the new version is reported immediately.
@@ -44,6 +45,13 @@ INSTALLER = "krstream-installer.zip"
 VERSION_URL = f"{RELEASES}/version.txt"
 INSTALLER_URL = f"{RELEASES}/{INSTALLER}"
 INSTALLER_CHECKSUM_URL = f"{INSTALLER_URL}.sha256"
+
+# The same CI-built file is mirrored in the documentation site's browsable directory. It is a
+# location, never a second artifact: same bytes, same checksum. If the Release asset cannot be
+# fetched, the add-on reads the mirror and validates it exactly the same way.
+PAGES = "https://blastbeng.github.io/krstream/repo"
+PAGES_INSTALLER_URL = f"{PAGES}/{INSTALLER}"
+PAGES_CHECKSUM_URL = f"{PAGES_INSTALLER_URL}.sha256"
 USER_AGENT = f"krstream-addon/{__version__} (+https://github.com/blastbeng/krstream)"
 
 # Where the installer zip keeps the add-on it installs. One artifact travels to the user; the
@@ -269,6 +277,8 @@ class Updater:
         version_url: str = VERSION_URL,
         installer_url: str = INSTALLER_URL,
         checksum_url: str = INSTALLER_CHECKSUM_URL,
+        pages_installer_url: str = PAGES_INSTALLER_URL,
+        pages_checksum_url: str = PAGES_CHECKSUM_URL,
         addon_id: str = ADDON_ID,
     ) -> None:
         self.addon = addon
@@ -280,6 +290,8 @@ class Updater:
         self.version_url = version_url
         self.installer_url = installer_url
         self.checksum_url = checksum_url
+        self.pages_installer_url = pages_installer_url
+        self.pages_checksum_url = pages_checksum_url
         self.addon_id = addon_id
 
     # -- what it asks the installation ------------------------------------
@@ -348,11 +360,37 @@ class Updater:
         return Outcome(True, published, "installed")
 
     def _package(self, version: str) -> dict[str, bytes]:
-        payload = self._fetch(self.installer_url)
-        if len(payload) > PACKAGE_LIMIT:
-            raise SelfUpdateError(f"installer is {len(payload)} bytes, over the limit")
-        verify_checksum(payload, expected_checksum(self._fetch(self.checksum_url)))
+        payload, published = self._download()
+        verify_checksum(payload, published)
         return read_installer(payload, version, self.addon_id)
+
+    def _download(self) -> tuple[bytes, str]:
+        """The installer and its published checksum: the Release asset first, then the mirror.
+
+        Only a download that cannot be read falls through. A package that arrived but does not
+        validate is never retried from the mirror: it would be the same bytes, and a mismatch is
+        an answer, not a location problem.
+        """
+        problems: list[str] = []
+        copies = (
+            ("release", self.installer_url, self.checksum_url),
+            ("mirror", self.pages_installer_url, self.pages_checksum_url),
+        )
+        for name, installer_url, checksum_url in copies:
+            try:
+                payload = self._fetch(installer_url)
+                if len(payload) > PACKAGE_LIMIT:
+                    raise SelfUpdateError(f"installer is {len(payload)} bytes, over the limit")
+                published = expected_checksum(self._fetch(checksum_url))
+                return payload, published
+            except SelfUpdateError as error:
+                problems.append(f"{name}: {error}")
+                if name == "release":
+                    self._log(
+                        f"self-update: release download failed ({error}); trying the mirror",
+                        xbmc.LOGWARNING,
+                    )
+        raise SelfUpdateError("no published copy could be read (" + "; ".join(problems) + ")")
 
     def _mark_checked(self) -> None:
         if self.cursor is None:

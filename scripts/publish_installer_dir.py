@@ -1,9 +1,14 @@
 """Put the published installer in a directory Kodi can browse over HTTP.
 
 Kodi's "Install from zip file" can walk an HTTP directory, so the documentation site mirrors the
-one Kodi artifact under ``/repo``. It is a mirror, never a second build: the zip, its checksum and
-``version.txt`` are copied from the newest published Release, and the checksum is verified here so a
-truncated download never reaches the site. What lands on Pages is exactly the bytes of the Release.
+one Kodi artifact under ``/repo``. It is a mirror, never a second build: the zip and its checksum
+are copied from the newest published Release, and the checksum is verified here so a truncated
+download never reaches the site. What lands on Pages is exactly the bytes of the Release.
+
+The directory holds two files and the listing pages only (contract §7.15, §17): no ``addons.xml``,
+no second zip, no ``version.txt``. The version is printed on the pages, read from the Release, but
+the file itself stays a Release asset. The listing exists in English at ``/repo/`` and in Korean and
+Italian at ``/ko/repo/`` and ``/it/repo/``, all pointing at the same zip.
 """
 
 from __future__ import annotations
@@ -19,10 +24,82 @@ from pathlib import Path
 INSTALLER = "krstream-installer.zip"
 CHECKSUM = f"{INSTALLER}.sha256"
 VERSION = "version.txt"
-FILES = (INSTALLER, CHECKSUM, VERSION)
+FILES = (INSTALLER, CHECKSUM)
+DIRECT_URL = f"https://blastbeng.github.io/krstream/repo/{INSTALLER}"
 
 _VERSION = re.compile(r"^[0-9]+(?:\.[0-9]+)*$")
 _SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
+
+# One page per language, at the path the contract names. ``root`` is how a page gets back to the
+# site root, ``repo`` how it reaches the directory that actually holds the two files.
+LANGUAGES = {
+    "en": {
+        "path": "repo",
+        "lang": "en",
+        "root": "../",
+        "repo": "",
+        "title": "krstream installer files",
+        "intro": (
+            "Release {version}, published by CI. This directory holds the single Kodi artifact "
+            "and its checksum, copied from the GitHub Release after the checksum was verified. "
+            "Kodi can install from it: Add-ons → Install from zip file."
+        ),
+        "files": "Files",
+        "version": "Version",
+        "sha": "sha256",
+        "direct": "Direct link",
+        "about": (
+            "It is not a Kodi repository: there is no catalogue to subscribe to, and updates "
+            "arrive through the add-on's own updater."
+        ),
+    },
+    "ko": {
+        "path": "ko/repo",
+        "lang": "ko",
+        "root": "../../",
+        "repo": "../../repo/",
+        "title": "krstream 설치 프로그램 파일",
+        "intro": (
+            "{version} 릴리스, CI가 게시했습니다. 이 디렉터리에는 Kodi용 단일 산출물과 그 "
+            "체크섬만 있으며, GitHub 릴리스에서 복사한 뒤 체크섬을 확인했습니다. Kodi에서 "
+            "Add-ons → Install from zip file로 설치할 수 있습니다."
+        ),
+        "files": "파일",
+        "version": "버전",
+        "sha": "sha256",
+        "direct": "직접 링크",
+        "about": (
+            "Kodi 저장소가 아닙니다. 구독할 카탈로그가 없고, 업데이트는 애드온 자체 업데이터가 "
+            "가져옵니다."
+        ),
+    },
+    "it": {
+        "path": "it/repo",
+        "lang": "it",
+        "root": "../../",
+        "repo": "../../repo/",
+        "title": "file dell'installer krstream",
+        "intro": (
+            "Release {version}, pubblicata da CI. Questa cartella contiene l'unico artefatto Kodi "
+            "e il suo checksum, copiati dalla Release GitHub dopo aver verificato il checksum. "
+            "Kodi può installare da qui: Add-ons → Install from zip file."
+        ),
+        "files": "File",
+        "version": "Versione",
+        "sha": "sha256",
+        "direct": "Link diretto",
+        "about": (
+            "Non è un repository Kodi: non c'è un catalogo a cui iscriversi e gli aggiornamenti "
+            "arrivano dall'updater dell'add-on stesso."
+        ),
+    },
+}
+
+_SWITCHER = (
+    '<p class="languages">'
+    '<a href="{en}">English</a> · <a href="{ko}">한국어</a> · <a href="{it}">Italiano</a>'
+    "</p>"
+)
 
 
 def sha256(path: Path) -> str:
@@ -56,22 +133,33 @@ def human_size(size: int) -> str:
     return f"{size:.1f} MB"
 
 
-def index_page(version: str, sizes: dict[str, str]) -> str:
-    """A plain anchor list: Kodi's HTTP browser reads links, a person reads the sizes."""
+def index_page(language: str, version: str, digest: str, sizes: dict[str, str]) -> str:
+    """One listing page: links Kodi reads, the version, the checksum and the direct URL."""
+    text = LANGUAGES[language]
     rows = "\n".join(
-        f'<a href="{html.escape(name)}">{html.escape(name)}</a>  {sizes[name]}' for name in FILES
+        f'<a href="{text["repo"]}{html.escape(name)}">{html.escape(name)}</a>  {sizes[name]}'
+        for name in FILES
     )
     return (
         "<!doctype html>\n"
-        '<html lang="en">\n<head><meta charset="utf-8">'
-        "<title>krstream installer files</title></head>\n<body>\n"
-        "<h1>krstream installer files</h1>\n"
-        f"<p>Release {html.escape(version)}, published by CI. The zip below is the single Kodi "
-        "artifact and is byte-identical to the one attached to the GitHub Release.</p>\n"
+        f'<html lang="{text["lang"]}">\n<head><meta charset="utf-8">'
+        f"<title>{html.escape(text['title'])}</title></head>\n<body>\n"
+        f"<h1>{html.escape(text['title'])}</h1>\n"
+        f"<p>{html.escape(text['intro']).format(version=html.escape(version))}</p>\n"
+        + _SWITCHER.format(
+            en=text["root"] + "repo/",
+            ko=text["root"] + "ko/repo/",
+            it=text["root"] + "it/repo/",
+        )
+        + f"\n<p>{html.escape(text['version'])}: <code>{html.escape(version)}</code><br>"
+        f"{html.escape(text['sha'])}: <code>{html.escape(digest)}</code><br>"
+        f'{html.escape(text["direct"])}: <a href="{DIRECT_URL}">{DIRECT_URL}</a></p>\n'
+        f"<h2>{html.escape(text['files'])}</h2>\n"
         "<pre>\n"
-        '<a href="../">../</a>\n'
+        f'<a href="{text["root"]}">../</a>\n'
         f"{rows}\n"
         "</pre>\n"
+        f"<p>{html.escape(text['about'])}</p>\n"
         "</body>\n</html>\n"
     )
 
@@ -83,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     assets = Path(args.assets)
-    missing = [name for name in FILES if not (assets / name).is_file()]
+    missing = [name for name in (*FILES, VERSION) if not (assets / name).is_file()]
     if missing:
         print(f"missing release assets: {', '.join(missing)}", file=sys.stderr)
         return 1
@@ -96,12 +184,18 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     version = published_version(assets / VERSION)
 
-    target = Path(args.site) / "repo"
+    site = Path(args.site)
+    target = site / "repo"
     target.mkdir(parents=True, exist_ok=True)
     sizes = {name: human_size((assets / name).stat().st_size) for name in FILES}
     for name in FILES:
         shutil.copyfile(assets / name, target / name)
-    (target / "index.html").write_text(index_page(version, sizes), encoding="utf-8")
+
+    for language, text in LANGUAGES.items():
+        page = site / text["path"] / "index.html"
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(index_page(language, version, actual, sizes), encoding="utf-8")
+
     print(f"repo directory: {INSTALLER} {version} ({actual})")
     return 0
 

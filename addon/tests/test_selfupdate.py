@@ -185,6 +185,13 @@ def test_release_assets_are_the_stable_latest_download_paths():
     assert selfupdate.INSTALLER_CHECKSUM_URL.endswith("/krstream-installer.zip.sha256")
 
 
+def test_the_mirror_is_the_same_file_in_the_pages_directory():
+    assert selfupdate.PAGES_INSTALLER_URL == (
+        "https://blastbeng.github.io/krstream/repo/krstream-installer.zip"
+    )
+    assert selfupdate.PAGES_CHECKSUM_URL.endswith("/krstream-installer.zip.sha256")
+
+
 # -- the checksum -------------------------------------------------------------
 
 
@@ -386,6 +393,50 @@ def test_a_failure_is_reported_and_does_not_raise(tmp_path):
     updater, _fetch = make_updater(tmp_path)
     updater._fetch = Fetch({})  # every URL answers 404
     assert updater.run() == Outcome(False, "0.18.0", "failed")
+
+
+def test_a_release_asset_that_cannot_be_read_uses_the_mirror(tmp_path):
+    payload = installer_zip("0.19.0")
+    updater, _release = make_updater(tmp_path)
+    fetch = Fetch(
+        {
+            selfupdate.VERSION_URL: b"0.19.0",
+            selfupdate.PAGES_INSTALLER_URL: payload,
+            selfupdate.PAGES_CHECKSUM_URL: checksum(payload),
+        }
+    )
+    updater._fetch = fetch
+
+    assert updater.run() == Outcome(True, "0.19.0", "installed")
+    assert fetch.calls == [
+        selfupdate.VERSION_URL,
+        selfupdate.INSTALLER_URL,
+        selfupdate.PAGES_INSTALLER_URL,
+        selfupdate.PAGES_CHECKSUM_URL,
+    ]
+    assert 'version="0.19.0"' in (tmp_path / "addon.xml").read_text(encoding="utf-8")
+
+
+def test_the_mirror_is_validated_like_the_release(tmp_path):
+    payload = installer_zip("0.19.0")
+    updater, _release = make_updater(tmp_path)
+    updater._fetch = Fetch(
+        {
+            selfupdate.VERSION_URL: b"0.19.0",
+            selfupdate.PAGES_INSTALLER_URL: payload,
+            selfupdate.PAGES_CHECKSUM_URL: b"0" * 64 + b"  krstream-installer.zip\n",
+        }
+    )
+
+    assert updater.run() == Outcome(False, "0.18.0", "failed")
+    assert (tmp_path / "default.py").read_text(encoding="utf-8") == "old"
+
+
+def test_a_checksum_mismatch_is_not_retried_from_the_mirror(tmp_path):
+    """A package that arrived but does not validate is an answer, not a location problem."""
+    updater, fetch = make_updater(tmp_path, checksum_for=b"0" * 64 + b"  x.zip\n")
+    assert updater.run() == Outcome(False, "0.18.0", "failed")
+    assert selfupdate.PAGES_INSTALLER_URL not in fetch.calls
 
 
 def test_install_latest_installs_the_published_release(tmp_path):

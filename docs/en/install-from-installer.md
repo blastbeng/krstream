@@ -51,11 +51,13 @@ stable address on the documentation site:
 2. **Add-ons → Install from zip file → krstream → krstream-installer.zip**, and continue from step 4
    of [Install](#install) above.
 
-That directory holds exactly the three release assets — the zip, its `.sha256` and `version.txt` —
-copied from the newest Release only after their checksum was verified. It is a mirror of one file,
-not a second build and not a Kodi repository: Kodi does not subscribe to it, nothing in it updates
-the add-on, and it serves no catalogue. Updates keep arriving through the add-on's own updater, which
-reads the GitHub Release ([The add-on updates itself](self-update.md)).
+That directory holds exactly the zip and its `.sha256` — copied from the newest Release only after
+the checksum was verified — plus the listing pages in English, Korean and Italian. It is a mirror of
+one file, not a second build and not a Kodi repository: Kodi does not subscribe to it, nothing in it
+updates the add-on, and it serves no catalogue. The listing page prints the version, the sha256 and
+the direct URL. Updates keep arriving through the add-on's own updater, which reads the GitHub
+Release ([The add-on updates itself](self-update.md)), and uses this same mirrored file only if the
+Release download cannot be read.
 
 ## What the installer does, and what it does not
 

@@ -108,6 +108,7 @@ jobs:
           else
             echo "No backend tests yet: the backend arrives with roadmap step 3."
           fi
+          python -m pytest -q scripts/tests
 
   docs:
     name: docs build

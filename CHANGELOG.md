@@ -7,6 +7,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.27.4] - 2026-12-03
+
+The add-on can update from the documentation site when GitHub will not answer.
+
+### Added
+
+- **The installer mirror is a real fallback for the updater.** When the Release asset cannot be
+  read, the add-on downloads the byte-identical `krstream-installer.zip` and its `.sha256` from
+  `https://blastbeng.github.io/krstream/repo/` and validates them exactly as before. A package that
+  arrives but fails validation is never retried from the mirror: same bytes, same answer.
+- **Localized installer directory pages.** `/repo/` now has its Korean and Italian counterparts at
+  `/ko/repo/` and `/it/repo/`, and every page prints the release version, the sha256 and the direct
+  URL, as the contract requires.
+
+### Fixed
+
+- **The browsable directory no longer publishes `version.txt`.** That directory may hold only the
+  zip, its `.sha256` and the listing pages; the version is printed on the pages and stays a Release
+  asset for the update check.
+
 ## [0.27.3] - 2026-12-02
 
 The one installer zip is also reachable from Kodi's own file browser.

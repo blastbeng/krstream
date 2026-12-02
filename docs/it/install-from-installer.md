@@ -51,12 +51,13 @@ anche a un indirizzo fisso sul sito della documentazione:
 2. **Add-on → Installa da file zip → krstream → krstream-installer.zip**, poi continua dal punto 4
    della sezione **Installare** qui sopra.
 
-Quella cartella contiene esattamente i tre asset della release — lo zip, il suo `.sha256` e
-`version.txt` — copiati dalla Release più recente solo dopo averne verificato il checksum. È lo
-specchio di un solo file, non una seconda build e non un repository Kodi: Kodi non vi si iscrive,
-nulla al suo interno aggiorna l'add-on e non serve alcun catalogo. Gli aggiornamenti continuano ad
-arrivare dall'updater dell'add-on, che legge la Release GitHub
-([L'add-on si aggiorna da solo](self-update.md)).
+Quella cartella contiene esattamente lo zip e il suo `.sha256` — copiati dalla Release più recente
+solo dopo averne verificato il checksum — più le pagine di elenco in inglese, coreano e italiano. È
+lo specchio di un solo file, non una seconda build e non un repository Kodi: Kodi non vi si iscrive,
+nulla al suo interno aggiorna l'add-on e non serve alcun catalogo. La pagina di elenco mostra la
+versione, lo sha256 e il link diretto. Gli aggiornamenti continuano ad arrivare dall'updater
+dell'add-on, che legge la Release GitHub ([L'add-on si aggiorna da solo](self-update.md)), e usa
+questo stesso file specchiato solo se il download della Release non è leggibile.
 
 ## Cosa fa l'installer, e cosa non fa
 
