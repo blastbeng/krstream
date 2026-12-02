@@ -7,6 +7,30 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.21.10] - 2026-12-02
+
+Verificando la 0.21.9 sul box è emerso il buco che il cambio "prima la prova" non aveva chiuso:
+resolve nominava ancora il diretto per primo per una sorgente il cui edge media presenta un
+certificato che questo box non sa verificare, e la risposta non portava alcun blocco `tls`, quindi
+l'add-on rifiutava ogni metodo mentre un proxy del pool trasportava il manifest. Ora ciò che il probe
+apprende cambia la risposta, non solo il pool: il diretto provato rifiutato non viene nominato, un
+allentamento di certificato provato viaggia con ogni metodo, e la rotta che ha appena risposto è il
+primo modo di riprodurre.
+
+### Fixed
+
+- `ways_to_play()` sonda tramite `ProxyRouter.handoff()` prima di costruire il piano, così un 403
+  provato toglie il diretto per la finestra di rifiuto e un allentamento di certificato provato
+  finisce nel `tls` di ogni metodo — che l'add-on traduce già in `verifypeer=false` per il player.
+- `ProxyRouter` ricorda la rotta provata per `PROVEN_SECONDS` (due minuti) e la elimina quando il
+  player segnala fallito lo stesso indirizzo, così sfogliare una serie non sonda a ogni clic e una
+  rotta appena morta non viene nominata di nuovo.
+
+### Verified
+
+- Offline: suite backend 288 passati, suite add-on 128 passati, `ruff check` e `ruff format` puliti,
+  controllo versione, controllo delle tre lingue e build strict della documentazione verdi.
+
 ## [0.21.9] - 2026-12-02
 
 Il primo proxy che viene indicato a un client è uno che questo servizio ha appena provato. Sulla

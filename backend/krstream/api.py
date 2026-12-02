@@ -310,33 +310,37 @@ def create_app(
         return [route for route in router.plan(host) if _route_label(route) not in skip]
 
     def ways_to_play(stream: ResolvedStream, key: tuple[str, str]) -> list[dict]:
-        """Every way this item can be played, in order: the source's own address, then a proxy.
+        """Every way this item can be played, in order: the route that answered, then the rest.
 
         A stream that the source already answered with somebody else's address has exactly one way
         to play. Everything else — DRM or not, there is no difference here beyond the ``drm`` block
-        each method carries — starts direct and continues down the pool's ladder: the player is told
-        a proxy route and asks the source for its own address through it, so no byte of media passes
-        through this service. A route the player already reported dead for this item is not offered
-        again, and when the router already knows direct is refused for this host the ladder starts
-        below it.
+        each method carries — is proved before it is named: the source is asked directly once and,
+        when it refuses this network or its certificate cannot be verified, a route that can carry
+        it answers instead. The player asks the source for its own address through a named proxy,
+        so no byte of media passes through this service. A route the player already reported dead
+        for this item is not offered again.
         """
         host = urlsplit(stream.url).netloc
-        relaxed = bool(router is not None and router.tls_relaxed(host))
-        single = [_method(stream, relaxed_tls=relaxed)]
         if not stream.is_direct:
-            return single
+            relaxed = bool(router is not None and router.tls_relaxed(host))
+            return [_method(stream, relaxed_tls=relaxed)]
         avoid = failed_routes.labels(key)
-        plan = routes_for(host, avoid)
-        if router is not None and plan:
-            # The first proxy a client is told to use is one this service has just proved, or one
-            # whose proof for this host is recent. A ranked guess costs the user the player's whole
-            # timeout when it is wrong, so the probe is spent here, once, and remembered as memory.
+        if router is not None:
+            # The first way a client is told to play is one this service has just proved. The probe
+            # comes before the plan, because what it learns changes the plan: a source that refuses
+            # this network is not offered directly any more, and a certificate this box will not
+            # verify becomes a fact every method carries. A ranked guess costs the user the
+            # player's whole timeout when it is wrong, so the probe is spent here, once.
             proven = router.handoff(host, stream.url, stream.headers)
+            plan = routes_for(host, avoid)
             if proven is not None and _route_label(proven) not in avoid:
                 plan = [
                     proven,
                     *(route for route in plan if _route_label(route) != _route_label(proven)),
                 ]
+        else:
+            plan = routes_for(host, avoid)
+        relaxed = bool(router is not None and router.tls_relaxed(host))
         methods = []
         for route in plan:
             if route.address is None:
@@ -347,7 +351,7 @@ def create_app(
                 continue
             handed = replace(stream, proxy=hint, via=f"proxy:{route.label}")
             methods.append(_method(handed, route.describe(), relaxed_tls=relaxed))
-        return methods or single
+        return methods or [_method(stream, relaxed_tls=relaxed)]
 
     def require_token(request: Request) -> None:
         header = request.headers.get("Authorization", "")

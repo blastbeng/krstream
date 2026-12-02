@@ -48,18 +48,26 @@ per sapere quali rotte rispondono; non scarica mai un segmento al posto del play
 ### Una rotta si indica solo con la prova
 
 Un client a cui viene dato un indirizzo morto aspetta il proprio timeout del player prima di chiedere
-il successivo, quindi un primo tentativo sbagliato costa all'utente l'intero clic. Due rotte si
-indicano così come sono: il **diretto**, che è affare del client, e **il proxy dell'operatore**, che è
-una decisione esplicita. Una rotta del pool si indica solo con la prova:
+il successivo, quindi un primo tentativo sbagliato costa all'utente l'intero clic. Per questo **la
+prima rotta è quella che ha appena risposto**: prima di indicare un indirizzo, l'indirizzo della
+sorgente viene chiesto direttamente, una volta — una richiesta limitata a 8 secondi per il manifest —
+e quando quella viene rifiutata si chiedono le rotte che potrebbero trasportarlo e si indica quella
+che ci è riuscita.
 
-- **memoria recente** — la rotta sticky qualificata sopra (un successo registrato negli ultimi 15
-  minuti);
-- altrimenti **un probe, subito** — una richiesta limitata a 8 secondi del manifest lungo la scala. La
-  rotta che ha risposto viene indicata per prima e registrata esattamente come un successo del player,
-  così il clic successivo è memoria e non un altro probe;
+- **memoria recente** — un indirizzo diretto che ha risposto negli ultimi due minuti, la rotta sticky
+  qualificata sopra (un successo registrato negli ultimi 15 minuti) e **il proxy dell'operatore**, che
+  è una decisione esplicita, vengono indicati senza chiedere di nuovo;
+- altrimenti **un probe, subito** — l'indirizzo diretto e, se rifiuta, la scala. La rotta che ha
+  risposto viene indicata per prima e registrata esattamente come un successo del player, così i clic
+  successivi sono memoria e non un altro probe;
 - se il probe non prova nulla, l'ordine per rank viene comunque offerto (una rotta non provata è
   meglio di nessuna rotta) e quell'host è risparmiato da un altro probe per due minuti: è la scoperta
   in background a riempire un pool vuoto per lui, non ogni clic.
+
+Ciò che il probe accerta è anche ciò che un player non può accertare da solo: una sorgente che rifiuta
+questa rete non viene più offerta in diretta per 15 minuti, e un certificato che questa macchina non
+accetta diventa un fatto che **ogni** modo di riprodurre porta con sé, così il player non fallisce un
+controllo che la sorgente non può superare.
 
 È un passaggio di consegne come il resto della scala: il probe legge una risposta e chiude il corpo,
 quindi nessun segmento passa mai dal servizio.
@@ -77,7 +85,7 @@ fa un probe:
 
 | Modo | Comportamento |
 | --- | --- |
-| `auto` *(predefinito)* | Un probe verifica prima il certificato; una rotta che fallisce *per il certificato* viene ricordata come TLS-rilassata per quell'host per sei ore, e la scala viene percorsa una volta ancora senza verifica. |
+| `auto` *(predefinito)* | Un probe verifica prima il certificato; una rotta che fallisce *per il certificato* viene ricordata come TLS-rilassata per quell'host per sei ore, e la scala viene percorsa una volta ancora senza verifica. La risposta di resolve poi lo dice per ogni modo che indica, così anche il player salta il controllo. |
 | `strict` | Non rilassare mai. I fallimenti di certificato vengono riportati e un host il cui edge non è verificabile resta non riproducibile — la scelta onesta se preferisci sapere. |
 | `off` | Salta la verifica dal primo tentativo. Adatto solo a indirizzi di flusso che non portano dati privati. |
 

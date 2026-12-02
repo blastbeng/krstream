@@ -354,6 +354,7 @@ def test_a_host_whose_certificate_is_fine_is_not_flagged() -> None:
 
 def test_a_lane_is_offered_its_own_address_first_and_a_pool_route_after_it() -> None:
     router, _, wire, _ = build(PROXY_A)
+    wire.routes[None] = (200, {}, b"#EXTM3U\n")  # the source answers its own address
     client = make_client(router)
 
     payload = client.post(
@@ -381,11 +382,12 @@ def test_a_lane_is_offered_its_own_address_first_and_a_pool_route_after_it() -> 
         "type": "http",
     }
     assert second["via"] == "proxy:pool"
-    assert wire.calls == []  # a hand-off fetches nothing
+    assert wire.calls == [None]  # one small direct request proves the first way, nothing more
 
 
 def test_the_sticky_route_is_the_first_proxy_a_hand_off_names() -> None:
-    router, pool, _, _ = build(PROXY_A, PROXY_B)
+    router, pool, wire, _ = build(PROXY_A, PROXY_B)
+    wire.routes[None] = (200, {}, b"#EXTM3U\n")
     pool.note_success(PROXY_B, HOST, 90)
     client = make_client(router)
     methods = client.post(
@@ -417,6 +419,7 @@ def test_health_and_stats_report_the_router_without_leaking_it_into_the_status()
 
 def test_a_drm_stream_walks_the_same_ladder_as_any_other() -> None:
     router, _, wire, _ = build(PROXY_A, PROXY_B)
+    wire.routes[None] = (200, {}, b"#EXTM3U\n")
     client = make_client(router, adapter_cls=DrmStubAdapter)
     payload = client.post(
         "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
@@ -427,7 +430,7 @@ def test_a_drm_stream_walks_the_same_ladder_as_any_other() -> None:
     assert payload["methods"][0]["proxy"] is None
     assert payload["methods"][0]["via"] == "direct"
     assert payload["url"] == MEDIA_URL
-    assert wire.calls == []  # resolve itself never fetches media
+    assert wire.calls == [None]  # resolve proves the first way, and fetches no body of its own
 
 
 def test_a_lane_with_no_proxy_in_the_pool_is_offered_its_own_address_only() -> None:
@@ -472,7 +475,8 @@ def test_the_service_exposes_no_media_address_of_its_own() -> None:
 
 
 def test_the_players_verdict_on_a_named_route_is_what_makes_it_sticky() -> None:
-    router, pool, _, _ = build(PROXY_A, PROXY_B)
+    router, pool, wire, _ = build(PROXY_A, PROXY_B)
+    wire.routes[None] = (200, {}, b"#EXTM3U\n")
     client = make_client(router)
 
     ok = client.post(
@@ -487,8 +491,10 @@ def test_the_players_verdict_on_a_named_route_is_what_makes_it_sticky() -> None:
     payload = client.post(
         "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
     ).json()
-    assert payload["methods"][0]["via"] == "direct"
-    assert payload["methods"][1]["via"] == "proxy:sticky"
+    # the player just proved this route for this host: it is named before one nobody has tried
+    assert payload["methods"][0]["via"] == "proxy:sticky"
+    assert payload["methods"][1]["via"] == "direct"
+    assert wire.calls == []  # the proof is memory: no probe while it is fresh
 
 
 def test_an_outcome_for_an_address_we_never_named_is_not_recorded() -> None:
@@ -612,7 +618,8 @@ def _labels(payload: dict) -> list[str]:
 
 
 def test_resolve_lists_every_way_to_play_the_item_in_order() -> None:
-    router, _, _, _ = build(PROXY_A, PROXY_B)
+    router, _, wire, _ = build(PROXY_A, PROXY_B)
+    wire.routes[None] = (200, {}, b"#EXTM3U\n")
     client = make_client(router)
     payload = client.post(
         "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
@@ -634,7 +641,8 @@ def test_resolve_lists_every_way_to_play_the_item_in_order() -> None:
 
 
 def test_a_failed_method_is_answered_with_the_next_route_and_counted_against_the_pool() -> None:
-    router, pool, _, _ = build(PROXY_A, PROXY_B)
+    router, pool, wire, _ = build(PROXY_A, PROXY_B)
+    wire.routes[None] = (200, {}, b"#EXTM3U\n")
     client = make_client(router)
     first = client.post(
         "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
@@ -676,7 +684,8 @@ def test_a_failed_method_is_answered_with_the_next_route_and_counted_against_the
 
 
 def test_the_direct_route_the_player_reported_dead_is_not_handed_again() -> None:
-    router, _, _, _ = build(PROXY_A, PROXY_B)
+    router, _, wire, _ = build(PROXY_A, PROXY_B)
+    wire.routes[None] = (200, {}, b"#EXTM3U\n")
     client = make_client(router)
     first = client.post(
         "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
@@ -694,7 +703,8 @@ def test_the_direct_route_the_player_reported_dead_is_not_handed_again() -> None
 
 
 def test_when_every_route_has_failed_the_answer_says_so_and_names_them() -> None:
-    router, _, _, _ = build(PROXY_A)
+    router, _, wire, _ = build(PROXY_A)
+    wire.routes[None] = (200, {}, b"#EXTM3U\n")
     client = make_client(router)
     first = client.post(
         "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
@@ -713,7 +723,8 @@ def test_when_every_route_has_failed_the_answer_says_so_and_names_them() -> None
 
 
 def test_a_drm_item_lists_through_the_same_resolve_and_falls_back_the_same_way() -> None:
-    router, _, _, _ = build(PROXY_A)
+    router, _, wire, _ = build(PROXY_A)
+    wire.routes[None] = (200, {}, b"#EXTM3U\n")
     client = make_client(router, adapter_cls=DrmStubAdapter)
     licence = {
         "keysystem": "com.widevine.alpha",
@@ -797,3 +808,54 @@ def test_a_hand_off_that_proved_nothing_is_not_probed_again_for_every_click() ->
     assert probed  # one bounded probe, before naming any address
     client.post("/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth())
     assert wire.calls == probed  # inside the cooldown the ranking is offered instead
+
+
+def test_a_refused_direct_route_is_learned_before_the_ways_are_named() -> None:
+    router, _, wire, _ = build(PROXY_A, PROXY_B)
+    wire.routes[None] = (403, {}, b"")  # this network is not welcome at the media edge
+    wire.routes[f"http://{PROXY_B}"] = (200, {}, b"#EXTM3U\n")
+
+    client = make_client(router)
+    payload = client.post(
+        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
+    ).json()
+
+    # the player is not asked to try an address the service has just seen refuse it
+    assert _labels(payload)[0] == f"proxy:pool {PROXY_B}"
+    assert "direct" not in _labels(payload)
+    assert wire.calls[0] is None  # the direct question was asked, once
+
+
+def test_a_certificate_this_box_cannot_verify_is_learned_before_the_ways_are_named() -> None:
+    router, _, wire, _ = build(PROXY_A)
+    # the certificate belongs to the origin, so every route meets the same expired one
+    wire.tls_routes[(None, True)] = CERTIFICATE_REJECTED
+    wire.tls_routes[(f"http://{PROXY_A}", True)] = CERTIFICATE_REJECTED
+    wire.routes[None] = (403, {}, b"")  # unverified, the edge refuses this network
+    wire.tls_routes[(f"http://{PROXY_A}", False)] = (200, {}, b"#EXTM3U\n")
+
+    client = make_client(router)
+    payload = client.post(
+        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
+    ).json()
+
+    assert _labels(payload)[0] == f"proxy:pool {PROXY_A}"
+    # every way says so, so the player skips a check this certificate cannot pass
+    assert all(method["tls"] == {"verify": False} for method in payload["methods"])
+
+
+def test_a_proof_answers_the_next_click_and_is_asked_again_once_it_is_old() -> None:
+    from krstream.proxyrouter import PROVEN_SECONDS
+
+    router, _, wire, clock = build(PROXY_A)
+    wire.routes[None] = (200, {}, b"#EXTM3U\n")
+    client = make_client(router)
+
+    client.post("/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth())
+    assert wire.calls == [None]  # one small request proves the first way
+    client.post("/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth())
+    assert wire.calls == [None]  # the proof answers, no second request
+
+    clock.now += timedelta(seconds=PROVEN_SECONDS + 1)
+    client.post("/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth())
+    assert wire.calls == [None, None]  # an old proof is not trusted blindly

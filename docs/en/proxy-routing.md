@@ -48,17 +48,25 @@ it never fetches a segment on the player's behalf.
 ### A route is named only with proof
 
 A client that is handed a dead address waits out its own player timeout before it asks for the next
-one, so a wrong first guess costs the user the whole click. Two routes are named as they are: **direct**,
-which is the client's own business, and **the operator's proxy**, which is an explicit decision. A pool
-route is named only with proof:
+one, so a wrong first guess costs the user the whole click. The **first way is therefore the one that
+just answered**: before an address is named, the source's own address is asked directly, once — a
+bounded 8-second request for the manifest — and when that is refused, the routes that could carry it
+are asked and the one that did is named.
 
-- **recent memory** — the sticky route qualified above (a success recorded in the last 15 minutes);
-- otherwise **one probe, now** — an 8-second, bounded request for the manifest through the ladder. The
-  route that answered is named first and recorded exactly like a player's success, so the next click
-  is memory instead of another probe;
+- **recent memory** — a direct address that answered in the last two minutes, the sticky route
+  qualified above (a success recorded in the last 15 minutes), and **the operator's proxy**, which is
+  an explicit decision, are named without asking again;
+- otherwise **one probe, now** — the direct address and, if it refuses, the ladder. The route that
+  answered is named first and recorded exactly like a player's success, so the next clicks are memory
+  instead of another probe;
 - if the probe proves nothing, the ranked order is still offered (an unproven route beats no route),
   and that host is spared another probe for two minutes — background discovery is what refills a pool
   that is empty for it, not every click.
+
+What the probe settles is also what a player cannot settle on its own: a source that refuses this
+network outright is not offered directly again for 15 minutes, and a certificate this box will not
+verify becomes a fact **every** way to play carries, so the player never fails a check the source
+cannot pass.
 
 This is a hand-off like the rest of the ladder: the probe reads one answer and closes the body, so no
 segment ever travels through the service.
@@ -75,7 +83,7 @@ for another name, decided per exit node. `KRSTREAM_MEDIA_TLS_VERIFY` decides wha
 
 | Mode | Behaviour |
 | --- | --- |
-| `auto` *(default)* | A probe first verifies the certificate; a route that fails *because of the certificate* is remembered as TLS-relaxed for that host for six hours, and the ladder is walked once more without verification. |
+| `auto` *(default)* | A probe first verifies the certificate; a route that fails *because of the certificate* is remembered as TLS-relaxed for that host for six hours, and the ladder is walked once more without verification. The resolve answer then says so for every way it names, so the player skips the check too. |
 | `strict` | Never relax. Certificate failures are reported, and a host whose edge cannot be verified stays unplayable — the honest choice when you would rather know. |
 | `off` | Skip verification from the first attempt. Only appropriate for stream addresses that carry no private data. |
 

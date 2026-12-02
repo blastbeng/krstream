@@ -7,6 +7,29 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.10] - 2026-12-02
+
+Verifying 0.21.9 on the box found the hole the proof-first change had not closed: resolve still named
+direct first for a source whose media edge presents a certificate this box cannot verify, and the
+answer carried no `tls` block, so the add-on refused every method while a pool proxy served the
+manifest. What the probe learns now changes the answer, not only the pool: direct proved refused is
+not named, a proved certificate relaxation travels with every method, and the route that just
+answered is the first way to play.
+
+### Fixed
+
+- `ways_to_play()` probes through `ProxyRouter.handoff()` before it builds the plan, so a proved 403
+  removes direct for the refusal window and a proved certificate relaxation lands in every method's
+  `tls` — which the add-on already turns into `verifypeer=false` for the player.
+- `ProxyRouter` remembers the proved route for `PROVEN_SECONDS` (two minutes) and drops it when the
+  player reports the same address failed, so browsing a series does not probe on every click and a
+  route that just died is not named again.
+
+### Verified
+
+- Offline: backend suite 288 passed, add-on suite 128 passed, `ruff check` and `ruff format` clean,
+  the version checker, the three-language check and the strict documentation build green.
+
 ## [0.21.9] - 2026-12-02
 
 The first proxy a client is told to use is one this service has just proved. On the box, resolve

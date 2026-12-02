@@ -66,6 +66,10 @@ HANDOFF_PROBE_SECONDS = 8
 # for a host must not cost every click eight seconds, and the background discovery is what refills it.
 HANDOFF_PROBE_COOLDOWN = 120
 
+# How long a proof answers the next hand-off without asking again. Short enough that a route that
+# died since is noticed quickly, long enough that browsing a series does not probe on every click.
+PROVEN_SECONDS = 120
+
 # How long a host that needed an unverified certificate is remembered as such. Long enough that a
 # media session never starts over, short enough that a repaired certificate is verified again soon.
 TLS_RELAXED_SECONDS = 6 * 3600
@@ -164,6 +168,7 @@ class ProxyRouter:
         self._lock = threading.Lock()
         self._direct_refused: dict[str, datetime] = {}
         self._probe_failed_until: dict[str, datetime] = {}
+        self._proved: dict[str, tuple[Route, datetime]] = {}
         self._static_failures = 0
         self._static_rest_until: datetime | None = None
         self._tls_relaxed: dict[str, datetime] = {}
@@ -214,22 +219,34 @@ class ProxyRouter:
     ) -> Route | None:
         """The route to name for this address, proven now when nothing recent proves it.
 
-        The direct fetch is the client's own business: it is returned as the first way to play,
-        never as a hand-off. A proxy is named only with proof — a configured
-        proxy (an explicit operator decision), a sticky route with a recent success for this host,
-        or, when the pool has learned nothing fresh, one bounded probe of the manifest through the
-        ladder. The probe is the smallest request that separates a live route from a dead one, and
-        its verdict is recorded exactly like a player's, so the answer to the next click is memory,
-        not another probe.
+        The way the client starts is decided by a request, not by a ranking: when nothing recent
+        proves a route, the ladder is walked once — the source directly, then the routes that could
+        carry it — and the route that answered is named first. That request also settles what no
+        client could settle on its own: a source that refuses this network outright (direct is then
+        skipped for this host while the refusal lasts) and a source whose certificate this box will
+        not verify (every later answer then tells the player to skip that check, because the media
+        lane carries the source's own public video and no credential).
+
+        A configured proxy and a sticky route with a recent success are an explicit decision, so
+        they are named without asking. A proof answers the following clicks for ``PROVEN_SECONDS``,
+        and a probe that found nothing rests for ``HANDOFF_PROBE_COOLDOWN``: a click costs at most
+        one small request, never one per way to play.
         """
         plan = self.plan(host)
         if not plan:
             return None
-        first = plan[0]
-        if first.address is None or first.label in ("static", "sticky"):
-            return first
         now = self._clock()
         with self._lock:
+            proved = self._proved.get(host)
+            if proved is not None:
+                route, until = proved
+                if until > now and any(item.address == route.address for item in plan):
+                    return route
+                if until <= now:
+                    del self._proved[host]
+            first = plan[0]
+            if first.address is not None and first.label in ("static", "sticky"):
+                return first
             until = self._probe_failed_until.get(host)
             if until is not None and until > now:
                 return None
@@ -240,10 +257,12 @@ class ProxyRouter:
         except MediaProxyError:
             with self._lock:
                 self._probe_failed_until[host] = now + timedelta(seconds=HANDOFF_PROBE_COOLDOWN)
+                self._proved.pop(host, None)
             return None
         response.close()
         with self._lock:
             self._probe_failed_until.pop(host, None)
+            self._proved[host] = (route, now + timedelta(seconds=PROVEN_SECONDS))
         return route
 
     def note_outcome(self, host: str, address: str, *, ok: bool) -> bool:
@@ -258,8 +277,18 @@ class ProxyRouter:
             self.pool.note_success(address, host)
             with self._lock:
                 self._static_rest_until = None
+                # The player just proved this route for this host: the next hand-off names it
+                # without spending another probe.
+                self._proved[host] = (
+                    Route("sticky", address),
+                    self._clock() + timedelta(seconds=PROVEN_SECONDS),
+                )
         else:
             self.pool.note_failure(address, host)
+            with self._lock:
+                proved = self._proved.get(host)
+                if proved is not None and proved[0].address == address:
+                    del self._proved[host]
         return True
 
     # -- one request --------------------------------------------------------
