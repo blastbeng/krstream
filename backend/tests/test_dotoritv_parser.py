@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pages
 import pytest
 
 from krstream.adapters.base import AdapterError, SourceGone
 from krstream.adapters.dotoritv import DotoritvAdapter, parse_relative_time
-from krstream.models import Category
+from krstream.models import Category, ContentItem
 
 BASE_URL = "https://source.invalid"
 NOW = datetime(2026, 11, 29, 18, 0, tzinfo=UTC)
@@ -109,6 +110,50 @@ def test_play_page_yields_the_media_url(play_page: str, adapter: DotoritvAdapter
         "Referer": "https://source.invalid/",
         "Origin": "https://source.invalid",
     }
+
+
+def test_the_older_gallery_keeps_the_page_it_links() -> None:
+    """A card with no navigation key is still a card: its own page is the address to resolve."""
+    items = DotoritvAdapter(BASE_URL).parse_listing(pages.dotoritv_legacy_grid(), "funny", now=NOW)
+    assert len(items) == 3
+    first = items[0]
+    assert first.source_id == "13507"
+    assert first.data_target is None
+    assert first.page_path == "/cat/funny/video/20180322162418279000"
+    assert DotoritvAdapter(BASE_URL).play_path(first) == first.page_path
+
+
+def test_the_older_gallery_resolves_at_click_time() -> None:
+    calls: list[str] = []
+
+    def fake_fetch(url: str) -> str:
+        calls.append(url)
+        return pages.dotoritv_legacy_play_page()
+
+    items = DotoritvAdapter(BASE_URL).parse_listing(pages.dotoritv_legacy_grid(), "funny", now=NOW)
+    adapter = DotoritvAdapter(BASE_URL, fake_fetch)
+    stream = adapter.resolve(items[0])
+    assert calls == ["https://source.invalid/cat/funny/video/20180322162418279000"]
+    assert stream.url.endswith(".mp4/playlist.m3u8?wmsAuthSign=example&validminutes=20")
+    assert stream.headers["Referer"] == (
+        "https://source.invalid/cat/funny/video/20180322162418279000"
+    )
+    # The edge signed this playlist for twenty minutes: the answer says so.
+    assert stream.expires_at is not None
+    assert 19 <= (stream.expires_at - datetime.now(UTC)).total_seconds() / 60 <= 20
+
+
+def test_an_item_with_neither_key_nor_page_cannot_play(adapter: DotoritvAdapter) -> None:
+    item = ContentItem(
+        source="dotoritv",
+        source_id="1",
+        title="제목",
+        series_title="제목",
+        category="drama",
+        page_path="/video/",
+    )
+    with pytest.raises(SourceGone):
+        adapter.play_path(item)
 
 
 def test_a_player_page_without_media_fails_loudly(adapter: DotoritvAdapter) -> None:

@@ -150,6 +150,35 @@ def dotoritv_play_page() -> str:
     )
 
 
+def dotoritv_legacy_grid(count: int = 3) -> str:
+    """The older gallery template: the anchor links the video's own page, with no navigation key.
+
+    A few archive sections still render this shape. The card is a real card (a ``videos_id`` and a
+    title), so the parser must keep it, but the only address it has is the page it links.
+    """
+    rows = "".join(
+        '<div class="galleryVideo">'
+        f'<a class="galleryLink" videos_id="{13507 + index}" '
+        f'href="//source.invalid/cat/funny/video/20180322162418279{index:03d}" '
+        f'title="아카이브 {index}">'
+        '<div class="thumbsImage"><img data-src="/thumbs/Funny/20180322.jpg"></div>'
+        '<span class="duration">0:00:00</span>'
+        "</a></div>"
+        for index in range(count)
+    )
+    return f'<html><body><div class="row">{rows}</div></body></html>'
+
+
+def dotoritv_legacy_play_page() -> str:
+    """A page of the older template: the media source is server-rendered and signed for 20 minutes."""
+    return (
+        '<html><body><video id="mainVideo" class="video-js">'
+        '<source src="http://e9.source.invalid/v/UCC/20180322/20180322162418279101.mp4/playlist.m3u8'
+        '?wmsAuthSign=example&validminutes=20" type="application/x-mpegURL">'
+        "</video></body></html>"
+    )
+
+
 # -- the Viki lane: the API's JSON -------------------------------------------
 
 

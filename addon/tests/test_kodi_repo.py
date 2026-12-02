@@ -143,7 +143,7 @@ def test_index_is_a_listing_kodi_can_browse(tmp_path):
     assert folders == sorted([PLUGIN_ID, REPO_ADDON_ID]), (
         "Kodi cannot enter an add-on folder it does not list, so the source installs nothing"
     )
-    assert files == ["addons.xml", "addons.xml.md5"]
+    assert files == ["addons.xml", "addons.xml.gz", "addons.xml.md5"]
     version = manifest(PLUGIN_ID).get("version")
     for addon_id in (PLUGIN_ID, REPO_ADDON_ID):
         folder_page = (tmp_path / addon_id / "index.html").read_text(encoding="utf-8")

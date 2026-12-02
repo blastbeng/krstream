@@ -7,6 +7,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.3] - 2026-12-02
+
+Third of `dotoritv`'s catalogue is playable again: the older gallery sections link their own video
+page instead of handing out a navigation key.
+
+### Fixed
+
+- A card with no `data-target` was stored with the page `/video/` and every resolve on it answered
+  `has no navigation key` — 300 stored rows, all 180 items the last poll created. The parser now
+  keeps the page the card links, `play_path` resolves that page at click time for such an item, and
+  the player page is parsed as it is (the media source is server-rendered there). Only an item with
+  neither a key nor a page refuses.
+- A media address signed by the edge (`wmsAuthSign=…&validminutes=20`) now reports its expiry in
+  `expires_at`, so the client is not handed a route that stops working silently.
+
 ## [0.24.2] - 2026-12-02
 
 `deploy.sh` can no longer start the stack on defaults by accident.

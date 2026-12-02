@@ -7,6 +7,21 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.24.3] - 2026-12-02
+
+Un terzo del catalogo `dotoritv` torna riproducibile: le vecchie sezioni a galleria collegano la
+propria pagina video invece di consegnare una chiave di navigazione.
+
+### Corretto
+
+- Una card senza `data-target` veniva salvata con la pagina `/video/` e ogni resolve rispondeva
+  `has no navigation key` — 300 righe salvate, tutte le 180 voci create dall'ultimo polling. Ora il
+  parser conserva la pagina che la card collega, `play_path` risolve quella pagina al clic per una
+  voce simile, e la pagina del player è letta com'è (la sorgente media è renderizzata dal server).
+  Solo una voce senza né chiave né pagina viene rifiutata.
+- Un indirizzo media firmato dall'edge (`wmsAuthSign=…&validminutes=20`) ora riporta la scadenza in
+  `expires_at`, così al client non arriva una via che smette di funzionare in silenzio.
+
 ## [0.24.2] - 2026-12-02
 
 `deploy.sh` non può più avviare lo stack sui valori predefiniti per errore.

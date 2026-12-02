@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from krstream.adapters.base import SourceAdapter, SourceGone
 from krstream.htmltree import Node, parse_html
@@ -31,6 +31,9 @@ _HANGUL = re.compile(r"[\uac00-\ud7a3]")
 # Relative timestamps the grid renders in Korean, e.g. "4 시간 전".
 _RELATIVE = re.compile(r"^(\d+)\s*(분|시간|일|주|달|개월|년)\s*전$")
 _MEDIA_SOURCE = re.compile(r"<source[^>]+src=\"(?P<url>[^\"]+)\"", re.IGNORECASE)
+# Some edges sign the playlist for a few minutes (``wmsAuthSign=...&validminutes=20``): the answer
+# says when it stops working instead of handing the client a route that silently expires.
+_VALID_MINUTES = re.compile(r"validminutes=(?P<minutes>\d+)")
 _MEDIA_ID = re.compile(r"var\s+mediaId\s*=\s*\"(?P<id>[^\"]*)\"")
 _NOT_FOUND_THUMB = "notfound"
 
@@ -127,7 +130,12 @@ class DotoritvAdapter(SourceAdapter):
 
     def play_path(self, item: ContentItem) -> str:
         if not item.data_target:
-            raise SourceGone(f"{self.name}: item {item.source_id} has no navigation key")
+            # The older gallery template (a few archive sections still render it) links the video's
+            # own page, and that page prints the media source server-side. No navigation key exists,
+            # so the page is the address; an item with neither is the only one that cannot play.
+            if item.page_path and item.page_path not in {"/video/", "/video"}:
+                return item.page_path
+            raise SourceGone(f"{self.name}: item {item.source_id} has neither a key nor a page")
         query = (
             f"v={quote(item.source_id, safe='')}"
             f"&title={quote(item.title, safe='')}"
@@ -171,7 +179,7 @@ class DotoritvAdapter(SourceAdapter):
             return None
         anchor = anchors[0]
         source_id = anchor.attr("videos_id")
-        data_target = anchor.attr("data-target")
+        data_target = anchor.attr("data-target") or ""
 
         heading = card.find("h2")
         series_title = anchor.attr("title") or (heading.clean_text() if heading else "")
@@ -204,8 +212,8 @@ class DotoritvAdapter(SourceAdapter):
             title=series_title,
             series_title=series_title,
             category=category,
-            page_path=f"/video/{quote(data_target, safe='')}",
-            data_target=data_target,
+            page_path=self._page_path(anchor, data_target),
+            data_target=data_target or None,
             episode_no=episode_no,
             episode_label=episode_label,
             thumb_url=self._thumb_url(card),
@@ -214,6 +222,24 @@ class DotoritvAdapter(SourceAdapter):
             published_at=published_at,
             uploader=self._icon_text(card, "fa-user"),
         )
+
+    @staticmethod
+    def _page_path(anchor: Node, data_target: str) -> str:
+        """Where the player page for this card lives.
+
+        The current template hands out a navigation key and the player is built from it. The older
+        template links its own page instead; keep that path (host-relative) so a resolve at click
+        time can still fetch it.
+        """
+        if data_target:
+            return f"/video/{quote(data_target, safe='')}"
+        href = anchor.attr("href") or ""
+        if href.startswith("//"):
+            href = f"https:{href}"
+        if href.startswith(("http://", "https://")):
+            split = urlsplit(href)
+            href = split.path + (f"?{split.query}" if split.query else "")
+        return href
 
     def _thumb_url(self, card: Node) -> str | None:
         for image in card.find_all("img"):
@@ -241,10 +267,14 @@ class DotoritvAdapter(SourceAdapter):
             detail = f" for media {media_id.group('id')}" if media_id else ""
             raise SourceGone(f"{self.name}: player page carries no media source{detail}")
         url = match.group("url")
+        expires_at = None
+        signed = _VALID_MINUTES.search(url)
+        if signed is not None:
+            expires_at = datetime.now(UTC) + timedelta(minutes=int(signed.group("minutes")))
         return ResolvedStream(
             url=url,
             headers=self.media_headers(item),
-            expires_at=None,
+            expires_at=expires_at,
             is_direct=True,
             drm=None,
         )
@@ -257,6 +287,9 @@ class DotoritvAdapter(SourceAdapter):
         Origin, and Kodi's ffmpeg input sends neither unless it is told.
         """
         referer = f"{self.base_url}/"
-        if item is not None and item.data_target:
-            referer = self.absolute_url(self.play_path(item))
+        if item is not None:
+            try:
+                referer = self.absolute_url(self.play_path(item))
+            except SourceGone:
+                referer = f"{self.base_url}/"
         return {"Referer": referer, "Origin": self.base_url}
