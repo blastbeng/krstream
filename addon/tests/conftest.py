@@ -319,7 +319,7 @@ def clean_state():
     selfupdate = sys.modules.get("krstream.selfupdate")
     original = getattr(selfupdate, "_fetch", None) if selfupdate is not None else None
     if selfupdate is not None:
-        selfupdate._fetch = lambda url: b'<?xml version="1.0"?><addons/>'
+        selfupdate._fetch = lambda url: b"0.0.0\n"
     yield
     if selfupdate is not None:
         selfupdate._fetch = original

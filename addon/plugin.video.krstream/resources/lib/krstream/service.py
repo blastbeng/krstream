@@ -139,6 +139,7 @@ class PlaybackService:
                 "total": None,
                 "since": self._clock(),
                 "seen": False,
+                "moved": False,
                 "window_at": None,
                 "window_position": None,
             }
@@ -181,7 +182,7 @@ class PlaybackService:
             if ended and near_end:
                 self._forget()
                 return
-            if stopped and now - state["moved_at"] < IDLE_SECONDS:
+            if stopped and state.get("moved") and now - state["moved_at"] < IDLE_SECONDS:
                 # The player closed right after the picture moved: that is the user's own decision.
                 self._forget()
                 return
@@ -205,6 +206,9 @@ class PlaybackService:
             return
         if isinstance(position, (int, float)) and position >= 0:
             if state["position"] != position:
+                # Picture actually advanced: only then can a stop be the user's own decision.
+                if position > 0:
+                    state["moved"] = True
                 state["position"] = position
                 state["moved_at"] = now
             elif now - state["moved_at"] >= STALL_SECONDS:

@@ -163,6 +163,31 @@ def test_a_stream_the_user_stopped_is_left_alone(kodi, addon):
     assert playback.read_record(PROFILE) is None
 
 
+def test_a_player_that_closes_before_any_picture_is_a_dead_route(kodi, addon):
+    """Kodi drops the player on a demuxer error: no picture ever moved, so this is not a stop."""
+    clock = Clock()
+    player = Player(position=0.0, total=0.0)
+    service = make_service(
+        client=FakeClient(), addon=addon, player=player, clock=clock, watch=Watch(stopped=True)
+    )
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()  # the note is read
+    clock.advance(2.0)
+    service.tick()  # the player is up, but nothing has arrived yet
+    player.playing = False  # a route that cannot open the media closes the player at once
+    for _ in range(12):
+        clock.advance(2.0)
+        service.tick()
+        if player.played:
+            break
+
+    assert len(player.played) == 1
+    asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+    assert asked and asked[0][1]["error"] == "route stopped carrying the stream"
+
+
 def test_a_stream_that_reached_its_end_is_not_replaced(kodi, addon):
     clock = Clock()
     player = Player(position=3595.0, total=3600.0)

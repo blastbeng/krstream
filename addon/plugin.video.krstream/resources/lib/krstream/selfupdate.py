@@ -249,6 +249,11 @@ def fetch_url(url: str) -> bytes:
     return response.content
 
 
+def _fetch(url: str) -> bytes:
+    """The default the Updater reads through, so a test can answer it without the network."""
+    return fetch_url(url)
+
+
 class Updater:
     """The release check: once when Kodi starts, and once every time the add-on is opened."""
 
@@ -268,7 +273,7 @@ class Updater:
     ) -> None:
         self.addon = addon
         self.cursor = cursor
-        self._fetch = fetch or fetch_url
+        self._fetch = fetch or _fetch
         self._log = log or (lambda *_args, **_kwargs: None)
         self._now = now or (lambda: datetime.now(timezone.utc).replace(tzinfo=None))
         self._rescan = rescan or (lambda: xbmc.executebuiltin("UpdateLocalAddons"))

@@ -7,6 +7,21 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.27.1] - 2026-12-02
+
+Un player che Kodi chiude da solo è una rotta morta, non l'utente che esce.
+
+### Corretto
+
+- **Una rotta che non riesce ad aprire il media passa ora alla successiva.** Kodi chiude subito il
+  player quando il demuxer non parte (`OpenDemuxStream - Error creating demuxer`), e il servizio lo
+  leggeva come un arresto voluto: il passaggio veniva dimenticato e lo stream finiva in silenzio. Ora
+  un arresto vale come scelta dell'utente solo se prima l'immagine si è mossa, quindi il client chiede
+  `/v1/playback/failed` per il metodo successivo e, quando tutti falliscono, dice quali rotte ha
+  provato.
+- Un test di regressione copre il caso: un passaggio il cui player si chiude prima che arrivi una
+  posizione viene sostituito, mai scartato.
+
 ## [0.27.0] - 2026-12-02
 
 L'installer porta dentro di sé l'add-on invece di scaricarlo, e la release pubblica quel solo file.

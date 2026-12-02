@@ -7,6 +7,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.27.1] - 2026-12-02
+
+A player Kodi closes on its own is a dead route, not the user leaving.
+
+### Fixed
+
+- **A route that cannot open the media now falls through to the next one.** Kodi drops the player at
+  once when the demuxer cannot start (`OpenDemuxStream - Error creating demuxer`), and the service
+  read that as the user stopping playback: the hand-over was forgotten and the stream ended in
+  silence. A stop is now only taken as the user's when the picture actually moved first, so the
+  client asks `/v1/playback/failed` for the next method and, when every method fails, says which
+  routes it tried.
+- A regression test covers the case: a hand-over whose player closes before any position arrives is
+  replaced, never discarded.
+
 ## [0.27.0] - 2026-12-02
 
 The installer carries the add-on instead of downloading it, and the release publishes that one file.
