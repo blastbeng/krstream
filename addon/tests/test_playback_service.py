@@ -193,7 +193,9 @@ def test_a_handed_over_route_that_never_opens_is_replaced_in_seconds(kodi, addon
     clock = Clock()
     player = Player(position=0.0)  # nothing ever moved on the first route either
     watch = Watch()
-    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock, watch=watch)
+    service = make_service(
+        client=FakeClient(), addon=addon, player=player, clock=clock, watch=watch
+    )
     service.plugin.client.payloads["playback_failed"] = next_route()
     hand_over()
 
