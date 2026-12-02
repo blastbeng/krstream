@@ -34,7 +34,7 @@ flowchart LR
   subgraph host["Docker 호스트 — 스택 하나"]
     P["폴링 루프<br/>10–15분마다"]
     DB[("SQLite<br/>series · items · first_seen_at")]
-    API["HTTP API /v1<br/>FastAPI + 공유 토큰"]
+    API["HTTP API /v1<br/>FastAPI + 계정"]
     RS["클릭 시 해석<br/>짧은 TTL 캐시"]
     P --> DB
     DB --> API
@@ -65,7 +65,7 @@ flowchart LR
 | 소스 어댑터 | 소스마다 모듈 하나, 런타임에 실시간 동작: dotoritv, nunoo, Viki 검색·탐색, dramacool 커뮤니티, 보류된 kiwidisk 스텁 |
 | 폴링 루프 | APScheduler, 어댑터당 10–15분, 조건부 GET, 적극적 캐시, 단일 실행 보장, 지수 백오프, 호스트별 서킷 브레이커 |
 | 저장소 | SQLite: `series`, `items`(`first_seen_at` 포함), `adapters` 레지스트리. 마이그레이션은 추가만 |
-| HTTP API | `/v1/health`, `/v1/sources`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/news?limit=&offset=`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. 공유 토큰 하나 |
+| HTTP API | `/v1/health`, `/v1/sources`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/news?limit=&offset=`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. API 키 또는 HTTP Basic, 그리고 계정용 작은 `/web` 인터페이스. |
 | 리졸버 | 클릭 시 호출: 지금 재생 가능한 URL, 또는 DRM이면 매니페스트와 라이선스 URL. 빌드 시점에 고정된 URL은 없음 |
 | Kodi 애드온 | 메뉴: 마지막 방문 이후 새 항목, 카테고리, 시리즈, 검색, 소스. 직접 스트림은 자체 재생, DRM은 `inputstream.adaptive`에 위임 |
 

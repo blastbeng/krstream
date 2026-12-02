@@ -286,7 +286,7 @@ def test_subtitles_the_backend_offered_are_attached(kodi, addon):
     assert item.subtitles == ["https://subs.invalid/it.srt"]
 
 
-def test_unauthorized_play_reports_the_token(kodi, addon):
+def test_unauthorized_play_reports_the_credentials(kodi, addon):
     _, xbmcgui, xbmcplugin = kodi
     client = FakeClient()
     client.errors["resolve"] = ApiError("unauthorized", status=403)
@@ -294,7 +294,8 @@ def test_unauthorized_play_reports_the_token(kodi, addon):
     assert xbmcplugin.RESOLVED[-1][1] is False
     assert (
         xbmcgui.NOTIFICATIONS[-1][1]
-        == "The backend rejected the API token. Copy it from the backend secrets file."
+        == "The backend rejected your credentials. Sign in at /web on the backend and check "
+        "the API key, or the username and password."
     )
 
 

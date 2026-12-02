@@ -7,13 +7,13 @@ Language: [English](../en/tutorials-install-from-zip.md) · [한국어](tutorial
 
 ## 시작 전에 필요한 것
 
-- 네트워크에서 이미 돌아가는 백엔드. `http://<host>:<port>/v1/health`가 JSON으로 답해야 합니다.
-  아직 답하지 않는다면 여기서 멈추고 [빠른 시작](../ko/quick-start.md)을 먼저 끝내세요.
+- 네트워크에서 이미 돌아가는 백엔드와 그 안의 승인된 계정. 아직 준비되지 않았다면 여기서 멈추고
+  [빠른 시작](../ko/quick-start.md)을 먼저 끝내세요.
 - Kodi 21 "Omega" — LibreELEC 기기든 Android든.
 - [릴리스 페이지](https://github.com/blastbeng/krstream/releases)의 애드온 zip:
   `plugin.video.krstream-<version>.zip`. CI가 테스트가 지난 그 커밋에서 만든 zip입니다.
-- API 토큰, 즉 백엔드 기기의 `KRSTREAM_API_TOKEN` 값. 애드온은 추측할 수 없고, 백엔드는 그 토큰 없이
-  `/v1` 호출에 답하지 않습니다.
+- 자격 증명: `http://<host>:<port>/web`에 로그인해 만든 API 키, 또는 승인된 계정의 사용자 이름과
+  비밀번호. 백엔드는 자격 증명 없이는 어떤 호출에도 답하지 않습니다.
 
 ## 설치
 
@@ -35,7 +35,7 @@ Language: [English](../en/tutorials-install-from-zip.md) · [한국어](tutorial
 | 칸 | 입력할 값 |
 | --- | --- |
 | 백엔드 base URL | `http://<host>:<port>` — `/v1/health`에 답한 그 주소. 노트북이 아니라 **Kodi 기기에서** 닿아야 합니다 |
-| API 토큰 | 백엔드의 `KRSTREAM_API_TOKEN` 값 |
+| 인증 | API 키를 골라 `/web`의 키를 붙여 넣거나, 사용자 이름과 비밀번호를 골라 둘 다 입력 |
 | 캐시 TTL | 이유가 없으면 기본 `300`을 두세요 |
 | 언어 | `auto`를 두면 Kodi를 따르고(그 언어가 아니면 영어로 돌아갑니다), `en`, `ko`, `it`은 고정합니다 |
 

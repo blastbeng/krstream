@@ -39,8 +39,9 @@ be verified with `curl` and `python3` before you touch Kodi.
 
     At minimum it holds:
 
-    - `KRSTREAM_API_TOKEN` — any long random string, for example `openssl rand -hex 32`. One shared
-      token per household.
+    - `KRSTREAM_ADMIN_USERNAME` / `KRSTREAM_ADMIN_PASSWORD` — the first administrator, created on
+      the first boot. Change the default `admin` / `admin` before the service is reachable by
+      anyone else; these values are never committed.
     - `KRSTREAM_PORT` — the port on the LAN, `8080` unless you need another one.
 
     That is the whole list. Source addresses are not configuration: every adapter finds its own
@@ -67,32 +68,31 @@ be verified with `curl` and `python3` before you touch Kodi.
     `KRSTREAM_STACK_NAME=<name>` so `deploy.sh` restarts that unit instead of calling
     `docker compose up` directly. `--help` lists the other flags.
 
-4. **Check health** from any machine on the LAN:
+4. **Sign in and create the credentials** at `http://<host>:<port>/web` with the bootstrap
+   administrator. Every Kodi box, on the LAN or elsewhere, must authenticate: either with an API
+   key created on that dashboard, or with the username and password of an approved account. New
+   accounts register at `/web/register` and wait for an administrator's approval. See
+   [Accounts and the web interface](accounts.md).
+
+5. **Check health and read the catalogue**, authenticated exactly like a Kodi box — HTTP Basic or
+   an API key:
 
     ```sh
-    curl -s http://<host>:<port>/v1/health | python3 -m json.tool
-    ```
-
-    The answer has `status: "ok"` and, per adapter, `last_poll_at`, `last_ok_at`, a redacted
-    `last_error` and the circuit `breaker_state`. The endpoint needs no token and exposes no
-    catalogue data.
-
-5. **Read the catalogue.** A machine on your own network is let in by its address, the way the
-   Kodi box will be; from anywhere else the shared token from the secrets file is required:
-
-    ```sh
-    TOKEN=<the value of KRSTREAM_API_TOKEN>
-    curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/stats
-    curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/categories
-    curl -s -G -H "Authorization: Bearer $TOKEN" --data-urlencode "q=테이블" \
+    curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/health | python3 -m json.tool
+    curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/stats
+    curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/categories
+    curl -s -u '<admin-user>:<admin-password>' -G --data-urlencode "q=테이블" \
         http://<host>:<port>/v1/search
+    # or, with a key created on the dashboard:
+    curl -s -H "X-Api-Key: <key>" http://<host>:<port>/v1/stats
     ```
 
     Use `--data-urlencode` (or percent-encoding) for `q=` and for `since=`: a raw `+` in a
     timestamp is decoded as a space.
 
-6. **Install the add-on** and set the backend base URL to `http://<host>:<port>`. Follow
-   [Install the Kodi add-on](install-addon.md).
+6. **Install the add-on**, set the backend base URL to `http://<host>:<port>`, then choose
+   Authentication in the add-on settings and enter the API key, or the username and password.
+   Follow [Install the Kodi add-on](install-addon.md).
 
 ## What "working" looks like today
 
@@ -113,6 +113,6 @@ be verified with `curl` and `python3` before you touch Kodi.
 
 ## After that
 
-- [Configuration](configuration.md) — endpoints, adapters, poll interval, token.
+- [Configuration](configuration.md) — endpoints, adapters, poll interval, accounts and credentials.
 - [Architecture](architecture.md) — why it is one container and one SQLite file.
 - [Troubleshooting](troubleshooting.md) — when health is not green or the API refuses a call.

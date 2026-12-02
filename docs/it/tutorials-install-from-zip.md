@@ -8,14 +8,14 @@ fa per la prima volta. La versione di riferimento degli stessi passi è
 
 ## Cosa serve prima di iniziare
 
-- Il backend già in esecuzione sulla tua rete, che risponde `http://<host>:<port>/v1/health` con JSON.
-  Se non risponde ancora, fermati e finisci prima l'[avvio rapido](../it/quick-start.md).
+- Il backend già in esecuzione sulla tua rete e un account approvato al suo interno. Se non c'è
+  ancora, fermati e finisci prima l'[avvio rapido](../it/quick-start.md).
 - Kodi 21 "Omega" — su un box LibreELEC o su Android.
 - Lo zip dell'add-on dalla [pagina delle release](https://github.com/blastbeng/krstream/releases):
   `plugin.video.krstream-<version>.zip`. CI lo costruisce dallo stesso commit su cui hanno girato i
   test.
-- Il token API, che è il valore di `KRSTREAM_API_TOKEN` sull'host del backend. L'add-on non può
-  indovinarlo, e il backend non risponde alle chiamate `/v1` senza.
+- Una credenziale: la chiave API creata su `http://<host>:<port>/web` dopo l'accesso, oppure nome utente
+  e password del tuo account approvato. Il backend non risponde a nessuna chiamata senza.
 
 ## Installare
 
@@ -38,7 +38,7 @@ Apri **krstream → Configura** (l'ingranaggio accanto all'add-on) e compila que
 | Campo | Cosa scrivere |
 | --- | --- |
 | Base URL del backend | `http://<host>:<port>` — l'indirizzo che ha risposto a `/v1/health`, raggiungibile **dal box Kodi**, non solo dal tuo portatile |
-| Token API | il `KRSTREAM_API_TOKEN` del backend |
+| Autenticazione | scegli Chiave API e incolla quella di `/web`; oppure scegli Nome utente e password e compila entrambi |
 | Cache TTL | lascia il default `300` salvo motivi tuoi |
 | Lingua | lascia `auto` per seguire Kodi (ripiega sull'inglese); `en`, `ko`, `it` la fissano |
 
@@ -55,6 +55,6 @@ full-Unicode dello skin, un'impostazione e un riavvio — è scritto ne
 ## Se sei ancora bloccato
 
 [Risoluzione dei problemi](../it/troubleshooting.md) copre connessioni rifiutate, `401` e installazioni
-fallite sulla dipendenza. Non incollare mai token, hostname o indirizzi LAN in una issue.
+fallite sulla dipendenza. Non incollare mai chiavi API, password, hostname o indirizzi LAN in una issue.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.

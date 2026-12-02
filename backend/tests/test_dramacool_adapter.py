@@ -6,6 +6,7 @@ exercised through an injected fetch that records the request the adapter would m
 
 from __future__ import annotations
 
+import base64
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -26,7 +27,7 @@ from krstream.storage import Storage
 
 BASE_URL = "https://source.invalid"
 TOKEN = "x" * 24
-AUTH = {"Authorization": f"Bearer {TOKEN}"}
+AUTH = {"Authorization": "Basic " + base64.b64encode(b"admin:admin").decode("ascii")}
 
 
 @pytest.fixture()
@@ -340,10 +341,10 @@ def test_the_api_answers_for_this_lane_end_to_end(
         storage.upsert_items(adapter.fetch_listing(_lane(adapter, key)))
     http = HttpClient(user_agent="krstream/test")
     poller = Poller(storage, {adapter.name: adapter}, http)
-    settings = Settings(api_token=TOKEN, adapters=(adapter.name,))
+    settings = Settings(adapters=(adapter.name,))
     client = TestClient(create_app(settings, storage, {adapter.name: adapter}, http, poller))
 
-    assert client.get("/v1/health").json()["status"] == "ok"
+    assert client.get("/v1/health", headers=AUTH).json()["status"] == "ok"
     keys = client.get("/v1/categories", headers=AUTH).json()["sources"][0]["categories"]
     assert [entry["key"] for entry in keys] == ["korean-drama", "latest"]
 

@@ -259,3 +259,98 @@ class Storage:
     def forget_credential(self, source: str, name: str) -> None:
         with self._lock:
             db.forget_credential(self._conn, source, name)
+
+    # -- accounts and sessions ----------------------------------------------
+
+    def create_user(self, username: str, password_hash: str, **options) -> int:
+        with self._lock:
+            return db.create_user(self._conn, username, password_hash, **options)
+
+    def user_by_name(self, username: str) -> dict | None:
+        with self._lock:
+            return db.user_by_name(self._conn, username)
+
+    def user_by_id(self, user_id: int) -> dict | None:
+        with self._lock:
+            return db.user_by_id(self._conn, user_id)
+
+    def user_by_api_key(self, key_hash: str) -> dict | None:
+        with self._lock:
+            return db.user_by_api_key(self._conn, key_hash)
+
+    def list_users(self) -> list[dict]:
+        with self._lock:
+            return db.list_users(self._conn)
+
+    def count_admins(self) -> int:
+        with self._lock:
+            return db.count_admins(self._conn)
+
+    def set_approved(self, user_id: int, approved: bool) -> None:
+        with self._lock:
+            db.set_approved(self._conn, user_id, approved)
+
+    def set_enabled(self, user_id: int, enabled: bool) -> None:
+        with self._lock:
+            db.set_enabled(self._conn, user_id, enabled)
+
+    def set_password(self, user_id: int, password_hash: str) -> None:
+        with self._lock:
+            db.set_password(self._conn, user_id, password_hash)
+
+    def set_role(self, user_id: int, role: str) -> None:
+        with self._lock:
+            db.set_role(self._conn, user_id, role)
+
+    def set_api_key(self, user_id: int, key_hash: str, prefix: str, **options) -> None:
+        with self._lock:
+            db.set_api_key(self._conn, user_id, key_hash, prefix, **options)
+
+    def clear_api_key(self, user_id: int) -> None:
+        with self._lock:
+            db.clear_api_key(self._conn, user_id)
+
+    def touch_api_key(self, user_id: int, **options) -> None:
+        with self._lock:
+            db.touch_api_key(self._conn, user_id, **options)
+
+    def touch_login(self, user_id: int, **options) -> None:
+        with self._lock:
+            db.touch_login(self._conn, user_id, **options)
+
+    def delete_user(self, user_id: int) -> None:
+        with self._lock:
+            db.delete_user(self._conn, user_id)
+
+    def create_session(
+        self,
+        token_hash: str,
+        user_id: int,
+        *,
+        created_at: datetime,
+        expires_at: datetime,
+    ) -> None:
+        with self._lock:
+            db.create_session(
+                self._conn,
+                token_hash,
+                user_id,
+                created_at=created_at,
+                expires_at=expires_at,
+            )
+
+    def session_user(self, token_hash: str) -> dict | None:
+        with self._lock:
+            return db.session_user(self._conn, token_hash)
+
+    def delete_session(self, token_hash: str) -> None:
+        with self._lock:
+            db.delete_session(self._conn, token_hash)
+
+    def delete_user_sessions(self, user_id: int) -> None:
+        with self._lock:
+            db.delete_user_sessions(self._conn, user_id)
+
+    def purge_sessions(self) -> int:
+        with self._lock:
+            return db.purge_sessions(self._conn)

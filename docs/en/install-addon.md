@@ -12,7 +12,8 @@ your krstream backend over HTTP.
 
 ## Before you start
 
-- The backend must answer on your network: `http://<host>:<port>/v1/health` should return JSON.
+- The backend must answer on your network, and you need an approved account on it: sign in at
+  `http://<host>:<port>/web` and either create an API key or use the account's username and password.
 - Kodi 21 "Omega". On Android this is the Play Store build; on LibreELEC any 21.x image.
 - The add-on has no dependency to install: it runs on the Python Kodi ships, with the standard
   library only. The zip never ships compiled code and declares no module dependency.
@@ -33,7 +34,9 @@ your krstream backend over HTTP.
 | Setting | Value | Notes |
 | --- | --- | --- |
 | Backend base URL | `http://<host>:<port>` | No trailing slash needed. Must be reachable from the Kodi box, not just from your laptop. |
-| API token | the value of `KRSTREAM_API_TOKEN` | Leave it empty when the box is on the same network as the backend: a household address is let in without a token. Fill it when the backend sits behind a reverse proxy, or when you switched `KRSTREAM_LAN_OPEN_ACCESS` off. |
+| Authentication method | `API key` or `Username and password` | Every box authenticates, whether it is on the LAN, a VPN or the internet. Pick one of the two methods. |
+| API key | the key from `/web` | Create it on the dashboard and paste it here. Shown once. |
+| Username / Password | the approved account | Used when the method is username and password. |
 | Cache TTL | seconds, default `300` | How long menu lists are reused before asking the backend again. |
 | New-feed page size | default `50` | How many items "New since last visit" shows per request. |
 | Language | default `auto` | The language of the add-on's own menus and messages. `auto` follows the Kodi interface language and falls back to English; `en`, `ko`, `it` pin it. |

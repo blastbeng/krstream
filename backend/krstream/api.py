@@ -1,19 +1,23 @@
-"""The /v1 HTTP API: JSON, one shared bearer token, and no web UI.
+"""The /v1 HTTP API: JSON, and two ways for every client to prove who it is.
 
 Reads come from SQLite; only ``/v1/resolve`` (and optional adapter search) talks to a source at
 request time, which is the whole point: a URL is produced when the client presses play, not when the
 container was built.
+
+The network a call arrives from is not a credential. Every route, health included, accepts exactly
+two proofs: an API key (``X-Api-Key`` or ``Authorization: Bearer``) or a username and password
+(HTTP Basic). Both resolve to an account an administrator approved.
 """
 
 from __future__ import annotations
 
-import hmac
+import base64
+import binascii
 import threading
 import time
 from collections.abc import Mapping
 from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
-from ipaddress import ip_address
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -22,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from krstream import __version__
 from krstream.adapters.base import AdapterError, AdapterUnsupported, SourceAdapter
+from krstream.auth import SESSION_COOKIE, AuthError, AuthService
 from krstream.config import Settings
 from krstream.discovery import HostResolver
 from krstream.httpclient import CircuitOpen, FetchError, HttpClient, redact
@@ -29,31 +34,9 @@ from krstream.models import ContentItem, ResolvedStream, match_key
 from krstream.poller import Poller
 from krstream.proxyrouter import ProxyRouter, Route
 from krstream.storage import Storage
+from krstream.web import build_web
 
 DEFAULT_NEW_WINDOW_DAYS = 7
-
-# A request that carries one of these reached us through something else, so the address we see is
-# the proxy's, not the caller's: it is never treated as a household client.
-FORWARDED_HEADERS = ("x-forwarded-for", "x-real-ip", "forwarded")
-
-
-def _household_client(request: Request) -> bool:
-    """Whether this call comes from a device on the private network, straight to this service.
-
-    The token exists to keep the catalogue off the internet, not to make every Kodi box in the
-    house hold a secret. So a private-range caller that is talking to us directly is let through,
-    while a caller behind a proxy — whose address would otherwise look private too — is not.
-    """
-    if any(header in request.headers for header in FORWARDED_HEADERS):
-        return False
-    client = request.client
-    if client is None:
-        return False
-    try:
-        address = ip_address(client.host)
-    except ValueError:
-        return False
-    return address.is_loopback or address.is_private
 
 
 class ResolveRequest(BaseModel):
@@ -342,6 +325,7 @@ def create_app(
     *,
     hosts: HostResolver | None = None,
     credentials=None,
+    auth_service: AuthService | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="krstream",
@@ -350,6 +334,12 @@ def create_app(
         redoc_url=None,
         openapi_url=None,
     )
+    authenticator = auth_service or AuthService(storage, session_hours=settings.session_hours)
+    # Idempotent: the first boot creates the administrator named in the environment, later boots
+    # leave the account store alone. A misconfigured bootstrap fails the boot, loudly.
+    authenticator.ensure_admin(settings.admin_username, settings.admin_password)
+    app.state.auth = authenticator
+    app.include_router(build_web(authenticator, settings))
     started = time.monotonic()
     resolve_cache = ResolveCache(settings.resolve_cache_seconds)
 
@@ -408,25 +398,58 @@ def create_app(
             methods.append(_method(handed, route.describe(), relaxed_tls=relaxed))
         return methods or [_method(stream, relaxed_tls=relaxed)]
 
-    def require_token(request: Request) -> None:
-        if settings.lan_open_access and _household_client(request):
-            return
-        header = request.headers.get("Authorization", "")
-        scheme, _, presented = header.partition(" ")
-        if scheme.lower() != "bearer" or not presented.strip():
-            raise HTTPException(
-                status_code=401,
-                detail="Authorization: Bearer <token> is required",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-        if not hmac.compare_digest(presented.strip(), settings.api_token):
-            raise HTTPException(status_code=403, detail="invalid token")
+    def _basic_credentials(request: Request) -> tuple[str, str] | None:
+        scheme, _, presented = request.headers.get("Authorization", "").partition(" ")
+        if scheme.lower() != "basic" or not presented.strip():
+            return None
+        try:
+            decoded = base64.b64decode(presented.strip(), validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError):
+            return None
+        username, separator, given = decoded.partition(":")
+        return (username, given) if separator else None
 
-    guard = [Depends(require_token)]
+    def require_auth(request: Request) -> dict:
+        """Identify the caller by an API key or a password; the network is irrelevant.
+
+        A key may arrive as ``X-Api-Key`` or as a bearer token, so both the documented header and
+        the older bearer habit work. A password arrives as HTTP Basic. A browser session created
+        through the web interface is accepted too, which is what makes the dashboard's own calls
+        possible without handing the page a second credential.
+        """
+        headerkey = request.headers.get("X-Api-Key", "").strip()
+        authorization = request.headers.get("Authorization", "")
+        scheme, _, presented = authorization.partition(" ")
+        failure: AuthError | None = None
+        try:
+            if headerkey:
+                return authenticator.api_key_user(headerkey)
+            if scheme.lower() == "bearer" and presented.strip():
+                return authenticator.api_key_user(presented.strip())
+            basic = _basic_credentials(request)
+            if basic is not None:
+                return authenticator.password_user(*basic)
+            session = request.cookies.get(SESSION_COOKIE, "")
+            if session:
+                user = authenticator.session_user(session)
+                if user is not None:
+                    return user
+                # A stale cookie is not a credential either: fall through to the 401.
+        except AuthError as error:
+            failure = error
+        if failure is not None and failure.reason in ("awaiting-approval", "disabled"):
+            raise HTTPException(status_code=403, detail=failure.reason)
+        raise HTTPException(
+            status_code=401,
+            detail="use an API key (X-Api-Key) or HTTP Basic credentials",
+            headers={"WWW-Authenticate": 'Basic realm="krstream"'},
+        )
+
+    guard = [Depends(require_auth)]
 
     # -- health -------------------------------------------------------------
 
-    @app.get("/v1/health")
+    @app.get("/v1/health", dependencies=guard)
     def health() -> JSONResponse:
         report = storage.stats()
         rows = {row["name"]: row for row in report["adapters"]}

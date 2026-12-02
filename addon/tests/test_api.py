@@ -53,7 +53,7 @@ def test_normalize_base_url_adds_scheme_and_strips_slash():
     assert error.value.kind == "not-configured"
 
 
-def test_get_sends_the_token_and_uses_the_cache():
+def test_get_sends_the_api_key_and_uses_the_cache():
     clock = iter([100.0, 110.0, 400.0, 401.0])
     client, session = client_with(
         [FakeResponse(200, {"ok": 1}), FakeResponse(200, {"ok": 2})],
@@ -63,17 +63,49 @@ def test_get_sends_the_token_and_uses_the_cache():
     second = client.get("/v1/categories")
     assert first == second == {"ok": 1}
     assert len(session.calls) == 1
-    assert session.calls[0][2]["headers"]["Authorization"] == "Bearer secret-token"
+    assert session.calls[0][2]["headers"]["X-Api-Key"] == "secret-token"
     third = client.get("/v1/categories")
     assert third == {"ok": 2}
     assert len(session.calls) == 2
 
 
-def test_no_token_means_no_authorization_header():
+def test_no_credential_means_no_authorization_header():
     client, session = client_with([FakeResponse(200, {})])
-    client.token = ""
+    client.api_key = ""
     client.get("/v1/health")
     assert "Authorization" not in session.calls[0][2]["headers"]
+    assert "X-Api-Key" not in session.calls[0][2]["headers"]
+
+
+def test_username_and_password_are_sent_as_http_basic():
+    import base64
+
+    session = FakeSession([FakeResponse(200, {})])
+    client = Client(
+        "http://backend.invalid:8080",
+        "",
+        username="maria",
+        password="a-long-password",
+        auth_method="password",
+        session=session,
+    )
+    client.get("/v1/health")
+    expected = "Basic " + base64.b64encode(b"maria:a-long-password").decode("ascii")
+    assert session.calls[0][2]["headers"]["Authorization"] == expected
+    assert "X-Api-Key" not in session.calls[0][2]["headers"]
+
+
+def test_the_api_key_wins_when_both_are_configured():
+    session = FakeSession([FakeResponse(200, {})])
+    client = Client(
+        "http://backend.invalid:8080",
+        "krs_key",
+        username="maria",
+        password="a-long-password",
+        session=session,
+    )
+    client.get("/v1/health")
+    assert session.calls[0][2]["headers"]["X-Api-Key"] == "krs_key"
 
 
 def test_status_codes_map_to_kinds():

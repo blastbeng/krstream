@@ -38,8 +38,9 @@ backend si può verificare anche con `curl` e `python3` prima di toccare Kodi.
 
     Come minimo contiene:
 
-    - `KRSTREAM_API_TOKEN` — una stringa casuale lunga, per esempio `openssl rand -hex 32`. Un token
-      condiviso per nucleo familiare.
+    - `KRSTREAM_ADMIN_USERNAME` / `KRSTREAM_ADMIN_PASSWORD` — il primo amministratore, creato al primo
+      avvio. Cambia il default `admin` / `admin` prima che il servizio sia raggiungibile da altri.
+      Questi valori non si committano mai.
     - `KRSTREAM_PORT` — la porta sulla LAN, `8080` se non ne serve un'altra.
 
     È tutta la lista. L'indirizzo di una sorgente non è configurazione: ogni adapter trova da sé il
@@ -66,31 +67,29 @@ backend si può verificare anche con `curl` e `python3` prima di toccare Kodi.
     `KRSTREAM_STACK_NAME=<name>`: `deploy.sh` riavvia quell'unità invece di chiamare
     `docker compose up` direttamente. `--help` elenca gli altri flag.
 
-4. **Controlla l'health** da qualsiasi macchina sulla LAN:
+4. **Accedi e crea le credenziali** su `http://<host>:<port>/web` con l'amministratore di bootstrap.
+   Ogni box Kodi, sulla LAN o altrove, deve autenticarsi: con una chiave API creata in quella
+   dashboard, oppure con nome utente e password di un account approvato. I nuovi account si
+   registrano su `/web/register` e attendono l'approvazione. Vedi
+   [Account e interfaccia web](accounts.md).
+
+5. **Controlla health e catalogo**, autenticato come un box Kodi — HTTP Basic o chiave API:
 
     ```sh
-    curl -s http://<host>:<port>/v1/health | python3 -m json.tool
-    ```
-
-    La risposta ha `status: "ok"` e, per ogni adapter, `last_poll_at`, `last_ok_at`, un `last_error`
-    oscurato e il `breaker_state` del circuit breaker. L'endpoint non richiede token e non espone dati
-    del catalogo.
-
-5. **Leggi il catalogo.** Una macchina sulla tua rete entra con il proprio indirizzo, come farà il
-   box Kodi; da qualunque altro posto serve il token condiviso del file dei segreti:
-
-    ```sh
-    TOKEN=<the value of KRSTREAM_API_TOKEN>
-    curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/stats
-    curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/categories
-    curl -s -G -H "Authorization: Bearer $TOKEN" --data-urlencode "q=테이블" \
+    curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/health | python3 -m json.tool
+    curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/stats
+    curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/categories
+    curl -s -u '<admin-user>:<admin-password>' -G --data-urlencode "q=테이블" \
         http://<host>:<port>/v1/search
+    # oppure, con una chiave creata nella dashboard:
+    curl -s -H "X-Api-Key: <key>" http://<host>:<port>/v1/stats
     ```
 
     Usa `--data-urlencode` (o la percent-encoding) per `q=` e `since=`: un `+` grezzo in un timestamp
     viene decodificato come spazio.
 
-6. **Installa l'add-on** e imposta il base URL del backend a `http://<host>:<port>`. Segui
+6. **Installa l'add-on**, imposta il base URL del backend a `http://<host>:<port>`, poi scegli
+   Autenticazione nelle impostazioni e inserisci la chiave API, oppure nome utente e password. Segui
    [Installare l'add-on Kodi](install-addon.md).
 
 ## Come si riconosce che funziona, oggi

@@ -37,8 +37,9 @@ Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Ita
 
     최소한 다음 값이 필요합니다.
 
-    - `KRSTREAM_API_TOKEN` — 길이가 긴 임의 문자열, 예: `openssl rand -hex 32`. 가구당 공유 토큰
-      하나입니다.
+    - `KRSTREAM_ADMIN_USERNAME` / `KRSTREAM_ADMIN_PASSWORD` — 첫 부팅에서 만들어지는 첫 관리자.
+      기본값 `admin` / `admin`은 서비스가 다른 사람에게 닿기 전에 바꾸십시오. 이 값은 저장소에
+      절대 커밋하지 않습니다.
     - `KRSTREAM_PORT` — LAN 포트. 다른 포트가 필요하지 않으면 `8080`.
 
     이게 전부입니다. 소스 주소는 설정이 아닙니다. 모든 어댑터가 런타임에 웹에서 현재 주소를 스스로
@@ -63,31 +64,28 @@ Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Ita
     추가하세요. 그러면 `deploy.sh`가 `docker compose up` 대신 그 유닛을 재시작합니다. 다른 플래그는
     `--help`에 있습니다.
 
-4. **헬스 확인.** LAN의 아무 기기에서:
+4. **웹에서 로그인하고 자격 증명 만들기.** `http://<host>:<port>/web`에서 부트스트랩 관리자로
+   로그인합니다. 모든 Kodi 박스는 LAN이든 외부든 인증해야 합니다. 대시보드에서 만든 API 키, 또는
+   승인된 계정의 사용자 이름과 비밀번호를 씁니다. 새 계정은 `/web/register`에서 가입하고 관리자
+   승인을 기다립니다. [계정과 웹 인터페이스](accounts.md)를 참고하세요.
+
+5. **헬스와 카탈로그 확인.** Kodi 박스와 똑같이 인증합니다. HTTP Basic 또는 API 키입니다:
 
     ```sh
-    curl -s http://<host>:<port>/v1/health | python3 -m json.tool
-    ```
-
-    응답은 `status: "ok"`이며, 어댑터마다 `last_poll_at`, `last_ok_at`, 가려진 `last_error`,
-    서킷 `breaker_state`가 나옵니다. 이 엔드포인트는 토큰이 필요 없고 카탈로그 데이터를 노출하지
-    않습니다.
-
-5. **카탈로그 읽기.** 같은 네트워크의 기기는 Kodi 박스와 마찬가지로 주소만으로 통과합니다.
-   그 밖에서 부를 때는 비밀 파일의 공유 토큰이 필요합니다:
-
-    ```sh
-    TOKEN=<the value of KRSTREAM_API_TOKEN>
-    curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/stats
-    curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/categories
-    curl -s -G -H "Authorization: Bearer $TOKEN" --data-urlencode "q=테이블" \
+    curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/health | python3 -m json.tool
+    curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/stats
+    curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/categories
+    curl -s -u '<admin-user>:<admin-password>' -G --data-urlencode "q=테이블" \
         http://<host>:<port>/v1/search
+    # 대시보드에서 만든 키를 쓴다면:
+    curl -s -H "X-Api-Key: <key>" http://<host>:<port>/v1/stats
     ```
 
     `q=`와 `since=`에는 `--data-urlencode`(또는 퍼센트 인코딩)를 쓰세요. 타임스탬프의 `+`는 그대로
     보내면 공백으로 해석됩니다.
 
-6. **애드온 설치.** 백엔드 base URL을 `http://<host>:<port>`로 지정합니다.
+6. **애드온 설치.** 백엔드 base URL을 `http://<host>:<port>`로 지정한 뒤, 애드온 설정의 인증에서
+   API 키 또는 사용자 이름과 비밀번호를 입력합니다.
    [Kodi 애드온 설치](install-addon.md)를 따르세요.
 
 ## 오늘 기준 "정상"의 의미

@@ -7,6 +7,45 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.23.0] - 2026-12-02
+
+Ora ogni client si autentica. Il token bearer condiviso e l'eccezione LAN sono spariti: l'unico modo
+per entrare è un account con una chiave API oppure nome utente e password, e una piccola interfaccia
+web crea e approva quegli account.
+
+### Aggiunto
+
+- **Un'interfaccia web di registrazione e approvazione** su `/web`: accesso, registrazione, i valori
+  che serve al box Kodi, creazione o revoca della chiave API, cambio password e — per gli
+  amministratori — approvazione, disabilitazione, riabilitazione ed eliminazione degli account. Le
+  pagine sono stringhe renderizzate dal server, senza JavaScript, senza motore di template e senza
+  nuove dipendenze; le sessioni sono cookie HttpOnly/SameSite e ogni form che cambia stato porta un
+  token CSRF a doppio invio.
+- **Due metodi di autenticazione su ogni rotta `/v1`, health inclusa:** chiave API (`X-Api-Key` o
+  `Authorization: Bearer`) e HTTP Basic (`username:password`). Entrambi risolvono allo stesso account
+  e allo stesso stato di approvazione.
+- **Un primo amministratore creato una volta dall'ambiente dell'host** (`KRSTREAM_ADMIN_USERNAME`,
+  `KRSTREAM_ADMIN_PASSWORD`, default `admin`/`admin`); gli avvii successivi non riscrivono un account
+  esistente.
+- Migrazione `0008_users.sql`: account, chiavi API opzionali per account e sessioni del browser.
+
+### Cambiato
+
+- `KRSTREAM_API_TOKEN` e `KRSTREAM_LAN_OPEN_ACCESS` non vengono più letti. Un indirizzo privato non è
+  una credenziale: client LAN, VPN e internet si autenticano allo stesso modo. `deploy.sh` e l'health
+  check del container usano l'amministratore di bootstrap.
+- Le impostazioni dell'add-on hanno una sezione **Autenticazione**: metodo, chiave API, nome utente,
+  password. La chiave viaggia come `X-Api-Key`, la password come HTTP Basic. Un vecchio `api_token`
+  della 0.22 viene letto una volta come ripiego di migrazione.
+- Documentazione in inglese, coreano e italiano: una nuova pagina account e ogni riferimento di
+  configurazione, avvio rapido, installazione e troubleshooting aggiornato al modello ad account.
+
+### Sicurezza
+
+- Le password sono derivate con PBKDF2-HMAC-SHA256 e salt per account; le chiavi API sono digest
+  SHA-256 mostrati una sola volta. Gli account in attesa, disabilitati o eliminati sono rifiutati con
+  un motivo `403` esplicito, senza rivelare se la password fosse corretta.
+
 ## [0.22.1] - 2026-12-02
 
 Tre correzioni emerse mentre i menu della 0.22.0 giravano sul box: come il selettore fra provider

@@ -167,9 +167,17 @@ class Plugin:
                 cache_ttl = int(self._setting("cache_ttl", "300") or 300)
             except (TypeError, ValueError):
                 cache_ttl = 300
+            # ``api_token`` is the 0.22 setting name, read directly (not through ``_setting``) so a
+            # migration can see the value an upgrade left behind without advertising a setting the
+            # screen no longer shows.
+            legacy = self.addon.getSetting("api_token") or ""
+            api_key = self._setting("api_key") or legacy
             self._client = Client(
                 self._setting("backend_url"),
-                self._setting("api_token"),
+                api_key,
+                username=self._setting("username"),
+                password=self._setting("password"),
+                auth_method=self._setting("auth_method", "api_key") or "api_key",
                 cache_ttl=cache_ttl,
             )
         return self._client
@@ -770,9 +778,13 @@ class Plugin:
         self._log(f"api error: {error.kind} status={error.status} detail={error.detail}")
 
     def _log(self, message: str, level: int = xbmc.LOGINFO) -> None:
-        token = self._setting("api_token")
-        if token:
-            message = message.replace(token, "***")
+        for secret in (
+            self._setting("api_key"),
+            self.addon.getSetting("api_token") or "",
+            self._setting("password"),
+        ):
+            if secret:
+                message = message.replace(secret, "***")
         xbmc.log(f"[krstream {__version__}] {message}", level)
 
 

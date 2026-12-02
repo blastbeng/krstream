@@ -116,7 +116,17 @@ def test_the_enum_setting_keeps_its_four_languages(tree):
 
 def test_every_setting_the_code_reads_is_declared(tree):
     declared = set(_settings(tree))
-    required = {"backend_url", "api_token", "cache_ttl", "page_size", "language", "self_update"}
+    required = {
+        "backend_url",
+        "auth_method",
+        "api_key",
+        "username",
+        "password",
+        "cache_ttl",
+        "page_size",
+        "language",
+        "self_update",
+    }
     assert required <= declared
     # Anything new the code reads, so a setting cannot be read but never offered to the user.
     read = set()

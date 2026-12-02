@@ -37,7 +37,7 @@ msgid "The backend cannot be reached. Check the backend base URL and that the se
 msgstr ""
 
 msgctxt "#30008"
-msgid "The backend rejected the API token. Copy it from the backend secrets file."
+msgid "The backend rejected your credentials. Sign in at /web on the backend and check the API key, or the username and password."
 msgstr ""
 
 msgctxt "#30009"
@@ -57,11 +57,11 @@ msgid "Address of your krstream backend on the local network, for example http:/
 msgstr ""
 
 msgctxt "#30013"
-msgid "API token"
+msgid "API key"
 msgstr ""
 
 msgctxt "#30014"
-msgid "The shared token your backend expects (KRSTREAM_API_TOKEN). Leave empty only if your backend runs without a token."
+msgid "The API key shown on your krstream dashboard. Create one after signing in at /web on the backend. Leave empty if you authenticate with a username and password instead."
 msgstr ""
 
 msgctxt "#30015"
@@ -270,4 +270,36 @@ msgstr ""
 
 msgctxt "#30066"
 msgid "Also found on %d other source(s)"
+msgstr ""
+
+msgctxt "#30067"
+msgid "Authentication"
+msgstr ""
+
+msgctxt "#30068"
+msgid "Authentication method"
+msgstr ""
+
+msgctxt "#30069"
+msgid "API key"
+msgstr ""
+
+msgctxt "#30070"
+msgid "Username and password"
+msgstr ""
+
+msgctxt "#30071"
+msgid "Username"
+msgstr ""
+
+msgctxt "#30072"
+msgid "Password"
+msgstr ""
+
+msgctxt "#30073"
+msgid "The account name you registered on the krstream dashboard."
+msgstr ""
+
+msgctxt "#30074"
+msgid "The password you registered on the krstream dashboard."
 msgstr ""

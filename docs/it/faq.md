@@ -82,8 +82,9 @@ Quando la sorgente li offre, l'adapter li elenca con lingua e URL e l'add-on li 
 traduzione, nessuna archiviazione dei sottotitoli.
 
 **Posso usarlo con più nuclei familiari?**
-L'API ha un token condiviso, dimensionato per un nucleo familiare. Distribuire il token a molte persone
-non è una configurazione multi-tenant supportata.
+Gli account sono dimensionati per un nucleo familiare, ma ogni persona (e ogni box Kodi) può avere il
+proprio account, la propria chiave API, stato di approvazione e revoca. Resta un solo catalogo e un solo
+backend, non un servizio multi-tenant.
 
 **Come funzionano gli aggiornamenti?**
 Pull sull'host e `scripts/deploy.sh`. Le migrazioni sono additive, quindi un riavvio dopo l'aggiornamento

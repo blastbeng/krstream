@@ -66,6 +66,7 @@ nav:
   - English:
       - Overview: en/index.md
       - Quick start: en/quick-start.md
+      - Accounts and the web interface: en/accounts.md
       - Install the Kodi add-on: en/install-addon.md
       - The menus in Kodi: en/navigation.md
       - Install from the repository: en/install-from-repository.md
@@ -89,6 +90,7 @@ nav:
   - 한국어:
       - 개요: ko/index.md
       - 빠른 시작: ko/quick-start.md
+      - 계정과 웹 인터페이스: ko/accounts.md
       - Kodi 애드온 설치: ko/install-addon.md
       - Kodi 메뉴: ko/navigation.md
       - 저장소에서 설치: ko/install-from-repository.md
@@ -112,6 +114,7 @@ nav:
   - Italiano:
       - Panoramica: it/index.md
       - Avvio rapido: it/quick-start.md
+      - Account e interfaccia web: it/accounts.md
       - Installare l'add-on Kodi: it/install-addon.md
       - I menu in Kodi: it/navigation.md
       - Installare dal repository: it/install-from-repository.md

@@ -34,7 +34,7 @@ flowchart LR
   subgraph host["Docker host — one compose stack"]
     P["poll loop<br/>every 10–15 min"]
     DB[("SQLite<br/>series · items · first_seen_at")]
-    API["HTTP API /v1<br/>FastAPI + shared token"]
+    API["HTTP API /v1<br/>FastAPI + accounts"]
     RS["resolve on click<br/>short-TTL cache"]
     P --> DB
     DB --> API
@@ -65,7 +65,7 @@ thin client: the backend cannot push anything into Kodi.
 | Source adapters | One module per source, live at runtime: `dotoritv`, `nunoo`, Viki browse/search, `dramacool`, a parked kiwidisk stub. |
 | Poll loop | APScheduler, 10–15 minutes per adapter, conditional GET, aggressive cache, single-flight, exponential backoff, per-host circuit breaker. |
 | Storage | SQLite: `series`, `items` (with `first_seen_at`), `adapters` registry. Additive migrations only. |
-| HTTP API | `/v1/health`, `/v1/sources`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/news?limit=&offset=`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. One shared token. |
+| HTTP API | `/v1/health`, `/v1/sources`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/news?limit=&offset=`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. API key or HTTP Basic, plus a small `/web` interface for accounts. |
 | Resolver | Called on click: returns a playable URL now, or a manifest plus license URL when the stream is DRM. Never a URL baked at build time. |
 | Kodi add-on | Four doors: News · Channels · Search · Settings. Channels browses each source's own live sections, aggregated and per provider; a title found by several sources asks which one to play from. Plays direct streams itself and hands DRM to `inputstream.adaptive`. |
 
@@ -78,7 +78,7 @@ krstream is built one roadmap step per release. The table below is the honest st
 | 1 | Spike on the dotoritv source, written report, evidence recorded | done — [report](spike-dotoritv.md) |
 | 2 | Repository skeleton, CI, docs site, README and changelog in English, Korean and Italian | done |
 | 3 | Backend core: adapter interface, database, `dotoritv` parser tested on in-code pages | done |
-| 4 | Poll loop, `/v1` API, token, health, compose file, `deploy.sh` | done |
+| 4 | Poll loop, `/v1` API, accounts, health, compose file, `deploy.sh` | done |
 | 5 | Kodi add-on skeleton: settings, menus, live list from the API | done |
 | 6 | Playback: direct first, then DRM passthrough | done |
 | 7 | Search, new-feed cursor, Korean and Italian strings | shipped inside 0.5.0; refinement planned |

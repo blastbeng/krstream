@@ -81,8 +81,9 @@ When a source offers them, the adapter lists them with language and URL and the 
 to the player. No translation, no subtitle storage.
 
 **Can I use it with several households?**
-The API has one shared token, sized for one household. Giving a token to many people is not a
-supported multi-tenant setup.
+Accounts are sized for one household, but each person (and each Kodi box) can have its own account,
+API key, approval state and revocation. It is still one catalogue and one backend, not a
+multi-tenant service.
 
 **How do updates work?**
 Pull on the host and run `scripts/deploy.sh`. Migrations are additive, so a restart after an update

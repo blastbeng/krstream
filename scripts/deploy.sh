@@ -90,13 +90,11 @@ while IFS='=' read -r key value || [ -n "$key" ]; do
     export "$key=$value"
 done < "$ENV_FILE"
 
-TOKEN="${KRSTREAM_API_TOKEN:-}"
-if [ "${#TOKEN}" -lt 16 ]; then
-    die "KRSTREAM_API_TOKEN is missing or shorter than 16 characters"
+ADMIN_USER="${KRSTREAM_ADMIN_USERNAME:-admin}"
+ADMIN_PASS="${KRSTREAM_ADMIN_PASSWORD:-admin}"
+if [ -z "$ADMIN_USER" ] || [ -z "$ADMIN_PASS" ]; then
+    die "KRSTREAM_ADMIN_USERNAME and KRSTREAM_ADMIN_PASSWORD must both be set"
 fi
-case "$(printf '%s' "$TOKEN" | tr '[:upper:]' '[:lower:]')" in
-    replace-with*|changeme*|change-me*|your-*) die "KRSTREAM_API_TOKEN still holds the example value" ;;
-esac
 
 PORT="${KRSTREAM_PORT:-8080}"
 case "$PORT" in
@@ -191,12 +189,19 @@ fi
 
 http_health() {
     if [ "$HTTP" = curl ]; then
-        curl -fsS --max-time 5 "http://127.0.0.1:${PORT}/v1/health"
+        curl -fsS --max-time 5 -u "${ADMIN_USER}:${ADMIN_PASS}" \
+            "http://127.0.0.1:${PORT}/v1/health"
     else
-        python3 - "$PORT" <<'PY'
-import sys, urllib.request
-port = sys.argv[1]
-with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/health", timeout=5) as response:
+        KRSTREAM_USER="$ADMIN_USER" KRSTREAM_PASS="$ADMIN_PASS" python3 - "$PORT" <<'PY'
+import base64, os, sys, urllib.request
+pair = base64.b64encode(
+    f"{os.environ['KRSTREAM_USER']}:{os.environ['KRSTREAM_PASS']}".encode()
+).decode()
+request = urllib.request.Request(
+    f"http://127.0.0.1:{sys.argv[1]}/v1/health",
+    headers={"Authorization": "Basic " + pair},
+)
+with urllib.request.urlopen(request, timeout=5) as response:
     sys.stdout.write(response.read().decode())
 PY
     fi
@@ -204,14 +209,17 @@ PY
 
 http_stats() {
     if [ "$HTTP" = curl ]; then
-        curl -fsS --max-time 5 -H "Authorization: Bearer ${TOKEN}" \
+        curl -fsS --max-time 5 -u "${ADMIN_USER}:${ADMIN_PASS}" \
             "http://127.0.0.1:${PORT}/v1/stats"
     else
-        KRSTREAM_TOKEN="$TOKEN" python3 - "$PORT" <<'PY'
-import os, sys, urllib.request
+        KRSTREAM_USER="$ADMIN_USER" KRSTREAM_PASS="$ADMIN_PASS" python3 - "$PORT" <<'PY'
+import base64, os, sys, urllib.request
+pair = base64.b64encode(
+    f"{os.environ['KRSTREAM_USER']}:{os.environ['KRSTREAM_PASS']}".encode()
+).decode()
 request = urllib.request.Request(
     f"http://127.0.0.1:{sys.argv[1]}/v1/stats",
-    headers={"Authorization": "Bearer " + os.environ["KRSTREAM_TOKEN"]},
+    headers={"Authorization": "Basic " + pair},
 )
 with urllib.request.urlopen(request, timeout=5) as response:
     sys.stdout.write(response.read().decode())

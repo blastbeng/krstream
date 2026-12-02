@@ -5,15 +5,15 @@ Language: [English](../en/troubleshooting.md) · [한국어](troubleshooting.md)
 백엔드부터 확인하세요. `/v1/health`가 초록색이 아니면 Kodi 쪽은 무엇도 맞을 수 없습니다.
 
 ```sh
-curl -s http://<host>:<port>/v1/health | python3 -m json.tool
+curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/health | python3 -m json.tool
 ```
 
 | 증상 | 흔한 원인 | 조치 |
 | --- | --- | --- |
 | 연결 거부 / 타임아웃 | 컨테이너 미실행 또는 LAN에 포트가 게시되지 않음 | `docker compose ps`, 스택 유닛 상태 확인, compose의 포트 매핑 확인 |
-| 헬스를 제외한 `/v1` 호출이 `401` | 토큰 누락 또는 `KRSTREAM_API_TOKEN`과 불일치 | `Authorization: Bearer <token>` 전송. 애드온 설정 또는 비밀 파일 수정 |
+| `/v1` 호출이 `401` | 자격 증명 누락, 또는 잘못된 API 키/비밀번호 | `X-Api-Key: <key>` 또는 HTTP Basic 전송. 백엔드 `/web`에서 자격 증명 생성·확인 |
 | 헬스가 `status: degraded` | 어댑터 하나 이상에 `last_error`가 있거나 브레이커가 열려 있음 | 가려진 `last_error` 확인: HTTP 상태, 네트워크 오류, 파싱 오류. 파싱 오류라면 데이터가 아니라 어댑터를 고쳐야 합니다. API는 마지막 정상 카탈로그를 계속 제공합니다 |
-| `last_poll`이 몇 시간 전 | 폴링이 스케줄되지 않았거나 프로세스가 반복 재시작 | `docker compose logs --tail=100`에서 토큰 누락 같은 시작 오류 확인 |
+| `last_poll`이 몇 시간 전 | 폴링이 스케줄되지 않았거나 프로세스가 반복 재시작 | `docker compose logs --tail=100`에서 부트스트랩 관리자를 만들지 못한 것 같은 시작 오류 확인 |
 | 브레이커 `open` | 한 호스트에 대한 반복 실패 | 조치 없음: 쿨다운 후 half-open이 되고 첫 성공에 닫힙니다. 계속 열려 있으면 호스트가 차단 중 |
 | `/v1/resolve`가 `Retry-After`와 함께 `503` | 호스트별 브레이커가 열려 있음 | 쿨다운을 기다린 뒤 다시 재생하세요. 새로 고칠 수 없는 URL은 내보내지 않습니다 |
 | `/v1/new?since=`가 `422` | 커서가 ISO-8601이 아니거나, `+00:00`의 `+`가 공백으로 해석됨 | 커서를 퍼센트 인코딩하거나(curl에서는 `--data-urlencode`), 오프셋 없이 `...Z`로 보내세요 |
@@ -41,8 +41,8 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 지원 경로는 `deploy.sh`이며 실행한 일을 출력합니다. 같은 확인을 직접 하려면:
 
 ```sh
-curl -s http://<host>:<port>/v1/health | python3 -m json.tool
-curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/stats
+curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/health | python3 -m json.tool
+curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/stats
 docker compose run --rm --no-deps backend python -m krstream --poll-once
 ```
 

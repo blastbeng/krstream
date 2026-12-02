@@ -119,7 +119,6 @@ def test_it_reads_the_credentials_the_config_names() -> None:
     assert CREDENTIAL_ENV_VARS["kiwidisk"] == ("KIWIDISK_USERNAME", "KIWIDISK_PASSWORD")
     settings = Settings.from_env(
         {
-            "KRSTREAM_API_TOKEN": "x" * 24,
             "KRSTREAM_ADAPTERS": "dotoritv,kiwidisk",
             **ENV,
         }
@@ -159,7 +158,6 @@ def test_it_never_prints_the_password() -> None:
 def test_an_empty_environment_is_not_an_error_until_the_lane_is_used() -> None:
     settings = Settings.from_env(
         {
-            "KRSTREAM_API_TOKEN": "x" * 24,
             "KRSTREAM_ADAPTERS": "dotoritv,kiwidisk",
         }
     )

@@ -136,15 +136,6 @@ def _adapter_names(raw: str) -> tuple[str, ...]:
     return names
 
 
-def _token(raw: str) -> str:
-    value = raw.strip()
-    if value.lower().startswith(PLACEHOLDER_PREFIXES):
-        raise ConfigError("KRSTREAM_API_TOKEN still carries the example placeholder")
-    if len(value) < 16:
-        raise ConfigError("KRSTREAM_API_TOKEN is too short; use at least 16 characters")
-    return value
-
-
 def _optional_text(env: Mapping[str, str], key: str) -> str | None:
     """An optional setting: an empty value means "not set", it is never an error."""
     raw = env.get(key, "").strip()
@@ -241,13 +232,15 @@ def _switch(env: Mapping[str, str], key: str, default: bool) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class Settings:
-    api_token: str
     host: str = "0.0.0.0"
     port: int = 8080
-    # A client on the household network that talks to this service directly is already inside the
-    # one trust boundary the token guards; asking it for the token buys nothing and costs a setup
-    # step on every device. Anything arriving through a proxy, or from outside, still needs it.
-    lan_open_access: bool = True
+    # The administrator the service creates on its first boot. The operator names it in the
+    # on-host environment; afterwards accounts are created and approved in the web interface, so
+    # these two values are a bootstrap, never a running credential store.
+    admin_username: str = "admin"
+    admin_password: str = "admin"
+    session_hours: int = 24 * 7
+    registration_open: bool = True
     db_path: str = "/data/krstream.sqlite3"
     # Where the host keeps its secrets, one file per credential. Nothing here is required: an
     # operator may hand the same values in the environment instead.
@@ -285,10 +278,12 @@ class Settings:
         source = os.environ if env is None else env
         adapters = _adapter_names(_text(source, "KRSTREAM_ADAPTERS", "dotoritv"))
         return cls(
-            api_token=_token(_text(source, "KRSTREAM_API_TOKEN")),
             host=_text(source, "KRSTREAM_HOST", "0.0.0.0"),
             port=_integer(source, "KRSTREAM_PORT", 8080, minimum=1, maximum=65535),
-            lan_open_access=_switch(source, "KRSTREAM_LAN_OPEN_ACCESS", True),
+            admin_username=_text(source, "KRSTREAM_ADMIN_USERNAME", "admin"),
+            admin_password=_text(source, "KRSTREAM_ADMIN_PASSWORD", "admin"),
+            session_hours=_integer(source, "KRSTREAM_SESSION_HOURS", 24 * 7, minimum=1),
+            registration_open=_switch(source, "KRSTREAM_REGISTRATION_OPEN", True),
             db_path=_text(source, "KRSTREAM_DB_PATH", "/data/krstream.sqlite3"),
             secrets_dir=_optional_text(source, "KRSTREAM_SECRETS_DIR") or None,
             log_level=_text(source, "KRSTREAM_LOG_LEVEL", "INFO").upper(),

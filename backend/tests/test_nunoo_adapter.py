@@ -220,5 +220,5 @@ def test_a_page_without_an_embed_says_so(adapter: NunooAdapter) -> None:
 def test_the_lane_is_registered_and_configurable() -> None:
     built = build_adapters(enabled=["nunoo"], fetch=lambda url: "", hosts=FixedHosts(BASE_URL))
     assert "nunoo" in built
-    settings = Settings.from_env({"KRSTREAM_API_TOKEN": "x" * 24, "KRSTREAM_ADAPTERS": "nunoo"})
+    settings = Settings.from_env({"KRSTREAM_ADAPTERS": "nunoo"})
     assert settings.adapters == ("nunoo",)

@@ -22,11 +22,9 @@ from krstream.mediaproxy import (
     is_tls_verification_error,
 )
 
-TOKEN = "x" * 24
 MEDIA_URL = "https://e8.source.invalid/A/20261129/TELBATLANIFCBTJ_12.mp4/playlist.m3u8"
 PROXY = "http://proxy.invalid:3128"
 BASE_SETTINGS = {
-    "KRSTREAM_API_TOKEN": TOKEN,
     "KRSTREAM_ADAPTERS": "dotoritv",
 }
 

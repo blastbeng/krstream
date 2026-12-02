@@ -5,8 +5,7 @@ import pytest
 from krstream import __version__
 from krstream.config import CREDENTIAL_ENV_VARS, ConfigError, Settings
 
-TOKEN = "x" * 24
-BASE = {"KRSTREAM_API_TOKEN": TOKEN}
+BASE = {}
 
 
 def test_minimal_environment_produces_defaults() -> None:
@@ -39,20 +38,33 @@ def test_a_source_host_ttl_below_the_floor_is_rejected() -> None:
         Settings.from_env({**BASE, "KRSTREAM_SOURCE_HOST_TTL_MINUTES": "5"})
 
 
-def test_token_is_required() -> None:
-    with pytest.raises(ConfigError, match="KRSTREAM_API_TOKEN is required"):
-        Settings.from_env({})
+def test_no_shared_api_token_is_configured() -> None:
+    """The credential store is the account table, not an environment variable."""
+    fields = tuple(Settings.__dataclass_fields__)
+    assert "api_token" not in fields
+    assert "lan_open_access" not in fields
 
 
-def test_short_token_is_rejected() -> None:
-    with pytest.raises(ConfigError, match="too short"):
-        Settings.from_env({**BASE, "KRSTREAM_API_TOKEN": "short"})
+def test_the_bootstrap_administrator_defaults_to_admin() -> None:
+    settings = Settings.from_env(BASE)
+    assert settings.admin_username == "admin"
+    assert settings.admin_password == "admin"
+    assert settings.registration_open is True
 
 
-@pytest.mark.parametrize("placeholder", ["replace-with-a-long-random-string", "changeme-please"])
-def test_placeholder_token_is_rejected(placeholder: str) -> None:
-    with pytest.raises(ConfigError, match="placeholder"):
-        Settings.from_env({**BASE, "KRSTREAM_API_TOKEN": placeholder})
+def test_the_bootstrap_administrator_is_named_by_the_operator() -> None:
+    settings = Settings.from_env(
+        {**BASE, "KRSTREAM_ADMIN_USERNAME": "operator", "KRSTREAM_ADMIN_PASSWORD": "on-host"}
+    )
+    assert settings.admin_username == "operator"
+    assert settings.admin_password == "on-host"
+
+
+def test_registration_can_be_closed() -> None:
+    assert (
+        Settings.from_env({**BASE, "KRSTREAM_REGISTRATION_OPEN": "false"}).registration_open
+        is False
+    )
 
 
 def test_poll_interval_below_ten_minutes_is_rejected() -> None:

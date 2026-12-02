@@ -64,9 +64,9 @@ quella sorgente invece del player, che è comunque il posto giusto per la scelta
 
 ## Impostazioni
 
-L'ultima porta apre le impostazioni dell'add-on: indirizzo del backend, token, lingua, TTL della cache,
-dimensione pagina, timeout, auto-aggiornamento e l'interruttore che rilancia la procedura guidata al
-prossimo avvio.
+L'ultima porta apre le impostazioni dell'add-on: indirizzo del backend, metodo di autenticazione (chiave
+API, oppure nome utente e password), lingua, TTL della cache, dimensione pagina, timeout,
+auto-aggiornamento e l'interruttore che rilancia la procedura guidata al prossimo avvio.
 
 ## Stati vuoti e guasti
 

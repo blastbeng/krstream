@@ -892,3 +892,215 @@ def credential(conn: sqlite3.Connection, source: str, name: str) -> dict | None:
 def forget_credential(conn: sqlite3.Connection, source: str, name: str) -> None:
     with conn:
         conn.execute("DELETE FROM credentials WHERE source = ? AND name = ?", (source, name))
+
+
+# -- accounts and the two ways a client proves one ---------------------------
+
+
+USER_FIELDS = (
+    "id, username, role, approved, enabled, wants_api_key, api_key_prefix, "
+    "api_key_created_at, api_key_last_used_at, created_at, approved_at, last_login_at"
+)
+
+
+def _user_row(row: sqlite3.Row | None) -> dict | None:
+    """A user as the rest of the service reads it: no password hash, no API key digest."""
+    return dict(row) if row is not None else None
+
+
+def username_key(username: str) -> str:
+    return username.strip().lower()
+
+
+def create_user(
+    conn: sqlite3.Connection,
+    username: str,
+    password_hash: str,
+    *,
+    role: str = "user",
+    approved: bool = False,
+    wants_api_key: bool = False,
+    at: datetime | None = None,
+) -> int:
+    """Add one account. The folded name is unique, so a second one raises ``sqlite3.IntegrityError``."""
+    moment = iso(at or utcnow())
+    with conn:
+        cursor = conn.execute(
+            """
+            INSERT INTO users (
+                username, username_key, password_hash, role, approved, enabled,
+                wants_api_key, created_at, approved_at
+            ) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)
+            """,
+            (
+                username.strip(),
+                username_key(username),
+                password_hash,
+                role,
+                1 if approved else 0,
+                wants_api_key,
+                moment,
+                moment if approved else None,
+            ),
+        )
+        return int(cursor.lastrowid or 0)
+
+
+def user_by_name(conn: sqlite3.Connection, username: str) -> dict | None:
+    row = conn.execute(
+        f"SELECT {USER_FIELDS}, password_hash FROM users WHERE username_key = ?",
+        (username_key(username),),
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
+def user_by_id(conn: sqlite3.Connection, user_id: int) -> dict | None:
+    row = conn.execute(
+        f"SELECT {USER_FIELDS}, password_hash FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
+def user_by_api_key(conn: sqlite3.Connection, key_hash: str) -> dict | None:
+    row = conn.execute(
+        f"SELECT {USER_FIELDS} FROM users WHERE api_key_hash = ?", (key_hash,)
+    ).fetchone()
+    return _user_row(row)
+
+
+def list_users(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        f"SELECT {USER_FIELDS} FROM users ORDER BY approved ASC, created_at ASC, id ASC"
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def count_admins(conn: sqlite3.Connection) -> int:
+    row = conn.execute(
+        "SELECT COUNT(*) AS total FROM users WHERE role = 'admin' AND approved = 1 AND enabled = 1"
+    ).fetchone()
+    return int(row["total"])
+
+
+def set_approved(conn: sqlite3.Connection, user_id: int, approved: bool) -> None:
+    with conn:
+        conn.execute(
+            "UPDATE users SET approved = ?, approved_at = ? WHERE id = ?",
+            (1 if approved else 0, iso(utcnow()) if approved else None, user_id),
+        )
+
+
+def set_enabled(conn: sqlite3.Connection, user_id: int, enabled: bool) -> None:
+    with conn:
+        conn.execute("UPDATE users SET enabled = ? WHERE id = ?", (1 if enabled else 0, user_id))
+
+
+def set_password(conn: sqlite3.Connection, user_id: int, password_hash: str) -> None:
+    with conn:
+        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user_id))
+
+
+def set_role(conn: sqlite3.Connection, user_id: int, role: str) -> None:
+    with conn:
+        conn.execute("UPDATE users SET role = ? WHERE id = ?", (role, user_id))
+
+
+def set_api_key(
+    conn: sqlite3.Connection,
+    user_id: int,
+    key_hash: str,
+    prefix: str,
+    *,
+    at: datetime | None = None,
+) -> None:
+    with conn:
+        conn.execute(
+            """
+            UPDATE users
+               SET api_key_hash = ?, api_key_prefix = ?, api_key_created_at = ?,
+                   api_key_last_used_at = NULL, wants_api_key = 0
+             WHERE id = ?
+            """,
+            (key_hash, prefix, iso(at or utcnow()), user_id),
+        )
+
+
+def clear_api_key(conn: sqlite3.Connection, user_id: int) -> None:
+    with conn:
+        conn.execute(
+            """
+            UPDATE users
+               SET api_key_hash = NULL, api_key_prefix = NULL, api_key_created_at = NULL,
+                   api_key_last_used_at = NULL
+             WHERE id = ?
+            """,
+            (user_id,),
+        )
+
+
+def touch_api_key(conn: sqlite3.Connection, user_id: int, *, at: datetime | None = None) -> None:
+    with conn:
+        conn.execute(
+            "UPDATE users SET api_key_last_used_at = ? WHERE id = ?",
+            (iso(at or utcnow()), user_id),
+        )
+
+
+def touch_login(conn: sqlite3.Connection, user_id: int, *, at: datetime | None = None) -> None:
+    with conn:
+        conn.execute(
+            "UPDATE users SET last_login_at = ? WHERE id = ?", (iso(at or utcnow()), user_id)
+        )
+
+
+def delete_user(conn: sqlite3.Connection, user_id: int) -> None:
+    with conn:
+        conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+
+
+def create_session(
+    conn: sqlite3.Connection,
+    token_hash: str,
+    user_id: int,
+    *,
+    created_at: datetime,
+    expires_at: datetime,
+) -> None:
+    with conn:
+        conn.execute(
+            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+            (token_hash, user_id, iso(created_at), iso(expires_at)),
+        )
+
+
+def session_user(
+    conn: sqlite3.Connection, token_hash: str, *, at: datetime | None = None
+) -> dict | None:
+    """The account a live session belongs to, or nothing when it expired or was revoked."""
+    now = iso(at or utcnow())
+    row = conn.execute(
+        f"""
+        SELECT {", ".join("u." + field.strip() for field in USER_FIELDS.split(","))}
+          FROM sessions AS s
+          JOIN users AS u ON u.id = s.user_id
+         WHERE s.token_hash = ? AND s.expires_at > ? AND u.enabled = 1
+        """,
+        (token_hash, now),
+    ).fetchone()
+    return _user_row(row)
+
+
+def delete_session(conn: sqlite3.Connection, token_hash: str) -> None:
+    with conn:
+        conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+
+
+def delete_user_sessions(conn: sqlite3.Connection, user_id: int) -> None:
+    with conn:
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+
+
+def purge_sessions(conn: sqlite3.Connection, *, at: datetime | None = None) -> int:
+    with conn:
+        cursor = conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (iso(at or utcnow()),))
+        return int(cursor.rowcount or 0)

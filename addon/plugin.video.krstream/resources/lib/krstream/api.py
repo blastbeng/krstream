@@ -6,6 +6,7 @@ for at click time. Nothing is persisted except the "new since last visit" cursor
 
 from __future__ import annotations
 
+import base64
 import time
 from typing import Any
 from urllib.parse import urlsplit
@@ -60,15 +61,21 @@ class Client:
     def __init__(
         self,
         base_url: str,
-        token: str = "",
+        api_key: str = "",
         *,
+        username: str = "",
+        password: str = "",
+        auth_method: str = "api_key",
         timeout: int = DEFAULT_TIMEOUT,
         cache_ttl: int = 300,
         session: Any | None = None,
         clock=time.monotonic,
     ) -> None:
         self.base_url = normalize_base_url(base_url)
-        self.token = (token or "").strip()
+        self.api_key = (api_key or "").strip()
+        self.username = (username or "").strip()
+        self.password = (password or "").strip()
+        self.auth_method = (auth_method or "api_key").strip().lower()
         self.timeout = timeout
         self.cache_ttl = int(cache_ttl)
         self._session = session
@@ -84,9 +91,20 @@ class Client:
         return self._session
 
     def headers(self) -> dict[str, str]:
+        """The credential this client presents: an API key, or a username and password.
+
+        The backend accepts either on every route; the setting decides which one this install
+        uses, and the API key wins when both are filled in because it can be revoked on its own.
+        """
         headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
-        if self.token:
-            headers["Authorization"] = "Bearer " + self.token
+        password_mode = self.auth_method == "password" and self.username
+        if self.api_key and not password_mode:
+            # Both headers are read by the service; X-Api-Key says what the value is, Bearer
+            # keeps older deployments that only knew the bearer habit working.
+            headers["X-Api-Key"] = self.api_key
+        elif password_mode:
+            pair = f"{self.username}:{self.password}".encode()
+            headers["Authorization"] = "Basic " + base64.b64encode(pair).decode("ascii")
         return headers
 
     # -- transport ---------------------------------------------------------

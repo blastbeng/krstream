@@ -7,6 +7,7 @@ credential supplied by a stand-in provider: nothing in this repository carries i
 
 from __future__ import annotations
 
+import base64
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
 
@@ -28,7 +29,7 @@ from krstream.storage import Storage
 BASE_URL = "https://api.invalid"
 CLIENT_ID = "test-client"
 TOKEN = "x" * 24
-AUTH = {"Authorization": f"Bearer {TOKEN}"}
+AUTH = {"Authorization": "Basic " + base64.b64encode(b"admin:admin").decode("ascii")}
 
 
 class FakeCredentials:
@@ -145,7 +146,7 @@ def test_the_api_reports_a_lane_without_its_credential_as_degraded(viki_drama: s
     http = HttpClient(user_agent="krstream/test")
     poller = Poller(storage, {adapter.name: adapter}, http)
     credentials = CredentialProvider(env={})
-    settings = Settings(api_token=TOKEN, adapters=(adapter.name,))
+    settings = Settings(adapters=(adapter.name,))
     client = TestClient(
         create_app(
             settings,
@@ -157,7 +158,7 @@ def test_the_api_reports_a_lane_without_its_credential_as_degraded(viki_drama: s
         )
     )
 
-    health = client.get("/v1/health").json()
+    health = client.get("/v1/health", headers=AUTH).json()
     assert health["status"] == "degraded"
     assert [entry["name"] for entry in health["credentials"]] == ["app_id"]
     assert health["credentials"][0]["present"] is False
@@ -374,12 +375,11 @@ def test_the_api_answers_for_this_lane_end_to_end(viki_drama: str) -> None:
     http = HttpClient(user_agent="krstream/test")
     poller = Poller(storage, {adapter.name: adapter}, http)
     settings = Settings(
-        api_token=TOKEN,
         adapters=(adapter.name,),
     )
     client = TestClient(create_app(settings, storage, {adapter.name: adapter}, http, poller))
 
-    assert client.get("/v1/health").json()["status"] == "ok"
+    assert client.get("/v1/health", headers=AUTH).json()["status"] == "ok"
 
     new = client.get("/v1/new", params={"since": "2000-01-01T00:00:00+00:00"}, headers=AUTH).json()
     assert len(new["items"]) == 8  # the novelty feed works off the stamps this source carries

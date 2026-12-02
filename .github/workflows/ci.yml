@@ -127,11 +127,12 @@ jobs:
         if: hashFiles('backend/Dockerfile') != ''
         run: |
           docker run --rm \
-            -e KRSTREAM_API_TOKEN=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \
+            -e KRSTREAM_ADMIN_USERNAME=admin \
+            -e KRSTREAM_ADMIN_PASSWORD=admin \
             -e KRSTREAM_DB_PATH=/tmp/krstream.sqlite3 \
             krstream-backend:ci python -m krstream --migrate-only
       - name: the compose file parses with a secret file injected
         if: hashFiles('docker-compose.yml') != ''
         run: |
-          printf 'KRSTREAM_API_TOKEN=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n' > "$RUNNER_TEMP/ci.env"
+          printf 'KRSTREAM_ADMIN_USERNAME=admin\nKRSTREAM_ADMIN_PASSWORD=admin\n' > "$RUNNER_TEMP/ci.env"
           KRSTREAM_ENV_FILE="$RUNNER_TEMP/ci.env" docker compose config --quiet

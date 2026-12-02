@@ -25,6 +25,6 @@ USER 10001:10001
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/v1/health' % os.environ.get('KRSTREAM_PORT', '8080'), timeout=4)"
+    CMD python -c "import base64, os, urllib.request; pair = base64.b64encode((os.environ.get('KRSTREAM_ADMIN_USERNAME', 'admin') + ':' + os.environ.get('KRSTREAM_ADMIN_PASSWORD', 'admin')).encode()).decode(); urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:%s/v1/health' % os.environ.get('KRSTREAM_PORT', '8080'), headers={'Authorization': 'Basic ' + pair}), timeout=4)"
 
 CMD ["python", "-m", "krstream"]

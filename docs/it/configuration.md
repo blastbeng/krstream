@@ -20,10 +20,12 @@ directory dello stack resta un semplice checkout di questo repository.
 
 | Variabile | Default | Scopo |
 | --- | --- | --- |
-| `KRSTREAM_API_TOKEN` | — (obbligatorio) | Il token condiviso che ogni chiamata `/v1` deve presentare come `Authorization: Bearer <token>`. Senza, il servizio non parte. |
+| `KRSTREAM_ADMIN_USERNAME` | `admin` | Il primo amministratore, creato una volta al primo avvio. Poi gli account vivono nel database e si approvano dall'interfaccia web. |
+| `KRSTREAM_ADMIN_PASSWORD` | `admin` | Password di quel primo amministratore. Cambiala sull'host prima di esporre il servizio, e subito dopo il primo accesso. |
+| `KRSTREAM_SESSION_HOURS` | `168` | Durata di una sessione browser sull'interfaccia web. Non tocca chiavi API né password. |
+| `KRSTREAM_REGISTRATION_OPEN` | `true` | Se `/web/register` accetta nuovi account. Restano comunque in attesa di approvazione. Metti `false` quando il nucleo familiare ha i suoi account. |
 | `KRSTREAM_HOST` | `0.0.0.0` | Indirizzo di bind nel container. |
 | `KRSTREAM_PORT` | `8080` | Porta nel container; compose la mappa sull'host. |
-| `KRSTREAM_LAN_OPEN_ACCESS` | `true` | Un client sulla rete privata (loopback, `10/8`, `172.16/12`, `192.168/16`, unique-local IPv6) che raggiunge il servizio direttamente non ha bisogno del token. Una chiamata che arriva attraverso un reverse proxy, o da un indirizzo pubblico, lo richiede ancora. Metti `false` per pretendere il token da chiunque. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | L'unico file SQLite, nel volume del container. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Log su stdout, con dati sensibili oscurati. |
 | `KRSTREAM_ADAPTERS` | `dotoritv` | Nomi degli adapter da attivare, separati da virgola. La build pubblica `dotoritv`, `nunoo`, `viki` e `dramacool`, più lo stub `kiwidisk` disabilitato; un nome sconosciuto rifiuta l'avvio invece di essere ignorato. |
@@ -104,11 +106,14 @@ API pubblicato e uno stub volutamente disabilitato non ruotano, quindi quei due 
 Regole pratiche:
 
 - **Mai** un valore reale in `.env.example`, nel compose, nei documenti o nei test. Solo segnaposto.
-- Il servizio rifiuta di partire se `KRSTREAM_API_TOKEN` manca, è più corto di 16 caratteri o contiene
-  ancora il valore di esempio, se `KRSTREAM_POLL_INTERVAL_MINUTES` è sotto `10`, o se
-  `KRSTREAM_ADAPTERS` nomina una corsia che la build non pubblica. Un fallimento rumoroso all'avvio è
-  meglio di un servizio che non fa polling da nessuna parte. Una sorgente che non si riesce a scoprire
-  non è un fallimento d'avvio: viene riportata su `/v1/health` e ritentata.
+- Il servizio rifiuta di partire se `KRSTREAM_POLL_INTERVAL_MINUTES` è sotto `10`, se
+  `KRSTREAM_ADAPTERS` nomina una corsia che la build non pubblica, o se l'amministratore di bootstrap
+  non può essere creato. Un fallimento rumoroso all'avvio è meglio di un servizio che non fa polling da
+  nessuna parte. Una sorgente che non si riesce a scoprire non è un fallimento d'avvio: viene riportata
+  su `/v1/health` e ritentata.
+- Non c'è alcun token API condiviso nell'ambiente. L'autenticazione è la tabella degli account: una
+  chiave API oppure nome utente e password, creati e approvati dall'interfaccia web (vedi
+  [Account e interfaccia web](accounts.md)).
 - Cambiare `KRSTREAM_ADAPTERS` o `KRSTREAM_POLL_INTERVAL_MINUTES` richiede solo un riavvio dello
   stack: sono letti all'avvio.
 - Il percorso del database deve restare dentro il volume. Le migrazioni sono additive e partono
@@ -152,13 +157,16 @@ quello che è stato provato. L'intero meccanismo è descritto in
 
 ## Impostazioni dell'add-on
 
-`settings.xml` porta l'indirizzo del backend, il token e i controlli di riproduzione e cache — nulla
-d'altro, quindi c'è poco da sbagliare:
+`settings.xml` porta l'indirizzo del backend, le credenziali e i controlli di riproduzione e cache —
+nulla d'altro, quindi c'è poco da sbagliare:
 
 | Id impostazione | Default | Scopo |
 | --- | --- | --- |
 | `backend_url` | vuoto | `http://<host>:<port>` del tuo backend. Obbligatorio: finché non è impostato l'add-on dice che non è configurato invece di indovinare un indirizzo. |
-| `api_token` | vuoto | Lo stesso valore di `KRSTREAM_API_TOKEN`. Mascherato a schermo. |
+| `auth_method` | `api_key` | La credenziale che presenta l'add-on: `api_key` o `password`. |
+| `api_key` | vuoto | La chiave creata nella dashboard `/web` del backend. Mascherata; inviata come `X-Api-Key`. |
+| `username` | vuoto | Il nome dell'account registrato su `/web`. Usato quando `auth_method` è `password`. |
+| `password` | vuoto | La password di quell'account, inviata come HTTP Basic. Mascherata. |
 | `cache_ttl` | `300` | Secondi di riuso di una lista prima di richiedere di nuovo al backend. |
 | `use_proxy` | `true` | Segue il percorso che `/v1/resolve` indica per questo stream: prende in prestito le impostazioni del proxy HTTP globale di Kodi e la variabile `http_proxy` che il player stesso legge mentre riproduce, e restituisce entrambe ai valori del box al successivo avvio. Disattivato, la riproduzione va sempre diretta. |
 | `page_size` | `50` | Elementi per pagina in "Novità dall'ultima visita" e nelle altre liste. |
@@ -175,11 +183,13 @@ resto viene chiesto al backend.
 
 ## Endpoint
 
-Tutte le risposte sono JSON. Ogni richiesta richiede il token, tranne l'health.
+Tutte le risposte sono JSON e ogni richiesta richiede credenziali: una chiave API (`X-Api-Key` o
+`Authorization: Bearer <key>`) oppure HTTP Basic (`username:password`). Non c'è una rotta senza
+autenticazione né un'eccezione LAN.
 
 | Metodo | Percorso | Scopo |
 | --- | --- | --- |
-| `GET` | `/v1/health` | Stato degli adapter, ultimo polling, circuit breaker. Nessun token, nessun dato esposto. |
+| `GET` | `/v1/health` | Stato degli adapter, ultimo polling, circuit breaker. Richiede le stesse credenziali di ogni altra rotta. |
 | `GET` | `/v1/sources` | Le sorgenti abilitate con il loro nome reale, l'indirizzo su cui rispondono ora e l'origine (`primary` / `research` / `api`). |
 | `GET` | `/v1/categories` | Categorie raggruppate per adapter. |
 | `GET` | `/v1/series?category=&source=` | Elenco serie, con filtri. |
@@ -208,8 +218,8 @@ di un ciclo di polling.
 
 `/v1/health` risponde `200` con `status: "ok"` o `status: "degraded"`. Degraded significa che almeno un
 adapter abilitato ha un `last_error` oscurato o un breaker aperto; il processo continua a servire le
-letture. L'endpoint non richiede token e non contiene dati del catalogo: è ciò che lo rende usabile
-come health check del container.
+letture. L'health check del container e `deploy.sh` si autenticano con l'amministratore di bootstrap
+nell'ambiente dell'host, quindi l'endpoint non è una finestra senza autenticazione sul servizio.
 
 ## Porte ed esposizione
 

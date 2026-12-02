@@ -5,15 +5,16 @@ Language: [English](troubleshooting.md) · [한국어](../ko/troubleshooting.md)
 Start with the backend: if `/v1/health` is not green, nothing in Kodi can be right.
 
 ```sh
-curl -s http://<host>:<port>/v1/health | python3 -m json.tool
+curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/health | python3 -m json.tool
 ```
 
 | Symptom | Likely cause | What to do |
 | --- | --- | --- |
 | Connection refused / timeout | Container not running, or the port is not published on the LAN | `docker compose ps`, then the stack unit status; check the port mapping in the compose file |
-| `401` on any `/v1` call except health | Token missing or different from `KRSTREAM_API_TOKEN` | Send `Authorization: Bearer <token>`; fix the add-on setting or the secrets file |
+| `401` on any `/v1` call | No credential, or a wrong API key / password | Send `X-Api-Key: <key>` or HTTP Basic; create or check the credential at `/web` on the backend |
+| `403` with `awaiting-approval` | The account exists but no administrator approved it | Sign in at `/web` as an administrator and approve the account |
 | Health shows `status: degraded` | At least one adapter has a `last_error` or an open breaker | Read the redacted `last_error`: an HTTP status, a network error or a parse error. A parse error means the adapter must be fixed, not the data. The API keeps serving the last good catalogue |
-| Health shows `last_poll` hours old | Poll loop not scheduled, or the process restarted repeatedly | `docker compose logs --tail=100`; look for start-up errors such as a missing token |
+| Health shows `last_poll` hours old | Poll loop not scheduled, or the process restarted repeatedly | `docker compose logs --tail=100`; look for start-up errors such as a bootstrap administrator that could not be created |
 | Breaker `open` | Repeated failures against one host | Nothing to do: it half-opens after the cool-down and closes on the first success. If it stays open, the host is blocking you |
 | `/v1/resolve` answers `503` with `Retry-After` | The per-host breaker is open | Wait for the cool-down, then press play again. The service will not hand out a URL it cannot refresh |
 | `/v1/new?since=` answers `422` | The cursor was not ISO-8601, or a literal `+` in `+00:00` was decoded as a space | Percent-encode the cursor (`--data-urlencode` in curl), or send it without the offset as `...Z` |
@@ -41,8 +42,8 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 `deploy.sh` is the supported path and prints what it did. To reproduce its checks by hand:
 
 ```sh
-curl -s http://<host>:<port>/v1/health | python3 -m json.tool
-curl -s -H "Authorization: Bearer $TOKEN" http://<host>:<port>/v1/stats
+curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/health | python3 -m json.tool
+curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/stats
 docker compose run --rm --no-deps backend python -m krstream --poll-once
 ```
 
@@ -147,5 +148,5 @@ implemented; it is not a bug.
 ## When you report a problem
 
 Include: the `/v1/health` output, the affected adapter, the exact endpoint and status code, and the
-redacted log lines around the failure. Never paste your token, your cookies, your hostnames or your
+redacted log lines around the failure. Never paste a password, an API key, your cookies, your hostnames or your
 LAN addresses into an issue.

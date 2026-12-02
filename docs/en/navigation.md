@@ -63,8 +63,9 @@ that source's episode list instead of a player, which is where the choice belong
 
 ## Settings
 
-The last door opens the add-on's own settings: backend address, token, language, cache TTL, page
-size, timeout, self-update, and the switch that re-runs the first-run wizard on the next start.
+The last door opens the add-on's own settings: backend address, authentication method (API key, or
+username and password), language, cache TTL, page size, timeout, self-update, and the switch that
+re-runs the first-run wizard on the next start.
 
 ## Empty and broken states
 
@@ -72,7 +73,7 @@ Every dead end has a message in the language the interface is set to, and a way 
 
 - no results for a query, with the query echoed;
 - the backend unreachable, naming the address it tried;
-- the token refused, naming the setting to fix;
+- the credentials refused, naming the authentication setting to fix;
 - a source that reports itself down, shown with the reason the backend gave.
 
 Nothing is left as an empty list with no explanation, and nothing claims content that the backend

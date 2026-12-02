@@ -7,6 +7,43 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.23.0] - 2026-12-02
+
+Every client now authenticates. The shared bearer token and the LAN exemption are gone; an account
+behind an API key or a username and password is the only way in, and a small web interface creates
+and approves those accounts.
+
+### Added
+
+- **A registration and approval web interface** at `/web`: sign in, register, read the values a Kodi
+  box needs, create or revoke an API key, change the password, and — for administrators — approve,
+  disable or enable or delete accounts. The pages are server-rendered strings with no JavaScript, no
+  template engine and no new dependency; sessions are HttpOnly/SameSite cookies and every
+  state-changing form carries a double-submit CSRF token.
+- **Two authentication methods on every `/v1` route, health included:** an API key (`X-Api-Key` or
+  `Authorization: Bearer`) and HTTP Basic (`username:password`). Both resolve to the same account and
+  the same approval state.
+- **A first administrator created once from the on-host environment** (`KRSTREAM_ADMIN_USERNAME`,
+  `KRSTREAM_ADMIN_PASSWORD`, default `admin`/`admin`); later boots never rewrite an existing account.
+- Schema migration `0008_users.sql`: accounts, optional per-account API keys and browser sessions.
+
+### Changed
+
+- `KRSTREAM_API_TOKEN` and `KRSTREAM_LAN_OPEN_ACCESS` are no longer read. A private address is not a
+  credential; LAN, VPN and internet clients authenticate identically. `deploy.sh` and the container
+  health check authenticate with the bootstrap administrator.
+- The add-on settings gain an **Authentication** section: method, API key, username, password. The
+  API key is sent as `X-Api-Key`; the password as HTTP Basic. A stored 0.22 `api_token` is read once
+  as a migration fallback.
+- Documentation in English, Korean and Italian: a new accounts page, and every configuration, quick
+  start, install and troubleshooting reference updated to the account model.
+
+### Security
+
+- Passwords are stored as PBKDF2-HMAC-SHA256 derivations with per-account salts; API keys as SHA-256
+  digests and shown only once. Pending, disabled and deleted accounts are refused with an explicit
+  `403` reason instead of leaking whether a password was correct.
+
 ## [0.22.1] - 2026-12-02
 
 Three corrections found while the 0.22.0 menus ran on the box: how the cross-provider chooser

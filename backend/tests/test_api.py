@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import io
 from collections.abc import Sequence
 from dataclasses import replace
@@ -98,14 +99,15 @@ def client() -> TestClient:
     http = HttpClient(user_agent="krstream/test")
     poller = Poller(storage, {adapter.name: adapter}, http)
     poller.poll(adapter.name)
-    settings = Settings(api_token=TOKEN, adapters=(adapter.name,))
+    settings = Settings(adapters=(adapter.name,))
     app = create_app(settings, storage, {adapter.name: adapter}, http, poller)
     app.state.adapter = adapter
     return TestClient(app)
 
 
-def auth() -> dict[str, str]:
-    return {"Authorization": f"Bearer {TOKEN}"}
+def auth(username: str = "admin", password: str = "admin") -> dict[str, str]:
+    pair = base64.b64encode(f"{username}:{password}".encode()).decode("ascii")
+    return {"Authorization": "Basic " + pair}
 
 
 def client_from(peer: tuple[str, int] | None, **overrides) -> TestClient:
@@ -116,13 +118,14 @@ def client_from(peer: tuple[str, int] | None, **overrides) -> TestClient:
     http = HttpClient(user_agent="krstream/test")
     poller = Poller(storage, {adapter.name: adapter}, http)
     poller.poll(adapter.name)
-    settings = Settings(api_token=TOKEN, adapters=(adapter.name,), **overrides)
+    settings = Settings(adapters=(adapter.name,), **overrides)
     app = create_app(settings, storage, {adapter.name: adapter}, http, poller)
     return TestClient(app, client=peer)
 
 
-def test_health_is_open_and_reports_adapter_state(client: TestClient) -> None:
-    response = client.get("/v1/health")
+def test_health_requires_credentials_and_reports_adapter_state(client: TestClient) -> None:
+    assert client.get("/v1/health").status_code == 401
+    response = client.get("/v1/health", headers=auth())
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
@@ -157,9 +160,9 @@ def test_health_names_the_address_each_source_answers_on() -> None:
     storage.ensure_adapter(adapter.name)
     http = HttpClient(user_agent="krstream/test")
     poller = Poller(storage, {adapter.name: adapter}, http)
-    settings = Settings(api_token=TOKEN, adapters=(adapter.name,))
+    settings = Settings(adapters=(adapter.name,))
     app = create_app(settings, storage, {adapter.name: adapter}, http, poller, hosts=_Hosts({}))
-    body = TestClient(app).get("/v1/health").json()
+    body = TestClient(app).get("/v1/health", headers=auth()).json()
     assert body["sources"]["sources"] == [
         {
             "name": "stub",
@@ -182,10 +185,10 @@ def test_health_shows_the_discovered_address_without_naming_it_in_the_code() -> 
     storage.ensure_adapter(adapter.name)
     http = HttpClient(user_agent="krstream/test")
     poller = Poller(storage, {adapter.name: adapter}, http)
-    settings = Settings(api_token=TOKEN, adapters=(adapter.name,))
+    settings = Settings(adapters=(adapter.name,))
     hosts = _Hosts({"stub": "https://proved.invalid"})
     app = create_app(settings, storage, {adapter.name: adapter}, http, poller, hosts=hosts)
-    body = TestClient(app).get("/v1/health").json()
+    body = TestClient(app).get("/v1/health", headers=auth()).json()
     entry = body["sources"]["sources"][0]
     assert entry["address"] == "https://proved.invalid"
     assert entry["address_from"] == "discovery"
@@ -198,7 +201,7 @@ def test_health_still_answers_when_a_source_has_no_address_yet() -> None:
     storage.record_poll("stub", ok=False, error="stub: discovery is backing off", at=NOW)
     http = HttpClient(user_agent="krstream/test")
     poller = Poller(storage, {"stub": StubAdapter()}, http)
-    settings = Settings(api_token=TOKEN, adapters=("stub",))
+    settings = Settings(adapters=("stub",))
 
     class _Unaddressable(StubAdapter):
         @property
@@ -206,7 +209,7 @@ def test_health_still_answers_when_a_source_has_no_address_yet() -> None:
             raise DiscoveryError("stub: no host answered as this platform")
 
     app = create_app(settings, storage, {"stub": _Unaddressable()}, http, poller, hosts=_Hosts({}))
-    response = TestClient(app).get("/v1/health")
+    response = TestClient(app).get("/v1/health", headers=auth())
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "degraded"
@@ -222,18 +225,19 @@ def test_health_falls_back_to_the_address_the_file_remembers() -> None:
     storage.remember_source_host(adapter.name, "https://remembered.invalid", at=NOW)
     http = HttpClient(user_agent="krstream/test")
     poller = Poller(storage, {adapter.name: adapter}, http)
-    settings = Settings(api_token=TOKEN, adapters=(adapter.name,))
+    settings = Settings(adapters=(adapter.name,))
     app = create_app(settings, storage, {adapter.name: adapter}, http, poller, hosts=_Hosts({}))
-    entry = TestClient(app).get("/v1/health").json()["sources"]["sources"][0]
+    entry = TestClient(app).get("/v1/health", headers=auth()).json()["sources"]["sources"][0]
     assert entry["address"] == "https://remembered.invalid"
     assert entry["address_from"] == "database"
     assert entry["last_proved_at"].startswith("2026-11-29T12:00")
 
 
-def test_every_other_endpoint_requires_the_shared_token(client: TestClient) -> None:
+def test_every_endpoint_requires_a_valid_credential(client: TestClient) -> None:
     for path in ("/v1/categories", "/v1/stats", "/v1/new", "/v1/search?q=a"):
         assert client.get(path).status_code == 401
-        assert client.get(path, headers={"Authorization": "Bearer wrong"}).status_code == 403
+        assert client.get(path, headers={"X-Api-Key": "wrong"}).status_code == 401
+        assert client.get(path, headers=auth()).status_code == 200
         assert client.get(path, headers=auth()).status_code == 200
 
 
@@ -243,41 +247,43 @@ def test_resolve_requires_the_token_too(client: TestClient) -> None:
     assert client.post("/v1/resolve", json=body, headers=auth()).status_code == 200
 
 
-def test_a_device_on_the_household_network_needs_no_token() -> None:
-    """The Kodi box in the lounge talks to the service directly: its address is proof enough."""
+def test_a_lan_address_is_no_longer_a_credential() -> None:
+    """Every client authenticates: a private address buys nothing on its own."""
     household = client_from(("fd00::20", 51234))
-    assert household.get("/v1/categories").status_code == 200
-    assert (
-        household.get("/v1/categories", headers={"Authorization": "Bearer wrong"}).status_code
-        == 200
-    )
-    assert household.post("/v1/resolve", json={"source": "stub", "id": "v1"}).status_code == 200
-
-
-def test_a_device_that_reaches_the_service_from_inside_it_needs_no_token() -> None:
-    """The stack's own healthcheck calls loopback; it is as local as a lounge box."""
-    local = client_from(("127.0.0.1", 51234))
-    assert local.get("/v1/categories").status_code == 200
-
-
-def test_the_household_bypass_can_be_switched_off() -> None:
-    household = client_from(("fd00::20", 51234), lan_open_access=False)
     assert household.get("/v1/categories").status_code == 401
+    assert household.post("/v1/resolve", json={"source": "stub", "id": "v1"}).status_code == 401
     assert household.get("/v1/categories", headers=auth()).status_code == 200
 
 
-def test_a_call_that_came_through_a_proxy_is_not_a_household_client() -> None:
-    """Behind a reverse proxy every caller looks private, so the token is demanded again."""
+def test_a_local_caller_is_not_exempt_either() -> None:
+    """The stack's own healthcheck presents the administrator too; loopback is not a bypass."""
+    local = client_from(("127.0.0.1", 51234))
+    assert local.get("/v1/categories").status_code == 401
+    assert local.get("/v1/categories", headers=auth()).status_code == 200
+
+
+def test_a_caller_that_came_through_a_proxy_still_needs_credentials() -> None:
     forwarded = client_from(("fd00::20", 51234))
     assert (
         forwarded.get("/v1/categories", headers={"X-Forwarded-For": "8.8.8.8"}).status_code == 401
     )
+    assert forwarded.get("/v1/categories", headers=auth()).status_code == 200
 
 
-def test_a_caller_from_outside_still_needs_the_token() -> None:
+def test_a_caller_from_outside_needs_credentials_too() -> None:
     outside = client_from(("8.8.8.8", 51234))
     assert outside.get("/v1/categories").status_code == 401
     assert outside.get("/v1/categories", headers=auth()).status_code == 200
+
+
+def test_an_api_key_is_the_second_way_to_authenticate() -> None:
+    client = client_from(("8.8.8.8", 51234))
+    key = client.app.state.auth.create_api_key(1)
+    assert client.get("/v1/categories", headers={"X-Api-Key": key}).status_code == 200
+    assert (
+        client.get("/v1/categories", headers={"Authorization": "Bearer " + key}).status_code == 200
+    )
+    assert client.get("/v1/categories", headers={"X-Api-Key": "wrong"}).status_code == 401
 
 
 def test_categories_are_grouped_per_source(client: TestClient) -> None:
@@ -396,7 +402,7 @@ def test_resolve_names_a_proved_route_and_drops_a_refused_direct() -> None:
         return transport
 
     router = ProxyRouter(pool, attempts=4, transport_for=transport_for)
-    settings = Settings(api_token=TOKEN, adapters=(adapter.name,))
+    settings = Settings(adapters=(adapter.name,))
     app = create_app(settings, storage, {adapter.name: adapter}, http, poller, router=router)
     body = (
         TestClient(app)
@@ -448,7 +454,7 @@ def two_source_client(twin: type[StubAdapter] = TwinAdapter) -> TestClient:
     poller = Poller(storage, adapters, http)
     for name in adapters:
         poller.poll(name)
-    settings = Settings(api_token=TOKEN, adapters=tuple(adapters))
+    settings = Settings(adapters=tuple(adapters))
     app = create_app(settings, storage, adapters, http, poller)
     return TestClient(app)
 

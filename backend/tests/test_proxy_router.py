@@ -5,6 +5,7 @@ Offline throughout: every transport is a stub and every address is a documentati
 
 from __future__ import annotations
 
+import base64
 import io
 from datetime import UTC, datetime, timedelta
 
@@ -308,7 +309,7 @@ def make_client(
     *,
     adapter_cls: type[StubAdapter] = StubAdapter,
 ) -> TestClient:
-    settings = Settings(api_token=TOKEN, adapters=("dotoritv",))
+    settings = Settings(adapters=("dotoritv",))
     storage = Storage(":memory:")
     adapter = adapter_cls("https://source.invalid", lambda path: "")
     storage.ensure_adapter(adapter.name)
@@ -320,7 +321,7 @@ def make_client(
 
 
 def auth() -> dict[str, str]:
-    return {"Authorization": f"Bearer {TOKEN}"}
+    return {"Authorization": "Basic " + base64.b64encode(b"admin:admin").decode("ascii")}
 
 
 def test_a_host_with_an_unverifiable_certificate_is_flaggd_to_the_player() -> None:
@@ -407,7 +408,7 @@ def test_health_and_stats_report_the_router_without_leaking_it_into_the_status()
     client = make_client(router)
     router.fetch(MEDIA_URL, {})
 
-    health = client.get("/v1/health").json()
+    health = client.get("/v1/health", headers=auth()).json()
     assert health["status"] == "ok"
     assert health["media_router"]["enabled"] is True
     assert health["media_router"]["pool"] == 1

@@ -8,13 +8,13 @@ this one just holds your hand.
 
 ## What you need before you start
 
-- The backend already running on your network, answering `http://<host>:<port>/v1/health` with JSON.
-  If it does not answer yet, stop and finish the [quick start](quick-start.md) first.
+- The backend already running on your network, and an approved account on it. If it is not there
+  yet, stop and finish the [quick start](quick-start.md) first.
 - Kodi 21 "Omega" — on a LibreELEC box or on Android.
 - The add-on zip from the [releases page](https://github.com/blastbeng/krstream/releases):
   `plugin.video.krstream-<version>.zip`. CI builds it from the same commit the tests ran against.
-- The API token, which is the value of `KRSTREAM_API_TOKEN` on the backend host. The add-on cannot
-  guess it, and the backend will not answer `/v1` calls without it.
+- A credential: the API key you create at `http://<host>:<port>/web` after signing in, or the
+  username and password of your approved account. The backend answers no call without one.
 
 ## Install
 
@@ -35,7 +35,7 @@ Open **krstream → Configure** (the gear next to the add-on) and fill these fie
 | Field | What to type |
 | --- | --- |
 | Backend base URL | `http://<host>:<port>` — the address that answered `/v1/health`, reachable **from the Kodi box**, not just from your laptop |
-| API token | the backend's `KRSTREAM_API_TOKEN` |
+| Authentication | choose API key, then paste the key from `/web`; or choose Username and password and fill both |
 | Cache TTL | leave the default `300` unless you have a reason |
 | Language | leave `auto` to follow Kodi (it falls back to English); `en`, `ko`, `it` pin it |
 
@@ -52,6 +52,6 @@ full-Unicode fontset, one setting and a restart — it is written out in
 ## Still stuck
 
 [Troubleshooting](troubleshooting.md) covers refused connections, `401`s, and installs that fail on
-the dependency. Never paste your token, your hostnames or your LAN addresses into an issue.
+the dependency. Never paste your API key, password, hostnames or your LAN addresses into an issue.
 
 Users are responsible for the rights to the content they access.

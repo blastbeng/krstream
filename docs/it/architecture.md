@@ -59,7 +59,9 @@ sequenceDiagram
 | `krstream/proxypool.py`, `proxysources.py`, `proxyrouter.py` | Il router media: un pool di proxy pubblici scoperti da liste senza chiave a intervalli, verificati tramite un endpoint neutro che rivela il paese d'uscita, ordinati per host e rimossi con ban, blacklist a TTL e cancellazione basata sull'evidenza. Il router percorre diretto → proxy dell'operatore → rotta fissa → pool e rimanda indietro ogni esito. |
 | `krstream/poller.py` | Un job per adapter: prima legge dal vivo la lista di categorie della sorgente e la salva (una lettura fallita ripiega sull'ultima lista salvata e viene riportata), poi scarica, interpreta e upserta ogni categoria. Una categoria fallita viene registrata e le pagine buone restano; un adapter senza categorie riuscite non viene segnato come riuscito. |
 | `krstream/storage.py` | Una connessione SQLite dietro un lock: il thread dello scheduler scrive, i worker dell'API leggono, le migrazioni partono all'avvio. |
-| `krstream/api.py` | Le rotte `/v1`, la dipendenza bearer token, la cache breve di resolve e il report di health. |
+| `krstream/api.py` | Le rotte `/v1`, la dipendenza dalle credenziali (chiave API o HTTP Basic), la cache breve di resolve e il report di health. |
+| `krstream/auth.py` | Derivazione delle password, digest delle chiavi API, sessioni, registrazione e regole di approvazione. |
+| `krstream/web.py` | La piccola interfaccia renderizzata dal server: accesso, registrazione, dashboard/configurazione, approvazione dell'amministratore. |
 | `krstream/__main__.py` | Entry point: logging con URL oscurati, migrazioni, APScheduler (un job a intervallo per adapter, jitter 60 s, primo giro immediato) e uvicorn. |
 
 `--migrate-only` e `--poll-once` sono le modalità per l'operatore: `deploy.sh` esegue la prima prima di
@@ -166,16 +168,17 @@ parte — i byte viaggiano da quell'host al player.
 
 ## Postura di sicurezza
 
-- Un token bearer condiviso, verificato su ogni chiamata `/v1` tranne `/v1/health`.
-- Un chiamante che raggiunge il servizio direttamente da un indirizzo di casa — loopback, `10/8`,
-  `172.16/12`, `192.168/16`, IPv6 unique-local — entra senza token: è già dentro il confine di fiducia
-  che il token protegge, e il box Kodi è uno di quei chiamanti. Una chiamata che arriva con
-  `X-Forwarded-For`, `X-Real-IP` o `Forwarded` non è mai considerata locale, perché dietro un reverse
-  proxy ogni chiamante sembra privato; quella chiamata ha bisogno del token.
-  `KRSTREAM_LAN_OPEN_ACCESS=false` elimina del tutto l'eccezione.
+- Ogni chiamata `/v1`, health inclusa, richiede un account: una chiave API (`X-Api-Key` o bearer)
+  oppure nome utente e password (HTTP Basic). L'indirizzo di rete non è una credenziale: client LAN,
+  VPN e internet sono trattati allo stesso modo, e non c'è alcun token condiviso nell'ambiente.
+- Gli account si registrano su `/web/register` e restano inutilizzabili finché un amministratore non li
+  approva. Le password sono derivate con PBKDF2-HMAC-SHA256, le chiavi API sono digest SHA-256; una
+  chiave è mostrata una sola volta, quando viene creata, e si revoca senza toccare la password.
+- Le sessioni del browser sono cookie HttpOnly, SameSite=Lax, e ogni form che cambia stato è un POST
+  con token CSRF a doppio invio.
 - Solo LAN: nessuna esposizione pubblica, nessun tunnel, nessun port forwarding nel percorso documentato.
 - I segreti stanno sull'host fuori dal repository, permessi 600; compose li interpola.
-- Log su stdout con token, cookie e identificativi di account oscurati.
+- Log su stdout con credenziali, cookie e identificativi di account oscurati.
 - Container non privilegiato, filesystem root in sola lettura dove l'immagine lo consente.
 
 ## Disposizione del deploy

@@ -19,9 +19,11 @@ directory stays a plain checkout of this repository.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `KRSTREAM_API_TOKEN` | — (required) | The single shared token every `/v1` call must present as `Authorization: Bearer <token>`. The service refuses to start without it. |
+| `KRSTREAM_ADMIN_USERNAME` | `admin` | The first administrator, created once on the first boot. Afterwards accounts live in the database and are approved on the web interface. |
+| `KRSTREAM_ADMIN_PASSWORD` | `admin` | Password of that first administrator. Change it on the host before exposing the service, and immediately after the first sign-in. |
+| `KRSTREAM_SESSION_HOURS` | `168` | Lifetime of a browser session on the web interface. It does not affect API keys or passwords. |
+| `KRSTREAM_REGISTRATION_OPEN` | `true` | Whether `/web/register` accepts new accounts. They still wait for an administrator's approval. Set `false` once the household has its accounts. |
 | `KRSTREAM_HOST` | `0.0.0.0` | Bind address inside the container. |
-| `KRSTREAM_LAN_OPEN_ACCESS` | `true` | A caller on the private network (loopback, `10/8`, `172.16/12`, `192.168/16`, IPv6 unique-local) that reaches the service directly needs no token. A call that arrives through a reverse proxy, or from a public address, still does. Set to `false` to demand the token from everyone. |
 | `KRSTREAM_PORT` | `8080` | Port inside the container; compose maps it to the host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | The one SQLite file, in the container volume. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Logs go to stdout and are redacted. |
@@ -102,11 +104,13 @@ Rules of thumb:
 - A media proxy left at the example value, or a media proxy that is not a plain `http(s)` address,
   stops the boot. A proxy configured for nothing is a decision you meant to make, so the service
   asks rather than guessing.
-- The service refuses to start when `KRSTREAM_API_TOKEN` is missing, shorter than 16 characters or
-  still holds the example value, when `KRSTREAM_POLL_INTERVAL_MINUTES` is below `10`, or when an
-  `KRSTREAM_ADAPTERS` names a lane the build does not publish. A loud failure at boot beats a
-  service that polls nowhere. A source that cannot be discovered is not a boot failure: it is
-  reported on `/v1/health` and retried.
+- The service refuses to start when `KRSTREAM_POLL_INTERVAL_MINUTES` is below `10`, when an
+  `KRSTREAM_ADAPTERS` names a lane the build does not publish, or when the bootstrap administrator
+  cannot be created. A loud failure at boot beats a service that polls nowhere. A source that
+  cannot be discovered is not a boot failure: it is reported on `/v1/health` and retried.
+- There is no shared API token in the environment. Authentication is the account table: an API key
+  or a username and password, both created and approved on the web interface (see
+  [Accounts and the web interface](accounts.md)).
 - Changing `KRSTREAM_ADAPTERS` or `KRSTREAM_POLL_INTERVAL_MINUTES` needs only a stack restart:
   both are read at boot.
 - The database path must stay inside the volume. Migrations are additive and run at start-up (and
@@ -148,13 +152,16 @@ was tried. The whole mechanism is described in
 
 ## Add-on settings
 
-`settings.xml` carries the backend address, the token, and the playback and cache controls — nothing
-else, so there is little to misconfigure:
+`settings.xml` carries the backend address, the credentials, and the playback and cache controls —
+nothing else, so there is little to misconfigure:
 
 | Setting id | Default | Purpose |
 | --- | --- | --- |
 | `backend_url` | empty | `http://<host>:<port>` of your backend. Required: until it is set, the add-on says it is not configured instead of guessing an address. |
-| `api_token` | empty | The same value as `KRSTREAM_API_TOKEN`. Masked on screen. |
+| `auth_method` | `api_key` | Which credential the add-on presents: `api_key` or `password`. |
+| `api_key` | empty | The key created on the backend's `/web` dashboard. Masked on screen; the add-on sends it as `X-Api-Key`. |
+| `username` | empty | The account name registered on `/web`. Used when `auth_method` is `password`. |
+| `password` | empty | That account's password, sent as HTTP Basic. Masked on screen. |
 | `cache_ttl` | `300` | Seconds a menu list is reused before asking the backend again. |
 | `use_proxy` | `true` | Honour the route `/v1/resolve` names for this stream: borrow Kodi's global HTTP proxy settings and the `http_proxy` the player itself reads while it plays, and hand both back to the box's own values at the next start. Off means playback always goes direct. |
 | `page_size` | `50` | Items per page in "New since last visit" and in the other lists. |
@@ -171,11 +178,13 @@ the new feed. Everything else is requested from the backend.
 
 ## Endpoints
 
-All responses are JSON. Every request needs the token.
+All responses are JSON, and every request needs credentials: an API key (`X-Api-Key` or
+`Authorization: Bearer <key>`) or HTTP Basic (`username:password`). There is no unauthenticated
+route and no LAN exemption.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/v1/health` | Adapter states, last poll, circuit breaker state. No token needed, no data leaked. |
+| `GET` | `/v1/health` | Adapter states, last poll, circuit breaker state. Requires the same credentials as every other route. |
 | `GET` | `/v1/sources` | The enabled sources by their real names, with the address each answers on now and its origin (`primary` / `research` / `api`). |
 | `GET` | `/v1/categories` | Categories grouped by adapter. |
 | `GET` | `/v1/series?category=&source=` | Series list, filtered. |
@@ -204,8 +213,8 @@ never older than the polling interval you configured.
 
 `/v1/health` answers `200` with `status: "ok"` or `status: "degraded"`. Degraded means at least one
 enabled adapter has a redacted `last_error` or an open breaker; the process is still serving reads.
-The endpoint deliberately needs no token and carries no catalogue data, which is what makes it
-usable as the container health check.
+The container health check and `deploy.sh` authenticate with the bootstrap administrator from the
+on-host environment, so the endpoint is not an unauthenticated window into the service.
 
 ## Ports and exposure
 

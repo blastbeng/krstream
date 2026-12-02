@@ -12,7 +12,8 @@ backend krstream via HTTP.
 
 ## Prima di iniziare
 
-- Il backend deve rispondere sulla tua rete: `http://<host>:<port>/v1/health` deve restituire JSON.
+- Il backend deve rispondere sulla tua rete e deve esistere un account approvato: accedi a
+  `http://<host>:<port>/web` e crea una chiave API, oppure usa nome utente e password dell'account.
 - Kodi 21 "Omega": versione Play Store su Android, qualsiasi immagine 21.x su LibreELEC.
 - L'add-on non ha dipendenze da installare: gira sul Python che Kodi porta con sé, con la sola
   libreria standard. Lo zip non contiene mai codice compilato e non dichiara moduli esterni.
@@ -32,7 +33,9 @@ backend krstream via HTTP.
 | Impostazione | Valore | Note |
 | --- | --- | --- |
 | Base URL del backend | `http://<host>:<port>` | Lo slash finale non serve. Deve essere raggiungibile dal box Kodi, non solo dal portatile. |
-| Token API | il valore di `KRSTREAM_API_TOKEN` | Lascialo vuoto quando il box è sulla stessa rete del backend: un indirizzo di casa entra senza token. Compilalo quando il backend sta dietro un reverse proxy o se hai disattivato `KRSTREAM_LAN_OPEN_ACCESS`. |
+| Metodo di autenticazione | `Chiave API` o `Nome utente e password` | Ogni box si autentica, sulla LAN, in VPN o su internet. Scegli uno dei due metodi. |
+| Chiave API | la chiave creata su `/web` | Creala nella dashboard e incollala qui. Mostrata una sola volta. |
+| Nome utente / Password | l'account approvato | Usati quando il metodo è nome utente e password. |
 | TTL cache | secondi, default `300` | Per quanto tempo le liste dei menu vengono riusate prima di richiedere di nuovo al backend. |
 | Dimensione pagina novità | default `50` | Quanti elementi mostra "Novità dall'ultima visita" per richiesta. |
 | Lingua | default `auto` | La lingua dei menu e dei messaggi dell'add-on. `auto` segue la lingua dell'interfaccia di Kodi e ripiega sull'inglese; `en`, `ko`, `it` la fissano. |
