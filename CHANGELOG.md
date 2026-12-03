@@ -7,6 +7,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.29.6] - 2026-12-03
+
+The update notice is recognisable as krstream, not as a generic system message.
+
+### Changed
+
+- **The self-update notification carries the add-on's own icon.** It shows the shipped `icon.png`
+  — the same image Kodi uses for krstream — instead of the skin's generic information icon, so the
+  one line saying which version is now running is identifiable at a glance. The path is read from
+  the running add-on's own directory; only if that image is missing does the notice fall back to
+  Kodi's information icon, and a refused notification still never undoes an install.
+
 ## [0.29.5] - 2026-12-03
 
 The add-on no longer updates itself in silence: it says which version is now running.

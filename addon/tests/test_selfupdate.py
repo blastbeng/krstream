@@ -283,7 +283,9 @@ def test_updater_installs_the_newer_version(tmp_path, kodi):
     outcome = updater.run()
     assert outcome == Outcome(True, "0.19.0", "installed")
     # One notification, from the install itself, saying which version is now running.
-    assert ("krstream", "krstream updated to version 0.19.0", "info") in xbmcgui.NOTIFICATIONS
+    assert [entry[:2] for entry in xbmcgui.NOTIFICATIONS] == [
+        ("krstream", "krstream updated to version 0.19.0")
+    ]
     assert fetch.calls == [
         selfupdate.VERSION_URL,
         selfupdate.INSTALLER_URL,
@@ -455,7 +457,9 @@ def test_the_real_updater_runs_from_the_menu(kodi, tmp_path):
     updater, _fetch = make_updater(tmp_path, version="0.17.0", cursor=cursor)
     root_plugin(updater).root()
     assert (tmp_path / "default.py").read_text(encoding="utf-8") != "old"
-    assert ("krstream", "krstream updated to version 0.19.0", "info") in xbmcgui.NOTIFICATIONS
+    assert [entry[:2] for entry in xbmcgui.NOTIFICATIONS] == [
+        ("krstream", "krstream updated to version 0.19.0")
+    ]
     assert xbmcplugin.END_OF_DIRECTORY == [(7, True)]
 
 
@@ -480,9 +484,21 @@ def test_the_announcement_speaks_the_setting_then_kodi_then_english(kodi, tmp_pa
             xbmcgui.NOTIFICATIONS.clear()
             updater, _fetch = make_updater(tmp_path / f"case{index}", language=setting)
             updater.run()
-            assert ("krstream", expected, "info") in xbmcgui.NOTIFICATIONS
+            assert ("krstream", expected) in [entry[:2] for entry in xbmcgui.NOTIFICATIONS]
     finally:
         xbmc.LANGUAGE = "en"
+
+
+def test_the_announcement_carries_the_addons_own_icon(kodi, tmp_path):
+    """The notice is recognisable as krstream: it shows the image ``addon.xml`` declares."""
+    _xbmc, xbmcgui, _xbmcplugin = kodi
+    updater, _fetch = make_updater(tmp_path)
+    updater.run()
+    heading, _message, icon = xbmcgui.NOTIFICATIONS[-1]
+    assert heading == "krstream"
+    assert icon == selfupdate.addon_icon()
+    assert icon.endswith("icon.png")
+    assert Path(icon).is_file()
 
 
 def test_an_impossible_notification_does_not_undo_the_install(kodi, tmp_path, monkeypatch):

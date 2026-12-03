@@ -11,7 +11,7 @@ opening the add-on checks again. The mechanism is four steps, all inside the add
 3. verify its sha256 and unpack the ``plugin.video.krstream`` package inside it over the running
    add-on's own directory, clearing stale bytecode;
 4. ask Kodi to rescan local add-ons, so the new version is reported immediately, and show one
-   notification saying which version is now running.
+   notification saying which version is now running, carrying the add-on's own icon.
 
 The announcement lives here, beside the install, so it is made once for both triggers — the service
 at Kodi's start and the add-on's own menu — never twice and never only on one of them. Its text is
@@ -34,6 +34,7 @@ import zipfile
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import NamedTuple
 from xml.etree import ElementTree
 
@@ -91,6 +92,17 @@ UPDATE_NOTICE = 30047
 NOTICE_SECONDS = 5000
 
 
+def addon_icon() -> str:
+    """The image the add-on itself declares, so the notice is recognisable at a glance.
+
+    It is the shipped ``icon.png`` beside :mod:`addon.xml`, not a skin icon and not a download:
+    the path is read from where this module actually lives, which is the same directory tree the
+    self-update just rewrote. Empty when the file is absent, so the caller can fall back.
+    """
+    path = Path(__file__).resolve().parents[3] / "icon.png"
+    return str(path) if path.is_file() else ""
+
+
 def update_message(addon, version: str) -> str:
     """The announcement in the language the add-on speaks, with Kodi as the floor under English.
 
@@ -123,8 +135,9 @@ def announce_update(addon, version: str, log=None) -> None:
     """Tell the user, once, that the add-on has replaced its own files.
 
     A notification is the whole point of the lane's silence otherwise: the files change and nothing
-    on screen says so. A build without a GUI, or a notification Kodi refuses, is logged instead —
-    an announcement must never be able to break the update that already succeeded.
+    on screen says so. It carries the add-on's own icon, so it is recognisable as krstream and not
+    as a generic information notice. A build without a GUI, or a notification Kodi refuses, is
+    logged instead — an announcement must never be able to break the update that already succeeded.
     """
     text = update_message(addon, version)
     if log is not None:
@@ -132,7 +145,8 @@ def announce_update(addon, version: str, log=None) -> None:
     try:
         import xbmcgui
 
-        xbmcgui.Dialog().notification("krstream", text, xbmcgui.NOTIFICATION_INFO, NOTICE_SECONDS)
+        icon = addon_icon() or xbmcgui.NOTIFICATION_INFO
+        xbmcgui.Dialog().notification("krstream", text, icon, NOTICE_SECONDS)
     except Exception as error:  # noqa: BLE001 - an announcement is never worth a failure
         if log is not None:
             log(f"self-update: notification not shown: {error!r}", xbmc.LOGWARNING)

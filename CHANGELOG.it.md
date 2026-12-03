@@ -7,6 +7,18 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.29.6] - 2026-12-03
+
+La notifica di aggiornamento si riconosce come krstream, non come un messaggio di sistema generico.
+
+### Modificato
+
+- **La notifica dell'auto-aggiornamento porta l'icona dell'add-on.** Mostra l'`icon.png` spedito —
+  la stessa immagine che Kodi usa per krstream — invece dell'icona informativa generica della skin,
+  così la riga che dice quale versione sta girando si identifica a colpo d'occhio. Il percorso è
+  letto dalla directory dell'add-on in esecuzione; solo se quell'immagine manca la notifica torna
+  all'icona informativa di Kodi, e una notifica rifiutata non annulla mai un'installazione.
+
 ## [0.29.5] - 2026-12-03
 
 L'add-on non si aggiorna più in silenzio: dice quale versione sta girando.
