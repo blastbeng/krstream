@@ -231,6 +231,17 @@ nell'ambiente dell'host, quindi l'endpoint non è una finestra senza autenticazi
 
 ## Porte ed esposizione
 
-Il servizio ascolta su una porta della LAN. Nessun dominio pubblico, nessun tunnel, nessun requisito di
-reverse proxy. Se l'host ha già un reverse proxy su `:80`/`:443`, quello è il futuro aggancio per TLS
-sulla LAN, non una configurazione supportata oggi.
+Il servizio ascolta su una porta, e quella basta. Questo progetto non la pubblica. Se l'operatore ha
+già un reverse proxy su `:80`/`:443`, quel proxy può terminare TLS per un nome e inoltrare la richiesta
+invariata a questa porta: stesso metodo, stesso percorso, stessi header più `X-Forwarded-*`, nessun
+prefisso di percorso, nessuna regola propria. È un semplice terminatore TLS, non parte del confine di
+sicurezza: la chiave API vale su ogni percorso, nome utente e password sono accettati solo da LAN/VPN,
+e `/web` risponde `404` a una richiesta che arriva dall'ingresso pubblico. Queste decisioni le prende
+il servizio, mai il proxy.
+
+**Identità del proxy dietro Docker.** Un proxy che raggiunge questa porta attraverso la porta
+*pubblicata* dell'host appare al container come il gateway del bridge Docker, non come il proxy: i
+suoi header inoltrati vengono ignorati e la richiesta è trattata come pubblica, quindi funziona solo
+la chiave API. Per far valere `X-Forwarded-For`, collega il proxy alla rete Docker del backend e
+indica il suo indirizzo lì in `KRSTREAM_TRUSTED_PROXIES`. Il fallback è sempre la chiusura: un peer
+senza nome non ottiene i diritti LAN, e nemmeno una richiesta il cui client inoltrato è pubblico.

@@ -204,6 +204,10 @@ class ProxyRouter:
         self._direct_refused: dict[str, datetime] = {}
         self._probe_failed_until: dict[str, datetime] = {}
         self._proved: dict[str, tuple[Route, datetime]] = {}
+        # What the source itself said when the last probe for a host found no route. A refusal from
+        # the origin (``HTTP 403``) is a different fact from a pool with nothing left, and it is the
+        # one the API can state when a click finds nothing to play.
+        self._refusal: dict[str, tuple[str, datetime]] = {}
         self._static_failures = 0
         self._static_rest_until: datetime | None = None
         self._tls_relaxed: dict[str, datetime] = {}
@@ -532,6 +536,22 @@ class ProxyRouter:
                     del self._proved[host]
         return True
 
+    def refusal(self, host: str, *, seconds: int = 900) -> str | None:
+        """Why the last probe for this host found nothing, while that verdict is still recent.
+
+        ``direct: HTTP 403`` is the answer that says the source's own media host refused this
+        network; ``direct: timeout`` says only that nothing answered in time. The API states it when
+        a click finds nothing to play, so a blocked lane is never mistaken for a broken service.
+        """
+        with self._lock:
+            recorded = self._refusal.get(host)
+        if recorded is None:
+            return None
+        reason, at = recorded
+        if self._clock() - at > timedelta(seconds=seconds):
+            return None
+        return reason
+
     # -- one request --------------------------------------------------------
 
     def fetch(
@@ -633,8 +653,21 @@ class ProxyRouter:
             # ladder is walked again without verification instead of spending the budget on it.
             pending = list(range(len(plan)))
 
+        direct = next(
+            (
+                verdicts[index]
+                for index, route in enumerate(plan)
+                if route.address is None and index in verdicts
+            ),
+            None,
+        )
         with self._lock:
             self._statistics["failed"] += 1
+            # The origin's own answer is the useful half of a failed probe: it tells a lane the
+            # source's CDN will not serve from a pool that has simply not found a route yet. A
+            # route's own failure is not recorded here, because it names a third-party address
+            # that says nothing about the source.
+            self._refusal[host] = (direct or "no route answered", self._clock())
         tried = [verdicts[index] for index in sorted(verdicts)]
         if certificate_obstacle and self.tls_verify == "strict":
             tried.append(
@@ -845,6 +878,8 @@ class ProxyRouter:
         if relaxed:
             self._remember_tls_relaxed(host)
         with self._lock:
+            # The host answers through some route: whatever it said when it refused is history.
+            self._refusal.pop(host, None)
             self._statistics["requests"] += 1
             if route.address is not None:
                 self._statistics["routed"] += 1

@@ -459,9 +459,16 @@ def create_app(
         """
         methods = ways_to_play(stream, key)
         if not methods:
+            # The refusal carries what the source itself answered when it was probed, when that is
+            # what happened: a lane whose CDN will not serve this network is a different fact from
+            # a pool that has not found a route yet, and the operator reads the difference here.
+            reason = router.refusal(urlsplit(stream.url).netloc) if router is not None else None
+            detail = "no route can carry this item right now"
+            if reason:
+                detail = f"{detail} ({redact(reason)})"
             raise HTTPException(
                 status_code=503,
-                detail="no route can carry this item right now; retry shortly",
+                detail=f"{detail}; retry shortly",
                 headers={"Retry-After": "60"},
             )
         return _resolve_payload(methods)

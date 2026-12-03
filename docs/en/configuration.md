@@ -226,6 +226,17 @@ on-host environment, so the endpoint is not an unauthenticated window into the s
 
 ## Ports and exposure
 
-The service listens on one port on the LAN. There is no public domain, no tunnel and no reverse
-proxy requirement. If your host already runs a reverse proxy on `:80`/`:443`, that is the future
-hook for TLS on the LAN, not a supported configuration today.
+The service listens on one port, and that port is all it needs. Nothing in this project publishes
+it. If the operator already runs a reverse proxy on `:80`/`:443`, that proxy may terminate TLS for
+one name and forward the request unchanged to this port — same method, same path, same headers plus
+`X-Forwarded-*`, no path prefix, no rule of its own. It is a plain TLS terminator and not part of
+the security boundary: an API key works on every path, a username and password are accepted only
+from the LAN/VPN, and `/web` answers `404` to a request that arrives through the public entry. Those
+decisions are made by this service, never by the proxy.
+
+**Proxy identity behind Docker.** A proxy that reaches this port through the host's *published* port
+appears to the container as the Docker bridge gateway, not as the proxy itself: its forwarded headers
+are ignored and the request is treated as public, so only an API key works. To have
+`X-Forwarded-For` honoured, attach the proxy to the backend's Docker network and name its address
+there in `KRSTREAM_TRUSTED_PROXIES`. Fail-closed is always the fallback: an unnamed peer never gets
+LAN rights, and a request whose forwarded client is a public address never gets them either.

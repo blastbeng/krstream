@@ -474,6 +474,48 @@ def test_a_lane_with_no_working_route_answers_with_a_refusal() -> None:
     assert response.headers["Retry-After"] == "60"
 
 
+def test_a_refusal_is_remembered_as_the_sources_own_answer() -> None:
+    # Every route fails and the origin itself said 403: the router keeps that verdict, because it
+    # is the difference between a lane the CDN will not serve and a pool that found nothing yet.
+    router, _, wire, _ = build(PROXY_A)
+    wire.routes[None] = (403, {}, b"")
+    wire.routes[f"http://{PROXY_A}"] = (403, {}, b"")
+    with pytest.raises(MediaProxyError):
+        router.fetch(MEDIA_URL, {})
+    assert router.refusal(HOST) == "direct: HTTP 403"
+
+
+def test_a_refusal_is_forgotten_once_a_route_answers() -> None:
+    # The host refused once, then a pool route served it: the old verdict must not colour a later
+    # click, so a fresh resolve is free to name the route that works.
+    router, _, wire, clock = build(PROXY_A)
+    wire.routes[None] = (403, {}, b"")
+    wire.routes[f"http://{PROXY_A}"] = (403, {}, b"")
+    with pytest.raises(MediaProxyError):
+        router.fetch(MEDIA_URL, {})
+    assert router.refusal(HOST) is not None
+    wire.routes[f"http://{PROXY_A}"] = (200, {}, b"ok")
+    router.fetch(MEDIA_URL, {})
+    assert router.refusal(HOST) is None
+    assert clock.now  # the clock only matters because the verdict is dated
+
+
+def test_a_refusal_the_source_gave_is_named_in_the_clicks_answer() -> None:
+    # The click found nothing to play and the origin said 403: the 503 names that answer, so a
+    # blocked lane reads as the source's refusal rather than as an empty pool or a broken service.
+    router, _, wire, _ = build()
+    wire.routes[None] = (403, {}, b"")
+    with pytest.raises(MediaProxyError):
+        router.fetch(MEDIA_URL, {})
+    client = make_client(router)
+    response = client.post("/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth())
+    assert response.status_code == 503
+    detail = response.json()["detail"]
+    assert "no route can carry this item right now" in detail
+    assert "direct: HTTP 403" in detail
+    assert "retry shortly" in detail
+
+
 def test_a_service_without_a_router_still_answers_with_the_source_address() -> None:
     client = make_client(None)
     payload = client.post(

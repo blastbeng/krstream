@@ -7,6 +7,39 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.30.3] - 2026-12-03
+
+Un clic che non trova nulla da riprodurre dice perché, con le parole della sorgente, e l'identità del
+proxy è documentata dove si configura.
+
+### Modifiche
+
+- **Il `503` di `/v1/resolve` riporta il rifiuto dato dalla sorgente.** Quando l'ultima sonda non ha
+  trovato una rotta, la risposta porta il verdetto dell'origine (`direct: HTTP 403`,
+  `direct: timeout`) invece di una frase generica: una corsia media che la CDN non serve si distingue
+  così da un pool che non ha ancora trovato una rotta. Coperto da
+  `test_a_refusal_is_remembered_as_the_sources_own_answer`,
+  `test_a_refusal_is_forgotten_once_a_route_answers` e
+  `test_a_refusal_the_source_gave_is_named_in_the_clicks_answer`.
+- **La documentazione di configurazione descrive il reverse proxy com'è (en/ko/it).** Il terminatore
+  TLS opzionale è documentato come puro pass-through, e la regola del peer Docker è scritta: un proxy
+  che arriva sulla porta pubblicata appare come il gateway del bridge, quindi i suoi header inoltrati
+  vengono ignorati e la richiesta è pubblica finché il proxy non è collegato alla rete del backend e
+  nominato in `KRSTREAM_TRUSTED_PROXIES` (§16.3). Il troubleshooting spiega il rifiuto nel `503`.
+- **Verificato sul box di test:** l'auto-aggiornamento ha portato l'add-on da 0.29.9 a 0.30.2
+  all'avvio di Kodi, l'add-on ha sfogliato News (52 elementi) dal backend live, `/web` è rimasto `200`
+  sulla LAN e `404` dall'ingresso pubblico, e `/v1/health` attraverso il proxy ha riportato
+  `proxied: true` su `https`.
+
+### Limite noto
+
+- **In questa data la riproduzione da questa rete è bloccata dalle CDN delle sorgenti.** Entrambe le
+  primarie elencano dal vivo e risolvono ai propri indirizzi media, ma `e1..e9.dotoritv.com`
+  rispondono `403` (Nimble) e `noonoo-e128.b-cdn.net` risponde `403` (Bunny) a questa uscita, ai
+  fetcher pubblici e a un'uscita di hosting coreana; il pool di proxy gratuiti non ha potuto
+  trasportare nessuna delle due. È il caso della corsia bloccata di `§18`/`§21`, registrato con
+  evidenza nella memoria del progetto, non un resolve verde.
+
 ## [0.30.2] - 2026-12-03
 
 Il riempimento delle descrizioni segue l'ordine in cui l'utente legge: il feed e la cima di una

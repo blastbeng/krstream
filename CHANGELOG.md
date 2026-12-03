@@ -7,6 +7,37 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.30.3] - 2026-12-03
+
+A click that finds nothing to play says why, in the source's own words, and the proxy's identity is
+documented where it is configured.
+
+### Changed
+
+- **The `503` from `/v1/resolve` now names the refusal the source gave.** When the last probe found
+  no route, the answer carries the origin's own verdict (`direct: HTTP 403`, `direct: timeout`)
+  instead of a generic sentence, so a media lane the CDN will not serve reads differently from a pool
+  that has not found a route yet. Covered by
+  `test_a_refusal_is_remembered_as_the_sources_own_answer`,
+  `test_a_refusal_is_forgotten_once_a_route_answers` and
+  `test_a_refusal_the_source_gave_is_named_in_the_clicks_answer`.
+- **The configuration docs describe the reverse proxy as it is (en/ko/it).** The optional TLS
+  terminator is documented as a plain pass-through, and the Docker peer rule is written down: a
+  proxy reaching the published port appears as the bridge gateway, so its forwarded headers are
+  ignored and the request is public until the proxy is attached to the backend's network and named
+  in `KRSTREAM_TRUSTED_PROXIES` (§16.3). Troubleshooting now explains the refusal in the `503`.
+- **Verified on the test box:** the self-update moved the add-on 0.29.9 → 0.30.2 on Kodi start, the
+  add-on browsed News (52 items) from the live backend, `/web` stayed `200` on the LAN and `404`
+  through the public entry, and `/v1/health` through the proxy reported `proxied: true` over `https`.
+
+### Known limitation
+
+- **Playback from this network is blocked by the sources' CDNs on this date.** Both primaries list
+  live and resolve to their own media addresses, but `e1..e9.dotoritv.com` answer `403` (Nimble) and
+  `noonoo-e128.b-cdn.net` answers `403` (Bunny) to this exit, to public fetchers and to a Korean
+  hosting exit; the free-proxy pool could not carry either. This is the blocked-lane case of
+  `§18`/`§21`, recorded with evidence in the project memory, not a green resolve.
+
 ## [0.30.2] - 2026-12-03
 
 The description fill follows the order a user reads: the feed and the top of a category are
