@@ -621,7 +621,8 @@ class ProxyRouter:
                     answer = outcome
                     break
                 certificate_obstacle = (
-                    self._file(plan, verdicts, postponed, outcome, host=host) or certificate_obstacle
+                    self._file(plan, verdicts, postponed, outcome, host=host)
+                    or certificate_obstacle
                 )
             if answer is None:
                 # The pool is raced in windows of ``parallel``: with free proxies a dead route is
@@ -707,7 +708,8 @@ class ProxyRouter:
                         outcome.response.close()  # a second answer nobody asked for
                     continue
                 certificate_obstacle = (
-                    self._file(plan, verdicts, postponed, outcome, host=host) or certificate_obstacle
+                    self._file(plan, verdicts, postponed, outcome, host=host)
+                    or certificate_obstacle
                 )
             if winner is not None:
                 return winner, certificate_obstacle
