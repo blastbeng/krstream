@@ -270,20 +270,21 @@ def parse_search(html: str) -> list[ContentItem]:
     return items
 
 
-def media_headers(media_url: str) -> dict[str, str]:
+def media_headers(media_url: str, embed_url: str | None = None) -> dict[str, str]:
     """The referer an edge of this platform's CDN accepts for the media it serves.
 
-    Measured on 2026-12-03 against the live pool: no referer gets ``403``, the player host as
-    referer gets ``403``, and the media edge's own origin gets ``200 video/mp4``. The allowlist is
-    the edge's own host, so the referer is derived from the address the source printed — never a
-    constant — and a rotation of the CDN carries over by itself. No cookie, no session, no account.
+    Measured on 2026-12-03 against the live edges: no referer gets ``403`` and the media edge's own
+    origin gets ``403`` too, while the embed page's own origin — the page the player is actually
+    loaded in — gets the media. The allowlist is the player host, so the referer is the address the
+    source itself printed for that embed, never a constant, and a rotation carries over by itself.
+    No cookie, no session, no account.
     """
-    parts = urlsplit(media_url)
-    origin = f"{parts.scheme}://{parts.netloc}"
-    return {"Referer": f"{origin}/"}
+    origin = embed_url or media_url
+    parts = urlsplit(origin)
+    return {"Referer": f"{parts.scheme}://{parts.netloc}/"}
 
 
-def parse_embed_page(html: str) -> ResolvedStream:
+def parse_embed_page(html: str, embed_url: str | None = None) -> ResolvedStream:
     """Read the media URL out of the platform's embed page — server-rendered, no browser needed.
 
     The page prints the address the player is built around, majority plain ``.mp4`` on the
@@ -295,7 +296,7 @@ def parse_embed_page(html: str) -> ResolvedStream:
     if match is None:
         raise SourceGone(f"{SOURCE}: embed page carries no media URL")
     url = match.group("url")
-    return ResolvedStream(url=url, headers=media_headers(url), is_direct=True)
+    return ResolvedStream(url=url, headers=media_headers(url, embed_url), is_direct=True)
 
 
 class NunooAdapter(SourceAdapter):
@@ -429,11 +430,11 @@ class NunooAdapter(SourceAdapter):
         if match is None:
             raise SourceGone(f"{SOURCE}: page for {item.source_id} carries no player embed")
         embed_url = match.group("url")
-        stream = parse_embed_page(self.get(embed_url))
+        stream = parse_embed_page(self.get(embed_url), embed_url)
         for _attempt in range(1, MEDIA_LOOKUPS):
             if self.media_answers(stream):
                 break
-            stream = parse_embed_page(self.get(embed_url, fresh=True))
+            stream = parse_embed_page(self.get(embed_url, fresh=True), embed_url)
         return stream
 
 

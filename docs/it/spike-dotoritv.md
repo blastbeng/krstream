@@ -220,3 +220,24 @@ Questo rapporto e i test che riproducono quelle forme in codice sono committati;
 passo è pubblicata da quel commit.
 Nessun codice di funzionalità è stato scritto — è il punto di stop-and-report richiesto prima del
 passo 3.
+
+## Corretto al momento del click (2026-12-03, 0.30.1)
+
+Due fatti sul resolver sono emersi nel gate della 0.30.0 e sostituiscono le frasi corrispondenti
+qui sopra:
+
+- **La chiave di navigazione è legata alla sessione e dura poco.** `GET /view/PLAY.php` con la
+  chiave salvata dal polling rende la pagina con l'elemento media vuoto — la pagina risponde 200 e
+  non nomina nulla. La chiave che la lista stampa *adesso* è quella che funziona, quindi resolve
+  rilegge la griglia della categoria dell'elemento una volta al click e prende l'ancora con lo
+  stesso `videos_id`; la chiave salvata resta come ripiego per un elemento che la griglia non elenca
+  più.
+- **La rotta del player porta `&T=1`,** e la pagina del player nomina a ogni richiesta uno di
+  diversi edge media equivalenti (`e1`…`e9`). Un edge può essere giù, o rifiutare questa rete,
+  mentre un fratello risponde. Resolve sonda l'indirizzo ricevuto e richiede la pagina, senza cache,
+  al massimo tre volte, prima di passare l'ultima risposta alla scala dei proxy — così un edge morto
+  costa un tentativo, non l'elemento.
+
+Il resto di questo rapporto vale ancora: nessun login, nessun cookie, il render della pagina è il
+resolver, e l'indirizzo media non porta alcuna firma. Il `wmsAuthSign` del template più vecchio è una
+durata, letta come `expires_at`, non un token di sessione.

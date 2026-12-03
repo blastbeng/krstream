@@ -135,3 +135,20 @@ parser esercitati solo sulle pagine generate in codice, catena rieseguita in liv
 nuovo il 2026-12-03 — navigazione, pagina programma, pagina embed e un indirizzo media al momento del
 click per l'episodio del giorno — e riproduzione rimisurata il 2026-12-03, quando la condizione di
 referer dell'edge è stata isolata: 30 s di riproduzione in tempo reale, in diretta, registrati in (b).
+
+## Corretto il 2026-12-03: il referer dell'edge è la pagina embed, e un edge era sospeso
+
+Il gate ha misurato due cose che la sezione qui sopra enuncia in modo troppo stretto:
+
+- **Il referer che l'edge accetta è quello della pagina embed che porta il player** — l'host del
+  player che la pagina del programma nomina al momento della richiesta — non il dominio front e non
+  l'edge media. Dalla nostra uscita, `Referer: https://<host embed>/` ha risposto `200 video/mp4`;
+  il dominio front come referer ha risposto 403. L'adapter deriva il referer dall'URL embed appena
+  letto, mai da una costante, così una rotazione di quell'host si segue da sola.
+- **Uno degli edge media della piattaforma rispondeva con una pagina "domain suspended"** mentre un
+  fratello serviva lo stesso file. L'adapter richiede già di nuovo la pagina embed, un numero
+  limitato di volte, quando l'indirizzo ricevuto non risponde: un edge sospeso diventa una risposta
+  saltata, non un elemento rotto.
+
+La riproduzione è quindi diretta da questa rete — 30 s di `ffmpeg` in tempo reale nel gate — e
+l'indirizzo media si legge al momento del click, invariato.

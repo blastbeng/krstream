@@ -7,6 +7,33 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.30.1] - 2026-12-03
+
+Entrambe le sorgenti primarie tornano a riprodurre da questa rete, e un click chiede alla sorgente la
+chiave che può usare adesso.
+
+### Corretto
+
+- **dotoritv: la chiave di navigazione si legge al momento del click, e la rotta del player porta
+  `&T=1`.** La chiave salvata dal polling è legata alla sessione: la pagina del player rispondeva 200
+  senza nominare alcun media. Resolve ora rilegge la griglia della categoria dell'elemento una volta
+  al click e prende l'ancora con lo stesso id video, poi richiede la pagina del player — senza cache,
+  al massimo tre volte — perché la pagina nomina a ogni richiesta uno di diversi edge equivalenti: un
+  edge morto costa un tentativo, non l'elemento. La chiave salvata resta il ripiego per un elemento
+  che la griglia non elenca più.
+- **nunoo: l'allowlist dell'edge media è l'origine della pagina embed.** Il referer si deriva
+  dall'URL embed appena letto, mai da una costante, così l'edge che serve il file accetta la richiesta
+  e una rotazione dell'host embed si segue da sola. A un edge sospeso si risponde richiedendo di nuovo
+  la pagina embed.
+- **`/v1/stats` etichetta una sorgente in base a se il processo la costruisce,** non a un contatore
+  salvato, così le righe di una corsia non interrogata non possono essere lette come live (§9.2).
+
+### Cambiato
+
+- **I due rapporti di spike delle primarie registrano ciò che il gate ha corretto** — la chiave legata
+  alla sessione e l'edge per richiesta per dotoritv, il referer sull'origine embed e l'edge sospeso per
+  nunoo — in inglese, coreano e italiano.
+
 ## [0.30.0] - 2026-12-03
 
 Ogni elemento porta la descrizione e l'indirizzo dell'immagine che la sua sorgente pubblica, e le due

@@ -917,6 +917,14 @@ def create_app(
     @app.get("/v1/stats", dependencies=guard)
     def stats() -> dict:
         report = storage.stats()
+        # The counters are historical; whether a source is live is a fact about this process, not
+        # about the row it left in SQLite. A source that is not built here is labelled as such, so
+        # a lane's old rows can never be read as if it were being polled now (§9.2, §21.24).
+        live = set(adapters)
+        for row in report.get("adapters", []):
+            row["enabled"] = 1 if row.get("name") in live else 0
+        for row in report.get("sources", []):
+            row["enabled"] = row.get("source") in live
         report["db_bytes"] = storage.size_bytes()
         if router is not None:
             hosts = tuple(sorted(router.pool.known_hosts()))[:20]

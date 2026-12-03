@@ -126,3 +126,19 @@ parsers exercised on the in-code pages only, the live chain re-run on 2026-12-01
 2026-12-03 — browse, program page, embed page and a click-time media address for the day's episode —
 and playback re-measured on 2026-12-03, when the edge's referer condition was isolated: 30 s of
 real-time playback, direct, recorded in (b).
+
+## Corrected 2026-12-03: the edge's referer is the embed page, and one edge was suspended
+
+The gate measured two things the section above states too narrowly:
+
+- **The referer the edge accepts belongs to the embed page that carries the player** — the player
+  host the program page names at request time — not the front domain and not the media edge. From
+  our exit, `Referer: https://<embed host>/` answered `200 video/mp4`; the front domain as referer
+  answered 403. The adapter derives the referer from the embed URL it has just read, never a
+  constant, so a rotation of that host carries over by itself.
+- **One of the platform's media edges answered a "domain suspended" page** while a sibling served
+  the same file. The adapter already asks the embed page again, a bounded number of times, when the
+  address it got does not answer: a suspended edge becomes one skipped answer, not a broken item.
+
+Playback is therefore direct from this network — 30 s of real-time `ffmpeg` in the gate — and the
+media address is read at click time, unchanged.

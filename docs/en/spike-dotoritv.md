@@ -212,3 +212,23 @@ and a proxied route is one of them; the service names the route and never carrie
 This report and the tests that reproduce those shapes in code are committed; the release for this
 step is published from that commit.
 No feature code was written — this is the stop-and-report point required before step 3.
+
+## Corrected at click time (2026-12-03, 0.30.1)
+
+Two facts about the resolver were found in the 0.30.0 gate and supersede the corresponding
+sentences above:
+
+- **The navigation key is session-bound and short-lived.** `GET /view/PLAY.php` with the key the
+  poll stored renders the page with an empty media element — the page answers 200 and names
+  nothing. The key the listing prints *now* is the one that works, so resolve reads the item's own
+  category grid once at click time and takes the anchor carrying the same `videos_id`; the stored
+  key stays as a fallback for an item the grid no longer lists.
+- **The player route carries `&T=1`,** and the player page names one of several equivalent media
+  edges per request (`e1`…`e9`). An edge can be down, or refuse this network, while a sibling
+  answers. Resolve probes the address it got and asks the page again, uncached, at most three
+  times, before handing the last answer to the proxy ladder — so a dead edge costs a retry, not
+  the item.
+
+Everything else in this report still holds: no login, no cookie, the page render is the resolver,
+and the media address itself carries no signature. The older template's `wmsAuthSign` is a lifetime,
+read as `expires_at`, not a session token.

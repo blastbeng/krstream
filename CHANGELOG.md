@@ -7,6 +7,32 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.30.1] - 2026-12-03
+
+Both primaries play from this network again, and a click asks the source for the key it can use
+right now.
+
+### Fixed
+
+- **dotoritv: the navigation key is read at click time, and the player route carries `&T=1`.** The
+  key the poll stored is bound to the session: the player page answered 200 and named no media.
+  Resolve now reads the item's category grid once at click time and takes the anchor carrying the
+  same video id, then asks the player page again — uncached, at most three times — because the page
+  names one of several equivalent edges per request: a dead edge costs a retry, not the item. The
+  stored key stays as the fallback for an item the grid no longer lists.
+- **nunoo: the media edge's allowlist is the embed page's origin.** The referer is derived from the
+  embed URL just read, never a constant, so the edge that serves the file accepts the request and a
+  rotation of the embed host carries over by itself. A suspended edge is answered by asking the
+  embed page again.
+- **`/v1/stats` labels a source by whether the process builds it,** not by a stored counter, so rows
+  of a lane that is not polled can never be read as live (§9.2).
+
+### Changed
+
+- **The two primary spike reports record what the gate corrected** — the session-bound key and the
+  per-request edge for dotoritv, the embed-origin referer and the suspended edge for nunoo — in
+  English, Korean and Italian.
+
 ## [0.30.0] - 2026-12-03
 
 Every element carries the description and the image address its source publishes, and the two access

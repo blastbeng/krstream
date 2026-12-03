@@ -174,13 +174,73 @@ def test_resolve_uses_the_injected_fetcher(items) -> None:
 
     adapter = DotoritvAdapter(BASE_URL, fake_fetch)
     stream = adapter.resolve(items[0])
+    # The listing is read again first: the key it prints is bound to the session, so the poll's
+    # copy is not the one a click can use. Nothing carries this video id, so the stored key stands.
     assert calls == [
+        "https://source.invalid/cat/drama",
         "https://source.invalid/view/PLAY.php?v=a497548"
         "&title=%ED%8C%8C%EC%9D%B4%EB%84%90%20%ED%85%8C%EC%9D%B4%EB%B8%94"
-        f"&data={items[0].data_target}"
+        f"&data={items[0].data_target}&T=1",
     ]
     assert stream.url.endswith("/X_1.mp4/playlist.m3u8")
     assert stream.headers["Origin"] == BASE_URL
+    assert stream.headers["Referer"].startswith("https://source.invalid/view/PLAY.php?v=a497548")
+
+
+def test_the_click_uses_the_key_the_listing_prints_now(items) -> None:
+    """The stored key dies with the session: the listing read at click time has the live one."""
+    listing = (
+        '<html><body><div class="galleryVideo">'
+        '<a class="galleryLink galleryALink" videos_id="a497548" data-target="FRESHKEY" '
+        'title="파이널 테이블" href="#"></a>'
+        "</div></body></html>"
+    )
+    calls: list[str] = []
+
+    def fetch(url: str, *, fresh: bool = False) -> str:
+        calls.append(url)
+        if "PLAY.php" in url:
+            return (
+                '<video><source src="https://e1.source.invalid/A/X_1.mp4/playlist.m3u8" '
+                'type="application/x-mpegURL"></video>'
+            )
+        return listing
+
+    adapter = DotoritvAdapter(BASE_URL, fetch)
+    stream = adapter.resolve(items[0])
+    assert calls[0] == "https://source.invalid/cat/drama"
+    assert "data=FRESHKEY" in calls[1]
+    assert "data=" + str(items[0].data_target) not in calls[1]
+    assert "&T=1" in calls[1]
+    assert stream.url.startswith("https://e1.source.invalid/")
+
+
+def test_a_dead_edge_is_asked_again_on_a_fresh_page(items) -> None:
+    """The player page names one edge per answer: a dead one is replaced, the item is not lost."""
+    answers = iter(
+        [
+            '<video><source src="https://e9.source.invalid/A/X_1.mp4/playlist.m3u8" '
+            'type="application/x-mpegURL"></video>',
+            '<video><source src="https://e1.source.invalid/A/X_1.mp4/playlist.m3u8" '
+            'type="application/x-mpegURL"></video>',
+        ]
+    )
+    listing_calls = 0
+
+    def fetch(url: str, *, fresh: bool = False) -> str:
+        nonlocal listing_calls
+        if "PLAY.php" in url:
+            return next(answers)
+        listing_calls += 1
+        return '<html><body><div class="row"></div></body></html>'
+
+    def probe(url: str, headers: dict[str, str], timeout: int) -> bool:
+        return url.startswith("https://e1.")
+
+    adapter = DotoritvAdapter(BASE_URL, fetch, probe=probe)
+    stream = adapter.resolve(items[0])
+    assert listing_calls == 1
+    assert stream.url.startswith("https://e1.source.invalid/")
     assert stream.headers["Referer"].startswith("https://source.invalid/view/PLAY.php?v=a497548")
 
 

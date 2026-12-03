@@ -252,9 +252,10 @@ def test_search_and_resolve_are_two_hops_and_live(
     assert found[1].title == "파이널 테이블"
     stream = adapter.resolve(_item(adapter))
     assert stream.url.startswith("https://cdn.invalid/")
-    # The media edge serves only a request whose referer is on its allowlist — its own origin — so
-    # the answer carries that condition to whoever plays it: the client and the router's probe alike.
-    assert stream.headers == {"Referer": "https://cdn.invalid/"}
+    # The edge's allowlist names the player host, not the media host: the referer is the page the
+    # player is loaded in, read from the answer, so the client and the router's probe alike present
+    # the one the edge accepts.
+    assert stream.headers == {"Referer": "https://backend.invalid/"}
     assert calls == [
         "https://source.invalid/nnnn/search.php?stx=%ED%85%8C%EC%9D%B4%EB%B8%94",
         "https://source.invalid/all/program_view.php?id=2752",

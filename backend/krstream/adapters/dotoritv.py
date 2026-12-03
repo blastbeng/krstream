@@ -54,6 +54,10 @@ def _signed_lifetime(url: str) -> timedelta | None:
     return None
 
 
+# How many times the player page is asked for a media address when the one it named does not
+# answer: the page names one of several equivalent edges at random per request.
+MEDIA_LOOKUPS = 3
+
 _MEDIA_ID = re.compile(r"var\s+mediaId\s*=\s*\"(?P<id>[^\"]*)\"")
 _NOT_FOUND_THUMB = "notfound"
 
@@ -148,8 +152,9 @@ class DotoritvAdapter(SourceAdapter):
             raise SourceGone(f"{self.name}: the front page carries no category navigation")
         return list(found.values())
 
-    def play_path(self, item: ContentItem) -> str:
-        if not item.data_target:
+    def play_path(self, item: ContentItem, data_target: str | None = None) -> str:
+        token = data_target if data_target is not None else item.data_target
+        if not token:
             # The older gallery template (a few archive sections still render it) links the video's
             # own page, and that page prints the media source server-side. No navigation key exists,
             # so the page is the address; an item with neither is the only one that cannot play.
@@ -159,9 +164,53 @@ class DotoritvAdapter(SourceAdapter):
         query = (
             f"v={quote(item.source_id, safe='')}"
             f"&title={quote(item.title, safe='')}"
-            f"&data={quote(item.data_target, safe='')}"
+            f"&data={quote(token, safe='')}"
+            "&T=1"
         )
         return f"/view/PLAY.php?{query}"
+
+    def fresh_target(self, item: ContentItem) -> str:
+        """The navigation key the source issues for this video right now.
+
+        The key the listing prints is bound to the session and to the moment: a stored one still
+        renders the player page, but with an empty media address, so a click resolved with the
+        poll's copy finds nothing to play. The listing the item was found on is read again at click
+        time and the anchor carrying this ``videos_id`` supplies the key — one request, on the
+        user's click, never on the poll.
+        """
+        path = f"/cat/{item.category}" if item.category else CATEGORIES_PATH
+        try:
+            body = self.get(path, fresh=True)
+        except Exception:  # noqa: BLE001 - a listing that cannot be read falls back to the stored key
+            return item.data_target or ""
+        for anchor in parse_html(body).find_all("a"):
+            if anchor.attr("videos_id") != item.source_id:
+                continue
+            token = anchor.attr("data-target") or ""
+            if token:
+                return token
+        return item.data_target or ""
+
+    def resolve(self, item: ContentItem) -> ResolvedStream:
+        """Two live hops per click, with the key the source issues now.
+
+        The player page names one of several equivalent media edges at random, and an edge can be
+        down or refuse this network while its siblings answer: the page is asked again, uncached, a
+        bounded number of times, and the last answer is kept when none answers so the route ladder
+        still gets its chance through a proxy.
+        """
+        if not item.data_target:
+            # The older gallery template carries no navigation key: its page prints the media
+            # source server-side, so the stored page is the whole route and there is nothing to
+            # refresh at click time.
+            return super().resolve(item)
+        path = self.play_path(item, self.fresh_target(item))
+        stream = self.parse_play_page(self.get(path), item, referer=path)
+        for _attempt in range(1, MEDIA_LOOKUPS):
+            if self.media_answers(stream):
+                break
+            stream = self.parse_play_page(self.get(path, fresh=True), item, referer=path)
+        return stream
 
     # -- parsing ------------------------------------------------------------
 
@@ -280,7 +329,13 @@ class DotoritvAdapter(SourceAdapter):
                 return text
         return None
 
-    def parse_play_page(self, html: str, item: ContentItem | None = None) -> ResolvedStream:
+    def parse_play_page(
+        self,
+        html: str,
+        item: ContentItem | None = None,
+        *,
+        referer: str | None = None,
+    ) -> ResolvedStream:
         match = _MEDIA_SOURCE.search(html)
         if match is None:
             media_id = _MEDIA_ID.search(html)
@@ -291,23 +346,29 @@ class DotoritvAdapter(SourceAdapter):
         expires_at = datetime.now(UTC) + lifetime if lifetime is not None else None
         return ResolvedStream(
             url=url,
-            headers=self.media_headers(item),
+            headers=self.media_headers(item, referer),
             expires_at=expires_at,
             is_direct=True,
             drm=None,
         )
 
-    def media_headers(self, item: ContentItem | None = None) -> dict[str, str]:
+    def media_headers(
+        self,
+        item: ContentItem | None = None,
+        referer: str | None = None,
+    ) -> dict[str, str]:
         """What the site's own player sends along with the media URL, so our client sends it too.
 
         This is not a fix for the media edge refusing our network (the spike report shows it answers
         403 whatever we send): a browser arrives with the player page as Referer and the site as
         Origin, and Kodi's ffmpeg input sends neither unless it is told.
         """
-        referer = f"{self.base_url}/"
-        if item is not None:
-            try:
-                referer = self.absolute_url(self.play_path(item))
-            except SourceGone:
-                referer = f"{self.base_url}/"
-        return {"Referer": referer, "Origin": self.base_url}
+        target = referer
+        if target is None:
+            target = f"{self.base_url}/"
+            if item is not None:
+                try:
+                    target = self.absolute_url(self.play_path(item))
+                except SourceGone:
+                    target = f"{self.base_url}/"
+        return {"Referer": self.absolute_url(target), "Origin": self.base_url}
