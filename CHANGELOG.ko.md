@@ -7,6 +7,25 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를 따르며, 이 프로젝트는
 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다.
 
+## [0.30.4] - 2026-12-03
+
+프록시가 플레이리스트만 넘겨주고 세그먼트에서 실패해도 오리진의 거절이 기록되어, 막힌 레인이 누가
+거절했는지 계속 말합니다.
+
+### 수정
+
+- **`/v1/resolve`가 풀 경로의 절반 응답 때문에 소스의 판정을 잃지 않습니다.** 무료 프록시가
+  플레이리스트를 주고 세그먼트에서 실패하면 경로도 없고 거절 기록도 없어 `503`이 일반 문장으로
+  돌아갔습니다. 이제 오리진의 응답은 오리진이 답한 즉시 기록되고, 오리진이 다시 응답할 때만
+  지워집니다(`test_the_origins_refusal_survives_a_proxy_that_answers_only_the_playlist`,
+  `test_a_pool_route_that_answers_does_not_erase_the_origins_refusal`).
+- **0.30.3 항목의 테스트 이름을 실제 테스트에 맞게 고쳤습니다.**
+
+### 검증
+
+- 백엔드 376 통과, 애드온 200 통과, `ruff`·`spec-lint`·시크릿 검사 통과. `0.30.3` 게이트와 같은
+  세션에서 테스트 박스로 검증했습니다.
+
 ## [0.30.3] - 2026-12-03
 
 재생할 수 있는 경로를 찾지 못한 클릭은 이제 소스가 한 말 그대로 이유를 밝히고, 프록시의 신원은
@@ -18,7 +37,7 @@
   응답은 일반적인 문장 대신 오리진의 판정(`direct: HTTP 403`, `direct: timeout`)을 담습니다. CDN이
   서비스하지 않는 미디어 레인과 아직 경로를 찾지 못한 풀을 구분하기 위해서입니다. 테스트:
   `test_a_refusal_is_remembered_as_the_sources_own_answer`,
-  `test_a_refusal_is_forgotten_once_a_route_answers`,
+  `test_a_pool_route_that_answers_does_not_erase_the_origins_refusal`,
   `test_a_refusal_the_source_gave_is_named_in_the_clicks_answer`.
 - **구성 문서가 실제 리버스 프록시를 설명합니다(en/ko/it).** 선택적 TLS 종단은 단순 통과로 적고,
   Docker 피어 규칙도 적었습니다. 게시된 포트로 들어온 프록시는 브리지 게이트웨이로 보이므로 전달

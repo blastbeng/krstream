@@ -7,6 +7,28 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.30.4] - 2026-12-03
+
+The origin's refusal is remembered even when a proxy answers the playlist and drops the segment, so a
+blocked lane keeps saying who refused it.
+
+### Fixed
+
+- **`/v1/resolve` no longer loses the source's verdict when a pool route half-answers.** A free proxy
+  that returns the playlist and then fails the segment used to leave no route *and* no recorded
+  refusal, so the `503` fell back to the generic sentence. The origin's own answer is now filed the
+  moment the origin gives it, and only the origin answering again clears it
+  (`test_the_origins_refusal_survives_a_proxy_that_answers_only_the_playlist`,
+  `test_a_pool_route_that_answers_does_not_erase_the_origins_refusal`).
+- **Test name corrected in 0.30.3's entry** to the test that exists:
+  `test_a_pool_route_that_answers_does_not_erase_the_origins_refusal`.
+
+### Verified
+
+- Backend suite 376 passed, add-on suite 200 passed, `ruff` clean, `spec-lint` clean, secret check
+  clean. Verified on the test box in the same session as `0.30.3`'s gate run; the two dates share one
+  audit entry.
+
 ## [0.30.3] - 2026-12-03
 
 A click that finds nothing to play says why, in the source's own words, and the proxy's identity is
@@ -19,7 +41,7 @@ documented where it is configured.
   instead of a generic sentence, so a media lane the CDN will not serve reads differently from a pool
   that has not found a route yet. Covered by
   `test_a_refusal_is_remembered_as_the_sources_own_answer`,
-  `test_a_refusal_is_forgotten_once_a_route_answers` and
+  `test_a_pool_route_that_answers_does_not_erase_the_origins_refusal` and
   `test_a_refusal_the_source_gave_is_named_in_the_clicks_answer`.
 - **The configuration docs describe the reverse proxy as it is (en/ko/it).** The optional TLS
   terminator is documented as a plain pass-through, and the Docker peer rule is written down: a

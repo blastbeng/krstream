@@ -7,6 +7,26 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.30.4] - 2026-12-03
+
+Il rifiuto dell'origine resta ricordato anche quando un proxy consegna la playlist e poi perde il
+segmento: una corsia bloccata continua a dire chi l'ha rifiutata.
+
+### Corretto
+
+- **`/v1/resolve` non perde più il verdetto della sorgente quando una rotta del pool risponde a metà.**
+  Un proxy gratuito che restituisce la playlist e poi fallisce il segmento lasciava nessuna rotta *e*
+  nessun rifiuto registrato, così il `503` tornava alla frase generica. La risposta dell'origine viene
+  ora registrata appena l'origine la dà, e solo l'origine che risponde di nuovo la cancella
+  (`test_the_origins_refusal_survives_a_proxy_that_answers_only_the_playlist`,
+  `test_a_pool_route_that_answers_does_not_erase_the_origins_refusal`).
+- **Nome del test corretto nella voce 0.30.3**, allineato al test esistente.
+
+### Verificato
+
+- Suite backend 376 superati, suite add-on 200 superati, `ruff` pulito, `spec-lint` pulito, controllo
+  segreti pulito. Verificato sulla macchina di test nella stessa sessione della gate di `0.30.3`.
+
 ## [0.30.3] - 2026-12-03
 
 Un clic che non trova nulla da riprodurre dice perché, con le parole della sorgente, e l'identità del
@@ -19,7 +39,7 @@ proxy è documentata dove si configura.
   `direct: timeout`) invece di una frase generica: una corsia media che la CDN non serve si distingue
   così da un pool che non ha ancora trovato una rotta. Coperto da
   `test_a_refusal_is_remembered_as_the_sources_own_answer`,
-  `test_a_refusal_is_forgotten_once_a_route_answers` e
+  `test_a_pool_route_that_answers_does_not_erase_the_origins_refusal` e
   `test_a_refusal_the_source_gave_is_named_in_the_clicks_answer`.
 - **La documentazione di configurazione descrive il reverse proxy com'è (en/ko/it).** Il terminatore
   TLS opzionale è documentato come puro pass-through, e la regola del peer Docker è scritta: un proxy

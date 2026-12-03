@@ -485,9 +485,24 @@ def test_a_refusal_is_remembered_as_the_sources_own_answer() -> None:
     assert router.refusal(HOST) == "direct: HTTP 403"
 
 
-def test_a_refusal_is_forgotten_once_a_route_answers() -> None:
-    # The host refused once, then a pool route served it: the old verdict must not colour a later
-    # click, so a fresh resolve is free to name the route that works.
+def test_the_origins_refusal_survives_a_proxy_that_answers_only_the_playlist() -> None:
+    # The production shape of a blocked lane: the origin says 403, a free proxy hands over the
+    # playlist and then drops the segment. No route carries the item, and the click's refusal must
+    # still name the origin's own answer instead of reading as an empty pool.
+    router, _, wire, _ = build(PROXY_A)
+    wire.routes[None] = (403, {}, b"")
+    wire.routes[f"http://{PROXY_A}"] = [
+        (200, {}, b"#EXTM3U\nsegment.ts\n"),
+        (502, {}, b""),
+    ]
+    assert router.handoff(HOST, MEDIA_URL, {}) is None
+    assert router.refusal(HOST) == "direct: HTTP 403"
+
+
+def test_a_pool_route_that_answers_does_not_erase_the_origins_refusal() -> None:
+    # A pool route carrying the item says nothing about the source's own answer: the verdict stays
+    # until the origin itself answers again, so a later click that finds no route still says who
+    # refused it instead of blaming an empty pool.
     router, _, wire, clock = build(PROXY_A)
     wire.routes[None] = (403, {}, b"")
     wire.routes[f"http://{PROXY_A}"] = (403, {}, b"")
@@ -496,7 +511,7 @@ def test_a_refusal_is_forgotten_once_a_route_answers() -> None:
     assert router.refusal(HOST) is not None
     wire.routes[f"http://{PROXY_A}"] = (200, {}, b"ok")
     router.fetch(MEDIA_URL, {})
-    assert router.refusal(HOST) is None
+    assert router.refusal(HOST) == "direct: HTTP 403"
     assert clock.now  # the clock only matters because the verdict is dated
 
 

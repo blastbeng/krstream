@@ -537,11 +537,12 @@ class ProxyRouter:
         return True
 
     def refusal(self, host: str, *, seconds: int = 900) -> str | None:
-        """Why the last probe for this host found nothing, while that verdict is still recent.
+        """What the source itself answered for this host, while that verdict is still recent.
 
         ``direct: HTTP 403`` is the answer that says the source's own media host refused this
-        network; ``direct: timeout`` says only that nothing answered in time. The API states it when
-        a click finds nothing to play, so a blocked lane is never mistaken for a broken service.
+        network; ``direct: timeout`` says only that nothing answered in time. It is kept until the
+        origin answers again, and the API states it when a click finds nothing to play, so a blocked
+        lane is never mistaken for a broken service.
         """
         with self._lock:
             recorded = self._refusal.get(host)
@@ -620,7 +621,7 @@ class ProxyRouter:
                     answer = outcome
                     break
                 certificate_obstacle = (
-                    self._file(plan, verdicts, postponed, outcome) or certificate_obstacle
+                    self._file(plan, verdicts, postponed, outcome, host=host) or certificate_obstacle
                 )
             if answer is None:
                 # The pool is raced in windows of ``parallel``: with free proxies a dead route is
@@ -706,7 +707,7 @@ class ProxyRouter:
                         outcome.response.close()  # a second answer nobody asked for
                     continue
                 certificate_obstacle = (
-                    self._file(plan, verdicts, postponed, outcome) or certificate_obstacle
+                    self._file(plan, verdicts, postponed, outcome, host=host) or certificate_obstacle
                 )
             if winner is not None:
                 return winner, certificate_obstacle
@@ -768,15 +769,24 @@ class ProxyRouter:
         verdicts: dict[int, str],
         postponed: list[int],
         outcome: _Outcome,
+        *,
+        host: str,
     ) -> bool:
         """Record a failed attempt. Returns whether the origin's certificate was the obstacle.
 
         A certificate failure says nothing about the route, so in ``auto`` mode the route is not
         spent: it is postponed for the pass that speaks without verification.
+
+        The origin's own refusal is remembered here, not only when the whole ladder fails: a pool
+        route that answers the playlist and then drops the segment leaves no route either, and the
+        click's refusal still has to say who refused it.
         """
         route = plan[outcome.index]
         if not outcome.certificate:
             verdicts[outcome.index] = f"{route.describe()}: {outcome.detail}"
+            if route.address is None and outcome.refused:
+                with self._lock:
+                    self._refusal[host] = (verdicts[outcome.index], self._clock())
             return False
         verdicts[outcome.index] = f"{route.describe()}: {outcome.detail} (origin certificate)"
         if self.tls_verify == "auto":
@@ -878,8 +888,11 @@ class ProxyRouter:
         if relaxed:
             self._remember_tls_relaxed(host)
         with self._lock:
-            # The host answers through some route: whatever it said when it refused is history.
-            self._refusal.pop(host, None)
+            # Only the origin answering again proves the source stopped refusing this network: a
+            # pool route that carries the playlist says something about that route, not about the
+            # source's own answer, and the click's refusal still has to name it.
+            if route.address is None:
+                self._refusal.pop(host, None)
             self._statistics["requests"] += 1
             if route.address is not None:
                 self._statistics["routed"] += 1
