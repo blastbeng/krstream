@@ -64,7 +64,7 @@ class Watch:
         self.ended = ended
 
 
-def make_service(*, client=None, addon, player=None, watch=None, clock=None):
+def make_service(*, client=None, addon, player=None, watch=None, clock=None, active=None):
     client = client or FakeClient()
     plugin = Plugin(-1, "plugin://plugin.video.krstream/", {}, addon=addon, client=client)
     return PlaybackService(
@@ -73,6 +73,7 @@ def make_service(*, client=None, addon, player=None, watch=None, clock=None):
         player=player,
         watch=watch,
         clock=clock or Clock(),
+        active=active,
         log=lambda message, level=None: None,
     )
 
@@ -220,6 +221,53 @@ def test_a_handed_over_route_that_never_opens_is_replaced_in_seconds(kodi, addon
 
     assert len(player.played) == 2
     assert clock.now - 1000.0 < 90.0, "the start window did not have to run out"
+
+
+def test_a_route_kodi_could_not_open_is_not_taken_for_a_pause(kodi, addon):
+    """A failed open leaves the player at speed 0 and no callback: the player list is the witness.
+
+    Measured on the box after Kodi refused a relay URL: Player.GetActivePlayers is empty while the
+    player object still answers speed 0, exactly like a pause. Before the first picture nothing can
+    be paused, so the next way to play must be asked for instead of waiting on a picture that will
+    never come.
+    """
+    clock = Clock()
+    player = Player(playing=False, position=0.0, total=0.0, speed=0)
+    service = make_service(
+        client=FakeClient(), addon=addon, player=player, clock=clock, active=lambda: False
+    )
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()  # the note is read
+    for _ in range(12):
+        clock.advance(2.0)
+        service.tick()
+        if player.played:
+            break
+
+    assert len(player.played) == 1
+    asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+    assert asked and asked[0][1]["error"] == "route did not play"
+    assert clock.now - 1000.0 < 90.0, "the start window did not have to run out"
+
+
+def test_a_route_still_opening_is_not_killed_by_an_empty_player_list(kodi, addon):
+    """A player that has not been created yet is not a verdict either: the window still applies."""
+    clock = Clock()
+    player = Player(playing=False, position=0.0, total=0.0, speed=1)
+    service = make_service(
+        client=FakeClient(), addon=addon, player=player, clock=clock, active=lambda: False
+    )
+    hand_over()
+
+    service.tick()
+    for _ in range(4):  # eight seconds of a slow open
+        clock.advance(2.0)
+        service.tick()
+
+    assert player.played == []
+    assert playback.read_record(PROFILE) is not None
 
 
 def test_a_stream_that_reached_its_end_is_not_replaced(kodi, addon):

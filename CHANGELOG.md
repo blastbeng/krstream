@@ -7,6 +7,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.30.9] - 2026-12-03
+
+A route Kodi cannot open is now replaced like a route that stops, so a relay or proxy that refuses
+the stream at the door no longer leaves the player idle behind a spinner.
+
+### Fixed
+
+- **A failed open is a verdict, not a pause.** After Kodi refused a relay URL, the player object
+  survived and kept answering speed 0 — which the watch read as a pause, so no next way to play was
+  ever asked for. Before the first picture nothing can be paused: the pause shortcut now applies
+  only once the stream has actually played.
+- **The player list names a dead open in twenty seconds.** `Player.GetActivePlayers` is empty when
+  Kodi could not open the item, and shows a player while the stream is still buffering, so the
+  service uses it to replace a route that never came up instead of waiting out the whole start
+  window. A route that is still opening is left alone.
+- **The troubleshooting page says so in all three languages.**
+
 ## [0.30.8] - 2026-12-03
 
 The second primary plays again: the media CDN's referer allowlist is per pull zone, and the adapter

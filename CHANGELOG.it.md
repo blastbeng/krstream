@@ -7,6 +7,23 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.30.9] - 2026-12-03
+
+Una rotta che Kodi non riesce ad aprire viene ora sostituita come una rotta che si ferma: un relay o
+un proxy che rifiuta lo stream sulla soglia non lascia più il player fermo dietro a una rotellina.
+
+### Corretto
+
+- **Un'apertura fallita è un verdetto, non una pausa.** Dopo che Kodi ha rifiutato una URL del relay,
+  l'oggetto player restava vivo e continuava a rispondere velocità 0 — che la sorveglianza leggeva
+  come pausa, quindi non veniva mai chiesta la via successiva. Prima del primo fotogramma non si può
+  mettere in pausa: la scorciatoia della pausa vale ora solo dopo che lo stream ha davvero riprodotto.
+- **L'elenco dei player nomina un'apertura morta in venti secondi.** `Player.GetActivePlayers` è
+  vuoto quando Kodi non ha potuto aprire l'elemento, e mostra un player mentre lo stream sta ancora
+  caricando: il servizio lo usa per sostituire una rotta che non è mai salita invece di aspettare
+  tutta la finestra di avvio. Una rotta che sta ancora aprendo resta dov'è.
+- **La pagina di troubleshooting lo dice in tutte e tre le lingue.**
+
 ## [0.30.8] - 2026-12-03
 
 Il secondo primario riproduce di nuovo: la lista di referer ammessi della CDN media è per pull zone,

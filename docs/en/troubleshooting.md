@@ -157,6 +157,11 @@ the route was in use and died under the player: the add-on asked the service for
 play and handed that over, so there is nothing to do. A message appears only when every route has
 failed, and it names the ones that were tried.
 
+A route Kodi could not open at all — the player never appears, and the log shows a `Failed with
+code` at the open — is replaced the same way, within about twenty seconds, without a popup. The
+service reads Kodi's player list for that: after a failed open the player object survives and still
+reports speed 0, which looks exactly like a pause, so the list, not the speed, is the witness.
+
 ## Korean titles render as empty boxes
 
 Kodi draws list labels with the skin font, and Estuary's `NotoSans-Regular.ttf` has no Hangul

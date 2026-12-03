@@ -10,6 +10,7 @@ asked from the service and handed to the player, so the user never meets a froze
 
 from __future__ import annotations
 
+import json
 import time
 from contextlib import suppress
 
@@ -37,6 +38,11 @@ START_GRACE_SECONDS = 90.0
 # A route the service hands over can be closed by Kodi before a single frame (a demuxer that cannot
 # start). That is this route's own verdict, not the start window running out.
 DEAD_OPEN_SECONDS = 5.0
+# Kodi keeps no player at all when it could not open the item: the answer to "is there a player"
+# says the route died at the door without waiting for a callback. Measured on the box: after a
+# failed open Player.GetActivePlayers is empty and the player object still reports speed 0, which
+# is indistinguishable from a pause unless the player is asked whether it holds anything.
+NO_MEDIA_SECONDS = 20.0
 MAX_WATCH_SECONDS = 6 * 3600.0
 
 
@@ -93,6 +99,7 @@ class PlaybackService:
         clock=time.monotonic,
         player=None,
         watch=None,
+        active=None,
     ):
         self.addon = addon if addon is not None else xbmcaddon.Addon(ADDON_ID)
         self.plugin = plugin if plugin is not None else Plugin(-1, "plugin://" + ADDON_ID, {})
@@ -101,6 +108,7 @@ class PlaybackService:
         self._clock = clock
         self._player_override = player
         self._watch = watch if watch is not None else _ending_watch()
+        self._active_override = active
         self._player_instance = None
         self._state: dict = {}
 
@@ -156,8 +164,11 @@ class PlaybackService:
         except Exception:  # noqa: BLE001 - a player that cannot answer has no verdict
             return
         if not playing:
-            if _speed(player) == 0:
+            if state.get("seen") and _speed(player) == 0:
                 # Paused: the player still holds the stream, and the clock starts again on resume.
+                # Before the first picture a speed of 0 is not a pause — a route Kodi could not
+                # open leaves the player object idle at speed 0 (measured on the box), and calling
+                # that a pause is what kept a dead route on screen until the user gave up.
                 state["moved_at"] = now
                 return
             # Kodi has not opened the stream yet: the hand-over is younger than its start window.
@@ -165,9 +176,16 @@ class PlaybackService:
                 closed = self._watch is not None and (
                     getattr(self._watch, "stopped", False) or getattr(self._watch, "ended", False)
                 )
-                if closed and now - state["since"] >= DEAD_OPEN_SECONDS:
-                    # Kodi closed this route itself before one frame of picture: it is dead now,
-                    # not after the whole start window.
+                age = now - state["since"]
+                gone = self._player_gone()
+                # Kodi dropped the player at the demuxer, or the player holds nothing at all once
+                # the opening has had its seconds: either way no picture is coming.
+                dead = (closed and age >= DEAD_OPEN_SECONDS) or (
+                    gone is True and age >= NO_MEDIA_SECONDS
+                )
+                if dead:
+                    # This route died before one frame of picture: it is dead now, not after the
+                    # whole start window.
                     self._replace(record, "route did not play")
                     return
                 if now - state["since"] < START_GRACE_SECONDS:
@@ -340,6 +358,31 @@ class PlaybackService:
         self._state = {}
 
     # -- Kodi's own interface ---------------------------------------------
+
+    def _player_gone(self) -> bool | None:
+        """Whether Kodi holds no player at all, or ``None`` when this build cannot say.
+
+        A failed open leaves the player object alive and answering speed 0, which is what a pause
+        looks like; only the player list says that nothing is loaded and no picture is coming.
+        """
+        if self._active_override is not None:
+            try:
+                return not self._active_override()
+            except Exception:  # noqa: BLE001 - a check that cannot answer has no verdict
+                return None
+        runner = getattr(xbmc, "executeJSONRPC", None)
+        if runner is None:
+            return None
+        try:
+            answer = json.loads(
+                runner('{"jsonrpc":"2.0","id":1,"method":"Player.GetActivePlayers"}')
+            )
+        except Exception:  # noqa: BLE001 - a player list that cannot be read has no verdict
+            return None
+        players = answer.get("result") if isinstance(answer, dict) else None
+        if not isinstance(players, list):
+            return None
+        return not players
 
     def _player(self):
         if self._player_override is not None:

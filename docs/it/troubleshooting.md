@@ -161,6 +161,12 @@ la rotta era in uso ed è morta sotto al player: l'add-on ha chiesto al servizio
 l'ha passata, quindi non c'è nulla da fare. Un messaggio compare solo quando ogni via ha fallito, e
 nomina quelle provate.
 
+Una rotta che Kodi non è riuscito ad aprire del tutto — il player non compare mai e il log mostra un
+`Failed with code` all'apertura — viene sostituita allo stesso modo, in circa venti secondi, senza
+popup. Il servizio guarda l'elenco dei player di Kodi: dopo un'apertura fallita l'oggetto player
+resta vivo e continua a dire velocità 0, indistinguibile da una pausa, quindi è l'elenco, non la
+velocità, a testimoniare che non arriverà nulla.
+
 ## I titoli coreani appaiono come rettangoli vuoti
 
 Kodi disegna le etichette con il font della skin, e `NotoSans-Regular.ttf` di Estuary non ha i glifi
