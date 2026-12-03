@@ -55,6 +55,10 @@ regole di accesso da cui dipende l'ingresso pubblico sono decise dal backend ste
 - **Un proxy fidato che dimentica `X-Forwarded-For` non trasforma più i suoi client in chiamanti LAN.**
   La richiesta conta come proxata e la sua origine è sconosciuta, quindi pubblica. Coperto da
   `test_a_trusted_proxy_that_forgets_the_client_header_buys_no_lan_rights`.
+- **Un `X-Forwarded-For` falsificato non può più allargare la regola LAN.** L'indirizzo creduto è
+  l'ultimo che la catena nomina e che non è uno dei nostri proxy: un proxy accoda il client che ha
+  visto a ciò che il client ha inviato, quindi un chiamante internet che pre-riempie un indirizzo
+  privato resta letto come l'indirizzo pubblico che il proxy ha accodato.
 - **Un header `Host` IPv6 viene stampato correttamente** invece di essere spezzato al primo due punti.
 
 ## [0.29.9] - 2026-12-03

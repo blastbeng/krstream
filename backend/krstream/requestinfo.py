@@ -88,21 +88,42 @@ def _first(value: str) -> str:
     return (value or "").split(",")[0].strip()
 
 
-def _forwarded_client(request: Request) -> str:
-    forwarded_for = _first(request.headers.get("x-forwarded-for", ""))
-    if forwarded_for:
-        return forwarded_for
-    standard = request.headers.get("forwarded", "")
-    for part in standard.split(",")[0].split(";"):
-        key, _, value = part.partition("=")
-        if key.strip().lower() in ("for", "by"):
+def _forwarded_addresses(request: Request) -> list[str]:
+    """Every address the forwarded chain names, left to right."""
+    chain = [part.strip() for part in (request.headers.get("x-forwarded-for", "") or "").split(",")]
+    if any(chain):
+        return [part for part in chain if part]
+    addresses: list[str] = []
+    for element in (request.headers.get("forwarded", "") or "").split(","):
+        for part in element.split(";"):
+            key, _, value = part.partition("=")
+            if key.strip().lower() != "for":
+                continue
             candidate = value.strip().strip('"')
             if candidate.startswith("["):
                 candidate = candidate[1:].split("]", 1)[0]
-            candidate = candidate.rsplit(":", 1)[0] if candidate.count(":") == 1 else candidate
+            elif candidate.count(":") == 1:
+                candidate = candidate.rsplit(":", 1)[0]
             if candidate:
-                return candidate
-    return ""
+                addresses.append(candidate)
+    return addresses
+
+
+def _forwarded_client(request: Request, trusted: tuple[ipaddress._BaseNetwork, ...]) -> str:
+    """The client our chain names: the rightmost address no trusted proxy vouched for.
+
+    A proxy appends the address it saw to whatever the client sent, so a chain an internet client
+    can pre-fill reads "forged, real". Reading from the right is what stops a forged entry from
+    widening the LAN rule (§16.2, §16.3): the address believed is the last one that is not one of
+    our own proxies, and the leftmost is used only when every hop is ours.
+    """
+    addresses = _forwarded_addresses(request)
+    if not addresses:
+        return ""
+    for candidate in reversed(addresses):
+        if not is_trusted(candidate, trusted):
+            return candidate
+    return addresses[0]
 
 
 def forwarded_values(request: Request) -> tuple[str, str, str]:
@@ -134,7 +155,7 @@ def caller(request: Request, trusted: tuple[ipaddress._BaseNetwork, ...]) -> Cal
         # proxy is the only authority on who its client is, so its forwarded address is the one the
         # rule looks at — and when it forwards none, the origin is unknown and the request is
         # public: an unnamed origin never gets LAN rights (fail closed, §16.2).
-        client = _forwarded_client(request)
+        client = _forwarded_client(request, trusted)
         proxied = True
         public = (not client) or not is_private(client)
     else:

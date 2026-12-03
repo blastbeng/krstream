@@ -51,6 +51,10 @@ rules the public entry depends on are decided by the backend itself.
 - **A trusted proxy that forgets `X-Forwarded-For` no longer turns its clients into LAN callers.**
   The request counts as proxied and its origin is unknown, which is public. Covered by
   `test_a_trusted_proxy_that_forgets_the_client_header_buys_no_lan_rights`.
+- **A forged `X-Forwarded-For` can no longer widen the LAN rule.** The address believed is the last
+  one the chain names that is not one of our own proxies: a proxy appends the client it saw to
+  whatever the client sent, so an internet caller that pre-fills a private address is still read as
+  the public address the proxy appended.
 - **An IPv6 `Host` header is printed correctly** instead of being split on its first colon.
 
 ## [0.29.9] - 2026-12-03
