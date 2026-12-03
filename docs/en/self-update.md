@@ -23,8 +23,10 @@ happens and how to turn it off.
    that would escape the add-on directory are refused.
 4. It writes the package over its own directory, drops stale bytecode, and asks Kodi to rescan local
    add-ons.
-5. You get one notification: *Update installed: 0.26.0*. When the release is not newer, nothing
-   happens and nothing is shown.
+5. You get one notification, at whichever trigger did the update — Kodi's start or the menu —
+   saying *krstream updated to version 0.26.0*, in the language the add-on speaks (an explicit
+   language, otherwise Kodi's, otherwise English). When the release is not newer, nothing happens
+   and nothing is shown.
 
 There is no timer and no six-hour interval: the check runs at Kodi's login/startup, through the
 add-on's service, and again whenever the top-level menu is opened. A check that fails — no network,

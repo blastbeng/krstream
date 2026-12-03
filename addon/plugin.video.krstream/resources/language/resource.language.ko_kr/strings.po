@@ -193,8 +193,8 @@ msgid "When Kodi starts, and every time you open the add-on, it asks the newest 
 msgstr "Kodi가 시작될 때와 애드온을 열 때마다 가장 최근에 공개된 릴리스에 새 버전이 있는지 확인합니다. 있으면 그 zip을 HTTPS로 내려받아 sha256을 검증하고 자기 파일을 교체한 뒤, Kodi에 로컬 애드온을 다시 읽으라고 요청합니다. 대화상자도 Kodi 설정 변경도 없습니다. 끄면 직접 업데이트할 때까지 설치된 버전을 그대로 사용합니다."
 
 msgctxt "#30047"
-msgid "Update installed: %s"
-msgstr "업데이트 설치됨: %s"
+msgid "krstream updated to version %s"
+msgstr "krstream이 %s 버전으로 업데이트되었습니다"
 
 msgctxt "#30049"
 msgid "Use the proxy route the service names"

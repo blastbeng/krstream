@@ -7,6 +7,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.29.5] - 2026-12-03
+
+The add-on no longer updates itself in silence: it says which version is now running.
+
+### Added
+
+- **One notification after every self-update: `krstream updated to version X.Y.Z`.** It is shown
+  by the install itself, so it appears whichever trigger ran the check — Kodi's start through the
+  add-on's service, or the add-on's own menu — and never twice. The text is localised like the rest
+  of the client: the language setting wins, `auto` follows Kodi's language, and a Kodi language we
+  do not ship reads in English. A notification Kodi refuses is logged and never undoes an install
+  that already succeeded.
+
 ## [0.29.4] - 2026-12-03
 
 The media edge's own rule was measured instead of assumed, and both primaries now play from this

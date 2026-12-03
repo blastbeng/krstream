@@ -10,7 +10,13 @@ opening the add-on checks again. The mechanism is four steps, all inside the add
    in the documentation site's browsable ``/repo/`` directory if that asset cannot be read;
 3. verify its sha256 and unpack the ``plugin.video.krstream`` package inside it over the running
    add-on's own directory, clearing stale bytecode;
-4. ask Kodi to rescan local add-ons, so the new version is reported immediately.
+4. ask Kodi to rescan local add-ons, so the new version is reported immediately, and show one
+   notification saying which version is now running.
+
+The announcement lives here, beside the install, so it is made once for both triggers — the service
+at Kodi's start and the add-on's own menu — never twice and never only on one of them. Its text is
+localised like everything else the add-on draws: the explicit setting wins, ``auto`` follows Kodi's
+language, and a language we do not ship reads in English (see :mod:`krstream.i18n`).
 
 The artifact is the add-on: the same zip installs krstream onto a clean box in the first place, and
 this lane keeps it current. Nothing here is source-specific, nothing talks to the backend.
@@ -33,7 +39,7 @@ from xml.etree import ElementTree
 
 import xbmc
 
-from krstream import __version__
+from krstream import __version__, i18n
 from krstream.transport import Session, TransportError
 
 ADDON_ID = "plugin.video.krstream"
@@ -78,6 +84,58 @@ class Outcome(NamedTuple):
     installed: bool
     version: str
     reason: str  # installed | current | disabled | failed
+
+
+# The string id of the announcement: "krstream updated to version %s" in the three catalogues.
+UPDATE_NOTICE = 30047
+NOTICE_SECONDS = 5000
+
+
+def update_message(addon, version: str) -> str:
+    """The announcement in the language the add-on speaks, with Kodi as the floor under English.
+
+    The rule is the one the whole client follows (:mod:`krstream.i18n`): an explicit ``language``
+    setting wins, ``auto`` follows the language Kodi is running in, and anything we do not ship —
+    a Kodi in French, a missing catalogue entry — reads in English.
+    """
+    try:
+        setting = addon.getSetting("language") or ""
+    except Exception:  # noqa: BLE001 - a settings API that cannot answer still gets a message
+        setting = ""
+    try:
+        kodi_language = xbmc.getLanguage(xbmc.ISO_639_1) or ""
+    except Exception:  # noqa: BLE001 - same
+        kodi_language = ""
+    text = i18n.lookup(setting, UPDATE_NOTICE, kodi_language)
+    if not text:
+        try:
+            text = addon.getLocalizedString(UPDATE_NOTICE)
+        except Exception:  # noqa: BLE001 - same
+            text = ""
+    text = text or "krstream updated to version %s"
+    try:
+        return text % version
+    except TypeError:
+        return text
+
+
+def announce_update(addon, version: str, log=None) -> None:
+    """Tell the user, once, that the add-on has replaced its own files.
+
+    A notification is the whole point of the lane's silence otherwise: the files change and nothing
+    on screen says so. A build without a GUI, or a notification Kodi refuses, is logged instead —
+    an announcement must never be able to break the update that already succeeded.
+    """
+    text = update_message(addon, version)
+    if log is not None:
+        log(f"self-update: {text}", xbmc.LOGINFO)
+    try:
+        import xbmcgui
+
+        xbmcgui.Dialog().notification("krstream", text, xbmcgui.NOTIFICATION_INFO, NOTICE_SECONDS)
+    except Exception as error:  # noqa: BLE001 - an announcement is never worth a failure
+        if log is not None:
+            log(f"self-update: notification not shown: {error!r}", xbmc.LOGWARNING)
 
 
 def version_key(text: str) -> tuple[int, ...]:
@@ -305,7 +363,7 @@ class Updater:
         if not force and not self.enabled():
             return Outcome(False, running, "disabled")
         try:
-            return self._check(running, force=force)
+            outcome = self._check(running, force=force)
         except SelfUpdateError as error:
             self._mark_checked()
             self._log(f"self-update failed: {error}", xbmc.LOGWARNING)
@@ -314,6 +372,10 @@ class Updater:
             self._mark_checked()
             self._log(f"self-update failed: {error!r}", xbmc.LOGWARNING)
             return Outcome(False, running, "failed")
+        if outcome.installed:
+            # The files are already in place; the user is told here, once, whichever trigger ran.
+            announce_update(self.addon, outcome.version, self._log)
+        return outcome
 
     def _check(self, running: str, *, force: bool) -> Outcome:
         published = published_version(self._fetch(self.version_url))

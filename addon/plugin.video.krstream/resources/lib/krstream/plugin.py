@@ -213,13 +213,16 @@ class Plugin:
         self._self_update()
 
     def _self_update(self) -> None:
+        """The add-on-start trigger; the announcement is the updater's own, so it happens once.
+
+        The updater tells the user which version is now running after it installs, whether this
+        menu started the check or the service did at Kodi's start. Announcing it here as well would
+        show the same notification twice.
+        """
         try:
-            outcome = self.updater.run()
+            self.updater.run()
         except Exception as error:  # noqa: BLE001 - never break the menu on the updater's account
             self._log(f"self-update skipped: {error!r}", xbmc.LOGWARNING)
-            return
-        if outcome.installed:
-            self._notify(30047, outcome.version)
 
     def open_settings(self) -> None:
         xbmc.executebuiltin(f"Addon.OpenSettings({ADDON_ID})")

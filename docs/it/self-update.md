@@ -22,8 +22,10 @@ sostituisce i propri file — nessuna finestra, nessuna schermata impostazioni, 
    di percorso che uscirebbero dalla cartella dell'add-on vengono rifiutate.
 4. Scrive il pacchetto sopra la propria cartella, elimina il bytecode vecchio e chiede a Kodi di
    rileggere gli add-on locali.
-5. Ricevi una notifica: *Aggiornamento installato: 0.26.0*. Quando la release non è più nuova non
-   succede nulla e non viene mostrato nulla.
+5. Ricevi una notifica, dal trigger che ha fatto l'aggiornamento — l'avvio di Kodi o il menu —
+   con il testo *krstream aggiornato alla versione 0.26.0*, nella lingua dell'add-on (quella
+   impostata, altrimenti quella di Kodi, altrimenti l'inglese). Quando la release non è più nuova
+   non succede nulla e non viene mostrato nulla.
 
 Non c'è un timer né un intervallo di sei ore: il controllo parte al login/avvio di Kodi, tramite il
 servizio dell'add-on, e di nuovo ogni volta che si apre il menu principale. Un controllo fallito — rete

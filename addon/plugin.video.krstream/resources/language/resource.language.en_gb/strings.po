@@ -193,7 +193,7 @@ msgid "When Kodi starts, and every time you open the add-on, it asks the newest 
 msgstr ""
 
 msgctxt "#30047"
-msgid "Update installed: %s"
+msgid "krstream updated to version %s"
 msgstr ""
 
 msgctxt "#30049"

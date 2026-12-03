@@ -193,8 +193,8 @@ msgid "When Kodi starts, and every time you open the add-on, it asks the newest 
 msgstr "All'avvio di Kodi e ogni volta che apri l'add-on, chiede alla release pubblicata più recente se esiste una versione nuova; se c'è, scarica quello zip via HTTPS, ne verifica lo sha256, sostituisce i propri file e chiede a Kodi di rileggere gli add-on locali. Nessuna finestra, nessuna impostazione di Kodi toccata. Disattivalo per restare sulla versione installata finché non aggiorni a mano."
 
 msgctxt "#30047"
-msgid "Update installed: %s"
-msgstr "Aggiornamento installato: %s"
+msgid "krstream updated to version %s"
+msgstr "krstream aggiornato alla versione %s"
 
 msgctxt "#30049"
 msgid "Use the proxy route the service names"

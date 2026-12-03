@@ -68,13 +68,20 @@ class FakeCursor:
 
 
 class FakeAddon:
-    def __init__(self, *, version="0.18.0", path="/tmp/addon", setting="true") -> None:
+    def __init__(
+        self, *, version="0.18.0", path="/tmp/addon", setting="true", language=""
+    ) -> None:
         self.version = version
         self.path = path
         self.setting = setting
+        self.language = language
 
     def getSetting(self, key):
-        return self.setting if key == selfupdate.SETTING else ""
+        if key == selfupdate.SETTING:
+            return self.setting
+        if key == "language":
+            return self.language
+        return ""
 
     def getAddonInfo(self, key):
         return {
@@ -105,6 +112,7 @@ def make_updater(
     version="0.18.0",
     published="0.19.0",
     setting="true",
+    language="",
     cursor=None,
     payload=None,
     checksum_for=None,
@@ -124,7 +132,7 @@ def make_updater(
     }
     fetch = Fetch(answers)
     updater = Updater(
-        FakeAddon(version=version, path=str(target), setting=setting),
+        FakeAddon(version=version, path=str(target), setting=setting, language=language),
         cursor or FakeCursor(),
         fetch=fetch,
     )
@@ -271,11 +279,13 @@ def test_install_restores_what_it_replaced_when_a_write_fails(tmp_path):
 
 
 def test_updater_installs_the_newer_version(tmp_path, kodi):
-    xbmc, _xbmcgui, _xbmcplugin = kodi
+    xbmc, xbmcgui, _xbmcplugin = kodi
     cursor = FakeCursor()
     updater, fetch = make_updater(tmp_path, cursor=cursor)
     outcome = updater.run()
     assert outcome == Outcome(True, "0.19.0", "installed")
+    # One notification, from the install itself, saying which version is now running.
+    assert ("krstream", "krstream updated to version 0.19.0", "info") in xbmcgui.NOTIFICATIONS
     assert fetch.calls == [
         selfupdate.VERSION_URL,
         selfupdate.INSTALLER_URL,
@@ -415,7 +425,9 @@ def test_the_menu_is_drawn_before_the_check_and_survives_it(kodi):
     root_plugin(stub).root()
     assert stub.calls == 1
     assert xbmcplugin.END_OF_DIRECTORY == [(7, True)]
-    assert ("krstream", "Update installed: 0.19.0", "info") in xbmcgui.NOTIFICATIONS
+    # The announcement belongs to the updater, which every trigger shares: the menu must not show
+    # a second copy of it on top of the one the install already made.
+    assert xbmcgui.NOTIFICATIONS == []
 
 
 def test_a_failed_install_is_logged_and_says_nothing(kodi):
@@ -445,8 +457,46 @@ def test_the_real_updater_runs_from_the_menu(kodi, tmp_path):
     updater, _fetch = make_updater(tmp_path, version="0.17.0", cursor=cursor)
     root_plugin(updater).root()
     assert (tmp_path / "default.py").read_text(encoding="utf-8") != "old"
-    assert ("krstream", "Update installed: 0.19.0", "info") in xbmcgui.NOTIFICATIONS
+    assert ("krstream", "krstream updated to version 0.19.0", "info") in xbmcgui.NOTIFICATIONS
     assert xbmcplugin.END_OF_DIRECTORY == [(7, True)]
+
+
+# -- the announcement --------------------------------------------------------
+
+
+def test_the_announcement_speaks_the_setting_then_kodi_then_english(kodi, tmp_path):
+    """The language rule the add-on follows everywhere, applied to the update notice.
+
+    An explicit setting wins over Kodi; ``auto`` follows Kodi when we ship that language; a Kodi we
+    do not ship reads in English. The text is the product's own: "krstream updated to version X".
+    """
+    xbmc, xbmcgui, _xbmcplugin = kodi
+    cases = [
+        ("ko", "it", "krstream이 0.19.0 버전으로 업데이트되었습니다"),
+        ("auto", "it", "krstream aggiornato alla versione 0.19.0"),
+        ("auto", "fr", "krstream updated to version 0.19.0"),
+    ]
+    try:
+        for index, (setting, kodi_language, expected) in enumerate(cases):
+            xbmc.LANGUAGE = kodi_language
+            xbmcgui.NOTIFICATIONS.clear()
+            updater, _fetch = make_updater(tmp_path / f"case{index}", language=setting)
+            updater.run()
+            assert ("krstream", expected, "info") in xbmcgui.NOTIFICATIONS
+    finally:
+        xbmc.LANGUAGE = "en"
+
+
+def test_an_impossible_notification_does_not_undo_the_install(kodi, tmp_path, monkeypatch):
+    _xbmc, xbmcgui, _xbmcplugin = kodi
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("no GUI today")
+
+    monkeypatch.setattr(xbmcgui, "Dialog", boom)
+    updater, _fetch = make_updater(tmp_path)
+    assert updater.run() == Outcome(True, "0.19.0", "installed")
+    assert (tmp_path / "default.py").read_text(encoding="utf-8") != "old"
 
 
 # -- the Kodi-start hook ------------------------------------------------------

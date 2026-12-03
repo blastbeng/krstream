@@ -7,6 +7,19 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.29.5] - 2026-12-03
+
+L'add-on non si aggiorna più in silenzio: dice quale versione sta girando.
+
+### Aggiunto
+
+- **Una notifica dopo ogni auto-aggiornamento: `krstream aggiornato alla versione X.Y.Z`.** La
+  mostra l'installazione stessa, quindi compare con qualunque trigger abbia fatto il controllo —
+  l'avvio di Kodi tramite il servizio dell'add-on, o il menu dell'add-on — e mai due volte. Il testo
+  è localizzato come il resto del client: vince la lingua impostata, `auto` segue la lingua di Kodi,
+  e una lingua di Kodi che non spediamo legge in inglese. Una notifica che Kodi rifiuta viene
+  registrata nel log e non annulla mai un'installazione già riuscita.
+
 ## [0.29.4] - 2026-12-03
 
 La regola dell'edge media è stata misurata invece che presunta, e ora entrambi i primari riproducono
