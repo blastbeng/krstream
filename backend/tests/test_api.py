@@ -13,6 +13,7 @@ from krstream import __version__
 from krstream.adapters.base import AdapterUnsupported
 from krstream.api import create_app
 from krstream.config import Settings
+from krstream.credentials import CredentialProvider
 from krstream.discovery import DiscoveryError
 from krstream.httpclient import HttpClient
 from krstream.mediaproxy import MediaResponse
@@ -192,6 +193,47 @@ def test_health_shows_the_discovered_address_without_naming_it_in_the_code() -> 
     entry = body["sources"]["sources"][0]
     assert entry["address"] == "https://proved.invalid"
     assert entry["address_from"] == "discovery"
+
+
+def test_health_answers_when_a_lane_proved_its_own_client_id() -> None:
+    """A proved credential has no error to report, and health must not trip over its absence.
+
+    The lane that ships on by default (``viki``) proves an identifier at runtime, so this is the
+    ordinary path: the report carries ``present: true`` and no ``error`` key, and the answer stays
+    green. Before 0.29.8 this call raised because it read the missing key directly.
+    """
+    storage = Storage(":memory:")
+
+    class _NeedsCredential(StubAdapter):
+        credential_names = ("app_id",)
+
+    adapter = _NeedsCredential()
+    storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, {adapter.name: adapter}, http)
+    poller.poll(adapter.name)
+    settings = Settings(adapters=(adapter.name,))
+    credentials = CredentialProvider(storage, env={})
+    credentials.get(
+        "stub",
+        "app_id",
+        verify=lambda candidate: True,
+        discover=lambda: ["proved"],
+    )
+    app = create_app(
+        settings,
+        storage,
+        {adapter.name: adapter},
+        http,
+        poller,
+        credentials=credentials,
+    )
+    response = TestClient(app).get("/v1/health", headers=auth())
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["credentials"][0]["present"] is True
+    assert body["credentials"][0]["provenance"] == "public-client"
 
 
 def test_health_still_answers_when_a_source_has_no_address_yet() -> None:

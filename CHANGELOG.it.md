@@ -7,6 +7,19 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.29.9] - 2026-12-03
+
+Health risponde anche quando una corsia ha provato il proprio identificativo client.
+
+### Corretto
+
+- **`GET /v1/health` non fallisce più quando una credenziale è stata provata.** Il report legge
+  `credentials[].error` per decidere se segnare il servizio come degradato; una credenziale provata
+  non porta quella chiave, e la lettura sollevava un'eccezione invece di rispondere. Il difetto era
+  rimasto invisibile finché la corsia Viki era spenta, perché nessuna credenziale veniva riportata.
+  Trovato sul box di test durante il deploy della 0.29.8, corretto con un test di regressione che
+  esercita il percorso ordinario: `test_health_answers_when_a_lane_proved_its_own_client_id`.
+
 ## [0.29.8] - 2026-12-03
 
 La corsia Viki entra nella build predefinita, senza alcun segreto sul host.

@@ -534,7 +534,9 @@ def create_app(
                 for credential in getattr(adapter, "credential_names", ())
             ]
             payload["credentials"] = reported
-            if any(entry["error"] and not entry["present"] for entry in reported):
+            # A proved credential carries no ``error`` key at all, so this reads it as absent: one
+            # lane that proved its identifier must not make the health answer itself fail.
+            if any(entry.get("error") and not entry["present"] for entry in reported):
                 payload["status"] = "degraded"
         return JSONResponse(payload)
 

@@ -7,6 +7,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.29.9] - 2026-12-03
+
+Health answers even when a lane has proved its own client identifier.
+
+### Fixed
+
+- **`GET /v1/health` no longer fails when a credential was proved.** The report reads
+  `credentials[].error` to decide whether to mark the service degraded; a proved credential carries
+  no such key, and the lookup raised instead of answering. The bug had stayed invisible while the
+  Viki lane was off, because no credential was ever reported. Found on the test box during the
+  0.29.8 deploy, fixed with a regression test that exercises the ordinary path:
+  `test_health_answers_when_a_lane_proved_its_own_client_id`.
+
 ## [0.29.8] - 2026-12-03
 
 The Viki lane joins the default build, with nothing secret on the host.
