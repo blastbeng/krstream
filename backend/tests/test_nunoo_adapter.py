@@ -252,10 +252,9 @@ def test_search_and_resolve_are_two_hops_and_live(
     assert found[1].title == "파이널 테이블"
     stream = adapter.resolve(_item(adapter))
     assert stream.url.startswith("https://cdn.invalid/")
-    # The edge's allowlist names the player host, not the media host: the referer is the page the
-    # player is loaded in, read from the answer, so the client and the router's probe alike present
-    # the one the edge accepts.
-    assert stream.headers == {"Referer": "https://backend.invalid/"}
+    # Every pull zone allowlists its own origin; the player host is only accepted by some of them,
+    # so the media origin is presented first and the player origin is the probe's fallback.
+    assert stream.headers == {"Referer": "https://cdn.invalid/"}
     assert calls == [
         "https://source.invalid/nnnn/search.php?stx=%ED%85%8C%EC%9D%B4%EB%B8%94",
         "https://source.invalid/all/program_view.php?id=2752",
@@ -299,9 +298,42 @@ def test_a_media_address_from_a_dead_edge_is_asked_again(adapter: NunooAdapter) 
     adapter._probe = probe
     stream = adapter.resolve(_item(adapter))
     assert stream.url == "https://live.invalid/a.mp4"
-    assert probed == ["https://dead.invalid/a.mp4", "https://live.invalid/a.mp4"]
+    assert set(probed) == {"https://dead.invalid/a.mp4", "https://live.invalid/a.mp4"}
     # The second answer had to come from the source, not from the body the dead edge came out of.
     assert any(call.startswith("fresh ") for call in calls)
+
+
+def test_a_zone_that_refuses_the_media_origin_falls_back_to_the_player_origin(
+    adapter: NunooAdapter,
+) -> None:
+    """Each pull zone allowlists its own origin; the player host is accepted by some zones only.
+
+    Measured live on 2026-12-03: the same platform served one file to a referer naming the player
+    and another only to a referer naming the media origin, so the probe picks between the two
+    instead of trusting either.
+    """
+    calls, fetch = _fetcher(
+        {
+            "program_view.php": (
+                "<html><body>"
+                '<iframe src="https://backend.invalid/stream/getPlayer/1"></iframe>'
+                "</body></html>"
+            ),
+            "getPlayer": (
+                '<html><body><script>var hls_url = "https://cdn.invalid/one.mp4";'
+                "</script></body></html>"
+            ),
+        }
+    )
+
+    def probe(url: str, headers: dict[str, str], timeout: int) -> bool:
+        return headers.get("Referer") == "https://backend.invalid/"
+
+    adapter._fetch = fetch
+    adapter._probe = probe
+    stream = adapter.resolve(_item(adapter))
+    assert stream.headers == {"Referer": "https://backend.invalid/"}
+    assert len(calls) == 2  # the program page and the embed: the fallback is a probe, not a fetch
 
 
 def test_without_a_probe_the_first_media_address_is_taken_as_it_comes(

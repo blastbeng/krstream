@@ -77,6 +77,13 @@ same reason, and the country hints of the pool could not have helped. With the r
 file plays from this network with no proxy at all: `ffmpeg` on the test box played **30.04 s** in
 real time (722 frames) straight from the edge, no cookie, no session, no third-party route.
 
+The allowlist is per **pull zone**, not per platform: measured again on 2026-12-03, the zone
+`CDN-PullZone: 5845833` served the file both to its own origin and to the player host, while a
+second zone (`CDN-PullZone` in the `e128` pool) served it **only** to its own origin and answered
+**403** to the player host. A referer that is right for one zone is therefore wrong for another, so
+the adapter does not assume either: it presents the media edge's origin first and, when the probe
+refuses it, the player page's origin next — both read from what the source printed on that click.
+
 Verdict, per the playback rule: the lane is **not blocked** — it is playable direct. The adapter
 carries the edge's condition as metadata: resolve derives the referer from the media address the
 embed page printed (never a constant, so a rotation of the CDN carries over by itself) and hands it

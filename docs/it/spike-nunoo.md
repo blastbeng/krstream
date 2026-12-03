@@ -81,6 +81,14 @@ ragione, e gli hint di paese del pool non avrebbero potuto aiutare. Con il refer
 riproduce da questa rete senza alcun proxy: `ffmpeg` sul box di test ha riprodotto **30,04 s** in
 tempo reale (722 frame) direttamente dall'edge, senza cookie, senza sessione, senza rotte di terzi.
 
+La lista ammessa è per **pull zone**, non per piattaforma: misurato di nuovo il 2026-12-03, la zona
+`CDN-PullZone: 5845833` ha servito il file sia alla propria origine sia all'host del player, mentre
+una seconda zona (pool `e128`) lo ha servito **solo** alla propria origine e ha risposto **403**
+all'host del player. Un referer giusto per una zona è quindi sbagliato per un'altra, e l'adapter non
+presuppone né l'uno né l'altro: presenta prima l'origine dell'edge media e, quando la sonda la
+rifiuta, l'origine della pagina del player — entrambe lette da ciò che la sorgente ha stampato in
+quel clic.
+
 Verdetto, secondo la regola di riproduzione: la corsia **non è bloccata** — è riproducibile in
 diretta. L'adapter porta la condizione dell'edge come metadato: resolve deriva il referer
 dall'indirizzo media stampato dalla pagina embed (mai una costante, così una rotazione del CDN si

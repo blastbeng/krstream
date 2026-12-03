@@ -7,6 +7,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.30.8] - 2026-12-03
+
+The second primary plays again: the media CDN's referer allowlist is per pull zone, and the adapter
+now proves which of the two the zone accepts instead of assuming the player one.
+
+### Fixed
+
+- **nunoo's referer is decided by the edge, not assumed.** Each pull zone of the CDN allowlists its
+  own origin, while the player host is accepted by some zones and refused with `403` by others, so
+  the referer the adapter derived from the player page was wrong for half the pool and every relay
+  candidate answered `403`. Resolve now presents the media origin first, falls back to the player
+  origin when the probe refuses it, and both are read from what the source printed on that click.
+- **The spike report says so in all three languages.** (b) records that the allowlist is per pull
+  zone, with the two zones measured on 2026-12-03.
+
 ## [0.30.7] - 2026-12-03
 
 A relay slot comes back even when the client leaves while the upstream is still opening, so a slow

@@ -18,11 +18,12 @@ page carries a date — the grid carries a badge and nothing else. A card is sta
 the source itself puts on its newest episode entry, and only that date; a row the lookup did not
 reach stays undated. The repeats answer ``304`` through the shared client's conditional GET.
 
-Playback is direct. The media edges sit behind a referer allowlist: a request that names no referer,
-or names the player host, is refused with ``403``, while a request whose referer is the media
-edge's own origin is served. Resolve therefore hands the player, and the router's probe, a referer
-derived from the address the source printed — never a constant — so no cookie, no session and no
-account is involved either.
+Playback is direct. The media edges sit behind a referer allowlist and every pull zone allowlists
+its own origin: a request that names no referer is refused with ``403``, the player host is accepted
+by some zones and refused by others, and the zone's own origin was served by both zones measured on
+2026-12-03. Resolve therefore presents the media origin first, keeps the player origin as the
+fallback the probe falls back to when a zone rejects it, and never names a constant — no cookie, no
+session and no account is involved either.
 """
 
 from __future__ import annotations
@@ -270,18 +271,32 @@ def parse_search(html: str) -> list[ContentItem]:
     return items
 
 
-def media_headers(media_url: str, embed_url: str | None = None) -> dict[str, str]:
-    """The referer an edge of this platform's CDN accepts for the media it serves.
+def media_origins(media_url: str, embed_url: str | None = None) -> list[str]:
+    """The referers an edge of this platform's CDN may accept, most likely first.
 
-    Measured on 2026-12-03 against the live edges: no referer gets ``403`` and the media edge's own
-    origin gets ``403`` too, while the embed page's own origin — the page the player is actually
-    loaded in — gets the media. The allowlist is the player host, so the referer is the address the
-    source itself printed for that embed, never a constant, and a rotation carries over by itself.
-    No cookie, no session, no account.
+    Measured on 2026-12-03: each pull zone allowlists its own origin, while the player host is
+    accepted by some zones (the one serving the ``e133`` pool answered it) and refused with ``403``
+    by others (``e128``). The media origin is therefore the first candidate and the player origin
+    is the fallback the probe uses when a zone rejects it. Both come from the addresses the source
+    itself printed, never from a constant, so a rotation carries over by itself.
     """
-    origin = embed_url or media_url
-    parts = urlsplit(origin)
-    return {"Referer": f"{parts.scheme}://{parts.netloc}/"}
+    origins: list[str] = []
+    for candidate in (media_url, embed_url):
+        if not candidate:
+            continue
+        parts = urlsplit(candidate)
+        if not parts.scheme or not parts.netloc:
+            continue
+        origin = f"{parts.scheme}://{parts.netloc}/"
+        if origin not in origins:
+            origins.append(origin)
+    return origins
+
+
+def media_headers(media_url: str, embed_url: str | None = None) -> dict[str, str]:
+    """The referer an edge of this platform's CDN accepts for the media it serves."""
+    origins = media_origins(media_url, embed_url)
+    return {"Referer": origins[0]} if origins else {}
 
 
 def parse_embed_page(html: str, embed_url: str | None = None) -> ResolvedStream:
@@ -419,11 +434,12 @@ class NunooAdapter(SourceAdapter):
     def resolve(self, item: ContentItem) -> ResolvedStream:
         """Two live hops per click: the page that carries the embed, then the embed itself.
 
-        The address the embed page prints is the media's, and the edge's referer condition is
-        derived from that same address. The platform hands its media out from a pool of equivalent
-        edges, so an edge that does not answer is not the item's verdict: the embed page is asked
-        again, uncached, a bounded number of times. The last answer is returned when none answers,
-        so the route ladder still gets its chance through a proxy.
+        The address the embed page prints is the media's, and the allowlist is the pull zone's, so
+        the referer is decided empirically: the media origin first, the player origin next — both
+        read from what the source printed, never a constant. The platform also hands its media out
+        from a pool of equivalent edges, so an edge that does not answer is not the item's verdict:
+        the embed page is asked again, uncached, a bounded number of times. The last answer is
+        returned when none answers, so the route ladder still gets its chance through a proxy.
         """
         page = self.get(self.play_path(item))
         match = _EMBED_SRC.search(page)
@@ -431,9 +447,11 @@ class NunooAdapter(SourceAdapter):
             raise SourceGone(f"{SOURCE}: page for {item.source_id} carries no player embed")
         embed_url = match.group("url")
         stream = parse_embed_page(self.get(embed_url), embed_url)
-        for _attempt in range(1, MEDIA_LOOKUPS):
-            if self.media_answers(stream):
-                break
+        for _attempt in range(MEDIA_LOOKUPS):
+            for origin in media_origins(stream.url, embed_url):
+                candidate = replace(stream, headers={"Referer": origin})
+                if self.media_answers(candidate):
+                    return candidate
             stream = parse_embed_page(self.get(embed_url, fresh=True), embed_url)
         return stream
 

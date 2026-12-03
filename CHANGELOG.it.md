@@ -7,6 +7,22 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.30.8] - 2026-12-03
+
+Il secondo primario riproduce di nuovo: la lista di referer ammessi della CDN media è per pull zone,
+e l'adapter ora prova quale delle due la zona accetta invece di dare per scontata quella del player.
+
+### Corretto
+
+- **Il referer di nunoo lo decide l'edge, non un'assunzione.** Ogni pull zone della CDN ammette la
+  propria origine, mentre l'host del player è accettato da alcune zone e rifiutato con `403` da
+  altre: il referer che l'adapter derivava dalla pagina del player era sbagliato per metà del pool e
+  ogni candidato relay rispondeva `403`. Resolve presenta ora prima l'origine media, ripiega
+  sull'origine del player quando la sonda la rifiuta, ed entrambe sono lette da ciò che la sorgente
+  ha stampato in quel clic.
+- **Il report dello spike lo dice nelle tre lingue.** (b) registra che la lista è per pull zone, con
+  le due zone misurate il 2026-12-03.
+
 ## [0.30.7] - 2026-12-03
 
 Uno slot del relay torna disponibile anche quando il client se ne va mentre l'upstream si sta
