@@ -7,6 +7,18 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.29.7] - 2026-12-03
+
+Ogni avviso dell'add-on porta il volto dell'add-on.
+
+### Modificato
+
+- **Tutte le notifiche dell'add-on portano l'`icon.png` spedito**, non solo quella
+  dell'auto-aggiornamento: errori di menu, risultato vuoto, ricerca annullata, backend
+  irraggiungibile — ognuna mostra l'immagine accanto ad `addon.xml` invece dell'icona informativa
+  generica della skin. A deciderlo è un unico helper, letto dalla directory dell'add-on in
+  esecuzione; l'icona informativa di Kodi resta solo per quando quell'immagine manca.
+
 ## [0.29.6] - 2026-12-03
 
 La notifica di aggiornamento si riconosce come krstream, non come un messaggio di sistema generico.

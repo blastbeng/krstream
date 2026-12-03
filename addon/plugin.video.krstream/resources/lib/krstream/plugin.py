@@ -21,7 +21,7 @@ import xbmcvfs
 from krstream import __version__, i18n, playback, probe, views
 from krstream.api import ApiError, Client
 from krstream.kodiproxy import KodiProxy
-from krstream.selfupdate import Updater
+from krstream.selfupdate import Updater, addon_icon
 from krstream.state import Cursor
 
 ADDON_ID = "plugin.video.krstream"
@@ -741,7 +741,8 @@ class Plugin:
             with suppress(TypeError):
                 text = text % args
         try:
-            xbmcgui.Dialog().notification("krstream", text, xbmcgui.NOTIFICATION_INFO, 5000)
+            icon = addon_icon() or xbmcgui.NOTIFICATION_INFO
+            xbmcgui.Dialog().notification("krstream", text, icon, 5000)
         except Exception:  # noqa: BLE001 - never block playback on a notification
             self._log(text, xbmc.LOGWARNING)
 

@@ -7,6 +7,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.29.7] - 2026-12-03
+
+Every notice the add-on shows wears the add-on's own face.
+
+### Changed
+
+- **All of the add-on's notifications carry the shipped `icon.png`**, not only the self-update one:
+  menu errors, an empty result, a cancelled search, an unreachable backend — each of them now shows
+  the image beside `addon.xml` instead of the skin's generic information icon. One helper decides
+  it, read from the running add-on's own directory, and Kodi's information icon is used only when
+  that image is missing.
+
 ## [0.29.6] - 2026-12-03
 
 The update notice is recognisable as krstream, not as a generic system message.

@@ -10,6 +10,7 @@ sys.path.insert(
 )
 
 from krstream.plugin import Plugin  # noqa: E402
+from krstream.selfupdate import addon_icon  # noqa: E402
 from krstream.state import Cursor  # noqa: E402
 
 from krstream.api import ApiError  # noqa: E402
@@ -926,6 +927,17 @@ def test_a_cancelled_search_leaves_the_previous_screen_where_it_was(kodi, addon)
     assert xbmcplugin.END_OF_DIRECTORY[-1] == (7, False)
     assert not xbmcplugin.DIRECTORIES or xbmcplugin.DIRECTORIES[-1][0] == 7
     assert all(call[0] != "search" for call in client.calls)
+
+
+def test_every_notification_shows_the_addons_own_icon(kodi, addon):
+    """The add-on speaks with one face: its notices carry the shipped icon, not a skin icon."""
+    _xbmc, xbmcgui, _xbmcplugin = kodi
+    make_plugin("episodes", client=FakeClient(), addon=addon, source="dotoritv").run()
+    heading, _text, icon = xbmcgui.NOTIFICATIONS[-1]
+    assert heading == "krstream"
+    assert icon == addon_icon()
+    assert icon.endswith("icon.png")
+    assert Path(icon).is_file()
 
 
 def test_an_episode_menu_without_a_series_id_does_not_open_an_empty_screen(kodi, addon):
