@@ -7,6 +7,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.30.2] - 2026-12-03
+
+The description fill follows the order a user reads: the feed and the top of a category are
+described before the archive.
+
+### Changed
+
+- **The missing-description queue is ordered by the newest element first.** A source whose browse
+  grid prints no synopsis fills its catalogue from the programme pages; the queue is now ordered by
+  the newest item each series carries, so News and the top of every category are described in the
+  first cycle instead of by a tie-break inside the whole catalogue.
+- **The per-poll fill is 120 rather than 20,** still bounded and still one page per element that has
+  none: the catalogue fills within a handful of cycles and a normal poll asks the source for no
+  programme page at all (§15.5). Covered by
+  `test_the_newest_element_is_described_first`.
+
 ## [0.30.1] - 2026-12-03
 
 Both primaries play from this network again, and a click asks the source for the key it can use

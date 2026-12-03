@@ -18,6 +18,7 @@ from krstream.db import (
     migrate,
     record_poll,
     save_blacklist,
+    series_missing_description,
     set_breaker,
     stats,
     upsert_items,
@@ -233,3 +234,30 @@ def test_a_blacklist_entry_keeps_its_created_at_and_takes_a_new_expiry(conn) -> 
 
     delete_blacklist(conn, ["203.0.113.9:8080"])
     assert list_blacklist(conn) == []
+
+
+def test_the_newest_element_is_described_first(conn) -> None:
+    """The backfill walks the feed's own order: what the user sees now is never the blank row."""
+    older = ContentItem(
+        source="nunoo",
+        source_id="1",
+        title="오래된 프로그램",
+        series_title="오래된 프로그램",
+        category="all",
+        page_path="/all/program_view.php?id=1",
+    )
+    newer = replace(
+        older,
+        source_id="2",
+        title="새 프로그램",
+        series_title="새 프로그램",
+        page_path="/all/program_view.php?id=2",
+    )
+    upsert_items(conn, [older], now=NOW)
+    upsert_items(conn, [newer], now=NOW + timedelta(hours=1))
+    pending = series_missing_description(conn, "nunoo", limit=1)
+    assert [row["series_title"] for row in pending] == ["새 프로그램"]
+    assert [row["series_title"] for row in series_missing_description(conn, "nunoo", limit=5)] == [
+        "새 프로그램",
+        "오래된 프로그램",
+    ]

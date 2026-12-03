@@ -7,6 +7,22 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.30.2] - 2026-12-03
+
+Il riempimento delle descrizioni segue l'ordine in cui l'utente legge: il feed e la cima di una
+categoria vengono descritti prima dell'archivio.
+
+### Cambiato
+
+- **La coda degli elementi senza descrizione è ordinata dal più recente.** Una sorgente la cui
+  griglia non stampa sinossi riempie il catalogo dalle pagine programma; la coda ora si ordina per
+  l'elemento più recente di ogni serie, così News e la cima di ogni categoria sono descritti al primo
+  ciclo invece che da uno spareggio dentro tutto il catalogo.
+- **Il riempimento per ciclo è 120 invece di 20,** sempre limitato e sempre una pagina per elemento
+  che non ne ha: il catalogo si riempie in pochi cicli e un polling normale non chiede alla sorgente
+  alcuna pagina programma (§15.5). Coperto da
+  `test_the_newest_element_is_described_first`.
+
 ## [0.30.1] - 2026-12-03
 
 Entrambe le sorgenti primarie tornano a riprodurre da questa rete, e un click chiede alla sorgente la

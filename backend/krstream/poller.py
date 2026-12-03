@@ -46,7 +46,10 @@ class Poller:
         *,
         clock: Callable[[], datetime] = utcnow,
         timer: Callable[[], float] = time.monotonic,
-        metadata_budget: int = 20,
+        # One programme page per element that has none, newest first. The cap is what keeps the
+        # extra reads inside the poll budget (§15.5); a browse grid that prints no synopsis fills
+        # its catalogue over the first few cycles and then asks nothing on a normal poll.
+        metadata_budget: int = 120,
     ) -> None:
         self.storage = storage
         self.adapters = adapters

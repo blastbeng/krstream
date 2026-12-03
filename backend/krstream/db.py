@@ -762,7 +762,9 @@ def series_missing_description(
                 OR (? IS NOT NULL AND s.metadata_at < ?)
               )
         GROUP BY s.id
-        ORDER BY s.last_seen_at DESC
+        -- Newest first: what the feed and the top of a category show is described before the
+        -- archive, so the catalogue never reads as "News has text, Categories do not".
+        ORDER BY MAX(i.first_seen_at) DESC, s.id DESC
         LIMIT ?
     """
     return [dict(row) for row in conn.execute(sql, (source, older_than, older_than, limit))]
