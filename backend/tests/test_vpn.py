@@ -201,7 +201,9 @@ def test_every_socket_carries_the_mark_before_it_connects(monkeypatch: pytest.Mo
 
 
 def test_a_profile_that_is_not_what_it_says_is_refused(tmp_path: Path) -> None:
-    (tmp_path / "broken.conf").write_text("[Interface]\nAddress = 203.0.113.9/32\n", encoding="utf-8")
+    (tmp_path / "broken.conf").write_text(
+        "[Interface]\nAddress = 203.0.113.9/32\n", encoding="utf-8"
+    )
     (tmp_path / "broken.conf").chmod(0o600)
     egress = engine(tmp_path, Recorder())
     assert egress.ensure() is False

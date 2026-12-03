@@ -25,7 +25,7 @@ from krstream.relay import (
 from krstream.storage import Storage
 
 TOKEN = "x" * 24
-MANIFEST = b"#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n#EXT-X-MAP:URI=\"init.mp4\"\nseg1.ts\n"
+MANIFEST = b'#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key.bin"\n#EXT-X-MAP:URI="init.mp4"\nseg1.ts\n'
 SEGMENT = b"segment-bytes"
 
 
@@ -175,7 +175,7 @@ def test_hls_rewrites_every_uri_including_key_and_map() -> None:
 
 def test_dash_rewrites_media_init_source_and_base_url() -> None:
     body = rewrite_dash(
-        '<MPD><BaseURL>https://media.invalid/root/</BaseURL>'
+        "<MPD><BaseURL>https://media.invalid/root/</BaseURL>"
         '<Representation media="seg-$Number$.m4s" initialization="init.mp4" '
         'sourceURL="src.mp4" href="other.mpd"/></MPD>',
         "https://media.invalid/root/manifest.mpd",

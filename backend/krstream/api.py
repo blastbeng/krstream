@@ -1152,15 +1152,11 @@ def create_app(
         }
         return {key: value for key, value in headers.items() if key.lower() in keep}
 
-    @app.api_route(
-        "/v1/relay/{token}", methods=["GET", "HEAD", "POST"], include_in_schema=False
-    )
+    @app.api_route("/v1/relay/{token}", methods=["GET", "HEAD", "POST"], include_in_schema=False)
     @app.api_route(
         "/v1/relay/{token}/{encoded}", methods=["GET", "HEAD", "POST"], include_in_schema=False
     )
-    async def relay_stream(
-        token: str, request: Request, encoded: str | None = None
-    ) -> Response:
+    async def relay_stream(token: str, request: Request, encoded: str | None = None) -> Response:
         """The one media surface: a capability-scoped passthrough that stores nothing (§9.2b.5).
 
         The token is the credential — not an API key, because a player cannot be taught one, and
@@ -1185,9 +1181,7 @@ def create_app(
         lease = relay.limiter.acquire(client_id, host)
         if lease is None:
             # A fast refusal the client turns into "next method"; never an unbounded wait.
-            return PlainTextResponse(
-                "relay busy", status_code=429, headers={"Retry-After": "1"}
-            )
+            return PlainTextResponse("relay busy", status_code=429, headers={"Retry-After": "1"})
         body = await request.body() if request.method == "POST" else None
         try:
             upstream = await run_in_threadpool(
@@ -1216,7 +1210,9 @@ def create_app(
                 lease.release()
                 return PlainTextResponse("manifest unavailable", status_code=502)
             lease.release()
-            for name in [key for key in headers if key.lower() in ("content-length", "content-type")]:
+            for name in [
+                key for key in headers if key.lower() in ("content-length", "content-type")
+            ]:
                 headers.pop(name, None)
             if content_type:
                 headers["content-type"] = content_type

@@ -464,9 +464,7 @@ class Lint:
             self.fail("backend/krstream/__main__.py", None, "the process builds no relay (§9.2b)")
         for name in ("host", "client"):
             if f"relay_max_{name}_streams" not in config:
-                self.fail(
-                    "backend/krstream/config.py", None, f"no per-{name} relay cap (§9.2b.6)"
-                )
+                self.fail("backend/krstream/config.py", None, f"no per-{name} relay cap (§9.2b.6)")
 
     def egress_never_touches_the_host(self) -> None:
         """§9.2b.4, §15.10: no host network, no host PID, no privileged container."""
