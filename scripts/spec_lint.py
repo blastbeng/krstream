@@ -69,6 +69,10 @@ OWN_ENV = {
     "KRSTREAM_SESSION_HOURS",
     "KRSTREAM_SOURCE_HOST_TTL_MINUTES",
     "KRSTREAM_USER_AGENT",
+    "KRSTREAM_VPN_DIR",
+    "KRSTREAM_VPN_ENABLED",
+    "KRSTREAM_VPN_INTERFACE",
+    "KRSTREAM_VPN_MARK",
 }
 
 # Adapters whose platform has one canonical address of its own (an API lane and a parked stub).
@@ -97,6 +101,8 @@ NO_DRM_BRANCH = (
     BACKEND / "poller.py",
     BACKEND / "proxypool.py",
     BACKEND / "proxyrouter.py",
+    BACKEND / "relay.py",
+    BACKEND / "vpn.py",
     BACKEND / "discovery.py",
 )
 
@@ -106,6 +112,27 @@ CAPTURED_DIRS = {"fixtures", "fixture", "samples", "cassettes", "recordings"}
 # §7.4, §8, §11: one Kodi artifact. Pages mirrors that Release asset under /repo for Kodi's zip
 # installer; it never builds a zip of its own and never publishes a repository index.
 SECOND_KODI_ARTIFACT = re.compile(r"plugin\.video\.krstream\.zip")
+
+# §9.2b.4, §15.10: the tunnel lives in the container, and the container is never given the host's
+# network, the host's PID namespace or privileged mode. The only capabilities it may ask for are the
+# two a WireGuard/OpenVPN interface needs.
+HOST_NETWORK = re.compile(r"(?mi)^\s*network_mode\s*:\s*[\"']?host\b")
+HOST_PID = re.compile(r"(?mi)^\s*pid\s*:\s*[\"']?host\b")
+PRIVILEGED = re.compile(r"(?mi)^\s*privileged\s*:\s*true\b")
+
+# §1, §9.2b.5: a relay streams and forgets. Nothing in the backend may open a media file for
+# writing, and no segment, manifest or recording may be named as a destination.
+MEDIA_DESTINATION = re.compile(
+    r"(?i)(?:open|write_bytes|write_text|copyfile|copy|move)\s*\([^\n)]*"
+    r"\.(?:ts|m4s|mp4|mkv|m3u8|mpd|key)\b"
+)
+
+# §1, §9.2: the backend is a relay. A document that still says it never carries media contradicts
+# the code it ships with (§2.5).
+STALE_NO_RELAY = re.compile(
+    r"(?i)(?:never|does not|doesn't|no)\s+(?:carry|carries|touch|touches|proxy|proxies|relay|relays)"
+    r"[^.\n]{0,40}\b(?:media|byte|stream|segment)\b"
+)
 
 SESSION_RECORD_DIRS = {"notes", "diary", "drafts", "scratch"}
 SESSION_RECORD_NAMES = {"todo.md", "tasks.md", "plan.md", "progress.md", "status.md", "notes.md"}
@@ -421,6 +448,61 @@ class Lint:
                     f"enabled adapter {name!r} has no spike/research entry in docs/en (§17)",
                 )
 
+    def relay_is_the_media_surface(self) -> None:
+        """§1, §9.2b, §9.3: the relay exists, is mounted, and is capped."""
+        engine = self.read(Path("backend/krstream/relay.py"))
+        api = self.read(Path("backend/krstream/api.py"))
+        config = self.read(Path("backend/krstream/config.py"))
+        if not engine.strip():
+            self.fail("backend/krstream/relay.py", None, "the relay engine is missing (§9.2b)")
+            return
+        if "/v1/relay" not in api:
+            self.fail("backend/krstream/api.py", None, "no /v1/relay surface (§9.3)")
+        if "relay_max_streams" not in config or "relay_max_client_streams" not in config:
+            self.fail("backend/krstream/config.py", None, "the relay has no caps (§9.2b.6)")
+        if "RelayEngine(" not in self.read(Path("backend/krstream/__main__.py")):
+            self.fail("backend/krstream/__main__.py", None, "the process builds no relay (§9.2b)")
+        for name in ("host", "client"):
+            if f"relay_max_{name}_streams" not in config:
+                self.fail(
+                    "backend/krstream/config.py", None, f"no per-{name} relay cap (§9.2b.6)"
+                )
+
+    def egress_never_touches_the_host(self) -> None:
+        """§9.2b.4, §15.10: no host network, no host PID, no privileged container."""
+        compose = Path("docker-compose.yml")
+        text = self.read(compose) if compose.exists() else ""
+        for pattern, message in (
+            (HOST_NETWORK, "host networking is forbidden for the egress container"),
+            (HOST_PID, "host PID namespace is forbidden for the egress container"),
+            (PRIVILEGED, "privileged mode is forbidden for the egress container"),
+        ):
+            if pattern.search(text):
+                line = text[: pattern.search(text).start()].count("\n") + 1
+                self.fail(str(compose), line, message)
+        if "NET_ADMIN" not in text:
+            self.fail(str(compose), None, "the egress container needs cap_add NET_ADMIN (§9.2b.4)")
+        if "/dev/net/tun" not in text:
+            self.fail(str(compose), None, "the egress container needs /dev/net/tun (§9.2b.4)")
+
+    def no_media_is_written(self) -> None:
+        """§1, §15.4, §15.7: a byte passes through memory; no media file is ever opened."""
+        for path in sorted(BACKEND.rglob("*.py")):
+            text = self.read(path)
+            for number, line in enumerate(text.splitlines(), start=1):
+                if line.lstrip().startswith("#"):
+                    continue
+                if MEDIA_DESTINATION.search(line):
+                    self.fail(str(path), number, "a media destination is written on disk (§9.2b.5)")
+
+    def docs_describe_the_relay(self) -> None:
+        """§2.5: no document still says the backend never carries media."""
+        for path in sorted(Path("docs").glob("*/*.md")):
+            text = self.read(path)
+            for number, line in enumerate(text.splitlines(), start=1):
+                if STALE_NO_RELAY.search(line):
+                    self.fail(str(path), number, "the document contradicts the relay (§1, §9.2b)")
+
     # -- shared gates -----------------------------------------------------
 
     def shared_gate(self, script: str) -> None:
@@ -446,6 +528,10 @@ class Lint:
         self.session_records()
         self.image_policy()
         self.kodi_distribution()
+        self.relay_is_the_media_surface()
+        self.egress_never_touches_the_host()
+        self.no_media_is_written()
+        self.docs_describe_the_relay()
         self.addon_imports()
         self.enabled_adapters_documented()
         self.shared_gate("check_no_secrets.py")

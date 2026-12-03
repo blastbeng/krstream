@@ -95,8 +95,8 @@ class Client:
     @property
     def session(self) -> Any:
         if self._session is None:
-            # A stream borrows ``http_proxy`` for ffmpeg while it plays (see ``kodiproxy``), and this
-            # client must keep talking to the service directly: it never goes through the pool.
+            # This client always talks to the service directly: a proxy belongs to the backend's
+            # egress engine, never to the add-on.
             self._session = Session()
         return self._session
 

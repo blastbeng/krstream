@@ -34,7 +34,9 @@ from krstream.poller import Poller, PollResult
 from krstream.proxypool import ProxyPool
 from krstream.proxyrouter import ProxyRouter
 from krstream.proxysources import ProxyDiscovery
+from krstream.relay import RelayEngine
 from krstream.storage import Storage
+from krstream.vpn import VpnEgress
 
 LOGGER = logging.getLogger("krstream")
 _URL = re.compile(r"(?:https?://|//)\S+")
@@ -292,6 +294,35 @@ def build_media_router(
     return router, discovery
 
 
+def build_vpn(settings: Settings) -> VpnEgress:
+    """The in-container VPN rung: the operator's profiles, from the on-host secret only.
+
+    Nothing about an endpoint is configuration. Without a profile the rung reports degraded and the
+    ladder simply has one fewer way (§9.2b.4, §13)."""
+    directory = settings.vpn_dir
+    if directory is None and settings.secrets_dir:
+        directory = os.path.join(settings.secrets_dir, "vpn")
+    return VpnEgress(
+        directory,
+        enabled=settings.vpn_enabled,
+        interface=settings.vpn_interface,
+        mark=settings.vpn_mark,
+    )
+
+
+def build_relay(settings: Settings, vpn: VpnEgress | None = None) -> RelayEngine:
+    """The relay the ladder's non-direct rungs run on. Always present: it carries no media by
+    itself, it only makes a route when a client asks for one with a capability."""
+    return RelayEngine(
+        token_seconds=settings.relay_token_seconds,
+        max_streams=settings.relay_max_streams,
+        max_client_streams=settings.relay_max_client_streams,
+        max_host_streams=settings.relay_max_host_streams,
+        timeout_seconds=settings.relay_timeout_seconds,
+        vpn=vpn,
+    )
+
+
 def _report(results: list[PollResult]) -> int:
     for result in results:
         payload = {
@@ -354,6 +385,8 @@ def main(argv: list[str] | None = None) -> int:
         runtime.poller,
     )
     router, discovery = build_media_router(settings, storage, client, runtime.adapters)
+    vpn = build_vpn(settings)
+    relay = build_relay(settings, vpn)
     try:
         if args.poll_once:
             return _report(poller.poll_all())
@@ -406,6 +439,8 @@ def main(argv: list[str] | None = None) -> int:
             client,
             poller,
             router,
+            relay,
+            vpn,
             hosts=runtime.hosts,
             credentials=runtime.credentials,
         )
@@ -419,6 +454,8 @@ def main(argv: list[str] | None = None) -> int:
             )
         finally:
             scheduler.shutdown(wait=False)
+            # The host must be exactly as before this process started (§9.2b.4, §21.30).
+            vpn.stop()
             storage.close()
     except AdapterError as error:
         print(f"krstream: adapter error: {redact(str(error))}", file=sys.stderr)

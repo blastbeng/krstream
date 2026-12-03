@@ -7,6 +7,46 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.30.5] - 2026-12-03
+
+La scala è ora un motore di relay: i media possono uscire da questo servizio con il suo indirizzo,
+attraverso un proxy di terzi dimostrato o il client VPN dentro il container, e il client riceve solo
+una capability di breve durata.
+
+### Aggiunto
+
+- **`/v1/relay/{token}` — l'unica superficie media (§9.2b).** Una resolve conia un token
+  imprevedibile, legato a un elemento, un metodo e un client, che scade in pochi minuti; il relay
+  trasmette con supporto Range, blocchi da 64 KiB e nessuna scrittura su disco, riscrive ogni URI di
+  segmento, chiave, mappa di inizializzazione e sottotitolo HLS/DASH verso i propri sotto-percorsi,
+  inoltra le richieste di licenza byte per byte, passa lo stato della sorgente e interrompe
+  l'upstream quando il client si disconnette. Tetti rigidi su flussi totali, per client e per host
+  rispondono `503` invece di accodare, e il client passa al gradino successivo.
+- **Il gradino VPN nel container (§9.2b.4).** L'immagine include i client WireGuard e OpenVPN; il
+  backend possiede un tunnel alla volta in un contesto policy-routed (`SO_MARK`), solo i socket
+  upstream del relay lo attraversano, un tunnel caduto interrompe lo stream invece di fare leak, e
+  le interfacce, le rotte e il resolver dell'host non vengono mai toccati. `docker-compose.yml`
+  concede esattamente `cap_add: NET_ADMIN` e `devices: /dev/net/tun`, nient'altro.
+- **Scala ordinata in `/v1/resolve` e `/v1/playback/failed`:** diretto → diretto con metadati →
+  relay dal nostro indirizzo → relay attraverso un proxy del pool dimostrato → relay attraverso la
+  VPN, con la traccia dei tentativi consegnata al client e health/stats che espone disponibilità e
+  contatori dei gradini, mai un endpoint o un token.
+
+### Cambiato
+
+- **L'add-on non porta codice proxy né VPN.** Il modulo proxy lato client è stato rimosso; ogni
+  rotta non diretta è una capability del relay, così un host di segmenti bloccato viene raggiunto
+  esattamente come un manifest bloccato e il client resta solo-stdlib.
+- Documentazione, README (en/ko/it), `.env.example`, diagrammi di architettura e scala descrivono
+  ora il backend come directory *e* relay, spiegano l'isolamento della VPN e dicono chiaramente che
+  nulla viene conservato.
+
+### Verificato
+
+- Suite backend 402 passati, suite add-on 182 passati, `ruff` pulito, `spec-lint` pulito (incluse le
+  nuove regole relay/VPN), controllo segreti pulito, controllo documenti trilingue pulito, versione
+  0.30.5 in 6 punti, `mkdocs build --strict` pulito.
+
 ## [0.30.4] - 2026-12-03
 
 Il rifiuto dell'origine resta ricordato anche quando un proxy consegna la playlist e poi perde il

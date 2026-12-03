@@ -10,6 +10,8 @@ Two processes, one contract:
 
 The backend can never push anything into Kodi, and the add-on never parses a third-party page.
 
+![krstream architecture: live sources, one backend that indexes and relays, a thin Kodi client](../assets/architecture.svg)
+
 ## Data flow
 
 ```mermaid
@@ -18,24 +20,32 @@ sequenceDiagram
   participant Poll as Poll loop
   participant DB as SQLite
   participant API as /v1 API
+  participant Ladder as Egress ladder
+  participant Relay as /v1/relay
   participant Addon as Kodi add-on
-  participant CDN as Stream host
 
   loop every 10–15 min, per adapter
     Poll->>Src: conditional GET (If-None-Match / If-Modified-Since)
     Src-->>Poll: HTML or JSON
     Poll->>Poll: parse with code, normalize
-    Poll->>DB: upsert series + items (first_seen_at)
+    Poll->>DB: upsert series + items (first_seen_at, description, poster_url)
   end
 
   Addon->>API: GET /v1/news?since=<last visit>
   API->>DB: select the newest items, paginated
-  API-->>Addon: JSON list
+  API-->>Addon: JSON list (description + poster URL)
+
   Addon->>API: POST /v1/resolve {source, id}
-  API->>Src: fetch the page that carries the media URL
-  Src-->>API: page with the URL
-  API-->>Addon: {url, headers, expires_at, is_direct, drm}
-  Addon->>CDN: play (direct, or via inputstream.adaptive for DRM)
+  API->>Src: fetch the page that carries the media address
+  API->>Ladder: probe direct, then relay, pool and VPN
+  Ladder-->>API: ordered methods, each with its evidence
+  API-->>Addon: methods[] + trace
+  Addon->>Relay: GET /v1/relay/{token} (when the method is a relay)
+  Relay->>Src: stream through the chosen egress
+  Src-->>Relay: bytes
+  Relay-->>Addon: bytes, in bounded memory
+  Addon->>API: POST /v1/playback/failed (when the first method dies)
+  API-->>Addon: the next method, or the exhausted trace
 ```
 
 ## Components
@@ -55,8 +65,10 @@ sequenceDiagram
 | `krstream/config.py` | Reads and validates the environment once; a missing or placeholder value stops the boot instead of producing requests to nowhere. |
 | `krstream/httpclient.py` | Conditional GET, per-URL single-flight, a TTL cache, one retry with backoff, a per-host circuit breaker and an honest User-Agent. Adapters receive it as a plain `fetch` callable. |
 | `krstream/discovery.py` | Where each source answers today: one rule per lane (the queries and the marker that proves a candidate), candidate ranking and the blocklist of hosts that are never a source, proof by fetching the probe path, one hop into result pages, decoding of the redirects some engines wrap their answers in, a short back-off after a search that found nothing, and the address remembered in the `source_hosts` table so a restart does not pay for a search. |
-| `krstream/mediaproxy.py` | The probe transport behind the route ladder: one small, budgeted request per route to prove it carries our content, plus the vocabulary its failures are reported in. Nothing here is mounted on the API, streams a body to a client or rewrites a playlist. |
-| `krstream/proxypool.py`, `proxysources.py`, `proxyrouter.py` | The media router: a pool of public proxies discovered from keyless lists on a schedule, verified through a neutral endpoint that reveals their exit country, ranked per host, and removed by ban, TTL blacklist and evidence-based deletion. The router walks direct → operator proxy → sticky route → pool and feeds every outcome back. |
+| `krstream/mediaproxy.py` | The probe transport behind the route ladder: one small, budgeted request per route to prove it carries our content, plus the vocabulary its failures are reported in. The relay streams through the same vocabulary; this module itself is not mounted on the API and rewrites nothing. |
+| `krstream/relay.py` | The only media surface: capability tokens bound to one item, method and client; Range passthrough; HLS/DASH manifest, key, init-map and subtitle rewriting so every segment comes through us; license passthrough when that host is blocked; bounded in-memory buffers, abort on disconnect, hard concurrency caps, zero bytes on disk. |
+| `krstream/vpn.py` | The in-container VPN rung: discovers public WireGuard/OpenVPN profiles or reads the operator's own from the secrets directory, runs one tunnel inside a private policy-routed context, marks only the relay's upstream sockets, refuses instead of leaking when the tunnel is down, and tears everything down on stop. |
+| `krstream/proxypool.py`, `proxysources.py`, `proxyrouter.py` | The proxy pool and its router: public proxies discovered from keyless lists on a schedule, verified through a neutral endpoint that reveals their exit country, ranked per host, and removed by ban, TTL blacklist and evidence-based deletion. The router proves which address can carry a host and feeds every outcome back; the ladder itself lives in `api.py` and the bytes travel through `relay.py`. |
 | `krstream/poller.py` | One job per adapter: the source's own category list is read live first and stored (a failed read falls back to the last stored list and is reported), then every category is fetched, parsed and upserted. A failed category is recorded and the good pages are kept; an adapter with no successful category is not marked successful. |
 | `krstream/storage.py` | One SQLite connection behind a lock: the scheduler thread writes, API workers read, migrations run at start-up. |
 | `krstream/api.py` | The `/v1` routes, the credential dependency (API key or HTTP Basic), the short resolve cache and the health report. |
@@ -113,7 +125,7 @@ Kodi stops a plugin's script the moment it resolves an item, so a click cannot w
 
 | Entry point | What it does |
 | --- | --- |
-| `default.py` → `krstream.plugin` | The menus, the wizard, the settings and the click: it asks `/v1/resolve`, borrows Kodi's proxy for the named route, writes the hand-over note and answers Kodi with `setResolvedUrl`. Everything after that line belongs to the service. |
+| `default.py` → `krstream.plugin` | The menus, the wizard, the settings and the click: it asks `/v1/resolve`, hands Kodi the first method — a source address or a relay capability URL — writes the hand-over note and answers Kodi with `setResolvedUrl`. It runs no proxy and no VPN. Everything after that line belongs to the service. |
 | `service.py` → `krstream.service` | Runs for the whole Kodi session. It reads the note, follows the position and the distance to the end, and when a route stops carrying the stream it asks `/v1/playback/failed`, applies the next route and hands it to the player. A stop the user asked for is left alone. |
 
 Both halves build the player item through `krstream.playback`, so a route handed over by the service
@@ -192,9 +204,13 @@ The container never decrypts anything. For a DRM item the backend returns the ma
 license URL, and `inputstream.adaptive` in Kodi does the Widevine exchange on the client. No
 Widevine library, no CDM, no proxy of license traffic in the image.
 
-Nothing here proxies anything: the service never carries a byte. When a stream cannot be played from
-the client's network it hands the client the address of a third-party proxy that can serve it, then
-steps aside — the bytes travel from that host to the player.
+The service is also a relay. When a stream cannot reach the player from the player's network, the
+ladder manufactures a path: the player fetches `/v1/relay/<token>` and the backend fetches the source
+from its own egress, through a proved proxy or through the VPN it runs inside this container. Bytes
+pass through memory in bounded chunks and are forgotten; a disconnect aborts the upstream fetch.
+Every non-direct route is a relay sub-path, so the add-on itself never runs a proxy or a VPN.
+
+![The egress ladder: direct, direct with metadata, relay, relay through the pool, relay through the in-container VPN, then alternatives](../assets/egress-ladder.svg)
 
 ## Security posture
 
@@ -216,10 +232,13 @@ steps aside — the bytes travel from that host to the player.
 - Browser sessions are HttpOnly, SameSite=Lax cookies, and every state-changing web form is a POST
   with a double-submit CSRF token.
 - The documented path is LAN/VPN only. An operator may publish the JSON API on one HTTPS name
-  through their own reverse proxy; the project operates no tunnel, no relay and no domain of its own.
+  through their own reverse proxy; the project owns no domain and offers no relay to third parties.
+  The relay exists for this install's own clients, and the egress tunnel runs only inside the
+  backend container (§9.2b).
 - Secrets live on the host outside the repository, mode 600; compose interpolates them.
 - Logs go to stdout with credentials, cookies and account identifiers redacted.
-- The container runs unprivileged, with a read-only root filesystem where the image allows it.
+- The container runs read-only and unprivileged in the host's terms — no privileged mode, no host
+  network, no host PID — with exactly `NET_ADMIN` and `/dev/net/tun` for its own tunnel.
 
 ## Deployment layout
 

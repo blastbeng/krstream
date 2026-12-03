@@ -9,6 +9,8 @@ Language: [English](../en/architecture.md) · [한국어](architecture.md) · [I
 
 백엔드는 Kodi로 무엇도 밀어 넣을 수 없고, 애드온은 제3자 페이지를 절대 파싱하지 않습니다.
 
+![krstream 아키텍처: 라이브 소스, 색인과 릴레이를 맡는 하나의 백엔드, 얇은 Kodi 클라이언트](../assets/architecture.svg)
+
 ## 데이터 흐름
 
 ```mermaid
@@ -17,24 +19,32 @@ sequenceDiagram
   participant Poll as 폴링 루프
   participant DB as SQLite
   participant API as /v1 API
+  participant Ladder as 출구 사다리
+  participant Relay as /v1/relay
   participant Addon as Kodi 애드온
-  participant CDN as 스트림 호스트
 
   loop 어댑터별 10–15분마다
     Poll->>Src: 조건부 GET (If-None-Match / If-Modified-Since)
     Src-->>Poll: HTML 또는 JSON
     Poll->>Poll: 코드로 파싱, 정규화
-    Poll->>DB: series + items upsert (first_seen_at)
+    Poll->>DB: 시리즈 + 항목 upsert (first_seen_at, description, poster_url)
   end
 
   Addon->>API: GET /v1/news?since=<마지막 방문>
-  API->>DB: 최신 항목을 페이지 단위로 조회
-  API-->>Addon: JSON 목록
+  API->>DB: 최신 항목을 페이지 단위로 선택
+  API-->>Addon: JSON 목록 (description + 포스터 URL)
+
   Addon->>API: POST /v1/resolve {source, id}
-  API->>Src: 미디어 URL이 있는 페이지 조회
-  Src-->>API: URL이 담긴 페이지
-  API-->>Addon: {url, headers, expires_at, is_direct, drm}
-  Addon->>CDN: 재생 (직접, 또는 DRM이면 inputstream.adaptive 경유)
+  API->>Src: 미디어 주소를 담은 페이지를 가져옴
+  API->>Ladder: 직접, 그다음 릴레이·풀·VPN 확인
+  Ladder-->>API: 근거와 함께 순서가 정해진 메서드
+  API-->>Addon: methods[] + trace
+  Addon->>Relay: GET /v1/relay/{token} (메서드가 릴레이일 때)
+  Relay->>Src: 선택된 출구로 스트리밍
+  Src-->>Relay: 바이트
+  Relay-->>Addon: 바이트, 제한된 메모리 안에서
+  Addon->>API: POST /v1/playback/failed (첫 메서드가 죽었을 때)
+  API-->>Addon: 다음 메서드 또는 소진된 추적
 ```
 
 ## 구성 선택
@@ -54,8 +64,10 @@ sequenceDiagram
 | `krstream/config.py` | 환경 변수를 한 번 읽고 검증합니다. 값이 없거나 자리표시자이면 아무 데도 요청하지 않고 기동을 멈춥니다. |
 | `krstream/httpclient.py` | 조건부 GET, URL별 단일 실행, TTL 캐시, 백오프를 둔 재시도 한 번, 호스트별 서킷 브레이커, 정직한 User-Agent. 어댑터에는 평범한 `fetch` 호출로 주입됩니다. |
 | `krstream/discovery.py` | 오늘 각 소스가 응답하는 주소. 레인마다 규칙 하나(질의와 후보를 증명하는 표식), 후보 순위와 소스가 될 수 없는 호스트 블록리스트, 프로브 경로를 가져와 증명하기, 결과 페이지 한 단계 진입, 일부 엔진이 응답을 감싸는 리디렉션 해독, 아무것도 못 찾은 검색 뒤의 짧은 백오프, 그리고 재시작이 검색 값을 치르지 않도록 `source_hosts` 테이블에 기억되는 주소. |
-| `krstream/mediaproxy.py` | 라우트 사다리 뒤의 프로브 전송 계층입니다. 라우트마다 작고 예산 안의 요청 하나로 우리 콘텐츠를 나르는지 증명하고, 그 실패를 보고하는 어휘를 제공합니다. API에 마운트되거나 클라이언트로 본문을 흘려보내거나 재생 목록을 다시 쓰는 것은 없습니다. |
-| `krstream/proxypool.py`, `proxysources.py`, `proxyrouter.py` | 미디어 라우터: 일정에 따라 키 없는 목록에서 발견한 공개 프록시 풀. 중립 엔드포인트로 확인해 출구 국가를 알아내고, 호스트별로 순위를 매기며, 차단·TTL 블랙리스트·증거 기반 삭제로 걷어냅니다. 라우터는 직행 → 운영자 프록시 → 고정 경로 → 풀 순으로 걷고 모든 결과를 다시 기록합니다. |
+| `krstream/mediaproxy.py` | 라우트 사다리 뒤의 프로브 전송 계층입니다. 라우트마다 작고 예산 안의 요청 하나로 우리 콘텐츠를 나르는지 증명하고, 그 실패를 보고하는 어휘를 제공합니다. 릴레이도 같은 어휘로 전송하며, 이 모듈 자체는 API에 마운트되지 않고 아무것도 다시 쓰지 않습니다. |
+| `krstream/relay.py` | 유일한 미디어 표면입니다. 항목·메서드·클라이언트에 묶인 능력 토큰, Range 패스스루, 모든 세그먼트가 우리를 지나도록 HLS/DASH 매니페스트·키·init-map·자막 재작성, 해당 호스트가 막히면 라이선스 패스스루, 제한된 메모리 버퍼, 연결 해제 시 중단, 강제 동시성 상한, 디스크에 0바이트. |
+| `krstream/vpn.py` | 컨테이너 내 VPN 단입니다. 공개 WireGuard/OpenVPN 프로필을 찾거나 운영자 프로필을 비밀 디렉터리에서 읽고, 사설 정책 라우팅 컨텍스트 안에서 터널 하나를 실행하며, 릴레이의 업스트림 소켓만 표시하고, 터널이 내려가면 누출 대신 거부하며, 중지 시 모두 해제합니다. |
+| `krstream/proxypool.py`, `proxysources.py`, `proxyrouter.py` | 프록시 풀과 그 라우터: 일정에 따라 키 없는 목록에서 발견한 공개 프록시를 중립 엔드포인트로 확인해 출구 국가를 알아내고, 호스트별로 순위를 매기며, 차단·TTL 블랙리스트·증거 기반 삭제로 걷어냅니다. 라우터는 어느 주소가 그 호스트를 나를 수 있는지 증명하고 모든 결과를 기록하며, 사다리 자체는 `api.py`에, 바이트는 `relay.py`를 지납니다. |
 | `krstream/poller.py` | 어댑터별 작업 하나: 먼저 소스 자신의 카테고리 목록을 실시간으로 읽어 저장하고(읽기 실패는 마지막 저장 목록으로 대체하고 보고합니다), 그다음 카테고리마다 가져오고 파싱해 upsert합니다. 실패한 카테고리는 기록하고 정상 페이지는 유지하며, 성공한 카테고리가 없는 어댑터는 성공으로 기록하지 않습니다. |
 | `krstream/storage.py` | 잠금 하나 뒤의 SQLite 연결 하나: 스케줄러 스레드가 쓰고 API 워커가 읽으며, 마이그레이션은 시작 시 실행됩니다. |
 | `krstream/api.py` | `/v1` 라우트, 자격 증명 의존성(API 키 또는 HTTP Basic), 짧은 resolve 캐시, 헬스 보고. |
@@ -113,7 +125,7 @@ Kodi 애드온은 설치 가능한 zip 하나에 두 개의 진입점을 가집�
 
 | 진입점 | 하는 일 |
 | --- | --- |
-| `default.py` → `krstream.plugin` | 메뉴, 마법사, 설정, 그리고 클릭: `/v1/resolve`를 묻고, 지목된 경로를 위해 Kodi 프록시를 빌리고, 인계 기록을 남긴 뒤 `setResolvedUrl`로 Kodi에 응답합니다. 그 줄 이후는 서비스의 몫입니다. |
+| `default.py` → `krstream.plugin` | 메뉴, 마법사, 설정, 그리고 클릭: `/v1/resolve`를 묻고, 첫 방법 — 소스 주소 또는 릴레이 capability URL — 을 Kodi에 건네고, 인계 기록을 남긴 뒤 `setResolvedUrl`로 응답합니다. 프록시도 VPN도 실행하지 않습니다. 그 줄 이후는 서비스의 몫입니다. |
 | `service.py` → `krstream.service` | Kodi 세션 내내 실행됩니다. 기록을 읽고 위치와 전체 길이와의 거리를 지켜보며, 경로가 스트림을 나르지 못하면 `/v1/playback/failed`를 묻고 다음 경로를 적용해 플레이어에 넘깁니다. 사용자가 직접 멈춘 경우는 건드리지 않습니다. |
 
 두 부분 모두 `krstream.playback`으로 재생 항목을 만들므로, 서비스가 넘기는 경로는 헤더, DRM 속성,
@@ -188,9 +200,13 @@ API가 반환하는 모든 항목 — `/v1/news`, `/v1/series`, 에피소드 목
 Kodi의 `inputstream.adaptive`가 클라이언트에서 Widevine 교환을 합니다. 이미지에는 Widevine 라이브러리도,
 CDM도, 라이선스 트래픽 프록시도 없습니다.
 
-이 서비스는 아무것도 프록시하지 않습니다. 바이트를 나르지 않습니다. 클라이언트 네트워크에서 재생할 수
-없는 스트림이면 그 스트림을 낼 수 있는 제3자 프록시의 주소를 클라이언트에 건네고 물러납니다. 바이트는
-그 호스트에서 플레이어로 갑니다.
+이 서비스는 릴레이이기도 합니다. 플레이어의 네트워크에서 스트림에 닿지 못하면 사다리가 경로를
+만듭니다: 플레이어가 `/v1/relay/<token>`을 요청하고 백엔드가 자기 출구에서, 증명된 프록시를 통해,
+또는 이 컨테이너 안에서 실행하는 VPN을 통해 소스를 가져옵니다. 바이트는 제한된 크기의 메모리 블록으로
+흐르고 잊히며, 연결이 끊기면 업스트림 요청이 중단됩니다. 모든 비직접 경로는 릴레이 하위 경로이므로
+애드온은 프록시도 VPN도 실행하지 않습니다.
+
+![출구 사다리: 직접, 메타데이터를 붙인 직접, 릴레이, 풀을 통한 릴레이, 컨테이너 내 VPN을 통한 릴레이, 그다음 대안](../assets/egress-ladder.svg)
 
 ## 보안 태세
 
@@ -210,10 +226,12 @@ CDM도, 라이선스 트래픽 프록시도 없습니다.
 - 브라우저 세션은 HttpOnly, SameSite=Lax 쿠키이며, 상태를 바꾸는 모든 웹 폼은 이중 제출 CSRF
   토큰을 가진 POST입니다.
 - 문서화된 경로는 LAN/VPN 전용입니다. 운영자는 자기 리버스 프록시로 JSON API를 하나의 HTTPS 이름에
-  게시할 수 있습니다. 이 프로젝트는 자체 터널도, 릴레이도, 도메인도 운영하지 않습니다.
+  게시할 수 있습니다. 이 프로젝트는 자체 도메인이 없고 제3자에게 릴레이를 제공하지 않습니다. 릴레이는
+  이 설치의 클라이언트를 위한 것이며, 출구 터널은 백엔드 컨테이너 안에서만 돕니다(§9.2b).
 - 비밀은 저장소 밖 호스트에 권한 600으로 두고 compose가 주입합니다.
 - 로그는 stdout으로 나가며 자격 증명, 쿠키, 계정 식별자는 가려집니다.
-- 컨테이너는 비특권으로 실행하고, 이미지가 허용하는 범위에서 루트 파일 시스템을 읽기 전용으로 둡니다.
+- 컨테이너는 호스트 기준으로 읽기 전용·비특권입니다 — 특권 모드 없음, 호스트 네트워크 없음, 호스트
+  PID 없음 — 자체 터널을 위해 정확히 `NET_ADMIN`과 `/dev/net/tun`만 받습니다.
 
 ## 배포 배치
 

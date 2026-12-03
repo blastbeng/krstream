@@ -12,9 +12,9 @@ Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
 | Adapter | Offre | Riproduzione | Stato |
 | --- | --- | --- | --- |
-| `dotoritv` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, caricamenti dello stesso giorno | Resolver implementato; l'host dello stream rifiuta la nostra rete (vedi sotto) | Live dal passo 4: polling, storage, feed novità, resolve |
-| `nunoo` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, date al giorno dalle titolazioni della sorgente stessa. | Riportata come bloccata: il CDN pull della piattaforma rifiuta la nostra uscita e ogni uscita del proxy media raggiungibile (vedi il rapporto di spike) | Live dal passo 9: polling, storage, feed novità, ricerca, resolve |
-| `viki` | Browse, ricerca, novità tramite l'API pubblica | Non nostra: la riproduzione resta nell'add-on di riferimento sul box | Attiva per impostazione predefinita da 0.29.8: il suo identificativo client è letto a runtime dal client web pubblico del provider e provato prima dell'uso, quindi non serve alcun segreto sul host |
+| `dotoritv` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, caricamenti dello stesso giorno. | Diretto rifiutato dalla nostra rete; la scala la serve col relay, con un proxy del pool provato o con la VPN nel container | Live: polling, storage, feed novità, ricerca, resolve attraverso la scala |
+| `nunoo` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, date al giorno dalle titolazioni della sorgente stessa. | Diretto con il referer dell'edge; la scala copre il resto (corretto il 2026-12-03: il verdetto "bloccata" era una allowlist sul referer, non la geografia) | Live: polling, storage, feed novità, ricerca, resolve |
+| `viki` | Browse, ricerca, novità tramite l'API pubblica | Non ancora consegnata: la corsia elenca e cerca, `resolve` rifiuta con un messaggio previsto | Attiva per impostazione predefinita da 0.29.8: il suo identificativo client è letto a runtime dal client web pubblico del provider e provato prima dell'uso, quindi non serve alcun segreto sul host |
 | `dramacool` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Non nostra: una pagina episodio non porta un URL media (`resolve` risponde 501) | Parcheggiato in 0.24.0 e rimisurato il 2026-12-03: i suoi front pubblici rispondono come gusci, i domini sono stati rilevati e nessuna ricerca pubblica ne prova uno per il finder — quindi si avvia solo se un operatore lo nomina, e si registra disabilitato |
 | `kiwidisk` | Nulla per ora: interfaccia più stub disabilitato che legge solo credenziali da env | — | Stub parcheggiato consegnato al passo 11 |
 
@@ -37,10 +37,10 @@ breve:
   India restituisce la playlist (la matrice delle uscite è nel [report dello spike](spike-dotoritv.md)).
 
 Quindi l'adapter offre oggi categorie, serie, episodi, ricerca e feed novità, e un `resolve` che consegna
-un indirizzo riproducibile: quello della sorgente, oppure, quando da lì non si riproduce, lo stesso flusso
-consegnato con il proxy scelto dal pool (vedi [Configurazione](configuration.md)). Il servizio non
-trasporta mai byte di media. Quello che non fa mai è servire di soppiatto una copia memorizzata quando la
-sorgente rifiuta: una riproduzione che non può avvenire viene riportata come tale.
+la scala (vedi [Instradamento dei media](proxy-routing.md)): prima l'indirizzo della sorgente, poi il relay
+dalla nostra uscita, poi il pool di proxy provati e la VPN nel container. Quello che non fa mai il servizio
+è conservare un byte di media o servire di soppiatto una copia memorizzata quando la sorgente rifiuta: il
+relay trasmette e dimentica, e una riproduzione che non può avvenire viene riportata come tale.
 
 ## Adapter nunoo
 
@@ -63,12 +63,11 @@ browser, da un unico client anonimo.
   come mezzanotte UTC; un numero limitato di consultazioni della pagina programma per polling
   timbra le card sulla corsia che la sorgente stessa segna come nuova, e una riga che la
   consultazione non ha raggiunto resta senza data;
-- la riproduzione è riportata come bloccata, con le misure nel rapporto di spike: il CDN pull della
-  piattaforma rifiuta questa rete, le uscite del pool del router media sono rifiutate nelle regioni
-  dei suoi hint, e un'uscita coreana su rete di hosting è rifiutata anch'essa, quindi nessuna rotta
-  raggiungibile porta lo stream. La corsia resta abilitata e `resolve` continua a coniare l'indirizzo,
-  così una rotta che l'edge accetta viene usata appena esiste; l'indirizzo media in sé non porta token
-  e non ha scadenza, quindi nulla va tenuto in vita.
+- la riproduzione è diretta quando la richiesta porta il referer dell'edge, che il resolver consegna
+  con lo stream; corretto il 2026-12-03: il verdetto "bloccata" di una misura precedente era la allowlist
+  sul referer dell'edge, non la geografia — lo stesso edge serve il file. Dove il diretto non basta,
+  la scala (relay, pool, VPN nel container) copre il resto; l'indirizzo media in sé non porta token e
+  non ha scadenza, quindi nulla va tenuto in vita.
 
 Niente qui legge a runtime una pagina memorizzata: i test riproducono le forme della sorgente in
 codice (`backend/tests/pages.py`), e un parser che non riconosce più una risposta lo dice a gran voce.
@@ -98,9 +97,11 @@ Nessuna di queste cose legge una pagina salvata a runtime: i test riproducono le
 in codice (`backend/tests/pages.py`) così il parser si esercita offline, e un parser che non riconosce
 più una risposta viva lo dice in modo esplicito.
 
-La riproduzione è fuori ambito per scelta. Gli stream Viki sono protetti da DRM e l'add-on comunitario che
-li gestisce è già installato sul box: krstream non lo reimplementa, non tocca la sua sessione e non fa
-proxy del suo traffico di licenza.
+La riproduzione non è ancora consegnata. La corsia elenca e cerca, e `resolve` rifiuta con un messaggio
+previsto invece di consegnare a Kodi un URL che non può riprodurre; nessun add-on comunitario è
+coinvolto e nessun traffico di licenza viene toccato. Gli stream Viki sono protetti da DRM e la
+decisione di riproduzione va provata nella sessione della corsia attraverso la scala — il backend non
+reimplementa il player e non tiene mai una chiave.
 
 L'identificativo client che questa corsia invia è una credenziale come le altre, e questo repository è
 pubblico: qui non ne è scritto nulla, e nulla è stato ripreso dal sorgente dell'add-on comunitario. La

@@ -1,0 +1,319 @@
+from __future__ import annotations
+
+import base64
+import io
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+
+from fastapi.testclient import TestClient
+
+from krstream.api import create_app
+from krstream.config import Settings
+from krstream.httpclient import HttpClient
+from krstream.mediaproxy import MediaResponse
+from krstream.models import Category, ContentItem, ResolvedStream
+from krstream.poller import Poller
+from krstream.relay import (
+    RelayEngine,
+    RelayLimiter,
+    RelayTokens,
+    decode_target,
+    encode_target,
+    rewrite_dash,
+    rewrite_hls,
+)
+from krstream.storage import Storage
+
+TOKEN = "x" * 24
+MANIFEST = b"#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n#EXT-X-MAP:URI=\"init.mp4\"\nseg1.ts\n"
+SEGMENT = b"segment-bytes"
+
+
+def auth() -> dict[str, str]:
+    pair = base64.b64encode(b"admin:admin").decode("ascii")
+    return {"Authorization": "Basic " + pair}
+
+
+class StubAdapter:
+    name = "stub"
+    enabled = True
+    base_url = "https://source.invalid"
+
+    def fetch_categories(self) -> Sequence[Category]:
+        return [Category("drama", "드라마", "/cat/drama")]
+
+    def listing_path(self, category: Category) -> str:
+        return category.path
+
+    def fetch_listing(self, category: Category) -> list[ContentItem]:
+        return [
+            ContentItem(
+                source=self.name,
+                source_id="v1",
+                title="테이블의 주인",
+                series_title="테이블의 주인",
+                category=category.key,
+                page_path="/video/1",
+                description="한 남자가 테이블 하나로 세상을 바꾼다.",
+                thumb_url="https://images.invalid/poster.jpg",
+            )
+        ]
+
+    def parse_listing(self, html: str, category: str, *, now=None) -> list[ContentItem]:
+        return self.fetch_listing(Category(category, category))
+
+    def play_path(self, item: ContentItem) -> str:
+        return "/play"
+
+    def parse_play_page(self, html: str, item=None) -> ResolvedStream:
+        return ResolvedStream(
+            url="https://media.invalid/a/b/playlist.m3u8",
+            headers={"Referer": "https://source.invalid/"},
+        )
+
+    def resolve(self, item: ContentItem) -> ResolvedStream:
+        return self.parse_play_page("", item)
+
+    def search(self, query: str) -> list[ContentItem]:
+        return []
+
+
+def fetch_wire(seen: list[tuple[str, str]]) -> object:
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+            seen.append((url, method))
+            if url.endswith("playlist.m3u8"):
+                return MediaResponse(
+                    200, {"Content-Type": "application/vnd.apple.mpegurl"}, io.BytesIO(MANIFEST)
+                )
+            return MediaResponse(200, {"Content-Type": "video/mp2t"}, io.BytesIO(SEGMENT))
+
+        return fetch
+
+    return fetch_for
+
+
+def make_client(relay: RelayEngine, *, vpn: object | None = None) -> TestClient:
+    storage = Storage(":memory:")
+    adapter = StubAdapter()
+    storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, {adapter.name: adapter}, http)
+    poller.poll(adapter.name)
+    app = create_app(
+        Settings(adapters=(adapter.name,)),
+        storage,
+        {adapter.name: adapter},
+        http,
+        poller,
+        relay=relay,
+        vpn=vpn,
+    )
+    return TestClient(app)
+
+
+# -- the primitives --------------------------------------------------------
+
+
+def test_target_round_trips_through_one_path_segment() -> None:
+    url = "https://media.invalid/a/b/seg 1.ts?token=1"
+    encoded = encode_target(url)
+    assert "/" not in encoded
+    assert decode_target(encoded) == url
+    assert decode_target("not base64!") is None
+
+
+def test_a_token_expires_and_is_bound_to_one_client() -> None:
+    tokens = RelayTokens(ttl_seconds=30)
+    grant = tokens.mint(
+        source="stub",
+        item_id="v1",
+        method="relay",
+        url="https://media.invalid/a.m3u8",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="198.51.100.5",
+    )
+    assert tokens.get(grant.token, client="198.51.100.5") is grant
+    assert tokens.get(grant.token, client="198.51.100.6") is None
+    grant.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    assert tokens.get(grant.token, client="198.51.100.5") is None
+
+
+def test_the_limiter_refuses_past_the_caps() -> None:
+    limiter = RelayLimiter(total=2, per_client=1, per_host=1)
+    first = limiter.acquire("a", "host")
+    assert first is not None
+    assert limiter.acquire("a", "host") is None
+    second = limiter.acquire("b", "host")
+    assert second is None
+    second = limiter.acquire("b", "other")
+    assert second is not None
+    assert limiter.acquire("c", "third") is None
+    first.release()
+    assert limiter.acquire("a", "host") is not None
+
+
+def test_hls_rewrites_every_uri_including_key_and_map() -> None:
+    calls: list[str] = []
+
+    def rewrite(uri: str) -> str:
+        calls.append(uri)
+        return f"relay({uri})"
+
+    body = rewrite_hls(
+        '#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key.bin"\n#EXT-X-MAP:URI="init.mp4"\nseg1.ts\n',
+        "https://media.invalid/a/b/playlist.m3u8",
+        rewrite,
+    )
+    assert "relay(key.bin)" in body
+    assert "relay(init.mp4)" in body
+    assert "relay(seg1.ts)" in body
+    assert calls == ["key.bin", "init.mp4", "seg1.ts"]
+
+
+def test_dash_rewrites_media_init_source_and_base_url() -> None:
+    body = rewrite_dash(
+        '<MPD><BaseURL>https://media.invalid/root/</BaseURL>'
+        '<Representation media="seg-$Number$.m4s" initialization="init.mp4" '
+        'sourceURL="src.mp4" href="other.mpd"/></MPD>',
+        "https://media.invalid/root/manifest.mpd",
+        lambda uri: f"relay({uri})",
+    )
+    assert "relay(https://media.invalid/root/)" in body
+    assert "relay(seg-$Number$.m4s)" in body
+    assert "relay(init.mp4)" in body
+    assert "relay(src.mp4)" in body
+    assert "relay(other.mpd)" in body
+
+
+# -- the API surface -------------------------------------------------------
+
+
+def test_resolve_offers_direct_then_the_relay() -> None:
+    seen: list[tuple[str, str]] = []
+    client = make_client(RelayEngine(fetch_for=fetch_wire(seen)))
+    body = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()).json()
+    methods = body["methods"]
+    assert [method["kind"] for method in methods[:2]] == ["direct", "relay"]
+    relay = methods[1]
+    assert relay["url"].startswith("http://testserver/v1/relay/")
+    assert relay["relay_token"] == relay["url"].rsplit("/", 1)[-1]
+    assert relay["headers"] == {}
+    assert relay["proxy"] is None
+
+
+def test_the_relay_rewrites_a_manifest_and_serves_its_segments() -> None:
+    seen: list[tuple[str, str]] = []
+    client = make_client(RelayEngine(fetch_for=fetch_wire(seen)))
+    body = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()).json()
+    relay = body["methods"][1]
+    token = relay["relay_token"]
+
+    manifest = client.get(f"/v1/relay/{token}")
+    assert manifest.status_code == 200
+    assert "application/vnd.apple.mpegurl" in manifest.headers["content-type"]
+    text = manifest.text
+    assert f"/v1/relay/{token}/" in text
+    segment_url = "https://media.invalid/a/b/seg1.ts"
+    assert f"/v1/relay/{token}/{encode_target(segment_url)}" in text
+
+    segment = client.get(f"/v1/relay/{token}/{encode_target(segment_url)}")
+    assert segment.status_code == 200
+    assert segment.content == SEGMENT
+    assert ("https://media.invalid/a/b/playlist.m3u8", "GET") in seen
+
+
+def test_the_relay_refuses_an_absent_foreign_or_expired_token() -> None:
+    client = make_client(RelayEngine(fetch_for=fetch_wire([])))
+    assert client.get("/v1/relay/missing").status_code == 403
+
+    relay = RelayEngine(fetch_for=fetch_wire([]))
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay",
+        url="https://media.invalid/a/b/playlist.m3u8",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="someone-else",
+    )
+    client = make_client(relay)
+    assert client.get(f"/v1/relay/{grant.token}").status_code == 403
+
+    grant.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    assert client.get(f"/v1/relay/{grant.token}").status_code == 403
+
+
+def test_a_token_cannot_reach_a_host_it_was_not_minted_for() -> None:
+    relay = RelayEngine(fetch_for=fetch_wire([]))
+    client = make_client(relay)
+    body = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()).json()
+    token = body["methods"][1]["relay_token"]
+    other = encode_target("https://elsewhere.invalid/secret")
+    assert client.get(f"/v1/relay/{token}/{other}").status_code == 403
+
+
+def test_the_relay_reports_its_caps_in_health() -> None:
+    client = make_client(RelayEngine(fetch_for=fetch_wire([])))
+    health = client.get("/v1/health", headers=auth()).json()
+    assert health["relay"]["enabled"] is True
+    assert health["relay"]["streams"]["total"] == 4
+    assert health["relay"]["tokens"]["tokens"] == 0
+
+
+class FakeVpn:
+    """A tunnel that is up, without a profile or a socket: the ladder only needs the fact."""
+
+    enabled = True
+    up = True
+
+    def __init__(self) -> None:
+        self.ensured = 0
+
+    def ensure(self) -> bool:
+        self.ensured += 1
+        return True
+
+    def stats(self) -> dict:
+        return {"enabled": True, "state": "up", "kind": "wireguard", "profiles": 1}
+
+
+def test_the_vpn_is_the_last_rung_and_carries_a_token() -> None:
+    vpn = FakeVpn()
+    client = make_client(RelayEngine(fetch_for=fetch_wire([])), vpn=vpn)
+    answer = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth())
+    assert answer.status_code == 200
+    methods = answer.json()["methods"]
+    kinds = [method["kind"] for method in methods]
+    assert kinds[0] == "direct"
+    assert "relay" in kinds
+    assert kinds[-1] == "relay-vpn"
+    last = methods[-1]
+    assert last["relay_token"]
+
+
+def test_a_degraded_vpn_is_absent_not_a_broken_click() -> None:
+    class Down(FakeVpn):
+        up = False
+
+        def ensure(self) -> bool:
+            return False
+
+    client = make_client(RelayEngine(fetch_for=fetch_wire([])), vpn=Down())
+    answer = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth())
+    assert answer.status_code == 200
+    assert "relay-vpn" not in [method["kind"] for method in answer.json()["methods"]]
+
+
+def test_health_reports_the_tunnel_without_a_profile_or_a_key() -> None:
+    client = make_client(RelayEngine(fetch_for=fetch_wire([])), vpn=FakeVpn())
+    payload = client.get("/v1/health", headers=auth()).json()
+    assert payload["vpn"] == {
+        "enabled": True,
+        "state": "up",
+        "kind": "wireguard",
+        "profiles": 1,
+    }

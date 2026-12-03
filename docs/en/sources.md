@@ -12,9 +12,9 @@ Users are responsible for the rights to the content they access.
 
 | Adapter | Provides | Playback | State |
 | --- | --- | --- | --- |
-| `dotoritv` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Resolver implemented; the stream host refuses our network (see below) | Live from step 4: poll, store, novelty feed, resolve |
-| `nunoo` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, day-granular stamps from the source's own titles. | Reported blocked: the platform's pull CDN refuses our exit and every media-proxy exit we can reach (see the spike report) | Live from step 9: poll, store, novelty feed, search, resolve |
-| `viki` | Browse, search, new releases via the public API | Not ours: playback stays in the reference add-on on the box | On by default since 0.29.8: its client identifier is read from the provider's public web client at runtime and proved before use, so no host secret is needed |
+| `dotoritv` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Direct refused from our network; the ladder serves it through the relay, a proved pool proxy or the in-container VPN | Live: poll, store, novelty feed, search, resolve through the ladder |
+| `nunoo` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, day-granular stamps from the source's own titles. | Direct with the edge's own referer condition; the ladder covers the rest (corrected 2026-12-03: the earlier "blocked" verdict was a referer allowlist, not geography) | Live: poll, store, novelty feed, search, resolve |
+| `viki` | Browse, search, new releases via the public API | Refused with a designed message: the lane has no proved route yet and does not pretend | Enabled for browse since 0.29.8: its client identifier is read from the provider's public web client at runtime and proved before use, so no host secret is needed |
 | `dramacool` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours: an episode page carries no media URL (`resolve` answers 501) | Parked at 0.24.0 and re-measured on 2026-12-03: its public fronts answer as shells, its domains were taken over, and no public search proves a front for the finder — so it boots only when an operator names it, and registers disabled |
 | `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked stub shipped at step 11 |
 
@@ -36,10 +36,10 @@ version:
   returns the playlist (the origin matrix is in the [spike report](spike-dotoritv.md#answered-from-an-allowed-network-2026-11-30)).
 
 So the adapter delivers categories, series, episodes, search and the novelty feed today, and a
-`resolve` that hands back a playable address — its own, when the operator has set a proxy for media
-traffic, and the source's own when it has not (see
-[Configuration](configuration.md)). What it never does is quietly serve a stored copy when the source
-refuses: a play that cannot happen is reported as a play that cannot happen.
+`resolve` that returns the ladder — the source's own address first, then the relay from our address,
+the proved pool and the in-container VPN (see [Media routing](proxy-routing.md)). What it never does
+is quietly serve a stored copy when the source refuses: a play that cannot happen is reported as a
+play that cannot happen.
 
 ## nunoo adapter
 
@@ -59,12 +59,11 @@ catalogue extra: it answers a running service end to end, browser-free, from one
 - dates are the source's own absolute days (the grid carries a badge, not a date), read as midnight
   UTC; a bounded number of program-page lookups per poll stamps the cards on the lane the source
   itself marks as new, and a row the lookup did not reach stays undated;
-- playback is reported blocked, with the measurements in the spike report: the platform's pull CDN
-  refuses this network, the media router's pool exits are refused in the regions its hints favour,
-  and a Korean exit on a hosting network is refused too, so no route we can reach carries the
-  stream. The lane stays enabled and resolve keeps minting the address, so a route the edge accepts is
-  used the moment one exists; the media address itself carries no token and no expiry, so nothing is
-  kept alive.
+- playback is direct when the request carries the edge's own referer, which the resolver hands over
+  as metadata, and the ladder takes over when it refuses. **Corrected 2026-12-03:** the earlier
+  "blocked" verdict was the edge's referer allowlist, not geography — the same edge serves the file
+  with its own origin as referer and `ffmpeg` played 30 s of it directly (evidence in
+  [the spike report](spike-nunoo.md)).
 
 Nothing here reads a stored page at runtime: the tests reproduce the source's shapes in code
 (`backend/tests/pages.py`), and a parser that no longer recognises a live response says so loudly.
@@ -94,9 +93,10 @@ None of this reads a stored page at runtime: the tests reproduce the response sh
 (`backend/tests/pages.py`) so the parser is exercised offline, and a parser that no longer recognises
 a live response says so loudly.
 
-Playback is deliberately out of scope. Viki streams are DRM protected, and the community add-on
-that already handles them is installed on the box: krstream does not reimplement it, does not touch
-its session and does not proxy its license traffic.
+Playback is not delivered yet. The lane lists and searches, and `resolve` refuses with a designed
+message instead of handing Kodi a URL that cannot play; no community add-on is involved and no
+second player is installed for it. The ladder and the DRM block are ready for the day a proved route
+exists.
 
 The client identifier this lane sends is a credential like any other, and this repository is public:
 none of it is written here, and none of it was carried over from the community add-on's source. The

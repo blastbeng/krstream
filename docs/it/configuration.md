@@ -54,6 +54,9 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | TTL di una voce automatica della blacklist (ritirato o morto). Dopo, l'indirizzo può essere scoperto di nuovo. Sotto `30` viene rifiutato. |
 | `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | Regioni le cui uscite l'edge media di dotoritv accetta. Un suggerimento di ranking, non una regola. |
 | `KRSTREAM_SOURCE_HOST_TTL_MINUTES` | `360` | Per quanto un indirizzo di sorgente scoperto resta credibile prima di essere riprovato. Sotto `15` viene rifiutato. |
+| `KRSTREAM_VPN_ENABLED` | `true` | Se il gradino VPN nel container esiste nella scala. `false` toglie `relay-vpn`; relay e pool continuano a funzionare. |
+| `KRSTREAM_VPN_DIR` | `<secrets>/vpn` | Directory dei profili WireGuard o OpenVPN dell'operatore, permessi 600, fuori dal repository. Se è vuota il gradino usa solo gli endpoint scoperti a runtime. |
+| `KRSTREAM_VPN_INTERFACE` / `KRSTREAM_VPN_MARK` | `krstream-vpn` / `0x6B72` | Nome dell'interfaccia del tunnel e il fwmark che portano solo i socket upstream del relay. Cambiali solo se collidono con qualcos'altro sul host. |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Letti solo dallo stub kiwidisk parcheggiato, che resta disabilitato, e letti solo per dire se sono impostati: nulla parte mai verso l'esterno con loro. Tier a pagamento, non implementato. |
 
 La corsia `viki` ha bisogno di un identificativo client pubblico per firmare le chiamate, e questo
@@ -133,22 +136,29 @@ può rispondere ad alcune regioni e rifiutarne altre. Da una rete che rifiuta, u
 torna rifiutata qualunque cosa il client invii — header, user agent, cookie, forma TLS (misurato il
 2026-11-29; la matrice delle uscite è nel [report dello spike](spike-dotoritv.md)).
 
-Il servizio non trasporta un solo byte di media. `POST /v1/resolve` risponde con un **elenco ordinato di
-modi per riprodurre** (`methods`): prima l'indirizzo della sorgente, poi lo stesso flusso consegnato
-attraverso una rotta proxy che il player stesso userà. Il player scarica i media dalla sorgente o
-attraverso il proxy nominato; il servizio nomina la rotta e ricorda cosa ha funzionato. I flussi DRM e
-non DRM seguono questa unica via — un metodo DRM differisce solo perché porta un blocco `drm`.
+Il backend è una directory **e un relay**. `POST /v1/resolve` risponde con un **elenco ordinato di modi
+per riprodurre** (`methods`): prima l'indirizzo della sorgente, poi lo stesso flusso trasportato da questo
+servizio — direttamente dalla propria uscita, attraverso un proxy provato dal pool, o attraverso il
+client VPN che il backend esegue nel proprio container. L'add-on non esegue mai proxy né VPN: un metodo
+non diretto è un URL di capability `/v1/relay/<token>`, e il manifest viene riscritto perché ogni
+segmento, chiave e sottotitolo torni attraverso la stessa rotta. I flussi DRM e non DRM seguono questa
+unica via — un metodo DRM differisce solo perché porta un blocco `drm`, e un host della licenza bloccato
+viene inoltrato byte per byte, mai decifrato.
 
-Le rotte vengono da un pool che il servizio scopre e mantiene: con `KRSTREAM_MEDIA_ROUTER=auto` legge le
-liste pubbliche di proxy a intervalli, verifica i candidati, tiene quelli che rispondono, banna e mette in
-blacklist quelli che non lo fanno, e dimentica i morti dopo il loro TTL. `KRSTREAM_MEDIA_PROXY_URL`
-aggiunge il proxy dell'operatore in testa alla scala. In nessun caso qualcosa viene fatto passare dal
-servizio.
+I candidati proxy vengono da un pool che il servizio scopre e mantiene: con `KRSTREAM_MEDIA_ROUTER=auto`
+legge le liste pubbliche di proxy a intervalli, verifica i candidati, tiene quelli che rispondono, banna e
+mette in blacklist quelli che non lo fanno, e dimentica i morti dopo il loro TTL.
+`KRSTREAM_MEDIA_PROXY_URL` è un candidato, mai una scorciatoia che salta la scala. Il gradino VPN usa i
+profili dell'operatore dal segreto sull'host (`<secrets>/vpn`, oppure `KRSTREAM_VPN_DIR`); nessun endpoint
+è mai configurazione.
+
+Niente viene memorizzato: i byte passano in memoria a blocchi limitati, un client che si disconnette
+interrompe la richiesta a monte, e `/v1/relay` è limitato per client, per host e in totale.
 
 Quando il primo modo non riproduce, l'add-on lo riferisce con `POST /v1/playback/failed` e riceve il modo
-successivo per lo stesso elemento; solo dopo aver provato ogni modo compare un messaggio, che nomina
+successivo per lo stesso elemento; solo quando la scala è esaurita compare un messaggio, che nomina
 quello che è stato provato. L'intero meccanismo è descritto in
-[Routing dei media e pool di proxy](proxy-routing.md).
+[Routing dei media, relay e scala di uscita](proxy-routing.md).
 
 ## Variabili di deploy
 
@@ -174,9 +184,8 @@ nulla d'altro, quindi c'è poco da sbagliare:
 | `username` | vuoto | Il nome dell'account registrato su `/web`. Usato quando `auth_method` è `password`. |
 | `password` | vuoto | La password di quell'account, inviata come HTTP Basic. Mascherata. |
 | `cache_ttl` | `300` | Secondi di riuso di una lista prima di richiedere di nuovo al backend. |
-| `request_timeout` | `60` | Secondi di attesa di una risposta. Un clic può durare: prima di rispondere il backend prova il percorso sullo stream stesso (sonda diretta, poi una scansione del pool), quindi accorciarlo trasforma uno stream riproducibile in un errore. |
+| `request_timeout` | `60` | Secondi di attesa di una risposta. Un clic può durare: prima di rispondere il backend prova il percorso sullo stream stesso (sonda diretta, poi la scala di uscita: relay, pool, VPN nel container), quindi accorciarlo trasforma uno stream riproducibile in un errore. |
 | `request_retries` | `1` | Quante volte viene ripetuta la lettura di un elenco quando il backend non risponde affatto. Un clic non viene ripetuto: il player chiede il modo successivo di riprodurre. |
-| `use_proxy` | `true` | Segue il percorso che `/v1/resolve` indica per questo stream: prende in prestito le impostazioni del proxy HTTP globale di Kodi e la variabile `http_proxy` che il player stesso legge mentre riproduce, e restituisce entrambe ai valori del box al successivo avvio. Disattivato, la riproduzione va sempre diretta. |
 | `page_size` | `50` | Elementi per pagina in "Novità dall'ultima visita" e nelle altre liste. |
 | `language` | `auto` | La lingua dei menu, delle etichette e delle notifiche dell'add-on: `auto` segue la lingua dell'interfaccia di Kodi e ripiega sull'inglese quando quella lingua non è una delle tre incluse; `en`, `ko`, `it` la fissano. La schermata delle impostazioni segue la lingua di Kodi. |
 | `self_update` | `true` | Controlla il repository pubblicato all'avvio e installa una release più recente dell'add-on stesso. |

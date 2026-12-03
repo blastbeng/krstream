@@ -10,97 +10,57 @@ responses in code, stores every item with the timestamp it was first seen, and s
 The add-on does nothing but call that API, so the content it shows is always as fresh as the last
 poll, never a playlist frozen at build time.
 
+It is also a relay: when a stream cannot reach your network from the source, the backend
+manufactures a route — through a proved third-party proxy, through the VPN client it runs inside its
+own container, or through its own address. Media passes through memory and is forgotten; nothing is
+stored.
+
 Users are responsible for the rights to the content they access.
+
+![Architecture: live third-party sources, one backend that indexes and relays, a thin Kodi client](../assets/architecture.svg)
 
 ## Why it exists
 
 Most Kodi add-ons for Korean content are either a hand-made playlist that rots, or a browser
 automation stack that cannot run on a TV box. krstream keeps the hard part on a machine that can
-do it — a container that polls, parses, caches and resolves — and keeps the add-on thin enough to
+do it — a container that polls, parses, stores and resolves — and keeps the add-on thin enough to
 run on LibreELEC and Android with the Python standard library only.
-
-## How it fits together
-
-```mermaid
-flowchart LR
-  subgraph src["Third-party sources (live)"]
-    S1["dotoritv<br/>server-rendered HTML"]
-    S5["nunoo<br/>server-rendered HTML"]
-    S2["Viki public API"]
-    S3["dramacool<br/>community"]
-    S4["kiwidisk<br/>parked stub"]
-  end
-
-  subgraph host["Docker host — one compose stack"]
-    P["poll loop<br/>every 10–15 min"]
-    DB[("SQLite<br/>series · items · first_seen_at")]
-    API["HTTP API /v1<br/>FastAPI + accounts"]
-    RS["resolve on click<br/>short-TTL cache"]
-    P --> DB
-    DB --> API
-    API --> RS
-  end
-
-  subgraph client["Kodi 21 Omega"]
-    A["krstream add-on<br/>thin client"]
-  end
-
-  S1 --> P
-  S5 --> P
-  S2 --> P
-  S3 --> P
-  S4 -.-> P
-  A -->|"JSON, LAN only"| API
-  RS -->|"mp4 / m3u8 + headers"| A
-  A -->|"manifest + license URL"| DRM["inputstream.adaptive<br/>Widevine stays in Kodi"]
-```
-
-One container, one SQLite file, no Redis, no object storage, no web UI. The add-on is a separate
-thin client: the backend cannot push anything into Kodi.
 
 ## What is in the box
 
 | Piece | What it does |
 | --- | --- |
-| Source adapters | One module per source: `dotoritv`, `nunoo` and `viki` run live at runtime (Viki reads its client identifier from the provider's public web client, so it needs no secret), plus the parked `dramacool` lane and a `kiwidisk` stub. |
+| Source adapters | One module per source. `dotoritv.com` and `nooo42.tv` are the two primaries, live at runtime; `viki` is enabled for browse, search and new releases; `dramacool` and `kiwidisk` are delivered adapters that currently ship disabled, with the reason in the source log. A source's front domain is discovered at runtime, never configured. |
 | Poll loop | APScheduler, 10–15 minutes per adapter, conditional GET, aggressive cache, single-flight, exponential backoff, per-host circuit breaker. |
-| Storage | SQLite: `series`, `items` (with `first_seen_at`), `adapters` registry. Additive migrations only. |
-| HTTP API | `/v1/health`, `/v1/sources`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/news?limit=&offset=`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. API key or HTTP Basic, plus a small `/web` interface for accounts. |
-| Resolver | Called on click: returns a playable URL now, or a manifest plus license URL when the stream is DRM. Never a URL baked at build time. |
-| Kodi add-on | Four doors: News · Channels · Search · Settings. Channels browses each source's own live sections, aggregated and per provider; a title found by several sources asks which one to play from. Plays direct streams itself and hands DRM to `inputstream.adaptive`. |
+| Storage | SQLite: `series`, `items` (with `first_seen_at`, `description`, `poster_url`), `categories`, `adapters`, `endpoints`, proxies and per-host route memory. Additive migrations only. |
+| HTTP API | `/v1/health`, `/v1/sources`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/news`, `/v1/new`, `/v1/search`, `/v1/stats`, `POST /v1/resolve`, `POST /v1/playback/failed`, and the media surface `/v1/relay/{token}`. An API key works on every path; a username and password only from the LAN/VPN; `/web` is never public. |
+| Resolver | Called on click: returns an ordered list of ways to play, each probed — direct, relay, relay through the pool, relay through the in-container VPN. Never a URL baked at build time. |
+| Kodi add-on | Four doors: News · Channels · Search · Settings. Channels browses each source's own live sections, aggregated and per provider; a title found by several sources asks which one to play from. It plays direct URLs and relay URLs the same way, and falls back to the next method without a popup. |
+
+## How a click plays
+
+`POST /v1/resolve` answers with a list, not a single URL. The add-on plays the first method; when it
+dies under the player it calls `POST /v1/playback/failed` and plays the next one. Every non-direct
+route is a relay sub-path fetched by the backend, so the add-on runs no proxy and no VPN. Only a
+fully exhausted ladder reports "no route", with the attempt trace.
+
+Read [Media routing and the proxy pool](proxy-routing.md) for the method shapes and the isolation
+rules.
 
 ## Status
 
-krstream is built one roadmap step per release. The table below is the honest state of `main`.
+This table is the honest state of `main`, not a promise about a future release.
 
-| Step | Scope | State |
-| --- | --- | --- |
-| 1 | Spike on the dotoritv source, written report, evidence recorded | done — [report](spike-dotoritv.md) |
-| 2 | Repository skeleton, CI, docs site, README and changelog in English, Korean and Italian | done |
-| 3 | Backend core: adapter interface, database, `dotoritv` parser tested on in-code pages | done |
-| 4 | Poll loop, `/v1` API, accounts, health, compose file, `deploy.sh` | done |
-| 5 | Kodi add-on skeleton: settings, menus, live list from the API | done |
-| 6 | Playback: direct first, then DRM passthrough | done |
-| 7 | Search, new-feed cursor, Korean and Italian strings | shipped inside 0.5.0; refinement planned |
-| 8 | Viki browse adapter: browse, search and new releases | done |
-| 9 | nunoo adapter (the nunoo source): parser, episode list, search; playback reported blocked — the edge refuses every route we reach | done — v0.15.0, [report](spike-nunoo.md) |
-| 10 | Dramacool adapter: browse, search and the novelty feed, one live source | done |
-| 11 | kiwidisk stub: interface plus a disabled stub | done |
-| 12 | Documentation depth, screenshots, troubleshooting | done — v0.16.0 |
-| 13 | Media router: discovered proxy pool, per-host fallback, bans, TTL blacklist, evidence-based deletion | done |
-| 14 | Dynamic categories read live per source, the four-door navigation (News · Channels · Search · Settings) with aggregated and per-provider views, and the cross-provider chooser | done — v0.22.0, [menus](navigation.md) |
-
-The backend image, the compose stack and `scripts/deploy.sh` exist as of step 4 and are exercised
-on a real Docker host. As of this release the image the stack runs is the one the pipeline publishes:
-a release publishes its version tag and `latest` from the same build, and the stack runs that
-published `latest` rather than one built on a workstation. As of step 5 the add-on is installed on Kodi 21 from the release zip and
-lists categories, series, episodes, search results and the novelty feed from the live API. As of
-step 6 a click in that list is resolved on the spot and handed to the player: a direct stream with
-the conditions the source asked for, a DRM stream to `inputstream.adaptive`, subtitles attached when
-the source lists them. As of step 8 the Viki lane is live as well: four browse lanes, a search that
-takes Korean input and the novelty feed, all answered by its public API, with playback deliberately
-left to the community add-on on the box. Everything on this site that is not built yet is marked as
-planned rather than described as working.
+| Area | State |
+| --- | --- |
+| Backend, poll loop, `/v1` API, SQLite, migrations | working |
+| `dotoritv.com` — first primary | live: categories, series, episodes, search, news, description + poster URL, resolve through the ladder |
+| `nooo42.tv` — second primary | live: same surface, front discovered at runtime |
+| Relay, worldwide proxy pool, in-container VPN | in place: capability tokens and caps, pool ranking and blacklists, WireGuard/OpenVPN rung behind `NET_ADMIN` and `/dev/net/tun` |
+| Kodi add-on, installer, self-update | working: menus from `/v1/sources`, metadata rendering, automatic fallback, one CI zip |
+| `viki` | enabled for browse, search and new releases; playback is refused with a designed message while the lane has no proved route |
+| `dramacool` | adapter delivered, disabled: its fronts were taken over and no finder query returns a host serving the markup the parser reads |
+| `kiwidisk` | interface plus disabled stub; the paid tier needs an operator-owned account in the on-host secret |
 
 ![The krstream add-on listing Korean drama series in Kodi](../assets/kodi-series-ko.png)
 

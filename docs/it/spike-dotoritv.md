@@ -212,7 +212,10 @@ Il punto di decisione è quindi chiuso a favore dell'opzione (i): l'host media a
 rete, la corsia degli elenchi non è toccata, e la corsia media può essere instradata attraverso un proxy
 `http(s)` che l'operatore piazza in una regione cui viene risposto — implementato come
 [routing dei media](configuration.md#routing-dei-media), dove resolve risponde con un elenco ordinato di
-modi e una rotta via proxy è uno di questi; il servizio nomina la rotta e non trasporta mai i byte.
+modi e una rotta via proxy è uno di questi. **Corretto il 2026-12-03:** quel report precede il motore di
+uscita; ora il backend è anche un relay (§9.2b), quindi una rotta non riproducibile direttamente viene
+servita come `/v1/relay/{token}` e il servizio trasporta davvero i byte — in memoria, attraverso un
+proxy o la VPN nel container quando la scala lo richiede, senza conservarne nessuno.
 
 ## Stato della sessione
 

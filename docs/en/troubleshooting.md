@@ -17,24 +17,24 @@ curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/health | pyth
 | Health shows `last_poll` hours old | Poll loop not scheduled, or the process restarted repeatedly | `docker compose logs --tail=100`; look for start-up errors such as a bootstrap administrator that could not be created |
 | Breaker `open` | Repeated failures against one host | Nothing to do: it half-opens after the cool-down and closes on the first success. If it stays open, the host is blocking you |
 | `/v1/resolve` answers `503` with `Retry-After` | The per-host breaker is open | Wait for the cool-down, then press play again. The service will not hand out a URL it cannot refresh |
-| The same `503` names the source's answer, e.g. `(direct: HTTP 403)` | The source's own media edge refused this network, and no pool route could be proved | Nothing is wrong with the catalogue or the credentials: it is a blocked media lane. Leave the pool to keep probing, or set `KRSTREAM_MEDIA_PROXY_URL` to a proxy you trust. The refusal is the edge's answer, not an empty database |
+| The same `503` names the source's answer, e.g. `(direct: HTTP 403)` | The source's own media edge refused this network, and no pool route could be proved | Nothing is wrong with the catalogue or the credentials: it is a blocked media lane. Leave the ladder to keep probing — the relay and, as a last rung, the VPN in the backend. The refusal is the edge's answer, not an empty database |
 | `/v1/new?since=` answers `422` | The cursor was not ISO-8601, or a literal `+` in `+00:00` was decoded as a space | Percent-encode the cursor (`--data-urlencode` in curl), or send it without the offset as `...Z` |
 | `/v1/new` returns nothing | Empty database, or no items since the cursor | `/v1/stats` for row counts; the add-on's new-feed cursor can be reset in its settings |
 | `/v1/new` returns old items | Cursor was reset, or the database was recreated | Check the volume: data must survive a stack restart |
 | `/v1/resolve` returns an error | The source refused, or the media host blocks our network | See the adapter section below |
 | Playback starts and stops | The resolved URL expired before the player used it | Keep the resolve cache short; the add-on re-resolves on every play |
-| Playback stops at once on a DRM stream | `inputstream.adaptive` is disabled, or no Widevine CDM is installed on the box | Enable the inputstream add-on and let `inputstreamhelper` fetch the CDM; the backend hands over the manifest and the licence address and never proxies DRM |
+| Playback stops at once on a DRM stream | `inputstream.adaptive` is disabled, or no Widevine CDM is installed on the box | Enable the inputstream add-on and let `inputstreamhelper` fetch the CDM; the backend hands over the manifest, the licence address and the keysystem, and only forwards a licence request when its host is blocked |
 | Boxes instead of Korean text in Kodi | A font pack replaced the default font | Restore the Kodi default font, or install Noto with Hangul coverage |
 | `Install from zip` fails: missing dependency | An older release declared `script.module.requests`; since 0.21.2 the add-on declares nothing | Install the zip of the current release: no external module is needed |
 | A second entry called **krstream installer** in the add-on list | The 0.28.0 release shipped a temporary separate installer add-on | Uninstall it once (Add-ons → My add-ons → krstream installer → Uninstall) and install the current `krstream-installer.zip`. From this release the zip installs krstream and nothing else |
 | `Install from zip` fails, or Kodi says the add-on is already installed | The same add-on is present and Kodi has to replace its folder; on Windows that fails while Kodi or another program holds its files | Uninstall krstream first, restart Kodi, then install the zip again. Also check that Kodi's `addons` folder is writable (a Kodi under `C:\Program Files` needs rights; the portable install does not) and that antivirus or OneDrive is not locking it |
 | `deploy.sh` stops with `configuration error` | A required variable is missing, too short, or still the example | Compare the secrets file with `.env.example`; the message names the variable |
 | `deploy.sh` cannot reach the stack unit | No rights for `systemctl`, or the unit name is not the one in `KRSTREAM_STACK_NAME` | Run it with the rights the host uses for that unit, or pass `--compose` |
-| Playback fails at once, browsing works | The media host answers some regions and refuses ours, whatever the client sends | Leave `KRSTREAM_MEDIA_ROUTER=auto` so the pool supplies the route, or set the operator's own `KRSTREAM_MEDIA_PROXY_URL`; see [media routing](proxy-routing.md) |
+| Playback fails at once, browsing works | The media host answers some regions and refuses ours, whatever the client sends | Leave `KRSTREAM_MEDIA_ROUTER=auto`: the ladder supplies direct, relay, a proved proxy and the in-container VPN. A profile in `<secrets>/vpn` makes the last rung available; see [media routing](proxy-routing.md) |
 | The resolved address answers `401` when you paste it into a browser or a bare player | The `/v1/resolve` answer carries the headers the media host expects, and they only travel with the client that asked | Play through the add-on — it applies the headers the resolve payload hands it — rather than pasting the bare address |
-| The pool is empty in `/v1/health` | The discovery cycle has not run yet, or no list is reachable from this network | `python -m krstream --discover-once` on the host; the [proxy routing page](proxy-routing.md) lists the lists and the rules |
+| The pool is empty in `/v1/health` | The discovery cycle has not run yet, or no list is reachable from this network | `python -m krstream --discover-once` on the host; the [routing page](proxy-routing.md) lists the lists and the rules |
 | A proxy you expected is not being used | It is banned, retired, or in the blacklist — an automatic entry until its TTL lapses, an operator one while it is set | `/v1/stats` shows pool, bans and blacklist; a blacklisted address is a candidate again after the TTL (one day by default) |
-| Playback fails and the `502` detail says `certificate has expired` | The media edge serves a certificate this box will not accept, decided per exit node | `KRSTREAM_MEDIA_TLS_VERIFY=auto` (the default) retries those hosts without verification and remembers them for six hours; the [proxy routing page](proxy-routing.md) explains the three modes |
+| Playback fails and the `502` detail says `certificate has expired` | The media edge serves a certificate this box will not accept, decided per exit node | `KRSTREAM_MEDIA_TLS_VERIFY=auto` (the default) retries those hosts without verification and remembers them for six hours; the [routing page](proxy-routing.md) explains the three modes |
 | A dead address keeps coming back | Its TTL lapsed and a list still publishes it, which is the design | Blacklist it in `KRSTREAM_PROXY_BLACKLIST` if it is a nuisance, or lower `KRSTREAM_PROXY_BLACKLIST_MINUTES` |
 | `deploy.sh` warns that no items arrived | The first poll failed or the source is empty | `/v1/health` and `/v1/stats` show why; the next poll runs on the configured cadence |
 | The add-on has no **Configure** screen, or the endpoint cannot be set | 0.18.0 shipped `settings.xml` in a shape Kodi 21 does not read, so Kodi loaded no settings at all and said nothing on screen | Update the add-on to 0.18.1 or newer (it updates itself at launch); with debug logging on, the old symptom reads `requested setting (backend_url) was not found` |
@@ -127,40 +127,33 @@ headers the source's own player sends change nothing (the origin matrix and a sa
 mechanism: every resolver gives the same answers, so the decision is made at the media host, on the
 address of whoever asks.
 
-So the fix is to make the request come from somewhere the media host answers. Nothing is named per
-lane: leave the router on its default (`KRSTREAM_MEDIA_ROUTER=auto`, which lets the pool supply the
-route) or set the operator's own proxy, then restart:
+The fix is not on the player. Every rung the ladder can use lives in the backend (§9.2b): the add-on
+hands Kodi one URL, and when that URL is not the source's own address it is a relay sub-path
+(`/v1/relay/{token}`) that our backend fetches — directly, through a third-party proxy, or through
+the in-container VPN. The add-on runs no proxy, never writes Kodi's global proxy settings and never
+sets `http_proxy`: a stale client-side proxy is a Kodi setting to clear, not a krstream one.
 
-```sh
-KRSTREAM_MEDIA_ROUTER=auto
-# or: KRSTREAM_MEDIA_PROXY_URL=http://<proxy-host>:<proxy-port>
-```
-
-`POST /v1/resolve` then answers with the source's own address plus the `proxy` the player should use
-(`"via": "proxy:sticky"`), and the add-on borrows that route for the click. Kodi uses two network
-stacks for one stream, so the add-on writes the route both into Kodi's global proxy settings and into
-`http_proxy` for the player; both are handed back at the next start of the add-on.
-
-The symptom of the player not getting the route is in `kodi.log`:
+`POST /v1/resolve` answers an ordered list of methods; the first that can work is used, and the log
+names it:
 
 ```
-[krstream 0.21.0] resolve ok for dotoritv (a497782) proxy:sticky
-error <general>: OpenDemuxStream - Error creating demuxer
+[krstream <version>] resolve ok for dotoritv (a497782) relay subs=0
 ```
 
-That pair means the playlist came back through the route and the media did not: the player had no
-proxy. Check that the add-on is 0.21.0 or newer (earlier versions borrowed only Kodi's settings, which
-ffmpeg ignores), that the add-on's `use_proxy` setting is on, and that the hand-off line
-`proxy handed to the player: <host>:<port>` is in the log. Nothing is served from a cache here — if the
-route is not in an answered region, playback fails, loudly, exactly as it should.
+`direct`, `relay`, `relay-proxy` and `relay-vpn` are all normal outcomes. If a rung cannot leave the
+box the engine escalates: a broken first route is not a failure, it is the next line in the list.
+Leave the router at its default (`KRSTREAM_MEDIA_ROUTER=auto`); `KRSTREAM_MEDIA_PROXY_URL` is a
+candidate for the backend's pool, never something the player is told to use, and the VPN rung needs
+a profile in the secrets directory (`<secrets>/vpn`, `KRSTREAM_VPN_DIR`). Nothing is served from a
+cache here — if no rung carries the stream, playback fails, loudly, exactly as it should.
 
-When the log instead says
+When the log says
 
 ```
-[krstream 0.21.2] route did not play for dotoritv (a497782): proxy:sticky 203.0.113.7:8080
+[krstream <version>] route stopped after playing: relay
 ```
 
-the route was handed over and died under the player: the add-on asked the service for the next way to
+the route was in use and died under the player: the add-on asked the service for the next way to
 play and handed that over, so there is nothing to do. A message appears only when every route has
 failed, and it names the ones that were tried.
 

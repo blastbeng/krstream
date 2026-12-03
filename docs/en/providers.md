@@ -159,6 +159,13 @@ places and gives both back from one snapshot: with the settings alone the episod
 same route in the environment it played past thirty seconds, speed 1, and a bare URL failed again
 after the next run had given the box its own values back.
 
+**Corrected 2026-12-03.** That client-side borrowing is superseded and no longer exists. The
+contract makes the backend the only place where egress lives (§9.2b): the add-on runs no proxy and
+sets no `http_proxy`, and a route that cannot be played directly is handed out as a relay method —
+the client talks to `/v1/relay/{token}` and our backend carries the bytes, through a third-party
+proxy or the in-container VPN when the ladder needs it (§9.2b.5, §11). The finding above stays as
+history: it is why the relay, not the player's environment, is the only media surface today.
+
 Research slice, probed live from our exit today:
 
 | Candidate (platform and role) | Evidence | Verdict |
@@ -246,6 +253,13 @@ lists from our exit — all shipped defaults answer, and the plain-text list wit
 two family twins that no longer answer are written down so nobody adds them from memory; the
 geonode rows for the other answering regions (CA, BR, IN) join the defaults, because the answering
 set is a fact about the network, not about one list.
+
+**Corrected 2026-12-03.** That client-side borrowing is superseded and no longer exists. The
+contract makes the backend the only place where egress lives (§9.2b): the add-on runs no proxy and
+sets no `http_proxy`, and a route that cannot be played directly is handed out as a relay method —
+the client talks to `/v1/relay/{token}` and our backend carries the bytes, through a third-party
+proxy or the in-container VPN when the ladder needs it (§9.2b.5, §11). The finding above stays as
+history: it is why the relay, not the player's environment, is the only media surface today.
 
 Research slice, probed live from our exit today:
 

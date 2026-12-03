@@ -28,8 +28,10 @@ Kodi 21 "Omega" only, on LibreELEC x86_64 and Android. Older versions have a dif
 add-on API.
 
 **Does it work outside my LAN?**
-No, by design. There is no public domain, no tunnel and no port forwarding in the documented setup.
-If you need remote access, that is a VPN problem, not a krstream feature.
+The documented install is LAN/VPN. An operator may publish the JSON API on one HTTPS name through
+their own reverse proxy: the **API key** is then the internet credential, while username + password
+and the web interface stay LAN/VPN-only. The add-on runs no proxy and no VPN — the backend's egress
+ladder does that work. The project owns no domain and offers no relay to third parties.
 
 **Where is my data?**
 In one SQLite file inside the container volume. Restarting the stack keeps it; recreating the volume
@@ -60,21 +62,25 @@ is in the [spike report](spike-dotoritv.md), and the answer is
 [media routing](configuration.md#media-routing).
 
 **Browsing works but playback fails at once: what do I set?**
-Leave `KRSTREAM_MEDIA_ROUTER=auto` so the pool can hand the player a route the media host answers, or
-put your own proxy at the front of the ladder with `KRSTREAM_MEDIA_PROXY_URL`, as the
-[configuration guide](configuration.md#media-routing) explains. Browsing talks to the source and works;
-playback is the media host's decision, and the service resolves a route it accepts. The service itself
-never carries the media.
+Leave `KRSTREAM_MEDIA_ROUTER=auto`: the service walks the ladder for you — direct, relay from its own
+egress, relay through a proxy the pool proved, relay through the VPN it runs in its own container. The
+add-on just plays the first method and asks for the next when it fails. `KRSTREAM_MEDIA_PROXY_URL`
+adds one proxy as a candidate, never a shortcut. Browsing talks to the source and works; playback is
+the media host's decision, and the ladder manufactures a route it accepts. See the
+[configuration guide](configuration.md#media-routing).
 
 **Do I have to find proxies for it myself?**
 No. The service reads a handful of public lists on a schedule, checks what it finds, and keeps what
-answers; if one route fails for a stream it moves to the next one. You set nothing to make that work.
-You add your own list URLs, or name an address never to use, when you have a reason to — the pool and
-its rules are described in [Media routing and the proxy pool](proxy-routing.md).
+answers, worldwide — a Korean exit is one candidate among many, never a default. If the pool has
+nothing that carries a host, the last rung is a VPN the backend runs itself, with the profiles you put
+in the on-host secret. You set nothing to make the ladder work; you add list URLs or name an address
+never to use only when you have a reason to. The whole model is in
+[Media routing, the relay and the egress ladder](proxy-routing.md).
 
 **What about DRM?**
-It stays in Kodi, in `inputstream.adaptive`. The backend returns a manifest and a license URL and
-never decrypts anything or proxies license traffic.
+It stays in Kodi, in `inputstream.adaptive`. The backend returns a manifest, a license URL and the
+keysystem and never decrypts anything. When the licence host itself is blocked, the relay forwards
+the licence request byte-for-byte — it never parses a key and never holds one.
 
 **Are subtitles included?**
 When a source offers them, the adapter lists them with language and URL and the add-on passes them

@@ -12,15 +12,19 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --requirement requirements.txt
 
+# The egress clients are part of the deliverable, not a deployment detail (§9.2b.4): the backend
+# starts and stops its own WireGuard and OpenVPN tunnels inside this container. CI builds the image
+# and never opens a tunnel.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends iproute2 openvpn wireguard-tools ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY krstream ./krstream
 
-# The host filesystem is read-only for this container; only the volume is writable.
-RUN addgroup --system --gid 10001 krstream \
-    && adduser --system --uid 10001 --ingroup krstream --no-create-home krstream \
-    && mkdir -p /data \
-    && chown krstream:krstream /data
-
-USER 10001:10001
+# The host filesystem is read-only for this container; only the volume is writable. The process
+# runs as root inside its own namespaces because creating a WireGuard interface needs CAP_NET_ADMIN
+# and the tun device (§9.2b.4) — the container itself is still unprivileged, read-only and capped.
+RUN mkdir -p /data
 
 EXPOSE 8080
 

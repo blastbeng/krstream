@@ -108,8 +108,6 @@ class PlaybackService:
 
     def run(self, monitor=None) -> None:
         monitor = monitor if monitor is not None else xbmc.Monitor()
-        with suppress(Exception):
-            self.plugin.kodiproxy.restore()
         # A note can outlive the session that wrote it: Kodi closed while a stream was playing.
         # Nothing is playing at startup, so the note is history, not a hand-over.
         with suppress(Exception):
@@ -298,11 +296,6 @@ class PlaybackService:
             self._give_up(tried)
             return
         method = methods[0]
-        hint = method.get("proxy") if isinstance(method.get("proxy"), dict) else None
-        if hint:
-            self.plugin.kodiproxy.apply(hint)
-        else:
-            self.plugin.kodiproxy.restore()
         item, message = playback.build_item(method, title=record.get("title"))
         if item is None:
             if message is not None:
@@ -345,10 +338,6 @@ class PlaybackService:
     def _forget(self) -> None:
         playback.clear_record(self.profile)
         self._state = {}
-        # Whatever the hand-over borrowed from Kodi's own settings goes back now: leaving a dead
-        # proxy as the box's global proxy would route everything else through a route that failed.
-        with suppress(Exception):
-            self.plugin.kodiproxy.restore()
 
     # -- Kodi's own interface ---------------------------------------------
 

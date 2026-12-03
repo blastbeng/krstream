@@ -50,7 +50,6 @@ def _reset() -> None:
             "backend_url": "http://backend.invalid:8080",
             "page_size": "50",
             "self_update": "true",
-            "use_proxy": "true",
         }
     )
     xbmcaddon.INFO.clear()

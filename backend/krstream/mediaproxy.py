@@ -1,11 +1,12 @@
 """The media lane's transport, and the vocabulary its failures are reported in.
 
-This service never carries media to a player: the bytes travel from the source (or from a proxy the
-pool hands the player) straight to the client. What lives here is the *probe* fetch the route ladder
-in :mod:`krstream.proxyrouter` performs — a small, budgeted request that proves a route carries our
-content — plus the types it answers with and the one failure that is not about the route at all.
+Two callers share it: the *probe* fetch the route ladder in :mod:`krstream.proxyrouter` performs — a
+small, budgeted request that proves a route carries our content — and the relay's upstream fetch in
+:mod:`krstream.relay`, which streams the bytes to a client that asked for that method. The transport
+only reads; nothing is written to disk, and a body is abandoned when its caller stops reading.
 
-Nothing in this module is mounted on the API, streams a body to a client, or rewrites a playlist.
+This module is not mounted on the API by itself: the relay is the one surface that serves a body,
+and it owns the capability token, the manifest rewriting and the caps.
 """
 
 from __future__ import annotations

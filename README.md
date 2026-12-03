@@ -18,67 +18,102 @@ responses in code, stores every item with the moment it was first seen, and serv
 add-on only calls that API, so what you browse is always as fresh as the last poll — never a
 playlist frozen at build time.
 
+It is also a **relay**: when a stream cannot reach your network from the source, the backend
+manufactures a route — through a proved third-party proxy, through the VPN client it runs inside its
+own container, or through its own address. Media passes through memory and is forgotten; nothing is
+stored.
+
 Users are responsible for the rights to the content they access.
 
-## Why it exists
+![Architecture: live third-party sources, one backend that indexes and relays, a thin Kodi client](docs/assets/architecture.svg)
 
-Kodi add-ons for Korean content are usually either a hand-made playlist that rots, or a browser
-automation stack that cannot run on a TV box. krstream puts the hard part — polling, parsing,
-caching, resolving — in a container that can do it, and keeps the add-on thin enough to run on
-LibreELEC and Android with the Python standard library only.
+## What it does
+
+- **Live, not sampled.** Every adapter polls its source on a 10–15 minute budget, parses the page it
+  got, and upserts the result. A source that changes shape fails loudly; no captured page is ever
+  served as an answer.
+- **Categories are the source's.** A section list is read on every poll and rewritten in SQLite, so
+  a category the source adds, renames or drops follows on the next refresh with no code change.
+- **The metadata is the source's.** Every element carries the synopsis the source publishes and the
+  absolute URL of its poster. No invented text, no placeholder image; when a source has no image the
+  poster is `null` and the client draws its own icon.
+- **A route at click time.** `/v1/resolve` returns an ordered list of ways to play, each already
+  probed. The add-on plays the first and asks for the next on failure — direct, relay, proxy or VPN.
+- **DRM stays in Kodi.** The backend hands over a manifest, a license URL and the keysystem;
+  `inputstream.adaptive` does the decryption. DRM and non-DRM take the same route and the same ladder.
+- **Nothing is stored.** One SQLite file for the catalogue, one container, no Redis, no object
+  storage, no media file, no image cache and no image endpoint.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  subgraph src["Third-party sources (live)"]
-    S1["dotoritv<br/>server-rendered HTML"]
-    S5["nunoo<br/>server-rendered HTML"]
-    S2["Viki public API"]
-    S3["the dramacool lane"]
-    S4["kiwidisk<br/>parked stub"]
-  end
+Two processes, one contract:
 
-  subgraph host["Docker host — one compose stack"]
-    P["poll loop<br/>every 10–15 min"]
-    DB[("SQLite<br/>series · items · first_seen_at")]
-    API["HTTP API /v1<br/>FastAPI + shared token"]
-    RS["resolve on click<br/>short-TTL cache"]
-    P --> DB
-    DB --> API
-    API --> RS
-  end
+- a **backend container** (FastAPI + APScheduler + SQLite) that polls, parses, stores and resolves;
+- a **thin Kodi add-on** that only speaks HTTP — Python standard library only, no parser, no proxy,
+  no VPN, no local database.
 
-  subgraph client["Kodi 21 Omega"]
-    A["krstream add-on<br/>thin client"]
-  end
+The backend can never push anything into Kodi. The add-on lists exactly what `GET /v1/sources`
+reports, so a newly enabled source appears by its real name with no client release.
 
-  S1 --> P
-  S5 --> P
-  S2 --> P
-  S3 --> P
-  S4 -.-> P
-  A -->|"JSON, LAN only"| API
-  RS -->|"mp4 / m3u8 + headers"| A
-  A -->|"manifest + license URL"| DRM["inputstream.adaptive<br/>Widevine stays in Kodi"]
-```
+- **Adapters, one module each.** `dotoritv.com` and `nooo42.tv` are the two primary sources;
+  `dramacool`, `viki` and `kiwidisk` complete the five-source set at their own tier. A source's front
+  domain rotates, so the **URL finder** discovers it at runtime and records it with provenance and a
+  TTL — no hostname is configuration.
+- **Resolve is the ladder.** Direct first, then direct with the metadata the stream needs, then the
+  relay from our own address, then the worldwide proxy pool, then the in-container VPN, then
+  alternative transports or the same title on another enabled source.
+- **The proxy pool is worldwide and empirical.** Candidates are discovered from public lists,
+  proved on our own content per host, ranked by what worked for that exact host, blacklisted with a
+  TTL and removed on evidence — never chosen by a guessed geography.
+- **The VPN is ours alone.** WireGuard and OpenVPN clients live inside the backend image, the tunnel
+  runs in a private policy-routed context, only the relay's upstream sockets use it, and a dropped
+  tunnel aborts the stream instead of leaking from our own address. The host's interfaces, routes
+  and resolver are never touched.
+- **Access is enforced in our code.** An API key authenticates a client on every path; a username
+  and password is accepted only from a private or loopback peer on a direct connection. A `/web`
+  path that arrived through the public entry is answered `404`, not by a proxy rule. A failed check
+  never blanks a stored setting.
+- **CI builds the only artifacts.** The backend image and the single `krstream-installer.zip` are
+  built by GitHub Actions; the zip is published to the Release and mirrored, same bytes, in the
+  Pages [`/repo/`](https://blastbeng.github.io/krstream/repo/) directory. There is no Kodi
+  repository index and the add-on updates itself.
 
-- **One container, one SQLite file.** No Redis, no object storage, no web UI.
-- **Sources are adapters.** One module each, live at runtime; a source that changes shape fails
-  loudly instead of serving a stale hand-made file.
-- **The novelty feed is the point.** `/v1/new?since=` reports what the source published since your
-  last visit, newest first — the source's own stamp, not the moment our poll happened to notice.
-- **Resolve at click time.** A playable URL is produced when you press play, never baked at build.
-- **DRM stays in Kodi.** The backend hands over a manifest and a license URL and nothing else.
-- **A lane that cannot be reached directly is still playable.** When a media edge refuses this
-  network, a route ladder walks direct → operator proxy → the route that last worked → a pool of
-  public proxies the service discovers and verifies on a schedule; failing proxies are banned,
-  blacklisted for a TTL and deleted only on evidence. See
-  [media routing and the proxy pool](https://blastbeng.github.io/krstream/proxy-routing/).
+Read [Architecture](https://blastbeng.github.io/krstream/en/architecture/) for the module map and
+the database schema.
+
+## Media routing and the egress ladder
+
+![The egress ladder: direct, direct with metadata, relay, relay through the pool, relay through the in-container VPN, then alternatives](docs/assets/egress-ladder.svg)
+
+A media host may refuse this network outright. That is an input to the ladder, not a verdict: the
+engine keeps escalating until a stream plays, for DRM and non-DRM alike. The client only ever
+receives plain URLs — either the source's own, or a short-lived relay capability
+(`/v1/relay/{token}`) that the backend fetches through the chosen egress. When the first method dies
+under the player, the add-on calls `POST /v1/playback/failed` and plays the next one without a
+popup. Only a fully exhausted ladder reports "no route", with the attempt trace.
+
+Read [Media routing and the proxy pool](https://blastbeng.github.io/krstream/en/proxy-routing/) for
+the method shapes, the relay's guarantees and the VPN isolation.
+
+## Distribution
+
+![One CI build publishes the same installer to the Release and to Pages; after one install the add-on updates itself](docs/assets/distribution.svg)
+
+- One Kodi artifact, `krstream-installer.zip`, built by CI and published twice from the same run:
+  the [latest Release](https://github.com/blastbeng/krstream/releases/latest) asset and the plain
+  file at <https://blastbeng.github.io/krstream/repo/krstream-installer.zip> with its `.sha256`.
+  Same bytes, either goes into Kodi's *Install from zip file*.
+- The installer places the add-on once and never installs again. After that the add-on updates
+  itself on Kodi start and on add-on start: it validates the published zip and replaces only its own
+  payload. No repository is subscribed and Kodi's add-on manager is never the update path.
+- The backend runs only the CI image: `ghcr.io/blastbeng/krstream-backend:latest`, pulled by
+  `scripts/deploy.sh`. The box never builds.
 
 ## Screenshot
 
 ![The krstream add-on listing Korean drama series in Kodi](docs/assets/kodi-series-ko.png)
+
+Our own add-on on a Kodi 21 box. No capture of a third-party site or app is ever published.
 
 ## Quick start
 
@@ -86,78 +121,60 @@ flowchart LR
 # on the Docker host, inside the stack directory
 git pull --ff-only
 install -d -m 700 <secrets-dir>/krstream
-install -m 600 /dev/null <secrets-dir>/krstream/krstream.env
-# fill in KRSTREAM_API_TOKEN and, if needed, KRSTREAM_PORT; source addresses are discovered at runtime
+install -m 600 .env.example <secrets-dir>/krstream/krstream.env
+# edit it: change KRSTREAM_ADMIN_PASSWORD, adjust KRSTREAM_PORT and the rest
 KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
 curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 ```
 
-`deploy.sh` pulls when the stack directory is a git checkout, pulls the published image, applies
-migrations, starts the stack, waits for `/v1/health` and waits for the first poll to land rows.
-Running it twice leaves the same state and creates no duplicates. The image it runs is the one the
-pipeline publishes — `ghcr.io/blastbeng/krstream-backend`, floating tag `latest`. The Kodi artifact that consumes
-this API is `krstream-installer.zip`, attached to every [release](https://github.com/blastbeng/krstream/releases).
+`deploy.sh` pulls the published image, applies migrations, starts the stack, waits for
+`/v1/health` and for the first poll to land rows. Running it twice leaves the same state and creates
+no duplicates.
+
+Then install the add-on from the zip, open it once, and point it at `http://<host>:<port>`. The
+first-run wizard asks for the language, the backend address and — optionally — an API key or a
+LAN-only username and password.
 
 - [Quick start](https://blastbeng.github.io/krstream/en/quick-start/) · [Install the add-on](https://blastbeng.github.io/krstream/en/install-addon/)
 - [Configuration](https://blastbeng.github.io/krstream/en/configuration/) · [Architecture](https://blastbeng.github.io/krstream/en/architecture/)
 - [Sources and adapters](https://blastbeng.github.io/krstream/en/sources/) · [Troubleshooting](https://blastbeng.github.io/krstream/en/troubleshooting/)
-- [Install with the installer](https://github.com/blastbeng/krstream/releases/latest/download/krstream-installer.zip) — one `krstream-installer.zip`; after it the add-on updates itself when Kodi starts and every time it is opened
-- [Browsable installer directory](https://blastbeng.github.io/krstream/repo/) — the same zip, mirrored from the Release for Kodi's *Install from zip file*; it is not a Kodi repository and Kodi never updates from it
-- Start here: [install the add-on from the zip](https://blastbeng.github.io/krstream/en/tutorials-install-from-zip/), [the add-on updates itself](https://blastbeng.github.io/krstream/en/self-update/), [Korean titles on screen](https://blastbeng.github.io/krstream/en/tutorials-korean-title-rendering/), [when direct playback fails](https://blastbeng.github.io/krstream/en/tutorials-when-direct-playback-fails/)
+- [Install with the installer](https://github.com/blastbeng/krstream/releases/latest/download/krstream-installer.zip) — one `krstream-installer.zip`; after it the add-on updates itself
+- [Browsable installer directory](https://blastbeng.github.io/krstream/repo/) — the same zip, mirrored from the Release; it is not a Kodi repository
+- Tutorials: [install from the zip](https://blastbeng.github.io/krstream/en/tutorials-install-from-zip/), [the add-on updates itself](https://blastbeng.github.io/krstream/en/self-update/), [Korean titles on screen](https://blastbeng.github.io/krstream/en/tutorials-korean-title-rendering/), [when direct playback fails](https://blastbeng.github.io/krstream/en/tutorials-when-direct-playback-fails/)
 
-## Status
+## State of `main`
 
-One roadmap step per release; this table is the honest state of `main`.
+This table is the honest state of the repository, not a promise about a future release.
 
-| Step | Scope | State |
-| --- | --- | --- |
-| 1 | Spike on the dotoritv source, written report, evidence recorded | done |
-| 2 | Repository skeleton, CI, docs site, README and changelog in en/ko/it | done |
-| 3 | Backend core: adapter interface, database, `dotoritv` parser on in-code pages | done |
-| 4 | Poll loop, `/v1` API, token, health, compose file, `deploy.sh` | done |
-| 5 | Kodi add-on skeleton: settings, menus, live list from the API | done |
-| 6 | Playback: direct first, then DRM passthrough | done |
-| 7 | Search, new-feed cursor, Korean and Italian strings | shipped inside 0.5.0; refinement planned |
-| 8 | Viki browse adapter: browse, search and new releases | done |
-| 9 | nunoo adapter (the nunoo source): parser, episode list, search; playback reported blocked — the edge refuses every route we reach | done — v0.15.0 |
-| 10 | Dramacool adapter: browse, search and the novelty feed, one live source | done |
-| 11 | kiwidisk stub: interface plus a disabled stub | done |
-| 12 | Documentation depth, screenshots, troubleshooting | done — v0.16.0 |
+| Area | State |
+| --- | --- |
+| Backend, poll loop, `/v1` API, SQLite, migrations | working |
+| `dotoritv.com` — first primary | live: categories, series, episodes, search, news, description + poster URL, resolve through the ladder |
+| `nooo42.tv` — second primary | live: same surface, front discovered at runtime |
+| Relay, worldwide proxy pool, in-container VPN | in place and unit-tested: `/v1/relay/{token}` with capability tokens and caps, pool ranking and blacklists, WireGuard/OpenVPN rung behind `NET_ADMIN` and `/dev/net/tun`. The next session's test-box pass proves the relay, the pool and the VPN rung end to end |
+| Kodi add-on, installer, self-update | working: menus from `/v1/sources`, metadata rendering, automatic fallback, one CI zip |
+| `viki` | enabled for browse, search and new releases; playback is refused with a designed message while the lane has no proved route |
+| `dramacool` | adapter delivered, disabled: its fronts were taken over and no finder query returns a host serving the markup the parser reads, so enabling it would show an empty menu |
+| `kiwidisk` | interface plus disabled stub; the paid tier needs an operator-owned account in the on-host secret |
 
-The backend container, the compose file, the deploy script and the add-on exist today. The
-screenshot above is our own UI on a Kodi 21 box; no capture of a third-party site or app is ever
-published.
-
-## Sources
-
-| Adapter | Provides | State |
-| --- | --- | --- |
-| `dotoritv` | Categories, series, episodes, search, novelty feed; same-day uploads | live from step 4: poll, store, novelty feed, resolve |
-| `nunoo` | Categories, series, episodes, search, novelty feed; search answered live; day-granular stamps | live from step 9: poll, store, novelty feed, search, resolve |
-| `viki` | Browse, search, new releases only — playback stays in the community add-on on the box | live from step 8 |
-| `dramacool` | Community sources for Korean content hosted abroad: browse, search, novelty feed | live from step 10 |
-| `kiwidisk` | Interface plus a disabled stub; paid tier, not implemented | parked stub from step 11: registered, boots disabled, no network |
-
-The [spike report on dotoritv](docs/en/spike-dotoritv.md) and the [spike report on the
-second](docs/en/spike-nunoo.md) document each source's request chain with evidence: media URLs
-are rendered by the server, no login is involved, and the stream hosts refuse our network for direct
-playback — which is why playback runs through the media proxy. The [provider research
-log](docs/en/providers.md) records every candidate checked and its verdict.
+The [spike report on dotoritv](docs/en/spike-dotoritv.md) and the [spike report on
+nooo42](docs/en/spike-nunoo.md) document each primary's request chain with evidence. The
+[provider log](docs/en/providers.md) records every candidate checked and its verdict.
 
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
-| `backend/` | FastAPI service, adapters, poll loop, database, tests |
-| `addon/` | Kodi add-on, packaged as a zip by CI |
+| `backend/` | FastAPI service, adapters, poll loop, discovery, egress engine, database, tests |
+| `addon/` | Kodi add-on and installer, packaged as a zip by CI |
 | `scripts/` | Deploy, release and repository hygiene scripts |
 | `docs/` | Documentation site in English, Korean and Italian |
 
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) first. The rules that matter: no secrets, no LAN addresses,
-no hostnames and no personal paths in any committed file; no captured pages in the tree either — the
-tests build their inputs in code; contributions under MIT.
+no hostnames of ours and no personal paths in any committed file; no captured pages in the tree
+either — the tests build their inputs in code; contributions under MIT.
 
 ## Sponsor this project
 

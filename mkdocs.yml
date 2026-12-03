@@ -76,7 +76,7 @@ nav:
           - Korean titles on screen: en/tutorials-korean-title-rendering.md
           - When direct playback fails: en/tutorials-when-direct-playback-fails.md
       - Configuration: en/configuration.md
-      - Media routing and the proxy pool: en/proxy-routing.md
+      - Media routing and the egress ladder: en/proxy-routing.md
       - Architecture: en/architecture.md
       - Sources and adapters: en/sources.md
       - Troubleshooting: en/troubleshooting.md
@@ -99,7 +99,7 @@ nav:
           - 한국어 제목 화면에 표시하기: ko/tutorials-korean-title-rendering.md
           - 직접 재생이 실패할 때: ko/tutorials-when-direct-playback-fails.md
       - 설정: ko/configuration.md
-      - 미디어 라우팅과 프록시 풀: ko/proxy-routing.md
+      - 미디어 라우팅과 출구 사다리: ko/proxy-routing.md
       - 아키텍처: ko/architecture.md
       - 소스와 어댑터: ko/sources.md
       - 문제 해결: ko/troubleshooting.md
@@ -122,7 +122,7 @@ nav:
           - I titoli coreani sullo schermo: it/tutorials-korean-title-rendering.md
           - Quando la riproduzione diretta non funziona: it/tutorials-when-direct-playback-fails.md
       - Configurazione: it/configuration.md
-      - Routing dei media e pool di proxy: it/proxy-routing.md
+      - Instradamento dei media e scala di uscita: it/proxy-routing.md
       - Architettura: it/architecture.md
       - Sorgenti e adapter: it/sources.md
       - Risoluzione dei problemi: it/troubleshooting.md

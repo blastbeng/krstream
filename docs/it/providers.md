@@ -170,6 +170,14 @@ i posti e li restituisce entrambi da un'unica istantanea: con le sole impostazio
 falliva, con la stessa rotta anche nell'ambiente ha superato i trenta secondi a velocità 1, e un URL
 nudo è tornato a fallire dopo che l'esecuzione successiva aveva restituito al box i propri valori.
 
+**Corretto il 2026-12-03.** Quel prestito lato client è superato e non esiste più. Il contratto fa del
+backend l'unico luogo in cui vive l'uscita (§9.2b): l'add-on non esegue proxy e non imposta
+`http_proxy`, e una rotta che non si può riprodurre direttamente viene consegnata come metodo relay —
+il client parla con `/v1/relay/{token}` e i byte li porta il nostro backend, attraverso un proxy di
+terze parti o la VPN nel container quando la scala lo richiede (§9.2b.5, §11). Il rilievo qui sopra
+resta come storia: è il motivo per cui oggi l'unica superficie media è il relay, non l'ambiente del
+player.
+
 Fetta di ricerca, sondata in live dalla nostra uscita oggi:
 
 | Candidato (piattaforma e ruolo) | Prove | Verdetto |
@@ -264,6 +272,14 @@ predefinite distribuite rispondono, e la lista testuale con la geografia e i due
 che non rispondono più sono scritti perché nessuno li aggiunga a memoria; le righe geonode per le
 altre regioni che rispondono (CA, BR, IN) entrano nelle predefinite, perché l'insieme che risponde è
 un fatto della rete, non di una lista.
+
+**Corretto il 2026-12-03.** Quel prestito lato client è superato e non esiste più. Il contratto fa del
+backend l'unico luogo in cui vive l'uscita (§9.2b): l'add-on non esegue proxy e non imposta
+`http_proxy`, e una rotta che non si può riprodurre direttamente viene consegnata come metodo relay —
+il client parla con `/v1/relay/{token}` e i byte li porta il nostro backend, attraverso un proxy di
+terze parti o la VPN nel container quando la scala lo richiede (§9.2b.5, §11). Il rilievo qui sopra
+resta come storia: è il motivo per cui oggi l'unica superficie media è il relay, non l'ambiente del
+player.
 
 Fetta di ricerca, sondata dal vivo dalla nostra uscita oggi:
 

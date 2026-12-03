@@ -401,11 +401,12 @@ def test_unknown_action_fails_cleanly(kodi, addon):
     assert xbmcgui.NOTIFICATIONS[-1][1] == "Unexpected answer from the backend"
 
 
-def test_a_handed_off_stream_borrows_kodis_proxy_and_leaves_the_note(kodi, addon):
-    """Kodi's proxy is borrowed for the click and the hand-over is written down for the service.
+def test_a_handed_off_stream_leaves_the_note_and_never_touches_kodis_proxy(kodi, addon):
+    """The add-on plays a plain URL and writes the hand-over for the service.
 
     Nothing after the resolve runs — Kodi stops the script there — so everything the service needs
-    to carry the stream, and to report on the route afterwards, lives in that note.
+    to carry the stream lives in that note. Egress belongs to the backend: Kodi's proxy is never
+    borrowed, even when an older answer still names a route.
     """
     xbmc, _, xbmcplugin = kodi
     xbmc.KODI_SETTINGS.update(
@@ -436,10 +437,8 @@ def test_a_handed_off_stream_borrows_kodis_proxy_and_leaves_the_note(kodi, addon
         item.path
         == "https://e8.source.invalid/A/20261130/x.m3u8|Referer=https://source.invalid/view/PLAY.php"
     )
-    assert xbmc.KODI_SETTINGS["network.usehttpproxy"] is True
-    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == "203.0.113.7"
-    assert xbmc.KODI_SETTINGS["network.httpproxyport"] == 8080
-    assert xbmc.KODI_SETTINGS["network.httpproxytype"] == 0
+    assert xbmc.KODI_SETTINGS["network.usehttpproxy"] is False
+    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == ""
 
     note = sys.modules["krstream.playback"].read_record(PROFILE)
     assert note is not None
@@ -470,40 +469,18 @@ def test_the_working_route_is_answered_to_kodi_so_no_error_dialog_appears(kodi, 
     assert not [call for call in client.calls if call[0] == "playback_failed"]
 
 
-def test_a_route_is_not_borrowed_when_the_household_turned_the_proxy_off(kodi, addon):
-    xbmc, _, xbmcplugin = kodi
-    xbmcaddon = sys.modules["xbmcaddon"]
-    xbmcaddon.SETTINGS["use_proxy"] = "false"
-    client = FakeClient()
-    client.payloads["resolve"] = {
-        "url": "https://e8.source.invalid/A/20261130/x.m3u8",
-        "headers": {},
-        "is_direct": True,
-        "drm": None,
-        "proxy": {"host": "203.0.113.7", "port": 8080, "type": "http"},
-        "via": "proxy:pool",
-    }
-    make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
-    assert xbmcplugin.RESOLVED[-1][1] is True
-    assert xbmc.KODI_SETTINGS["network.usehttpproxy"] is False
-    assert all(call[0] != "proxy_outcome" for call in client.calls)
-
-
-def test_the_next_run_gives_the_box_back_its_own_proxy_settings(kodi, addon):
+def test_a_relay_route_leaves_kodis_proxy_settings_alone(kodi, addon):
     xbmc, _, _ = kodi
     client = FakeClient()
     client.payloads["resolve"] = {
-        "url": "https://e8.source.invalid/A/20261130/x.m3u8",
+        "url": "http://krstream.invalid/v1/relay/token",
         "headers": {},
-        "is_direct": True,
+        "is_direct": False,
         "drm": None,
-        "proxy": {"host": "203.0.113.7", "port": 8080, "type": "http"},
-        "via": "proxy:pool",
+        "proxy": None,
+        "via": "relay",
     }
     make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
-    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == "203.0.113.7"
-
-    make_plugin("", client=FakeClient(), addon=addon).run()
     assert xbmc.KODI_SETTINGS["network.usehttpproxy"] is False
     assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == ""
     assert Cursor(PROFILE).get("kodi_proxy") is None

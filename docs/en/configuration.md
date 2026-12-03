@@ -53,6 +53,9 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | TTL of an automatic blacklist entry (retired or dead). After it the address may be discovered again. Below `30` is refused. |
 | `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | Regions whose exits the dotoritv media edge answers. A ranking hint, not a rule. |
 | `KRSTREAM_SOURCE_HOST_TTL_MINUTES` | `360` | How long a discovered source address is trusted before it is proved again. Values below `15` are rejected. |
+| `KRSTREAM_VPN_ENABLED` | `true` | Whether the in-container VPN rung exists in the ladder. `false` removes `relay-vpn`; the relay and the pool keep working. |
+| `KRSTREAM_VPN_DIR` | `<secrets>/vpn` | Directory holding operator-owned WireGuard or OpenVPN profiles, mode 600, outside the repository. When it is empty the rung uses only endpoints discovered at runtime. |
+| `KRSTREAM_VPN_INTERFACE` / `KRSTREAM_VPN_MARK` | `krstream-vpn` / `0x6B72` | The tunnel interface name and the fwmark only the relay's upstream sockets carry. Change them only if they collide with something else on the host. |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Read only by the parked kiwidisk stub, which stays disabled, and read only to report that they are set: nothing is ever sent anywhere with them. Paid tier, not implemented. |
 
 The `viki` lane needs a public client identifier to sign its calls, and this repository carries none:
@@ -129,21 +132,27 @@ answer some regions and refuse others. From a network it refuses, a playlist req
 refused whatever the client sends — headers, user agent, cookies, TLS shape (measured on 2026-11-29;
 the matrix of exits is in the [spike report](spike-dotoritv.md)).
 
-The service never carries a byte of media. `POST /v1/resolve` answers with an **ordered list of ways
-to play** (`methods`): the source's own address first, then the same stream handed over through a
-proxy route the player itself will use. The player fetches the media from the source or through the
-named proxy; the service only names the route and remembers what worked. DRM and non-DRM streams take
-this one path — a DRM method differs only by carrying a `drm` block.
+The backend is a directory **and a relay**. `POST /v1/resolve` answers with an **ordered list of ways
+to play** (`methods`): the source's own address first, then the same stream carried by this service —
+directly from its own egress, through a proxy the pool proved, or through the VPN client the backend
+runs inside its own container. The add-on never runs a proxy or a VPN itself: a non-direct method is a
+`/v1/relay/<token>` capability URL, and the manifest is rewritten so every segment, key and subtitle
+comes back through the same route. DRM and non-DRM streams take this one path — a DRM method differs
+only by carrying a `drm` block, and a blocked licence host is forwarded byte-for-byte, never decrypted.
 
-The routes come from a pool the service discovers and keeps: with `KRSTREAM_MEDIA_ROUTER=auto` it
-reads public proxy lists on a schedule, checks candidates, keeps what answers, bans and blacklists
-what does not, and forgets the dead after their TTL. `KRSTREAM_MEDIA_PROXY_URL` adds the operator's
-own proxy at the front of the ladder. Nothing is drained through the service either way.
+The proxy candidates come from a pool the service discovers and keeps: with `KRSTREAM_MEDIA_ROUTER=auto`
+it reads public proxy lists on a schedule, checks candidates, keeps what answers, bans and blacklists
+what does not, and forgets the dead after their TTL. `KRSTREAM_MEDIA_PROXY_URL` is one candidate, never
+a shortcut past the ladder. The VPN rung uses the operator's own profiles from the on-host secret
+(`<secrets>/vpn`, or `KRSTREAM_VPN_DIR`); no endpoint is ever configuration.
+
+Nothing is stored: bytes pass through memory in bounded chunks, a client disconnect aborts the upstream
+fetch, and `/v1/relay` is capped per client, per host and in total.
 
 When the first way does not play, the add-on reports it with `POST /v1/playback/failed` and is handed
-the next way for the same item; only when every way has been tried does a message appear, naming what
+the next way for the same item; only when the ladder is exhausted does a message appear, naming what
 was tried. The whole mechanism is described in
-[Media routing and the proxy pool](proxy-routing.md).
+[Media routing, the relay and the egress ladder](proxy-routing.md).
 
 ## Deploy-time variables
 
@@ -169,9 +178,8 @@ nothing else, so there is little to misconfigure:
 | `username` | empty | The account name registered on `/web`. Used when `auth_method` is `password`. |
 | `password` | empty | That account's password, sent as HTTP Basic. Masked on screen. |
 | `cache_ttl` | `300` | Seconds a menu list is reused before asking the backend again. |
-| `request_timeout` | `60` | Seconds the add-on waits for an answer. A click can take a while: before replying, the backend proves the route on the stream itself (a direct probe, then a sweep of the pool), so cutting it short turns a playable stream into an error. |
+| `request_timeout` | `60` | Seconds the add-on waits for an answer. A click can take a while: before replying, the backend proves the route on the stream itself (a direct probe, then the egress ladder: relay, pool, in-container VPN), so cutting it short turns a playable stream into an error. |
 | `request_retries` | `1` | How many times a catalogue read is retried when the backend sends no answer at all. A click is never retried: the player asks for the next way to play instead. |
-| `use_proxy` | `true` | Honour the route `/v1/resolve` names for this stream: borrow Kodi's global HTTP proxy settings and the `http_proxy` the player itself reads while it plays, and hand both back to the box's own values at the next start. Off means playback always goes direct. |
 | `page_size` | `50` | Items per page in "New since last visit" and in the other lists. |
 | `language` | `auto` | Language for the add-on's own menus, labels and notifications: `auto` follows the Kodi interface language and falls back to English when that language is not one of the three shipped; `en`, `ko`, `it` pin it. The settings screen itself follows Kodi's language. |
 | `self_update` | `true` | Check the published repository at launch and install a newer release of the add-on itself. |

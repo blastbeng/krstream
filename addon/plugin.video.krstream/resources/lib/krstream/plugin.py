@@ -10,7 +10,7 @@ from __future__ import annotations
 import sys
 from contextlib import suppress
 from datetime import datetime, timezone
-from urllib.parse import parse_qsl, urlencode, urlsplit
+from urllib.parse import parse_qsl, urlencode
 
 import xbmc
 import xbmcaddon
@@ -20,7 +20,6 @@ import xbmcvfs
 
 from krstream import __version__, i18n, playback, probe, views
 from krstream.api import ApiError, Client
-from krstream.kodiproxy import KodiProxy
 from krstream.selfupdate import Updater, addon_icon
 from krstream.state import Cursor
 
@@ -83,7 +82,6 @@ class Plugin:
         client=None,
         cursor=None,
         updater=None,
-        proxy=None,
     ) -> None:
         self.handle = int(handle)
         self.base_url = base_url
@@ -92,7 +90,6 @@ class Plugin:
         self._client = client
         self._cursor = cursor
         self._updater = updater
-        self._proxy = proxy
 
     # -- settings and services --------------------------------------------
 
@@ -139,12 +136,6 @@ class Plugin:
         return self._cursor
 
     @property
-    def kodiproxy(self) -> KodiProxy:
-        if self._proxy is None:
-            self._proxy = KodiProxy(self.cursor, log=self._log)
-        return self._proxy
-
-    @property
     def updater(self) -> Updater:
         if self._updater is None:
             self._updater = Updater(self.addon, self.cursor, log=self._log)
@@ -164,10 +155,6 @@ class Plugin:
     # -- routing -----------------------------------------------------------
 
     def run(self) -> None:
-        # The last stream borrowed Kodi's proxy settings; give the box its own back before anything
-        # else happens, so browsing after a play never inherits a route that was meant for one click.
-        with suppress(Exception):
-            self.kodiproxy.restore()
         handlers = {
             "": self.root,
             "new": self.show_news,
@@ -584,12 +571,8 @@ class Plugin:
             self._fail()
             return None
         url = method.get("url") if isinstance(method.get("url"), str) else ""
-        hint = method.get("proxy") if isinstance(method.get("proxy"), dict) else None
-        # A named route means the service expects the player to ask the source itself, through a
-        # proxy. Kodi 21 can only be told that globally, so the settings are borrowed for this click.
-        proxied = bool(hint) and self._use_proxy() and self.kodiproxy.apply(hint)
-        if hint and not proxied:
-            self._log("a proxy route was named but not applied: playing direct", xbmc.LOGWARNING)
+        # Every way to play is a plain URL: direct, or a relay sub-path the service itself fetches.
+        # The add-on never borrows Kodi's proxy settings and never runs a proxy of its own.
         kind = (
             method.get("kind")
             if isinstance(method.get("kind"), str)
@@ -613,7 +596,7 @@ class Plugin:
             },
         )
         xbmcplugin.setResolvedUrl(self.handle, True, item)
-        return (hint if proxied else None), url
+        return None, url
 
     @staticmethod
     def _route_answers(method: dict) -> bool:
@@ -630,39 +613,6 @@ class Plugin:
         """Refuse the resolution, for the player or for a Kodi that has already been answered."""
         with suppress(Exception):
             xbmcplugin.setResolvedUrl(self.handle, False, xbmcgui.ListItem())
-
-    def _use_proxy(self) -> bool:
-        raw = (self._setting("use_proxy", "true") or "true").strip().lower()
-        return raw not in ("false", "0", "no", "off")
-
-    def _report_outcome(
-        self,
-        source: str,
-        url: str,
-        hint: dict,
-        *,
-        started: bool,
-        reason: str | None = None,
-    ) -> None:
-        """Tell the service whether the handed-off route actually played.
-
-        The stream never passes through the service, so this report is the only evidence the pool
-        can learn from: a route that plays becomes sticky for that host, one that does not is
-        counted against it — including a route that played for a while and then stopped carrying
-        the stream, which is how a rate-limited proxy presents itself.
-        """
-        host = urlsplit(url).netloc
-        address = f"{hint.get('host')}:{hint.get('port')}"
-        try:
-            self.client.proxy_outcome(
-                host,
-                address,
-                ok=started,
-                source=source,
-                reason=None if started else (reason or "player did not start"),
-            )
-        except ApiError as error:
-            self._log(f"proxy outcome not recorded: {error.kind}")
 
     def _url(self, **params) -> str:
         clean = {key: value for key, value in params.items() if value not in (None, "")}

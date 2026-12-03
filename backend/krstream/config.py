@@ -327,6 +327,19 @@ class Settings:
     proxy_country_hints: tuple[str, ...] = DEFAULT_PROXY_COUNTRY_HINTS
     proxy_blacklist: tuple[str, ...] = ()
     proxy_blacklist_minutes: int = 24 * 60
+    # The relay (§9.2b): a short-lived capability per method, and the caps that keep the box safe.
+    relay_token_seconds: int = 30 * 60
+    relay_max_streams: int = 4
+    relay_max_client_streams: int = 2
+    relay_max_host_streams: int = 2
+    relay_timeout_seconds: int = 30
+    # The in-container VPN rung (§9.2b.4). Profiles are the operator's own, from the on-host secret;
+    # this process never learns an endpoint from configuration. Disabled means the rung is absent,
+    # not that a tunnel is invented.
+    vpn_enabled: bool = True
+    vpn_dir: str | None = None
+    vpn_interface: str = "krstream-vpn"
+    vpn_mark: int = 0x6B72
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -415,4 +428,21 @@ class Settings:
             proxy_blacklist_minutes=_integer(
                 source, "KRSTREAM_PROXY_BLACKLIST_MINUTES", 24 * 60, minimum=30
             ),
+            relay_token_seconds=_integer(
+                source, "KRSTREAM_RELAY_TOKEN_SECONDS", 30 * 60, minimum=60, maximum=6 * 60 * 60
+            ),
+            relay_max_streams=_integer(source, "KRSTREAM_RELAY_MAX_STREAMS", 4, minimum=1),
+            relay_max_client_streams=_integer(
+                source, "KRSTREAM_RELAY_MAX_CLIENT_STREAMS", 2, minimum=1
+            ),
+            relay_max_host_streams=_integer(
+                source, "KRSTREAM_RELAY_MAX_HOST_STREAMS", 2, minimum=1
+            ),
+            relay_timeout_seconds=_integer(
+                source, "KRSTREAM_RELAY_TIMEOUT_SECONDS", 30, minimum=5, maximum=120
+            ),
+            vpn_enabled=_switch(source, "KRSTREAM_VPN_ENABLED", True),
+            vpn_dir=_optional_text(source, "KRSTREAM_VPN_DIR") or None,
+            vpn_interface=_text(source, "KRSTREAM_VPN_INTERFACE", "krstream-vpn"),
+            vpn_mark=int(_text(source, "KRSTREAM_VPN_MARK", "0x6B72"), 16),
         )

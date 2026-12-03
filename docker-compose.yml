@@ -19,8 +19,15 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=16m
+    # The two capabilities, and only these, let the backend run its own VPN rung inside this
+    # container (§9.2b.4, §15.10). The tunnel lives in the container's network namespace: no host
+    # network, no host PID, no privileged mode, and the host's routes and resolver are untouched.
     cap_drop:
       - ALL
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
     security_opt:
       - no-new-privileges:true
     pids_limit: 128

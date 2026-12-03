@@ -205,7 +205,10 @@ The decision point is therefore closed in favour of option (i): the media host a
 policy, the listing lane is unaffected, and the media lane can be routed through an `http(s)` proxy
 placed in an answered region — implemented as
 [media routing](configuration.md#media-routing), where resolve answers with an ordered list of ways
-and a proxied route is one of them; the service names the route and never carries the bytes.
+and a proxied route is one of them. **Corrected 2026-12-03:** that report predates the egress engine;
+the backend is now a relay as well (§9.2b), so a route that cannot be played directly is served as
+`/v1/relay/{token}` and the service does carry the bytes — in memory, through a proxy or the
+in-container VPN when the ladder needs one, and it stores none of them.
 
 ## Session state
 

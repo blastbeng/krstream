@@ -114,7 +114,8 @@ def test_a_route_that_stops_carrying_the_stream_is_replaced(kodi, addon):
             break
 
     assert len(player.played) == 1
-    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == "203.0.113.8"
+    # The add-on never borrows Kodi's proxy: the replacement is a relay URL, fetched by the backend.
+    assert xbmc.KODI_SETTINGS["network.usehttpproxy"] is False
     asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
     assert asked and asked[0][1]["error"] == "route stopped carrying the stream"
     assert asked[0][1]["tried"] == ["proxy:sticky 203.0.113.7:8080"]
@@ -373,8 +374,8 @@ def test_a_route_that_stops_answering_before_video_starts_is_replaced(kodi, addo
     assert asked and asked[0][1]["error"] == "route stopped carrying the stream"
 
 
-def test_the_proxy_borrowed_for_a_route_goes_back_when_playback_finishes(kodi, addon):
-    """A dead proxy must not stay the box's own proxy once nothing is playing through it."""
+def test_the_box_proxy_is_never_borrowed_for_a_relay_route(kodi, addon):
+    """All egress happens in the backend, so Kodi's own proxy settings are never touched."""
     xbmc, _, _ = kodi
     clock = Clock()
     player = Player(position=100.0)
@@ -389,8 +390,8 @@ def test_the_proxy_borrowed_for_a_route_goes_back_when_playback_finishes(kodi, a
         service.tick()
         if player.played:
             break
-    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == "203.0.113.8"
-    assert xbmc.KODI_SETTINGS["network.usehttpproxy"] is True
+    assert xbmc.KODI_SETTINGS["network.usehttpproxy"] is False
+    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == ""
 
     clock.advance(2.0)
     player.position += 2.0
@@ -405,4 +406,4 @@ def test_the_proxy_borrowed_for_a_route_goes_back_when_playback_finishes(kodi, a
     service.tick()
 
     assert xbmc.KODI_SETTINGS["network.usehttpproxy"] is False
-    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == ""  # the box's own value, back
+    assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == ""

@@ -291,8 +291,8 @@ def install(files: dict[str, bytes], target: str) -> int:
 
 
 def fetch_url(url: str) -> bytes:
-    # The release assets are public and are fetched directly: a borrowed proxy in the environment
-    # (see ``kodiproxy``) belongs to a stream, never to this check, and the transport ignores it.
+    # The release assets are public and are fetched directly: the add-on never runs or borrows a
+    # proxy, and the transport ignores one set in the environment.
     try:
         response = Session().get(url, timeout=TIMEOUT, headers={"User-Agent": USER_AGENT})
     except TransportError as error:

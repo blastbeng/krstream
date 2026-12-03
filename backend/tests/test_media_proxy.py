@@ -1,9 +1,9 @@
-"""The media lane's probe transport: a small fetch that proves a route, and the types it answers with.
+"""The media lane's transport: the fetch behind the probe and behind the relay's upstream leg.
 
-This service never carries media to a player, so there is no address to mint, no playlist to rewrite
-and no passthrough to serve. What remains here is the probe fetch the router walks (a range request
-on a manifest, the first bytes of a segment), the failure vocabulary it reports in, and the settings
-that pick the operator's proxy. Every test is offline: the opener is a stub.
+The relay itself mints the capability, rewrites playlists and enforces the caps; this module is the
+bounded read those callers share (a range request on a manifest, the first bytes of a segment), the
+failure vocabulary it reports in, and the settings that pick the operator's proxy. Every test is
+offline: the opener is a stub.
 """
 
 from __future__ import annotations

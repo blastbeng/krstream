@@ -4,9 +4,8 @@ A Kodi add-on is installed from a zip onto a box that may carry no extra module 
 client speaks HTTP through ``urllib`` — no ``script.module.requests``, no compiled dependency, on
 LibreELEC and Android alike.
 
-Proxies named in the environment are deliberately ignored for everything this module fetches. The
-only thing in this process that may borrow a stream's route is the player itself (see
-``kodiproxy``): the catalogue, the resolve calls and the self-update check always go direct.
+Proxies named in the environment are deliberately ignored for everything this module fetches: the
+add-on never runs or borrows a proxy, because all egress work happens in the backend.
 """
 
 from __future__ import annotations

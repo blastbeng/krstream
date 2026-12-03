@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 640" width="1080" height="640" role="img" aria-labelledby="title desc">
+  <title id="title">krstream architecture: live sources, one backend that indexes and relays, a thin Kodi client</title>
+  <desc id="desc">Third-party sources feed a poll loop and a URL finder inside one backend container. The parsed catalogue lives in SQLite and is served by the /v1 API. On a click, resolve returns an ordered list of ways to play; anything that is not direct is a relay sub-path fetched by the backend, directly, through a worldwide proxy pool or through the in-container VPN. The Kodi add-on only speaks HTTP and runs no proxy or VPN.</desc>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrowRelay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/>
+    </marker>
+  </defs>
+
+  <rect width="1080" height="640" fill="#ffffff"/>
+
+  <text x="28" y="38" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="19" font-weight="700" fill="#0f172a">krstream — a directory, a coordinator and a relay</text>
+  <text x="28" y="60" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12.5" fill="#475569">Live third-party sources → a parsed catalogue in SQLite → a route that plays on your Kodi box.</text>
+
+  <!-- Left: sources -->
+  <rect x="24" y="92" width="236" height="470" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="40" y="116" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#334155">Third-party sources</text>
+  <text x="40" y="132" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" fill="#64748b">address discovered at runtime, never configured</text>
+
+  <g font-family="ui-sans-serif, system-ui, sans-serif">
+    <rect x="40" y="144" width="204" height="48" rx="8" fill="#eef2f7" stroke="#94a3b8"/>
+    <text x="52" y="164" font-size="12" font-weight="600" fill="#0f172a">dotoritv.com</text>
+    <text x="52" y="181" font-size="10" fill="#475569">primary · YouPHPTube family</text>
+
+    <rect x="40" y="200" width="204" height="48" rx="8" fill="#eef2f7" stroke="#94a3b8"/>
+    <text x="52" y="220" font-size="12" font-weight="600" fill="#0f172a">nooo42.tv</text>
+    <text x="52" y="237" font-size="10" fill="#475569">primary · mirror family</text>
+
+    <rect x="40" y="256" width="204" height="48" rx="8" fill="#eef2f7" stroke="#94a3b8"/>
+    <text x="52" y="276" font-size="12" font-weight="600" fill="#0f172a">dramacool</text>
+    <text x="52" y="293" font-size="10" fill="#475569">secondary tier 1</text>
+
+    <rect x="40" y="312" width="204" height="48" rx="8" fill="#eef2f7" stroke="#94a3b8"/>
+    <text x="52" y="332" font-size="12" font-weight="600" fill="#0f172a">viki</text>
+    <text x="52" y="349" font-size="10" fill="#475569">secondary · public JSON API</text>
+
+    <rect x="40" y="368" width="204" height="48" rx="8" fill="#eef2f7" stroke="#94a3b8"/>
+    <text x="52" y="388" font-size="12" font-weight="600" fill="#0f172a">kiwidisk</text>
+    <text x="52" y="405" font-size="10" fill="#475569">secondary · paid tier</text>
+  </g>
+
+  <text x="40" y="438" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#64748b">Front domains rotate: the finder re-resolves them</text>
+  <text x="40" y="452" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#64748b">on a TTL and when a known address stops answering.</text>
+
+  <rect x="40" y="466" width="204" height="52" rx="8" fill="#fff7ed" stroke="#fdba74"/>
+  <text x="52" y="486" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" fill="#9a3412">media host / CDN</text>
+  <text x="52" y="503" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#9a3412">direct when it allows; else relayed</text>
+
+  <!-- Backend -->
+  <rect x="300" y="92" width="480" height="470" rx="12" fill="#eff6ff" stroke="#60a5fa"/>
+  <text x="316" y="116" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#1e3a8a">backend container — FastAPI + APScheduler</text>
+  <text x="316" y="132" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" fill="#1d4ed8">one SQLite file · no Redis · no object storage · no media on disk</text>
+
+  <rect x="316" y="144" width="210" height="52" rx="8" fill="#dbeafe" stroke="#60a5fa"/>
+  <text x="328" y="164" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" fill="#1e3a8a">poll loop</text>
+  <text x="328" y="181" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#1e40af">one job per adapter, 10–15 min</text>
+
+  <rect x="538" y="144" width="226" height="52" rx="8" fill="#dbeafe" stroke="#60a5fa"/>
+  <text x="550" y="164" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" fill="#1e3a8a">URL / domain finder</text>
+  <text x="550" y="181" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#1e40af">provenance · TTL · last checked</text>
+
+  <rect x="316" y="210" width="448" height="46" rx="8" fill="#dbeafe" stroke="#60a5fa"/>
+  <text x="328" y="229" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" fill="#1e3a8a">SQLite</text>
+  <text x="328" y="246" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#1e40af">series · items · description · poster_url · first_seen_at · categories · endpoints</text>
+
+  <rect x="316" y="270" width="448" height="44" rx="8" fill="#dbeafe" stroke="#60a5fa"/>
+  <text x="328" y="288" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" fill="#1e3a8a">HTTP API /v1</text>
+  <text x="328" y="304" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#1e40af">news · sources · series · episodes · search · stats · API key on every path</text>
+
+  <rect x="316" y="328" width="448" height="44" rx="8" fill="#dbeafe" stroke="#60a5fa"/>
+  <text x="328" y="346" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" fill="#1e3a8a">resolve on click</text>
+  <text x="328" y="362" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#1e40af">ordered methods, each probed; play the first, ask the next on failure</text>
+
+  <rect x="316" y="386" width="286" height="50" rx="8" fill="#ede9fe" stroke="#a78bfa"/>
+  <text x="328" y="405" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" fill="#5b21b6">relay · /v1/relay/{token}</text>
+  <text x="328" y="422" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#6d28d9">Range · manifest/subtitle rewrite · bounded memory</text>
+
+  <rect x="316" y="448" width="448" height="40" rx="8" fill="#ede9fe" stroke="#a78bfa"/>
+  <text x="328" y="465" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" fill="#5b21b6">worldwide proxy pool</text>
+  <text x="328" y="481" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#6d28d9">proved per host · country/ASN rank · TTL blacklist · removed on evidence</text>
+
+  <rect x="316" y="500" width="448" height="40" rx="8" fill="#ffedd5" stroke="#fb923c"/>
+  <text x="328" y="517" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" fill="#9a3412">in-container VPN</text>
+  <text x="328" y="533" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#9a3412">WireGuard / OpenVPN · private namespace · kill-switch · the host is untouched</text>
+
+  <!-- Kodi -->
+  <rect x="820" y="92" width="236" height="470" rx="12" fill="#f0fdf4" stroke="#4ade80"/>
+  <text x="836" y="116" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#14532d">Kodi 21 · the box</text>
+  <text x="836" y="132" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" fill="#15803d">thin add-on · Python standard library only</text>
+
+  <rect x="836" y="144" width="204" height="64" rx="8" fill="#dcfce7" stroke="#4ade80"/>
+  <text x="848" y="164" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" fill="#14532d">krstream add-on</text>
+  <text x="848" y="181" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#166534">News · Channels · Search · Settings</text>
+  <text x="848" y="196" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#166534">no parser · no proxy · no VPN</text>
+
+  <rect x="836" y="220" width="204" height="50" rx="8" fill="#dcfce7" stroke="#4ade80"/>
+  <text x="848" y="240" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" fill="#14532d">inputstream.adaptive</text>
+  <text x="848" y="257" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#166534">DRM decryption stays client-side</text>
+
+  <text x="836" y="296" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#14532d">the click</text>
+  <g font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.7" fill="#166534">
+    <text x="836" y="314">1. POST /v1/resolve → ordered methods</text>
+    <text x="836" y="331">2. play the first one (direct or relay URL)</text>
+    <text x="836" y="348">3. on failure → /v1/playback/failed</text>
+    <text x="836" y="365">   → the next method, no popup</text>
+  </g>
+
+  <text x="836" y="398" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.7" fill="#166534">Posters are the source's own URLs: Kodi</text>
+  <text x="836" y="412" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.7" fill="#166534">loads them; the backend serves no image.</text>
+
+  <text x="836" y="446" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.7" fill="#166534">A relay URL is treated like any other:</text>
+  <text x="836" y="460" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.7" fill="#166534">same player call, same fallback.</text>
+
+  <!-- Arrows -->
+  <line x1="244" y1="168" x2="314" y2="168" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="248" y="161" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9" fill="#475569">GET</text>
+
+  <line x1="421" y1="196" x2="421" y2="208" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="421" y1="256" x2="421" y2="268" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="421" y1="314" x2="421" y2="326" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="421" y1="372" x2="421" y2="384" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <line x1="764" y1="292" x2="834" y2="176" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="788" y="238" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9" fill="#475569">JSON</text>
+
+  <line x1="764" y1="350" x2="834" y2="258" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+  <text x="778" y="300" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9" fill="#475569">methods</text>
+
+  <line x1="602" y1="411" x2="818" y2="411" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrowRelay)"/>
+  <text x="612" y="404" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9" fill="#6d28d9">media through the relay</text>
+
+  <line x1="316" y1="478" x2="248" y2="486" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="250" y="470" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9" fill="#475569">egress</text>
+
+  <text x="316" y="556" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.5" fill="#1d4ed8">Bytes stream through bounded memory and are forgotten; a disconnect aborts the fetch.</text>
+</svg>

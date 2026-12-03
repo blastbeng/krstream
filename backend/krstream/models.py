@@ -146,9 +146,10 @@ class Subtitle:
 class ResolvedStream:
     """The answer to a click: a live URL plus the conditions attached to it.
 
-    ``proxy`` is a route the *client* is told to use, never a rewrite of ``url``: the player asks
-    the source for its own address through that proxy, so the stream never passes through this
-    service. ``via`` says how the answer travels — the source directly, or a named proxy route.
+    ``proxy`` is a route the *client* may be told to use for the direct rung, never a rewrite of
+    ``url``. A route that needs our own egress is not described here: the resolve answer mints a
+    relay method instead (§9.2b), and the bytes then pass through this service. ``via`` says how
+    the answer travels — the source directly, or a named route.
     """
 
     url: str

@@ -7,6 +7,46 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.30.5] - 2026-12-03
+
+The ladder is now a relay engine: media can leave this service through its own address, a proved
+third-party proxy or the VPN client inside the container, and the client only ever receives a
+short-lived capability.
+
+### Added
+
+- **`/v1/relay/{token}` — the single media surface (§9.2b).** A resolve mints an unguessable,
+  single-item, single-method, client-bound token that expires in minutes; the relay streams with
+  Range support, bounded 64 KiB chunks and no disk write, rewrites every HLS/DASH segment, key,
+  initialisation map and subtitle URI back through its own sub-paths, forwards licence requests
+  byte-for-byte, passes the source's status through, and aborts the upstream when the client
+  disconnects. Hard caps on total, per-client and per-host concurrency answer `503` instead of
+  queueing, which the client turns into the next rung.
+- **The in-container VPN rung (§9.2b.4).** The image ships WireGuard and OpenVPN clients; the
+  backend owns one tunnel at a time in a policy-routed context (`SO_MARK`), only the relay's
+  upstream sockets traverse it, a dropped tunnel aborts the stream instead of leaking, and the
+  host's interfaces, routes and resolver are never touched. `docker-compose.yml` now grants exactly
+  `cap_add: NET_ADMIN` and `devices: /dev/net/tun`, nothing else.
+- **Ordered ladder in `/v1/resolve` and `/v1/playback/failed`:** direct → direct with metadata →
+  relay from our own address → relay through a proved pool proxy → relay through the VPN, with the
+  attempt trace carried to the client and health/stats exposing rung availability and counters,
+  never an endpoint or a token.
+
+### Changed
+
+- **The add-on carries no proxy and no VPN code.** The client-side proxy module is gone; every
+  non-direct route is a relay capability, so a blocked segment host is reached exactly like a
+  blocked manifest and the client stays stdlib-only.
+- Docs, READMEs (en/ko/it), `.env.example`, architecture and ladder diagrams now describe the
+  backend as a directory *and* a relay, explain the VPN isolation and state plainly that nothing is
+  stored.
+
+### Verified
+
+- Backend suite 402 passed, add-on suite 182 passed, `ruff` clean, `spec-lint` clean (including the
+  new relay/VPN rules), secret check clean, trilingual docs check clean, version 0.30.5 in 6
+  places, `mkdocs build --strict` clean.
+
 ## [0.30.4] - 2026-12-03
 
 The origin's refusal is remembered even when a proxy answers the playlist and drops the segment, so a

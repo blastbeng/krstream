@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 380" width="1000" height="380" role="img" aria-labelledby="title desc">
+  <title id="title">krstream distribution: CI builds the only artifacts, published twice, installed once, updated by the add-on itself</title>
+  <desc id="desc">GitHub Actions builds the backend image with two tags and the single krstream-installer.zip. The image goes to GHCR and is pulled as latest by the Docker host. The zip is attached to the Release and mirrored, same bytes, in the Pages /repo/ directory. Either copy installs the add-on once through Kodi's Install from zip file; afterwards the add-on updates itself and no Kodi repository is involved.</desc>
+
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <rect width="1000" height="380" fill="#ffffff"/>
+  <text x="28" y="36" font-family="ui-sans-serif, system-ui, sans-serif" font-size="18" font-weight="700" fill="#0f172a">One build, one installer, two places to download it</text>
+  <text x="28" y="56" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" fill="#475569">Nothing is built on a developer machine or on the box. CI publishes the same bytes to the Release and to Pages.</text>
+
+  <rect x="24" y="86" width="250" height="150" rx="12" fill="#eff6ff" stroke="#60a5fa"/>
+  <text x="40" y="110" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#1e3a8a">GitHub Actions</text>
+  <text x="40" y="128" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" fill="#1e40af">lint · unit · parser tests · spec-lint</text>
+  <rect x="40" y="142" width="218" height="38" rx="7" fill="#dbeafe" stroke="#93c5fd"/>
+  <text x="52" y="158" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" font-weight="600" fill="#1e3a8a">backend image</text>
+  <text x="52" y="172" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.5" fill="#1e40af">:&lt;version&gt; and :latest, same digest</text>
+  <rect x="40" y="188" width="218" height="38" rx="7" fill="#dbeafe" stroke="#93c5fd"/>
+  <text x="52" y="204" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" font-weight="600" fill="#1e3a8a">krstream-installer.zip</text>
+  <text x="52" y="218" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.5" fill="#1e40af">+ its .sha256</text>
+
+  <rect x="328" y="86" width="210" height="66" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="342" y="108" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#334155">GHCR</text>
+  <text x="342" y="126" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.5" fill="#475569">ghcr.io/blastbeng/</text>
+  <text x="342" y="140" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.5" fill="#475569">krstream-backend</text>
+
+  <rect x="328" y="170" width="210" height="66" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="342" y="192" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#334155">GitHub Release</text>
+  <text x="342" y="210" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.5" fill="#475569">installer asset</text>
+  <text x="342" y="224" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.5" fill="#475569">+ checksum + notes</text>
+
+  <rect x="328" y="252" width="210" height="66" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="342" y="274" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#334155">Pages /repo/</text>
+  <text x="342" y="292" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.5" fill="#475569">the same zip, mirrored</text>
+  <text x="342" y="306" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.5" fill="#475569">not a Kodi repository</text>
+
+  <rect x="596" y="86" width="180" height="66" rx="10" fill="#f0fdf4" stroke="#4ade80"/>
+  <text x="610" y="108" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#14532d">Docker host</text>
+  <text x="610" y="126" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.5" fill="#166534">docker compose</text>
+  <text x="610" y="140" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.5" fill="#166534">pulls :latest</text>
+
+  <rect x="596" y="170" width="180" height="148" rx="10" fill="#f0fdf4" stroke="#4ade80"/>
+  <text x="610" y="192" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#14532d">Kodi</text>
+  <text x="610" y="210" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.3" fill="#166534">Install from zip file:</text>
+  <text x="610" y="224" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.3" fill="#166534">the installer places the</text>
+  <text x="610" y="238" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.3" fill="#166534">add-on once, then no-ops</text>
+  <text x="610" y="260" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.3" fill="#166534">After that the add-on</text>
+  <text x="610" y="274" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.3" fill="#166534">updates itself on Kodi start</text>
+  <text x="610" y="288" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.3" fill="#166534">and on add-on start</text>
+  <text x="610" y="306" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.3" fill="#166534">no repository subscribed</text>
+
+  <rect x="812" y="86" width="164" height="232" rx="10" fill="#fefce8" stroke="#facc15"/>
+  <text x="826" y="108" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#854d0e">never</text>
+  <g font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.2" fill="#a16207">
+    <text x="826" y="130">• a local build as</text>
+    <text x="826" y="143">   the deliverable</text>
+    <text x="826" y="163">• addons.xml or</text>
+    <text x="826" y="176">   a repo index</text>
+    <text x="826" y="196">• a second zip to</text>
+    <text x="826" y="209">   install</text>
+    <text x="826" y="229">• a committed</text>
+    <text x="826" y="242">   binary</text>
+    <text x="826" y="262">• a different sha256</text>
+    <text x="826" y="275">   in /repo/ and the</text>
+    <text x="826" y="288">   Release</text>
+  </g>
+
+  <line x1="274" y1="119" x2="326" y2="119" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="274" y1="207" x2="326" y2="203" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="274" y1="207" x2="326" y2="285" stroke="#475569" stroke-width="1.5" marker-end="url(#a)" stroke-dasharray="4 3"/>
+  <line x1="538" y1="119" x2="594" y2="119" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="538" y1="203" x2="594" y2="220" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="538" y1="285" x2="594" y2="270" stroke="#475569" stroke-width="1.5" marker-end="url(#a)" stroke-dasharray="4 3"/>
+
+  <text x="28" y="344" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.2" fill="#475569">Both downloads carry the same sha256; the Release notes state both URLs. The box only ever runs the CI image and the CI zip.</text>
+</svg>

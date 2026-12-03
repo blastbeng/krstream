@@ -21,8 +21,9 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from krstream import __version__
 from krstream.adapters.base import AdapterError, AdapterUnsupported, SourceAdapter
@@ -33,6 +34,7 @@ from krstream.httpclient import CircuitOpen, FetchError, HttpClient, redact
 from krstream.models import ContentItem, ResolvedStream, match_key
 from krstream.poller import Poller
 from krstream.proxyrouter import ProxyRouter, Route
+from krstream.relay import RelayEngine, RelayError, RelayGrant, encode_target
 from krstream.requestinfo import Caller, caller, networks
 from krstream.storage import Storage
 from krstream.web import build_web
@@ -202,12 +204,19 @@ def _sources_report(
     return {"sources": entries, "discovery": statistics}
 
 
-def _method(stream: ResolvedStream, name: str | None = None, *, relaxed_tls: bool = False) -> dict:
+def _method(
+    stream: ResolvedStream,
+    name: str | None = None,
+    *,
+    relaxed_tls: bool = False,
+    label: str | None = None,
+) -> dict:
     """One way to play an item, in the one shape every stream uses — DRM or not.
 
     A method that reaches the player through a proxy carries the named route in ``proxy``; the name
     is what the client reports back when that route does not play, so the service can tell which
-    address it has already offered.
+    address it has already offered. ``label`` is the stable name the client echoes back; it is
+    explicit for every method so a relay and a proxy route can never be confused.
     """
     proxy = dict(stream.proxy) if stream.proxy else None
     if proxy is not None:
@@ -220,6 +229,7 @@ def _method(stream: ResolvedStream, name: str | None = None, *, relaxed_tls: boo
         kind = "direct"
     return {
         "kind": kind,
+        "label": label or (f"proxy:{name}" if proxy is not None and name else kind),
         "url": stream.url,
         "headers": dict(stream.headers),
         "expires_at": _iso(stream.expires_at) if stream.expires_at else None,
@@ -229,6 +239,103 @@ def _method(stream: ResolvedStream, name: str | None = None, *, relaxed_tls: boo
         "tls": {"verify": False} if relaxed_tls else None,
         "drm": dict(stream.drm) if stream.drm else None,
         "subtitles": [asdict(subtitle) for subtitle in stream.subtitles],
+    }
+
+
+def _expiry(stream: ResolvedStream, grant: RelayGrant) -> str:
+    moment = grant.expires_at
+    if stream.expires_at is not None and stream.expires_at < moment:
+        moment = stream.expires_at
+    return _iso(moment)
+
+
+def _ensure_tunnel(vpn: object) -> bool:
+    """The VPN rung is offered only while a tunnel can actually carry it.
+
+    Bringing a tunnel up is bounded and idempotent; a profile that cannot come up is a rung that is
+    absent for this click, never an exception the user has to read (§9.2b.4).
+    """
+    if getattr(vpn, "up", False):
+        return True
+    ensure = getattr(vpn, "ensure", None)
+    if ensure is None:
+        return False
+    try:
+        return bool(ensure())
+    except Exception:  # noqa: BLE001 - a rung that cannot start is a missing rung
+        return False
+
+
+def _relay_method(
+    engine: RelayEngine,
+    stream: ResolvedStream,
+    *,
+    source: str,
+    item_id: str,
+    route: str | None,
+    via: str,
+    kind: str,
+    base_url: str,
+    client: str,
+    relaxed_tls: bool,
+    vpn: bool = False,
+) -> dict:
+    """One relay way to play: a capability URL the client fetches, fed by our own egress.
+
+    The token is minted here, bound to this item, this method and this client. A manifest is
+    rewritten by the relay so every segment, key and subtitle comes back through us; a DRM licence
+    address is rewritten the same way, so a blocked licence host is reached through the relay too.
+    """
+    license_url = ""
+    if stream.drm and isinstance(stream.drm.get("license_url"), str):
+        candidate = stream.drm["license_url"]
+        if candidate.startswith(("http://", "https://")):
+            license_url = candidate
+    subtitle_urls = [
+        subtitle.url
+        for subtitle in stream.subtitles
+        if subtitle.url.startswith(("http://", "https://"))
+    ]
+    grant = engine.mint(
+        source=source,
+        item_id=item_id,
+        method=kind,
+        url=stream.url,
+        headers=stream.headers,
+        route=route,
+        verify_tls=not relaxed_tls,
+        client=client,
+        extra_urls=tuple([license_url, *subtitle_urls]),
+        vpn=vpn,
+    )
+    base = f"{base_url}/v1/relay/{grant.token}"
+    drm = None
+    if stream.drm:
+        drm = dict(stream.drm)
+        if license_url:
+            drm["license_url"] = f"{base}/{encode_target(license_url)}"
+    subtitles = [
+        (
+            {"lang": subtitle.lang, "url": f"{base}/{encode_target(subtitle.url)}"}
+            if subtitle.url.startswith(("http://", "https://"))
+            else asdict(subtitle)
+        )
+        for subtitle in stream.subtitles
+    ]
+    return {
+        "kind": kind,
+        "label": via,
+        "url": base,
+        "headers": {},
+        "expires_at": _expiry(stream, grant),
+        "is_direct": False,
+        "via": via,
+        "proxy": None,
+        "tls": {"verify": False} if relaxed_tls else None,
+        "drm": drm,
+        "subtitles": subtitles,
+        "relay_token": grant.token,
+        "relay_base": base,
     }
 
 
@@ -256,7 +363,10 @@ def _address_in_label(label: str) -> str:
 
 
 def _label_of(method: Mapping[str, object]) -> str:
-    """A way to play as the client names it back: its route label, or the kind when direct."""
+    """A way to play as the client names it back: its explicit label, or the legacy proxy name."""
+    explicit = method.get("label")
+    if isinstance(explicit, str) and explicit:
+        return explicit
     proxy = method.get("proxy")
     name = proxy.get("name") if isinstance(proxy, Mapping) else None
     if isinstance(name, str) and name:
@@ -342,6 +452,8 @@ def create_app(
     client: HttpClient,
     poller: Poller,
     router: ProxyRouter | None = None,
+    relay: RelayEngine | None = None,
+    vpn: object | None = None,
     *,
     hosts: HostResolver | None = None,
     credentials=None,
@@ -394,70 +506,160 @@ def create_app(
         skip = avoid or set()
         return [route for route in router.plan(host) if _route_label(route) not in skip]
 
-    def ways_to_play(stream: ResolvedStream, key: tuple[str, str]) -> list[dict]:
-        """Every way this item can be played, in order: the route that answered, then the rest.
+    def ways_to_play(
+        stream: ResolvedStream,
+        key: tuple[str, str],
+        *,
+        base_url: str = "",
+        client: str = "",
+    ) -> list[dict]:
+        """Every way this item can be played, in the ladder's order (§9.2b).
 
-        A stream that the source already answered with somebody else's address has exactly one way
-        to play. Everything else — DRM or not, there is no difference here beyond the ``drm`` block
-        each method carries — is proved before it is named: the source is asked directly once and,
-        when it refuses this network or its certificate cannot be verified, a route that can carry
-        it answers instead. The player asks the source for its own address through a named proxy,
-        so no byte of media passes through this service. A route the player already reported dead
-        for this item is not offered again.
+        Direct first, then the relay on our own egress, then the relay through the proved proxy and
+        the rest of the ranked pool. The client never runs a proxy: every route that is not direct
+        is a relay sub-path, so a blocked segment host is reached exactly like a blocked manifest
+        host. DRM and non-DRM differ only by the ``drm`` block a method carries. A way the player
+        already reported dead for this item is not offered again.
         """
         host = urlsplit(stream.url).netloc
-        if not stream.is_direct:
-            relaxed = bool(router is not None and router.tls_relaxed(host))
-            return [_method(stream, relaxed_tls=relaxed)]
         avoid = failed_routes.labels(key)
-        # The same address under another name is the same failing way: a proxy that was reported
+        # The same address under another name is the same failing way: a route that was reported
         # dead for this item is skipped by address, not only by the label it happened to carry.
         dead = {address for label in avoid if (address := _address_in_label(label))}
-        if router is not None:
-            # The first way a client is told to play is one this service has just proved. The probe
-            # comes before the plan, because what it learns changes the plan: a source that refuses
-            # this network is not offered directly any more, and a certificate this box will not
-            # verify becomes a fact every method carries. A ranked guess costs the user the
-            # player's whole timeout when it is wrong, so the probe is spent here, once.
-            proven = router.handoff(host, stream.url, stream.headers)
-            if proven is None:
-                # Nothing carries this host right now: the source refused this network directly and
-                # no pool route could be proved. Naming the ranking anyway is what handed a player
-                # eight dead addresses in a row, each paying its own timeout before the next one was
-                # tried; the click is answered with nothing and the API says so, while the pool's
-                # own discovery keeps looking for a route.
+        # The probe comes before the plan, because what it learns changes the plan: a source that
+        # refuses this network is not offered directly any more, and a certificate this box will
+        # not verify becomes a fact every method carries.
+        proven = (
+            router.handoff(host, stream.url, stream.headers)
+            if router is not None and stream.is_direct
+            else None
+        )
+        relaxed = bool(router is not None and router.tls_relaxed(host))
+
+        if relay is None:
+            # No relay configured: the older hand-off, kept for a deployment that switched it off.
+            if not stream.is_direct:
+                return [_method(stream, relaxed_tls=relaxed)]
+            if router is not None and proven is None:
                 return []
             plan = [route for route in routes_for(host, avoid) if route.address not in dead]
-            if _route_label(proven) not in avoid and proven.address not in dead:
-                # The proved route is named once: a plan that reached the same address under
-                # another label would offer the player the same failing way twice.
-                plan = [
-                    proven,
-                    *(route for route in plan if route.address != proven.address),
-                ]
+            if proven is not None and _route_label(proven) not in avoid:
+                plan = [proven, *(route for route in plan if route.address != proven.address)]
+            methods = []
+            for route in plan:
+                if route.address is None:
+                    methods.append(_method(stream, relaxed_tls=relaxed))
+                    continue
+                hint = route.hint()
+                if hint is None:
+                    continue
+                handed = replace(stream, proxy=hint, via=f"proxy:{route.label}")
+                methods.append(_method(handed, route.describe(), relaxed_tls=relaxed))
+            return methods or [_method(stream, relaxed_tls=relaxed)]
+
+        methods: list[dict] = []
+        seen: set[str] = set()
+
+        def add(method: dict) -> None:
+            label = _label_of(method)
+            if label in seen:
+                return
+            seen.add(label)
+            methods.append(method)
+
+        # (a)/(b) direct, with the metadata the stream needs. A source that already answered with
+        # somebody else's address is still offered as it was published; the relay follows as the
+        # path that can manufacture a route when that address is blocked from the client.
+        if not stream.is_direct:
+            add(_method(stream, relaxed_tls=relaxed, label="direct"))
         else:
             plan = routes_for(host, avoid)
-        relaxed = bool(router is not None and router.tls_relaxed(host))
-        methods = []
-        for route in plan:
-            if route.address is None:
-                methods.append(_method(stream, relaxed_tls=relaxed))
-                continue
-            hint = route.hint()
-            if hint is None:
-                continue
-            handed = replace(stream, proxy=hint, via=f"proxy:{route.label}")
-            methods.append(_method(handed, route.describe(), relaxed_tls=relaxed))
-        return methods or [_method(stream, relaxed_tls=relaxed)]
+            if any(route.address is None for route in plan) and "direct" not in avoid:
+                add(_method(stream, relaxed_tls=relaxed, label="direct"))
 
-    def answer(stream: ResolvedStream, key: tuple[str, str]) -> dict:
+        # (c) relay direct: our own egress, the last resort before a third-party one.
+        if "relay" not in avoid:
+            add(
+                _relay_method(
+                    relay,
+                    stream,
+                    source=key[0],
+                    item_id=key[1],
+                    route=None,
+                    via="relay",
+                    kind="relay",
+                    base_url=base_url,
+                    client=client,
+                    relaxed_tls=relaxed,
+                )
+            )
+
+        # (d)/(e) the proxy pool: proved first, then the ranking. The client is never told to run a
+        # proxy; it is told to fetch the relay, and the relay goes out through the route.
+        plan = [route for route in routes_for(host, avoid) if route.address not in dead]
+        if proven is not None and _route_label(proven) not in avoid:
+            plan = [proven, *(route for route in plan if route.address != proven.address)]
+        for route in plan:
+            if route.address is None or route.address in dead:
+                continue
+            label = f"relay-proxy:{route.describe()}"
+            if label in avoid:
+                continue
+            add(
+                _relay_method(
+                    relay,
+                    stream,
+                    source=key[0],
+                    item_id=key[1],
+                    route=route.address,
+                    via=label,
+                    kind="relay-proxy",
+                    base_url=base_url,
+                    client=client,
+                    relaxed_tls=relaxed,
+                )
+            )
+
+        # (f) relay through the in-container VPN: the last rung that can still manufacture a route,
+        # used when the pool has nothing that answers this host. The tunnel is started on demand and
+        # reports degraded rather than leaking when it cannot come up (§9.2b.4).
+        if (
+            vpn is not None
+            and getattr(vpn, "enabled", False)
+            and "relay-vpn" not in avoid
+            and _ensure_tunnel(vpn)
+        ):
+            add(
+                _relay_method(
+                    relay,
+                    stream,
+                    source=key[0],
+                    item_id=key[1],
+                    route=None,
+                    via="relay-vpn",
+                    kind="relay-vpn",
+                    base_url=base_url,
+                    client=client,
+                    relaxed_tls=relaxed,
+                    vpn=True,
+                )
+            )
+        return methods
+
+    def answer(
+        stream: ResolvedStream,
+        key: tuple[str, str],
+        *,
+        base_url: str = "",
+        client: str = "",
+    ) -> dict:
         """The click's answer, or an honest refusal when nothing can carry the item right now.
 
         A client that is handed no way to play asks again, which is the only useful thing it can do:
         the pool's discovery keeps refilling the ladder in the background, so a later click can be
         answered where this one could not.
         """
-        methods = ways_to_play(stream, key)
+        methods = ways_to_play(stream, key, base_url=base_url, client=client)
         if not methods:
             # The refusal carries what the source itself answered when it was probed, when that is
             # what happened: a lane whose CDN will not serve this network is a different fact from
@@ -584,6 +786,12 @@ def create_app(
                 "blacklisted": pool["blacklisted"],
                 "last_discovery_at": pool["last_discovery_at"],
             }
+        if relay is not None:
+            # Capabilities, slots and bytes passed — never a token, never an upstream address.
+            payload["relay"] = relay.stats()
+        if vpn is not None:
+            # State and counters only: never a profile name, a key or an endpoint (§9.2b.8).
+            payload["vpn"] = vpn.stats()
         info = getattr(request.state, "caller", None)
         if not isinstance(info, Caller):
             info = caller(request, trusted_networks)
@@ -820,9 +1028,14 @@ def create_app(
         if item is None:
             raise HTTPException(status_code=404, detail="unknown item")
         key = (payload.source, payload.id)
+        info = getattr(http_request.state, "caller", None)
+        if not isinstance(info, Caller):
+            info = caller(http_request, trusted_networks)
+        base_url = info.entry_point
+        client_id = info.client or info.peer
         cached = resolve_cache.get(key)
         if cached is not None:
-            return answer(cached, key)
+            return answer(cached, key, base_url=base_url, client=client_id)
         try:
             stream = adapter.resolve(_content_item(item))
         except AdapterUnsupported as error:
@@ -840,17 +1053,17 @@ def create_app(
                 status_code=502, detail=f"{type(error).__name__}: {redact(str(error))}"
             ) from error
         resolve_cache.put(key, stream)
-        return answer(stream, key)
+        return answer(stream, key, base_url=base_url, client=client_id)
 
     @app.post("/v1/playback/failed", dependencies=guard)
-    def playback_failed(payload: PlaybackFailedRequest) -> dict:
+    def playback_failed(payload: PlaybackFailedRequest, http_request: Request) -> dict:
         """The next way to play the SAME item, after the way the player was handed did not play.
 
-        The stream never passes through this service, so the player is the only witness that a
-        route is dead: the route it names is counted against the pool, remembered for this item,
-        and the next route that can carry it is handed back. When every route has been tried the
-        answer says so, with the list of what was tried, instead of naming a route that already
-        failed.
+        The player is the witness that a route is dead: the label it names is counted against the
+        pool, remembered for this item, and the next route that can carry it is handed back. A
+        relay route that could not fetch upstream is a route like any other, so the next rung is
+        named instead of an error. When every route has been tried the answer says so, with the
+        list of what was tried, instead of naming a route that already failed.
         """
         adapter = adapters.get(payload.source)
         if adapter is None:
@@ -859,6 +1072,11 @@ def create_app(
         if item is None:
             raise HTTPException(status_code=404, detail="unknown item")
         key = (payload.source, payload.id)
+        info = getattr(http_request.state, "caller", None)
+        if not isinstance(info, Caller):
+            info = caller(http_request, trusted_networks)
+        base_url = info.entry_point
+        client_id = info.client or info.peer
         stream = resolve_cache.get(key)
         if stream is None:
             try:
@@ -891,7 +1109,7 @@ def create_app(
                 address = _address_in_label(label)
                 if address:
                     router.note_outcome(host, address, ok=False)
-        methods = ways_to_play(stream, key)
+        methods = ways_to_play(stream, key, base_url=base_url, client=client_id)
         methods = [method for method in methods if _label_of(method) not in tried]
         if not methods:
             # A stream the source already answered with somebody else's address has no second
@@ -919,6 +1137,103 @@ def create_app(
         reason = None if recorded else "unknown proxy: this service never named that address"
         return {"recorded": recorded, "host": host, "proxy": address, "reason": reason}
 
+    # -- the relay ----------------------------------------------------------
+
+    def _upstream_headers(headers: Mapping[str, str]) -> dict[str, str]:
+        """Only the headers a player needs, copied case-insensitively and never hop-by-hop."""
+        keep = {
+            "content-type",
+            "content-range",
+            "content-length",
+            "accept-ranges",
+            "last-modified",
+            "etag",
+            "cache-control",
+        }
+        return {key: value for key, value in headers.items() if key.lower() in keep}
+
+    @app.api_route(
+        "/v1/relay/{token}", methods=["GET", "HEAD", "POST"], include_in_schema=False
+    )
+    @app.api_route(
+        "/v1/relay/{token}/{encoded}", methods=["GET", "HEAD", "POST"], include_in_schema=False
+    )
+    async def relay_stream(
+        token: str, request: Request, encoded: str | None = None
+    ) -> Response:
+        """The one media surface: a capability-scoped passthrough that stores nothing (§9.2b.5).
+
+        The token is the credential — not an API key, because a player cannot be taught one, and
+        not the LAN rule, because a relay may be reached through the public entry. It names one
+        item, one method and one client, and it expires. A manifest is rewritten so every later
+        request stays on this surface; a segment is streamed in bounded chunks; a licence POST is
+        forwarded verbatim. No byte touches a disk.
+        """
+        if relay is None:
+            raise HTTPException(status_code=404, detail="relay is not configured")
+        info = getattr(request.state, "caller", None)
+        if not isinstance(info, Caller):
+            info = caller(request, trusted_networks)
+        client_id = info.client or info.peer
+        grant = relay.grant(token, client=client_id)
+        if grant is None:
+            return PlainTextResponse("Forbidden", status_code=403)
+        target = relay.target(grant, encoded)
+        if target is None:
+            return PlainTextResponse("Forbidden", status_code=403)
+        host = urlsplit(target).netloc
+        lease = relay.limiter.acquire(client_id, host)
+        if lease is None:
+            # A fast refusal the client turns into "next method"; never an unbounded wait.
+            return PlainTextResponse(
+                "relay busy", status_code=429, headers={"Retry-After": "1"}
+            )
+        body = await request.body() if request.method == "POST" else None
+        try:
+            upstream = await run_in_threadpool(
+                relay.open,
+                grant,
+                target,
+                request_headers=dict(request.headers),
+                method=request.method,
+                body=body,
+            )
+        except RelayError:
+            lease.release()
+            return PlainTextResponse("upstream unavailable", status_code=502)
+        headers = _upstream_headers(upstream.headers)
+        manifest = (
+            request.method in ("GET", "HEAD")
+            and upstream.status < 400
+            and relay.is_manifest(target, upstream)
+        )
+        if manifest:
+            try:
+                text, content_type = await run_in_threadpool(
+                    relay.read_manifest, grant, target, upstream
+                )
+            except RelayError:
+                lease.release()
+                return PlainTextResponse("manifest unavailable", status_code=502)
+            lease.release()
+            for name in [key for key in headers if key.lower() in ("content-length", "content-type")]:
+                headers.pop(name, None)
+            if content_type:
+                headers["content-type"] = content_type
+            return Response(
+                content=text.encode("utf-8"),
+                status_code=upstream.status,
+                headers=headers,
+                media_type=None,
+            )
+        if request.method == "HEAD":
+            upstream.close()
+            lease.release()
+            return Response(status_code=upstream.status, headers=headers)
+        return StreamingResponse(
+            relay.stream(upstream, lease), status_code=upstream.status, headers=headers
+        )
+
     # -- stats --------------------------------------------------------------
 
     @app.get("/v1/stats", dependencies=guard)
@@ -936,6 +1251,10 @@ def create_app(
         if router is not None:
             hosts = tuple(sorted(router.pool.known_hosts()))[:20]
             report["media_router"] = router.stats(hosts=hosts)
+        if relay is not None:
+            report["relay"] = relay.stats()
+        if vpn is not None:
+            report["vpn"] = vpn.stats()
         report["polls"] = {
             name: {
                 "ok": result.ok,

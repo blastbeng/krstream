@@ -69,11 +69,6 @@
                         <heading>30011</heading>
                     </control>
                 </setting>
-                <setting id="use_proxy" type="boolean" label="30049" help="30050">
-                    <level>0</level>
-                    <default>true</default>
-                    <control type="toggle"/>
-                </setting>
                 <setting id="request_timeout" type="integer" label="30075" help="30076">
                     <level>0</level>
                     <default>60</default>

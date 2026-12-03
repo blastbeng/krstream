@@ -28,8 +28,10 @@ Solo Kodi 21 "Omega", su LibreELEC x86_64 e Android. Le versioni precedenti hann
 add-on diversi.
 
 **Funziona fuori dalla mia LAN?**
-No, per scelta. Nella configurazione documentata non ci sono dominio pubblico, tunnel o port forwarding.
-Se ti serve accesso remoto, è un problema di VPN, non una funzione di krstream.
+L'installazione documentata è LAN/VPN. Un operatore può pubblicare l'API JSON su un solo nome HTTPS
+tramite il proprio reverse proxy: allora la **chiave API** è la credenziale internet, mentre nome
+utente + password e l'interfaccia web restano solo LAN/VPN. L'add-on non esegue proxy né VPN — lo fa la
+scala di uscita del backend. Il progetto non possiede domini e non offre relay a terzi.
 
 **Dove stanno i miei dati?**
 In un file SQLite dentro il volume del container. Riavviare lo stack li conserva; ricreare il volume no.
@@ -61,21 +63,25 @@ prove sono nel [report dello spike](spike-dotoritv.md), e la risposta è il
 [routing dei media](configuration.md#routing-dei-media).
 
 **La navigazione funziona ma la riproduzione fallisce subito: cosa imposto?**
-Lascia `KRSTREAM_MEDIA_ROUTER=auto` perché il pool consegni al player una rotta cui l'host media
-risponde, oppure metti un tuo proxy in testa alla scala con `KRSTREAM_MEDIA_PROXY_URL`, come spiega la
-[guida alla configurazione](configuration.md#routing-dei-media). La navigazione parla con la sorgente e
-funziona; la riproduzione è una decisione dell'host media, e il servizio risolve una rotta che quello
-accetta. Il servizio non trasporta mai i media.
+Lascia `KRSTREAM_MEDIA_ROUTER=auto`: il servizio percorre la scala per te — diretto, relay dalla
+propria uscita, relay attraverso un proxy provato dal pool, relay attraverso la VPN che esegue nel
+proprio container. L'add-on riproduce il primo metodo e chiede il successivo quando fallisce.
+`KRSTREAM_MEDIA_PROXY_URL` aggiunge un proxy come candidato, mai come scorciatoia. La navigazione parla
+con la sorgente e funziona; la riproduzione è una decisione dell'host media, e la scala fabbrica una
+rotta che quello accetta. Vedi la [guida alla configurazione](configuration.md#routing-dei-media).
 
 **Devo trovarmi i proxy da solo?**
-No. Il servizio legge alcuni elenchi pubblici a ciclo, verifica cosa trova e tiene ciò che risponde; se
-una rotta non porta un flusso, passa alla successiva. Per far funzionare questo non imposti nulla.
-Imposti qualcosa quando hai un motivo: un elenco tuo, o un indirizzo da non usare mai. Il pool e le sue
-regole sono descritti nella pagina [Routing dei media e pool di proxy](proxy-routing.md).
+No. Il servizio legge alcuni elenchi pubblici a ciclo, verifica cosa trova e tiene ciò che risponde, in
+tutto il mondo — un'uscita coreana è un candidato fra tanti, mai un'impostazione predefinita. Se il pool
+non ha nulla che porti un host, l'ultimo gradino è una VPN che il backend esegue da sé, con i profili che
+metti nel segreto sull'host. Non imposti nulla perché la scala funzioni; aggiungi elenchi o un indirizzo
+da non usare solo quando hai un motivo. L'intero modello è in
+[Instradamento dei media, relay e scala di uscita](proxy-routing.md).
 
 **E il DRM?**
-Resta in Kodi, in `inputstream.adaptive`. Il backend restituisce manifest e license URL e non decifra
-nulla né fa proxy del traffico di licenza.
+Resta in Kodi, in `inputstream.adaptive`. Il backend restituisce manifest, license URL e keysystem e non
+decifra nulla. Quando è l'host della licenza a essere bloccato, il relay inoltra la richiesta di licenza
+byte per byte — non interpreta mai una chiave e non ne conserva nessuna.
 
 **Ci sono i sottotitoli?**
 Quando la sorgente li offre, l'adapter li elenca con lingua e URL e l'add-on li passa al player. Nessuna

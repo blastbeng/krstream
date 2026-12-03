@@ -1,0 +1,503 @@
+"""The relay: the rung of the ladder where media passes through this service.
+
+The backend is a directory, a coordinator and a relay (§1, §9.2b). When a client's own network
+cannot reach a stream, the service manufactures a path: the client asks this service for the bytes
+and the service fetches them from the source — directly, or through a proxy the pool proved — and
+streams them back. Nothing is stored: a segment is read in bounded chunks and forgotten, a
+disconnect aborts the upstream fetch, and no byte is ever written to a file.
+
+A relay is addressed by a capability, never by a URL the client could invent. The token minted at
+resolve time is bound to one item, one method and one client, expires in minutes and is redacted
+everywhere. A manifest served through the relay is rewritten so every variant, segment, key,
+initialisation map and subtitle points back at a relay sub-path: a client that is behind a block on
+the segment host reaches it exactly as it reached the manifest.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import re
+import secrets
+import ssl
+import threading
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from urllib.error import HTTPError
+from urllib.parse import urljoin, urlsplit
+from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
+
+from krstream.mediaproxy import MediaResponse
+
+# A manifest is small; a segment is not. The manifest is the only thing ever held whole, and it is
+# refused rather than streamed unrewritten when it is implausibly large.
+MAX_MANIFEST_BYTES = 2 * 1024 * 1024
+CHUNK_BYTES = 64 * 1024
+DEFAULT_TIMEOUT_SECONDS = 30
+
+# Headers a relay forwards from the client to the source. Everything else is dropped: the token is
+# the credential, and hop-by-hop or service-only headers have no business upstream.
+FORWARDED_REQUEST_HEADERS = (
+    "range",
+    "if-range",
+    "accept",
+    "accept-language",
+    "content-type",
+    "authorization",
+    "soapaction",
+    "origin",
+)
+
+# Headers the client needs back. Content-Length is recomputed when a manifest is rewritten.
+FORWARDED_RESPONSE_HEADERS = (
+    "content-type",
+    "content-range",
+    "content-length",
+    "accept-ranges",
+    "last-modified",
+    "etag",
+    "cache-control",
+)
+
+_URI_ATTRIBUTE = re.compile(r'(URI\s*=\s*")([^"]*)(")', re.IGNORECASE)
+_URI_ATTRIBUTE_SINGLE = re.compile(r"(URI\s*=\s*')([^']*)(')", re.IGNORECASE)
+_DASH_ATTRIBUTE = re.compile(
+    r'(\b(?:media|initialization|sourceURL|href)\s*=\s*")([^"]*)(")', re.IGNORECASE
+)
+_DASH_ATTRIBUTE_SINGLE = re.compile(
+    r"(\b(?:media|initialization|sourceURL|href)\s*=\s*')([^']*)(')", re.IGNORECASE
+)
+_DASH_BASE_URL = re.compile(r"(<BaseURL[^>]*>)([^<]*)(</BaseURL>)", re.IGNORECASE)
+_SKIPPED_SCHEMES = ("data:", "skd:", "urn:", "about:", "blob:")
+
+
+class RelayError(RuntimeError):
+    """The relay could not fetch the upstream: no cache, no stored page, no silent fallback."""
+
+
+def encode_target(url: str) -> str:
+    """A URL as one path segment: base64url, so no slash can confuse the route."""
+    return base64.urlsafe_b64encode(url.encode("utf-8")).decode("ascii").rstrip("=")
+
+
+def decode_target(value: str) -> str | None:
+    """The URL inside a relay sub-path, or ``None`` when the segment is not one this service made."""
+    if not value:
+        return None
+    padded = value + "=" * (-len(value) % 4)
+    try:
+        return base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+    except (binascii.Error, UnicodeDecodeError, ValueError):
+        return None
+
+
+@dataclass(slots=True)
+class RelayGrant:
+    """What one relay token allows: one item, one method, one client, for a few minutes."""
+
+    token: str
+    source: str
+    item_id: str
+    method: str
+    url: str
+    headers: dict[str, str]
+    route: str | None
+    verify_tls: bool
+    client: str
+    expires_at: datetime
+    vpn: bool = False
+    allowed_hosts: set[str] = field(default_factory=set)
+
+    @property
+    def host(self) -> str:
+        return urlsplit(self.url).netloc
+
+    def allow(self, url: str) -> None:
+        host = urlsplit(url).netloc
+        if host:
+            self.allowed_hosts.add(host)
+
+
+class RelayTokens:
+    """The short-lived capabilities a resolve answer hands out. Bounded, pruned, never logged."""
+
+    def __init__(self, ttl_seconds: int = 1800, *, limit: int = 4096) -> None:
+        self.ttl_seconds = max(30, ttl_seconds)
+        self.limit = max(16, limit)
+        self._grants: dict[str, RelayGrant] = {}
+        self._lock = threading.Lock()
+
+    def mint(
+        self,
+        *,
+        source: str,
+        item_id: str,
+        method: str,
+        url: str,
+        headers: Mapping[str, str],
+        route: str | None,
+        verify_tls: bool,
+        client: str,
+        extra_urls: tuple[str, ...] = (),
+        vpn: bool = False,
+    ) -> RelayGrant:
+        grant = RelayGrant(
+            secrets.token_urlsafe(32),
+            source=source,
+            item_id=item_id,
+            method=method,
+            url=url,
+            headers={str(key): str(value) for key, value in headers.items() if value},
+            route=route,
+            verify_tls=verify_tls,
+            client=client,
+            vpn=vpn,
+            expires_at=datetime.now(UTC) + timedelta(seconds=self.ttl_seconds),
+        )
+        grant.allow(url)
+        for extra in extra_urls:
+            grant.allow(extra)
+        with self._lock:
+            self._prune()
+            if len(self._grants) >= self.limit:
+                oldest = min(self._grants, key=lambda key: self._grants[key].expires_at)
+                self._grants.pop(oldest, None)
+            self._grants[grant.token] = grant
+        return grant
+
+    def get(self, token: str, *, client: str | None = None) -> RelayGrant | None:
+        now = datetime.now(UTC)
+        with self._lock:
+            grant = self._grants.get(token)
+            if grant is None:
+                return None
+            if grant.expires_at <= now:
+                self._grants.pop(token, None)
+                return None
+            if client and grant.client and client != grant.client:
+                return None
+            return grant
+
+    def allow(self, grant: RelayGrant, url: str) -> None:
+        with self._lock:
+            grant.allow(url)
+
+    def _prune(self) -> None:
+        now = datetime.now(UTC)
+        for token in [key for key, grant in self._grants.items() if grant.expires_at <= now]:
+            self._grants.pop(token, None)
+
+    def stats(self) -> dict:
+        with self._lock:
+            self._prune()
+            return {"tokens": len(self._grants), "ttl_seconds": self.ttl_seconds}
+
+
+class _Lease:
+    """One active relay stream, released exactly once."""
+
+    def __init__(self, limiter: RelayLimiter, client: str, host: str) -> None:
+        self._limiter = limiter
+        self.client = client
+        self.host = host
+        self._released = False
+
+    def release(self) -> None:
+        if self._released:
+            return
+        self._released = True
+        self._limiter._release(self.client, self.host)
+
+    def __enter__(self) -> _Lease:
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.release()
+
+
+class RelayLimiter:
+    """The box is small: total, per-client and per-host caps, with a fast refusal §9.2b.6."""
+
+    def __init__(self, *, total: int = 4, per_client: int = 2, per_host: int = 2) -> None:
+        self.total = max(1, total)
+        self.per_client = max(1, per_client)
+        self.per_host = max(1, per_host)
+        self._active = 0
+        self._clients: dict[str, int] = {}
+        self._hosts: dict[str, int] = {}
+        self._lock = threading.Lock()
+
+    def acquire(self, client: str, host: str) -> _Lease | None:
+        with self._lock:
+            if self._active >= self.total:
+                return None
+            if self._clients.get(client, 0) >= self.per_client:
+                return None
+            if self._hosts.get(host, 0) >= self.per_host:
+                return None
+            self._active += 1
+            self._clients[client] = self._clients.get(client, 0) + 1
+            self._hosts[host] = self._hosts.get(host, 0) + 1
+            return _Lease(self, client, host)
+
+    def _release(self, client: str, host: str) -> None:
+        with self._lock:
+            self._active = max(0, self._active - 1)
+            if self._clients.get(client, 0) <= 1:
+                self._clients.pop(client, None)
+            else:
+                self._clients[client] -= 1
+            if self._hosts.get(host, 0) <= 1:
+                self._hosts.pop(host, None)
+            else:
+                self._hosts[host] -= 1
+
+    def stats(self) -> dict:
+        with self._lock:
+            return {
+                "active": self._active,
+                "total": self.total,
+                "per_client": self.per_client,
+                "per_host": self.per_host,
+                "clients": len(self._clients),
+                "hosts": len(self._hosts),
+            }
+
+
+RelayFetch = Callable[[str, dict[str, str], str, bytes | None, int], MediaResponse]
+
+
+def _default_fetch(route: str | None, verify_tls: bool) -> RelayFetch:
+    """The production transport: direct, or through one pool address, for a GET/HEAD/POST."""
+    proxy = f"http://{route}" if route else None
+    handlers: list[object] = [
+        ProxyHandler({} if proxy is None else {"http": proxy, "https": proxy})
+    ]
+    if not verify_tls:
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        handlers.append(HTTPSHandler(context=context))
+    opener = build_opener(*handlers)
+
+    def fetch(
+        url: str, headers: dict[str, str], method: str, body: bytes | None, timeout: int
+    ) -> MediaResponse:
+        request = Request(url, data=body, headers=headers, method=method)
+        try:
+            response = opener.open(request, timeout=timeout)
+        except HTTPError as error:
+            return MediaResponse(error.status, dict(error.headers), error)
+        except OSError as error:
+            reason = getattr(error, "reason", None) or error
+            raise RelayError(f"relay fetch failed: {reason}") from error
+        return MediaResponse(response.status, dict(response.headers), response)
+
+    return fetch
+
+
+def _header(headers: Mapping[str, str], name: str) -> str:
+    lowered = name.lower()
+    for key, value in headers.items():
+        if key.lower() == lowered:
+            return value
+    return ""
+
+
+def rewrite_hls(text: str, base_url: str, rewrite: Callable[[str], str]) -> str:
+    """Point every URI in a playlist — variant, segment, key, map, subtitle — back at the relay."""
+    output: list[str] = []
+    for line in text.splitlines(keepends=True):
+        stripped = line.strip()
+        if not stripped:
+            output.append(line)
+            continue
+        if stripped.startswith("#"):
+            rewritten = _URI_ATTRIBUTE.sub(
+                lambda m: f"{m.group(1)}{rewrite(m.group(2))}{m.group(3)}", line
+            )
+            rewritten = _URI_ATTRIBUTE_SINGLE.sub(
+                lambda m: f"{m.group(1)}{rewrite(m.group(2))}{m.group(3)}", rewritten
+            )
+            output.append(rewritten)
+            continue
+        suffix = "\n" if line.endswith("\n") else ""
+        output.append(rewrite(stripped) + suffix)
+    return "".join(output)
+
+
+def rewrite_dash(text: str, base_url: str, rewrite: Callable[[str], str]) -> str:
+    """Point every DASH reference — media, init, source, href, BaseURL — back at the relay."""
+    text = _DASH_ATTRIBUTE.sub(lambda m: f"{m.group(1)}{rewrite(m.group(2))}{m.group(3)}", text)
+    text = _DASH_ATTRIBUTE_SINGLE.sub(
+        lambda m: f"{m.group(1)}{rewrite(m.group(2))}{m.group(3)}", text
+    )
+    return _DASH_BASE_URL.sub(
+        lambda m: f"{m.group(1)}{rewrite(m.group(2).strip())}{m.group(3)}", text
+    )
+
+
+class RelayEngine:
+    """Mints capabilities and streams one upstream at a time, in memory only."""
+
+    def __init__(
+        self,
+        *,
+        token_seconds: int = 1800,
+        max_streams: int = 4,
+        max_client_streams: int = 2,
+        max_host_streams: int = 2,
+        fetch_for: Callable[[str | None, bool], RelayFetch] = _default_fetch,
+        timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+        vpn: object | None = None,
+    ) -> None:
+        self.tokens = RelayTokens(token_seconds)
+        self.limiter = RelayLimiter(
+            total=max_streams, per_client=max_client_streams, per_host=max_host_streams
+        )
+        self._fetch_for = fetch_for
+        self._vpn = vpn
+        self.timeout_seconds = max(5, timeout_seconds)
+        self._statistics = {"streams": 0, "manifests": 0, "bytes": 0, "refused": 0}
+        self._lock = threading.Lock()
+
+    # -- capabilities -------------------------------------------------------
+
+    def mint(self, **kwargs) -> RelayGrant:
+        return self.tokens.mint(**kwargs)
+
+    def grant(self, token: str, *, client: str | None = None) -> RelayGrant | None:
+        return self.tokens.get(token, client=client)
+
+    def target(self, grant: RelayGrant, encoded: str | None) -> str | None:
+        """The upstream a token request names: its own URL, or a sub-path it is allowed to reach."""
+        if not encoded:
+            return grant.url
+        url = decode_target(encoded)
+        if url is None or urlsplit(url).scheme.lower() not in ("http", "https"):
+            return None
+        if urlsplit(url).netloc not in grant.allowed_hosts:
+            return None
+        return url
+
+    def rewrite_uri(self, grant: RelayGrant, base_url: str, uri: str) -> str:
+        """Turn one manifest reference into a relay sub-path, remembering the host it needs."""
+        value = (uri or "").strip()
+        if not value or value.startswith("#"):
+            return uri
+        if value.lower().startswith(_SKIPPED_SCHEMES):
+            return uri
+        absolute = urljoin(base_url, value)
+        parts = urlsplit(absolute)
+        if parts.scheme.lower() not in ("http", "https") or not parts.netloc:
+            return uri
+        self.tokens.allow(grant, absolute)
+        return f"/v1/relay/{grant.token}/{encode_target(absolute)}"
+
+    def is_manifest(self, url: str, response: MediaResponse, first: bytes = b"") -> bool:
+        content_type = _header(response.headers, "content-type").lower()
+        path = urlsplit(url).path.lower()
+        if "mpegurl" in content_type or "dash+xml" in content_type:
+            return True
+        if path.endswith(".m3u8") or path.endswith(".mpd"):
+            return True
+        return first.startswith(b"#EXTM3U") or b"<MPD" in first[:512]
+
+    def open(
+        self,
+        grant: RelayGrant,
+        target: str,
+        *,
+        request_headers: Mapping[str, str],
+        method: str = "GET",
+        body: bytes | None = None,
+    ) -> MediaResponse:
+        headers = dict(grant.headers)
+        for name in FORWARDED_REQUEST_HEADERS:
+            value = _header(request_headers, name)
+            if value:
+                headers[name] = value
+        headers.setdefault("Accept-Encoding", "identity")
+        if grant.vpn:
+            # The marked transport is the kill-switch: a tunnel that is not up refuses the fetch
+            # instead of quietly leaving from our own address (§9.2b.4).
+            if self._vpn is None or not getattr(self._vpn, "up", False):
+                raise RelayError("vpn egress is down")
+            fetch = self._vpn.fetch
+        else:
+            fetch = self._fetch_for(grant.route, grant.verify_tls)
+        try:
+            response = fetch(target, headers, method.upper(), body, self.timeout_seconds)
+        except RelayError:
+            raise
+        except Exception as error:  # noqa: BLE001 - any transport failure is a relay failure
+            raise RelayError(f"relay fetch failed: {type(error).__name__}") from error
+        if response.status < 400 and not _header(response.headers, "accept-ranges"):
+            # urllib cannot invent range support; only say so when the origin did.
+            pass
+        return response
+
+    def read_manifest(
+        self, grant: RelayGrant, url: str, response: MediaResponse
+    ) -> tuple[str, str]:
+        """Read a manifest whole, rewrite its references, and say which flavour it was."""
+        try:
+            data = response.read(MAX_MANIFEST_BYTES + 1)
+        finally:
+            response.close()
+        if len(data) > MAX_MANIFEST_BYTES:
+            raise RelayError("manifest is too large to rewrite")
+        text = data.decode("utf-8", "replace")
+        content_type = _header(response.headers, "content-type")
+        if text.lstrip().startswith("#EXTM3U"):
+            content_type = content_type or "application/vnd.apple.mpegurl"
+            rewritten = rewrite_hls(text, url, lambda uri: self.rewrite_uri(grant, url, uri))
+        elif "<MPD" in text[:2048]:
+            content_type = content_type or "application/dash+xml"
+            rewritten = rewrite_dash(text, url, lambda uri: self.rewrite_uri(grant, url, uri))
+        else:
+            # Not a manifest after all: hand the bytes through untouched like a segment.
+            return text, content_type
+        with self._lock:
+            self._statistics["manifests"] += 1
+        return rewritten, content_type
+
+    def stream(self, response: MediaResponse, lease: _Lease) -> Iterator[bytes]:
+        """Yield the upstream in bounded chunks and forget each one; a disconnect aborts it."""
+        try:
+            with lease:
+                while True:
+                    data = response.read(CHUNK_BYTES)
+                    if not data:
+                        break
+                    with self._lock:
+                        self._statistics["bytes"] += len(data)
+                    yield data
+        finally:
+            response.close()
+
+    def stats(self) -> dict:
+        with self._lock:
+            statistics = dict(self._statistics)
+        return {
+            "enabled": True,
+            "tokens": self.tokens.stats(),
+            "streams": self.limiter.stats(),
+            "manifests_served": statistics["manifests"],
+            "bytes_passed": statistics["bytes"],
+        }
+
+__all__ = [
+    "CHUNK_BYTES",
+    "MAX_MANIFEST_BYTES",
+    "RelayEngine",
+    "RelayError",
+    "RelayGrant",
+    "RelayLimiter",
+    "RelayTokens",
+    "decode_target",
+    "encode_target",
+    "rewrite_dash",
+    "rewrite_hls",
+]
