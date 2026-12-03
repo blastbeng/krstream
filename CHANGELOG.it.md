@@ -7,6 +7,19 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.29.3] - 2026-12-03
+
+La sonda del clic ha ora un budget, così un rifiuto onesto arriva mentre il player lo sta ancora
+aspettando.
+
+### Corretto
+
+- **La sonda del clic non consuma più tutto il timeout del player.** Misurato sul box di test con
+  0.29.2: un rifiuto richiedeva 30-37 s e il più lento 54 s, contro i 60 s di attesa dell'add-on,
+  quindi in una giornata più lenta sarebbe comparso "backend irraggiungibile" invece di "nessuna
+  rotta adesso". La scala e la sweep condividono ora un budget di 35 secondi
+  (`HANDOFF_TOTAL_SECONDS`), e ciò che non provano entro quel tempo è un rifiuto.
+
 ## [0.29.2] - 2026-12-03
 
 Un clic riceve una rotta provata, oppure un rifiuto onesto — mai un elenco di indirizzi che il

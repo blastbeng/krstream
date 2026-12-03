@@ -7,6 +7,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.29.3] - 2026-12-03
+
+The click's probe now has a budget, so an honest refusal arrives while the player is still waiting
+for it.
+
+### Fixed
+
+- **The click-time probe no longer spends the player's whole timeout.** Measured on the test box
+  with 0.29.2: a refusal took 30-37 s and the slowest took 54 s, against the add-on's 60 s wait, so a
+  slower day would have shown "backend unreachable" instead of "no route right now". The ladder and
+  the sweep now share one 35-second budget (`HANDOFF_TOTAL_SECONDS`), and whatever they do not prove
+  inside it is a refusal.
+
 ## [0.29.2] - 2026-12-03
 
 A click is answered with a route that was proved, or with an honest refusal — never with a list of

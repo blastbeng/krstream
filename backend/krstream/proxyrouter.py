@@ -67,6 +67,11 @@ HANDOFF_PROBE_SECONDS = 8
 # free proxy dies within minutes, so the route that carries this host today is often one the ladder
 # never named. The sweep is bounded by time, not by a candidate count, because a click is a click.
 SWEEP_SECONDS = 18
+# The whole click-time probe, ladder and sweep together, is bounded: the player asks this service
+# with its own timeout (the add-on's default is 60 s), and a probe that spends it all turns a
+# refusal into a timeout the user reads as a broken service. A route either answers inside this
+# window or the click is answered with the honest refusal.
+HANDOFF_TOTAL_SECONDS = 35
 # Pool entries the sweep re-asks: the pool's ranking is a cache, and a stale cache must not eat the
 # click's whole budget before the fresh lists are reached.
 SWEEP_POOL_CANDIDATES = 12
@@ -280,6 +285,7 @@ class ProxyRouter:
             until = self._probe_failed_until.get(host)
             if until is not None and until > now:
                 return None
+        deadline = time.monotonic() + HANDOFF_TOTAL_SECONDS
         try:
             route, response = self.fetch_with_route(
                 url, headers, host=host, deadline_seconds=HANDOFF_PROBE_SECONDS
@@ -289,7 +295,7 @@ class ProxyRouter:
             # the pool holds. A click that finds nothing there sweeps the rest of the pool before it
             # gives up, because a free proxy dies within minutes and today's route for this host is
             # often one the ladder never reached.
-            route = self._sweep(host, url, headers)
+            route = self._sweep(host, url, headers, deadline=deadline)
             if route is None:
                 with self._lock:
                     self._probe_failed_until[host] = now + timedelta(seconds=HANDOFF_PROBE_COOLDOWN)
@@ -301,7 +307,7 @@ class ProxyRouter:
             return route
         if not self._confirm(route, url, headers, response):
             self._note_failure(route, host, refused=False)
-            route = self._sweep(host, url, headers)
+            route = self._sweep(host, url, headers, deadline=deadline)
             if route is None:
                 with self._lock:
                     self._probe_failed_until[host] = now + timedelta(seconds=HANDOFF_PROBE_COOLDOWN)
@@ -426,12 +432,20 @@ class ProxyRouter:
             return True
         return False
 
-    def _sweep(self, host: str, url: str, headers: Mapping[str, str]) -> Route | None:
+    def _sweep(
+        self,
+        host: str,
+        url: str,
+        headers: Mapping[str, str],
+        *,
+        deadline: float | None = None,
+    ) -> Route | None:
         """Ask the rest of the pool, in windows, until one route carries the stream or time is up.
 
         Only routes the ladder did not already ask are tried, so no address is probed twice for one
         click. The first window that answers wins, and every outcome is counted: a route that failed
-        here is a strike for the pool, which is what keeps a dead proxy out of the next click.
+        here is a strike for the pool, which is what keeps a dead proxy out of the next click. The
+        click has one budget for the ladder and the sweep together; ``deadline`` is that budget's end.
         """
         asked = {route.address for route in self._ladder(host)}
         addresses: list[str] = [
@@ -451,8 +465,11 @@ class ProxyRouter:
             return None
         workers = max(6, SWEEP_WORKERS)
         started = time.monotonic()
+        limit = (
+            started + SWEEP_SECONDS if deadline is None else min(started + SWEEP_SECONDS, deadline)
+        )
         position = 0
-        while position < len(plan) and time.monotonic() - started <= SWEEP_SECONDS:
+        while position < len(plan) and time.monotonic() <= limit:
             window = list(enumerate(plan))[position : position + workers]
             position += len(window)
             with ThreadPoolExecutor(max_workers=len(window)) as pool:
