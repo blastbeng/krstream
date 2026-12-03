@@ -5,9 +5,12 @@ nothing is copied from its source. The parser knows only the response shapes rec
 report, so it reads a body already in memory and is exercised offline on pages built in code.
 
 The client identifier this lane sends is a credential like any other: it is not written in this
-repository. It comes from the host secret (``VIKI_APP_ID``, or a ``viki_app_id`` file in the secrets
-directory) and is proved with a real request before use; a lane without it reports itself degraded
-instead of signing with a value compiled in here (see ``krstream.credentials``).
+repository. It is read at runtime from the provider's own public web client — the page its browser
+client ships, which names the identifier it signs with — and proved with a real API request before
+use; the proved value is cached with a TTL and its provenance. A host secret (``VIKI_APP_ID``, or a
+``viki_app_id`` file in the secrets directory) still wins when the operator sets one, and a lane
+whose candidates are all refused reports itself degraded instead of signing with a value compiled in
+here (see ``krstream.credentials``).
 
 Playback is deliberately not this adapter's job. Streams on this source are DRM protected and the
 community add-on on the box already owns them, so this module lists, searches and reports what is
@@ -17,6 +20,7 @@ new, and refuses a ``resolve`` loudly instead of pretending.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -35,6 +39,13 @@ PER_PAGE = 40
 
 SEARCH_ENDPOINT = "/v4/search.json"
 VIDEOS_ENDPOINT = "/v4/videos.json"
+
+# The identifiers the page of the provider's own web client carries. They are candidates only: the
+# page also ships identifiers for its analytics and app links, so each one is proved by a real API
+# request before the lane signs anything with it. Reading them here is what keeps the value out of
+# this repository while the lane still works on a clean host (contract §13, strategy 2).
+_APP_ID_IN_PAGE = re.compile(r'"(?:PUBLIC_)?APP_ID"\s*:\s*"([0-9A-Za-z]{4,32})"')
+MAX_CANDIDATES = 6
 
 # A category key doubles as the browse term, so there is one mapping to keep in sync and no table of
 # translations to forget. The keys land in the database verbatim.
@@ -146,6 +157,9 @@ class VikiAdapter(SourceAdapter):
     enabled = True
     # The platform's own API endpoint: an official API does not rotate, so there is nothing to find.
     platform_url = "https://api.viki.io"
+    # The platform's own web client: the page that names the identifier its browser client signs
+    # with. Read at runtime, proved before use, never copied into this file.
+    web_client_url = "https://www.viki.com/"
     # Built by the registry with the credential provider; the id itself is never stored in the file.
     needs_credentials = True
     credential_names: tuple[str, ...] = (APP_ID_NAME,)
@@ -165,18 +179,48 @@ class VikiAdapter(SourceAdapter):
     # -- the client id, proved before first use ------------------------------
 
     def app_id(self) -> str:
-        """The client id this lane sends, from the host secret, proved with a real request."""
+        """The client id this lane sends: the host's if it has one, otherwise the public client's.
+
+        The provider's own web client names the identifier it signs with, so the lane reads it there
+        instead of asking the operator for it; either way nothing is trusted until a real API request
+        accepts it, and the proved value is cached with a TTL.
+        """
         if self.credentials is None:
             raise AdapterUnsupported(
-                f"{self.name}: the client id comes from the host secret; none was configured"
+                f"{self.name}: the client id comes from the credential provider; none was configured"
             )
-        credential = self.credentials.get(self.name, APP_ID_NAME, verify=self._accepts)
+        credential = self.credentials.get(
+            self.name,
+            APP_ID_NAME,
+            verify=self._accepts,
+            discover=self.discover_app_ids,
+        )
         if credential is None:
             raise AdapterError(
-                f"{self.name}: no client id is available; set VIKI_APP_ID on the host "
-                "(the lane reports itself degraded until then)"
+                f"{self.name}: no client id the provider accepts is available "
+                "(neither the host secret nor the public web client answered); "
+                "the lane reports itself degraded until one is"
             )
         return credential.value
+
+    def discover_app_ids(self) -> list[str]:
+        """Candidates the provider's public web client carries, in the order it prints them.
+
+        Candidates, not answers: the page also ships identifiers for its analytics, so the credential
+        provider proves each one with a real request and keeps the first that is accepted. A page
+        that cannot be read yields nothing, which the lane reports as degraded rather than guessing.
+        """
+        try:
+            page = self.get(self.web_client_url)
+        except AdapterError:
+            return []
+        found: list[str] = []
+        for candidate in _APP_ID_IN_PAGE.findall(page):
+            if candidate not in found:
+                found.append(candidate)
+            if len(found) >= MAX_CANDIDATES:
+                break
+        return found
 
     def _accepts(self, candidate: str) -> bool:
         """Prove a client id with one real request: only an answered listing counts."""
@@ -220,8 +264,14 @@ class VikiAdapter(SourceAdapter):
         category: str,
         *,
         now: datetime | None = None,
+        empty_ok: bool = False,
     ) -> list[ContentItem]:
-        """Parse one API body already in memory; ``now`` is unused, this source stamps absolute times."""
+        """Parse one API body already in memory; ``now`` is unused, this source stamps absolute times.
+
+        An empty list is a broken lane when a browse request returns it — the front moved, or the
+        identifier stopped being accepted — but a plain answer to a query, so ``empty_ok`` is what a
+        search passes: no hits is a result, never an error the user has to read.
+        """
         _ = now
         try:
             data = json.loads(body)
@@ -239,6 +289,8 @@ class VikiAdapter(SourceAdapter):
         if not isinstance(entries, list):
             raise SourceGone(f"{self.name}: no item list in the {category} response")
         if not entries:
+            if empty_ok:
+                return []
             raise SourceGone(f"{self.name}: the {category} response is an empty list")
 
         items: dict[str, ContentItem] = {}
@@ -315,7 +367,7 @@ class VikiAdapter(SourceAdapter):
         if not query.strip():
             raise AdapterError(f"{self.name}: empty search query")
         body = self.get(self.search_request_path(query))
-        return self.parse_listing(body, SEARCH_CATEGORY)
+        return self.parse_listing(body, SEARCH_CATEGORY, empty_ok=True)
 
     # -- playback is not ours -----------------------------------------------
 

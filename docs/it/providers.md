@@ -11,6 +11,21 @@ configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-03 (nono passaggio) — la lista dell'operatore, e cosa si poteva attivare davvero
+
+L'operatore ha chiesto che le due corsie secondarie e lo stub a pagamento girassero accanto ai due
+primari. Ognuna è stata rimisurata dal Docker host prima di cambiare il default, e solo ciò che
+rispondeva è stato attivato.
+
+| Candidato (piattaforma e ruolo) | Evidenza | Verdetto |
+| --- | --- | --- |
+| La corsia browse/ricerca con un'API canonica propria (`viki`) | L'API risponde a un elenco firmato di un client semplice. L'identificativo client non viene più dal host: il client web pubblico del provider lo nomina, la corsia prova ogni candidato con una richiesta reale e mette in cache quello accettato con provenienza e TTL. Un elenco live di drama coreani ha restituito 39 righe, e una query in coreano ha risposto con una lista vuota onesta invece che con un errore. | **Attiva per impostazione predefinita** — solo browse, ricerca e feed novità; la riproduzione dei suoi titoli resta fuori da questo progetto, come il contratto registra per questa corsia. |
+| La corsia di catalogo comunitario già nell'albero (`dramacool`) | Le query del finder su quattro motori pubblici restituiscono i vecchi domini della piattaforma, che oggi o falliscono (404 sulla corsia coreana) o rispondono come un guscio senza markup delle card, più cloni i cui link episodio sono slug piatti invece delle pagine serie che questo parser legge. Un host serve ancora il markup, ma nessuna ricerca pubblica lo restituisce, e un host scritto nel codice sarebbe configurazione di un front che ruota. | **Resta parcheggiata** — una corsia che il finder non riesce a indirizzare non può fare polling; nominarla la registra disabilitata e non invia richieste. |
+| Lo stub della piattaforma a pagamento (`kiwidisk`) | Niente da interrogare: un tier mensile a pagamento, due nomi di credenziali sul host e nessun account dietro. | **Resta uno stub disabilitato** — invariato dal passo 11. |
+
+Nessun candidato di ricerca è stato promosso, quindi lo slot da un adapter di questa sessione è
+rimasto inutilizzato.
+
 ## 2026-12-03 (ottavo passaggio) — il catalogo JSON apre il suo player, e lo richiude
 
 Il candidato parcheggiato al settimo passaggio è stato riprovato: i parametri che il suo player calcola

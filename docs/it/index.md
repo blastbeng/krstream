@@ -64,7 +64,7 @@ un client separato e sottile: il backend non può spingere nulla dentro Kodi.
 
 | Componente | Cosa fa |
 | --- | --- |
-| Adapter di sorgente | Un modulo per sorgente: dotoritv, nunoo e Viki browse/search attivi a runtime, più la corsia dramacool parcheggiata e uno stub kiwidisk |
+| Adapter di sorgente | Un modulo per sorgente: dotoritv, nunoo e viki attivi a runtime (Viki legge l'identificativo client dal client web pubblico del provider, quindi non serve un segreto), più la corsia dramacool parcheggiata e uno stub kiwidisk |
 | Ciclo di polling | APScheduler, 10–15 minuti per adapter, GET condizionale, cache aggressiva, single-flight, backoff esponenziale, circuit breaker per host |
 | Storage | SQLite: `series`, `items` (con `first_seen_at`), registro `adapters`. Solo migrazioni additive |
 | API HTTP | `/v1/health`, `/v1/sources`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/news?limit=&offset=`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. Chiave API o HTTP Basic, più una piccola interfaccia `/web` per gli account. |

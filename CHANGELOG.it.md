@@ -7,6 +7,36 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.29.8] - 2026-12-03
+
+La corsia Viki entra nella build predefinita, senza alcun segreto sul host.
+
+### Aggiunto
+
+- **`viki` è attiva per impostazione predefinita**, accanto ai due primari: `KRSTREAM_ADAPTERS` ora
+  vale `dotoritv,nunoo,viki`. Browse, ricerca e feed novità funzionano subito, e la corsia compare in
+  `Channels` con il proprio nome appena arriva il primo polling.
+
+### Cambiato
+
+- **L'identificativo client di Viki si legge dal provider, non si configura.** La corsia legge gli
+  identificativi che il client web pubblico del provider pubblica, ne prova ognuno con una richiesta
+  API reale e mette in cache il primo accettato in SQLite con provenienza e TTL di 12 ore.
+  `VIKI_APP_ID` (o un file `viki_app_id` nella directory dei segreti) vince ancora quando un
+  operatore lo imposta; se nessun identificativo viene accettato la corsia si dichiara degradata in
+  `/v1/health` con il motivo. Nessun valore è compilato nell'immagine e nessuno va in `.env`.
+- **Una query in coreano senza risultati risponde con una lista vuota, non con un errore**: il
+  percorso di ricerca di Viki tratta la risposta vuota del provider come un risultato, così il client
+  mostra "nessun risultato" invece di un guasto.
+
+### Note
+
+- `dramacool` e `kiwidisk` si possono ancora nominare in `KRSTREAM_ADAPTERS`, ma entrambe si
+  registrano disabilitate e non inviano richieste: rimisurate il 2026-12-03, le fronti pubbliche di
+  dramacool rispondono come gusci e nessuna ricerca pubblica ne prova una utilizzabile dal finder,
+  mentre kiwidisk è un tier a pagamento senza nulla dietro. Le prove sono in
+  `docs/it/providers.md` e `docs/it/sources.md`.
+
 ## [0.29.7] - 2026-12-03
 
 Ogni avviso dell'add-on porta il volto dell'add-on.

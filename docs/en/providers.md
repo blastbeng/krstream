@@ -10,6 +10,20 @@ not by brand; hostnames here are the configured placeholders, never the real one
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-03 (ninth pass) — the operator's list, and what could honestly be enabled
+
+The operator asked for the two secondary lanes and the paid stub to run beside the two primaries.
+Each was measured again from the Docker host before the default changed, and only what answered was
+enabled.
+
+| Candidate (platform and role) | Evidence | Verdict |
+| --- | --- | --- |
+| The browse/search lane with a canonical API of its own (`viki`) | The API answers a signed listing to a plain client. The client identifier is no longer taken from the host: the provider's own public web client names it, the lane proves each candidate with a real request and caches the accepted one with its provenance and a TTL. A live Korean-drama listing returned 39 rows, and a Korean query answered an honest empty list instead of an error. | **Enabled by default** — browse, search and the novelty feed only; playback of its titles stays out of this project, as the contract records for this lane. |
+| The community catalogue lane already in the tree (`dramacool`) | The finder's queries through four public engines answer with the platform's old domains, which now either fail (404 on the Korean lane) or answer as a shell with no card markup, plus clones whose episode links are flat slugs instead of the series pages this parser reads. One host still serves the markup, but no public search returns it, and a host written into the code would be configuration of a rotating front. | **Stays parked** — a lane the finder cannot address cannot poll; naming it registers it disabled and sends no request. |
+| The paid platform stub (`kiwidisk`) | Nothing to poll: a paid monthly tier, two credential names on the host and no account behind them. | **Stays a disabled stub** — unchanged since step 11. |
+
+No research candidate was promoted, so the session's one-adapter slice went unused.
+
 ## 2026-12-03 (eighth pass) — the JSON catalogue opens its player, and closes it again
 
 The parked candidate of the seventh pass was re-probed: the parameters its player computes were

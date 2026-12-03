@@ -138,6 +138,53 @@ def test_a_refused_client_id_is_reported_not_retried_blind(viki_drama: str) -> N
     assert calls == []
 
 
+def test_the_client_id_is_read_from_the_provider_public_client_and_proved(
+    viki_drama: str,
+) -> None:
+    """Nothing is compiled in: the provider's own web client names candidates, the API picks one.
+
+    The page also ships identifiers for its analytics, so this is a proof, not a scrape: the first
+    candidate is refused by the API, the second is accepted, and the accepted one is cached with its
+    provenance instead of being re-read on every request.
+    """
+    page = (
+        '<script>window.__c={"APP_ID":"analytics1"}</script>'
+        '<script>window.__c={"APP_ID":"browser1"}</script>'
+    )
+    calls, fetch = _fetcher(
+        {
+            "viki.com": page,
+            "app=analytics1": '{"error":"invalid app","vcode":8004}',
+            "app=browser1": '{"more":true,"response":[{"id":"1v"}]}',
+        }
+    )
+    storage = Storage(":memory:")
+    credentials = CredentialProvider(storage, env={})
+    adapter = VikiAdapter(BASE_URL, fetch, credentials=credentials)
+
+    assert adapter.app_id() == "browser1"
+    status = credentials.status("viki", "app_id")
+    assert status["present"] is True
+    assert status["provenance"] == "public-client"
+    assert calls[0] == VikiAdapter.web_client_url
+    assert any("app=browser1" in url for url in calls)
+
+    calls.clear()
+    assert adapter.app_id() == "browser1"
+    assert calls == []
+
+
+def test_a_public_client_without_an_accepted_identifier_is_reported_not_guessed() -> None:
+    calls, fetch = _fetcher({"viki.com": "<html>no identifier here</html>"})
+    credentials = CredentialProvider(Storage(":memory:"), env={})
+    adapter = VikiAdapter(BASE_URL, fetch, credentials=credentials)
+
+    with pytest.raises(AdapterError, match="no client id"):
+        adapter.app_id()
+    assert credentials.status("viki", "app_id")["present"] is False
+    assert calls == [VikiAdapter.web_client_url]
+
+
 def test_the_api_reports_a_lane_without_its_credential_as_degraded(viki_drama: str) -> None:
     calls, fetch = _fetcher({"term=drama": viki_drama})
     adapter = VikiAdapter(BASE_URL, fetch)

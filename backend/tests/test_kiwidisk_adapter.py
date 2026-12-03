@@ -69,6 +69,7 @@ def test_the_registry_builds_the_parked_lane_only_when_it_is_named() -> None:
     # lanes, and this one stays out of it.
     default = build_adapters(fetch=None, hosts=FixedHosts())
     assert set(default) == {"dotoritv", "nunoo", "viki"}
+    assert "kiwidisk" not in default
 
 
 # -- refusals: nothing is sold as working -----------------------------------

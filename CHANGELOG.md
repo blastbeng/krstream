@@ -7,6 +7,34 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.29.8] - 2026-12-03
+
+The Viki lane joins the default build, with nothing secret on the host.
+
+### Added
+
+- **`viki` is enabled by default**, beside the two primaries: `KRSTREAM_ADAPTERS` now defaults to
+  `dotoritv,nunoo,viki`. Browse, search and the novelty feed work out of the box, and the lane
+  appears in `Channels` under its own name as soon as its first poll lands.
+
+### Changed
+
+- **The Viki client identifier is read from the provider, never configured.** The lane reads the
+  identifiers the provider's own public web client ships, proves each one with a real API request,
+  and caches the first accepted one in SQLite with its provenance and a 12-hour TTL. `VIKI_APP_ID`
+  (or a `viki_app_id` file in the secrets directory) still wins when an operator sets one; when
+  nothing is accepted the lane reports itself degraded in `/v1/health` with the reason. No value is
+  compiled into the image, and none belongs in `.env`.
+- **A Korean query with no hits answers an empty list, not an error**: the Viki search path treats
+  the provider's empty answer as a result, so the client shows "no results" instead of a failure.
+
+### Notes
+
+- `dramacool` and `kiwidisk` can still be named in `KRSTREAM_ADAPTERS`, but both register disabled
+  and send no request: re-measured on 2026-12-03, dramacool's public fronts answer as shells and no
+  public search proves a front the finder can use, and kiwidisk is a paid tier with nothing behind
+  it. The evidence is in `docs/en/providers.md` and `docs/en/sources.md`.
+
 ## [0.29.7] - 2026-12-03
 
 Every notice the add-on shows wears the add-on's own face.

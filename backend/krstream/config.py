@@ -15,10 +15,18 @@ from urllib.parse import urlsplit
 
 from krstream import __version__
 
-# Adapters this release can boot: the three live lanes, plus the parked kiwidisk stub, which is
-# listed because the registry has a module for it and boots it disabled. Naming it is an explicit
-# operator decision; nothing about it is polled by default.
+# Adapters this release can boot. The default build on 2026-12-03 is the two primaries plus the viki
+# lane, added at the operator's request: it needs no host secret, because its client identifier is
+# read from the provider's own public web client and proved before use (§13). dramacool stays in the
+# registry but out of the default build — measured again that day, its public fronts answer as shells
+# and the platform's domains were taken over — and kiwidisk is the paid stub, which has nothing to
+# poll without an account. Both register disabled whenever they are named, so a menu never offers a
+# source with nothing behind it (§18, §21.3).
 KNOWN_ADAPTERS = ("dotoritv", "nunoo", "viki", "dramacool", "kiwidisk")
+
+# What a host gets when KRSTREAM_ADAPTERS is untouched. Order is the order lanes are built in, so the
+# two primaries stay first.
+DEFAULT_ADAPTERS = ("dotoritv", "nunoo", "viki")
 
 # The credential variables of the parked kiwidisk lane, named here because this module is the only
 # place that knows variable names. An empty value means "not set"; only the stub uses them, it reads
@@ -268,7 +276,7 @@ class Settings:
     # operator may hand the same values in the environment instead.
     secrets_dir: str | None = None
     log_level: str = "INFO"
-    adapters: tuple[str, ...] = ("dotoritv", "nunoo")
+    adapters: tuple[str, ...] = DEFAULT_ADAPTERS
     poll_interval_minutes: int = 12
     http_cache_seconds: int = 600
     resolve_cache_seconds: int = 120
@@ -298,7 +306,7 @@ class Settings:
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
         source = os.environ if env is None else env
-        adapters = _adapter_names(_text(source, "KRSTREAM_ADAPTERS", "dotoritv,nunoo"))
+        adapters = _adapter_names(_text(source, "KRSTREAM_ADAPTERS", ",".join(DEFAULT_ADAPTERS)))
         return cls(
             host=_text(source, "KRSTREAM_HOST", "0.0.0.0"),
             port=_integer(source, "KRSTREAM_PORT", 8080, minimum=1, maximum=65535),

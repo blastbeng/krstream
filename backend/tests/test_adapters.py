@@ -47,14 +47,23 @@ def test_registry_knows_the_shipped_adapters() -> None:
     assert set(ADAPTERS) == {"dotoritv", "nunoo", "viki", "dramacool", "kiwidisk"}
 
 
-def test_the_parked_lanes_are_in_the_registry_without_joining_the_default_set() -> None:
-    """Registry membership is the interface; the default build is what ships enabled."""
+def test_the_default_build_is_the_two_primaries_and_the_viki_lane() -> None:
+    """Registry membership is the interface; the default build is what ships enabled.
+
+    The operator asked on 2026-12-03 for the secondaries to run beside the primaries. Viki joins the
+    default build: it browses, searches and feeds the novelty feed live and needs no host secret. The
+    other two cannot: dramacool's fronts answer as shells and no public search proves one for the
+    finder, and kiwidisk is a paid stub with nothing behind it. Both are still in the registry, one
+    env value away, and report themselves disabled when named — a menu never offers them (§18).
+    """
     built = build_adapters(fetch=_fetch, hosts=StubHosts())
     assert set(built) == {"dotoritv", "nunoo", "viki"}
+    assert all(adapter.enabled for adapter in built.values())
 
     for parked in ("kiwidisk", "dramacool"):
-        named = build_adapters(enabled=[parked], fetch=_fetch, hosts=StubHosts())
+        named = build_adapters(enabled=[parked, "viki"], fetch=_fetch, hosts=StubHosts())
         assert named[parked].enabled is False
+        assert named["viki"].enabled is True
 
 
 def test_a_platform_with_its_own_address_needs_no_resolver() -> None:

@@ -62,7 +62,7 @@ thin client: the backend cannot push anything into Kodi.
 
 | Piece | What it does |
 | --- | --- |
-| Source adapters | One module per source: `dotoritv`, `nunoo` and Viki browse/search live at runtime, plus the parked `dramacool` lane and a `kiwidisk` stub. |
+| Source adapters | One module per source: `dotoritv`, `nunoo` and `viki` run live at runtime (Viki reads its client identifier from the provider's public web client, so it needs no secret), plus the parked `dramacool` lane and a `kiwidisk` stub. |
 | Poll loop | APScheduler, 10–15 minutes per adapter, conditional GET, aggressive cache, single-flight, exponential backoff, per-host circuit breaker. |
 | Storage | SQLite: `series`, `items` (with `first_seen_at`), `adapters` registry. Additive migrations only. |
 | HTTP API | `/v1/health`, `/v1/sources`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/news?limit=&offset=`, `/v1/new?since=`, `/v1/search?q=`, `POST /v1/resolve`, `/v1/stats`. API key or HTTP Basic, plus a small `/web` interface for accounts. |

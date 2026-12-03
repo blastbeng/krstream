@@ -189,7 +189,12 @@ class Lint:
             for index, line in enumerate(lines):
                 if not URL_LITERAL.search(line) or line.lstrip().startswith("#"):
                     continue
-                if stem in CANONICAL_ADDRESS_ADAPTERS and "platform_url" in line:
+                # A platform with one canonical address also names its own public web client there,
+                # which is where a lane reads its client identifier at runtime (§13). Neither is a
+                # rotating front dressed up as configuration.
+                if stem in CANONICAL_ADDRESS_ADAPTERS and (
+                    "platform_url" in line or "web_client_url" in line
+                ):
                     continue
                 if self.allowed(lines, index):
                     continue

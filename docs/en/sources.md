@@ -14,8 +14,8 @@ Users are responsible for the rights to the content they access.
 | --- | --- | --- | --- |
 | `dotoritv` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Resolver implemented; the stream host refuses our network (see below) | Live from step 4: poll, store, novelty feed, resolve |
 | `nunoo` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, day-granular stamps from the source's own titles. | Reported blocked: the platform's pull CDN refuses our exit and every media-proxy exit we can reach (see the spike report) | Live from step 9: poll, store, novelty feed, search, resolve |
-| `viki` | Browse, search, new releases via the public API | Not ours: playback stays in the reference add-on on the box | Live from step 8 |
-| `dramacool` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours: an episode page carries no media URL (`resolve` answers 501) | Parked at 0.24.0: built at step 10, boots only when an operator names it — a lane that cannot play is unfinished work (§18) |
+| `viki` | Browse, search, new releases via the public API | Not ours: playback stays in the reference add-on on the box | On by default since 0.29.8: its client identifier is read from the provider's public web client at runtime and proved before use, so no host secret is needed |
+| `dramacool` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours: an episode page carries no media URL (`resolve` answers 501) | Parked at 0.24.0 and re-measured on 2026-12-03: its public fronts answer as shells, its domains were taken over, and no public search proves a front for the finder — so it boots only when an operator names it, and registers disabled |
 | `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked stub shipped at step 11 |
 
 ## dotoritv adapter

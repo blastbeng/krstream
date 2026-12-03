@@ -326,10 +326,17 @@ class DramacoolAdapter(SourceAdapter):
     name = SOURCE
     display_name = "dramacool"
     origin = "research"
-    # Parked by the 0.24.0 audit: a lane that lists but cannot play is unfinished work (§18),
-    # its feed carried no rows in the poll window (§21.3) and its two lanes are fixed API requests
-    # rather than the source's live navigation (§9.2). The module and its tests stay in the tree;
-    # it boots only when an operator names it, while a research slice looks for a playback route.
+    # Parked by the 0.24.0 audit and re-measured on 2026-12-03 when the operator asked for it to be
+    # enabled by default. The result is the same and the evidence is newer: the platform's domains
+    # were taken over and its fronts now answer as shells — on the finder's own queries, Bing,
+    # Naver, Mojeek and Brave return dramacool.tech (404 on the Korean lane), dramacool.monster
+    # (404), dramacool.net.kg (a 200 page carrying no card markup) and a handful of clones whose
+    # episode links are flat slugs instead of the /series/ pages this adapter reads. One host still
+    # serves the markup the parser knows, but no public search returns it, and a host written into
+    # this file would be configuration of a rotating front (§9.2, §17). So the lane cannot be
+    # addressed from the box: enabling it would put a menu entry with nothing behind it and a failing
+    # poll in the log (§21.3). It stays one env value away, and this comment is the evidence that
+    # reversing it needs a front that the finder can prove, not a code change.
     enabled = False
 
     def __init__(self, base_url: str, fetch=None, *, probe=None) -> None:

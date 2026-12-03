@@ -12,7 +12,7 @@ def test_minimal_environment_produces_defaults() -> None:
     settings = Settings.from_env(BASE)
     assert settings.port == 8080
     assert settings.db_path == "/data/krstream.sqlite3"
-    assert settings.adapters == ("dotoritv", "nunoo")
+    assert settings.adapters == ("dotoritv", "nunoo", "viki")
     assert settings.poll_interval_minutes == 12
     assert settings.user_agent.startswith(f"krstream/{__version__} (+")
 
