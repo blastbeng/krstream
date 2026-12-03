@@ -7,6 +7,65 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.31.0] - 2026-12-04
+
+La riproduzione si ferma solo quando la ferma l'utente, e i menu ora si spiegano da soli: ogni riga
+ha un'icona e una riga di contesto, ogni livello ripete la stessa struttura, e nessuna schermata è
+una lista vuota senza una via d'uscita.
+
+### Aggiunto
+
+- **Un menu disegnato con le proprie icone.** Notizie, Canali, Ricerca e Impostazioni, le sorgenti, i
+  tipi, le tre viste, le categorie, il filtro, la pagina successiva e la riga di retry hanno tutti
+  un'immagine inclusa nel pacchetto: la navigazione si legge a colpo d'occhio prima ancora delle
+  etichette. Gli elementi del catalogo tengono la propria arte — o nessuna — perché una locandina è
+  l'URL della sorgente e mai una nostra immagine.
+- **Uno stato vuoto progettato.** Una categoria, una lista di serie, una lista di episodi o una
+  query senza risultati mostrano ora il motivo sulla schermata, nella lingua scelta, con una riga
+  **Riprova** che riapre esattamente quella schermata. Un backend irraggiungibile e una credenziale
+  rifiutata continuano a indicare l'impostazione da controllare e a lasciare ogni valore come
+  digitato.
+- **Una riga di descrizione su ogni riga di navigazione**, così la prima schermata dice dove porta
+  ogni porta invece di chiedere a chi arriva di indovinare.
+
+### Cambiato
+
+- **Una sola struttura dall'alto in basso.** Canali apre con la voce aggregata, poi ogni sorgente
+  abilitata col suo nome reale, poi lo stato delle fonti in sola lettura; un tipo apre con le sue tre
+  viste e, nell'aggregato, una riga per provider; una riga globale chiede da quale sorgente
+  riprodurre e dice, per ciascuna, se riprodurrà l'elemento o aprirà la lista episodi di quella
+  sorgente.
+- **Il filtro "novità dall'ultima visita" è reversibile.** Mentre è attivo la stessa prima riga
+  diventa **Mostra tutto il feed** e riporta all'elenco completo: il feed filtrato non è più una
+  schermata a senso unico.
+- **Le righe dello stato delle fonti si leggono, non si cliccano.** Non rimandano più a se stesse,
+  così una riga di stato non può riaprire la stessa schermata né essere consegnata al player come
+  stream vuoto.
+
+### Corretto
+
+- **Un proxy morto non chiude più lo stream.** Quando la rotta sotto una riproduzione attiva smetteva
+  di rispondere, il relay consegnava al player un `502` e Kodi mostrava il suo errore di
+  riproduzione. Ora il relay chiede alla stessa scala un'altra rotta prima di rispondere — un
+  segmento esce dal proxy successivo (o dal percorso diretto, o dal tunnel) e il player non vede il
+  guasto. La rotta che ha risposto diventa la rotta del grant, quindi i segmenti seguenti saltano
+  quella morta, e la risposta vera della sorgente (un `404` reale) passa comunque intatta.
+- **Lo stop è definitivo.** Una volta che un fotogramma è stato sullo schermo, un player che si
+  chiude è l'utente che preme stop o lo stream che finisce. Il servizio leggeva ogni player chiuso
+  come una rotta morta e apriva la successiva: è per questo che un film fermato ripartiva dal minuto
+  zero. Ora solo il callback di errore merita una sostituzione; una pausa è ancora riconosciuta
+  perché il player continua a tenere l'elemento.
+- **Una sostituzione riprende da dove si era fermata la vecchia rotta.** Quando una rotta fallisce
+  davvero sotto il player, la successiva viene aperta e portata alla posizione raggiunta: il cambio
+  di rotta non è più visibile come una ripartenza.
+- **Un orologio fermo è una rotta morta.** Dopo l'avvio, un player che non riporta alcuna posizione è
+  uno stream perso; la sorveglianza sostituisce ora invece di azzerare il timer all'infinito, che è
+  ciò che lasciava congelato sullo schermo uno stream bloccato su un `502`.
+- **La sonda del clic rifiuta ciò che rifiuterebbe il player.** Un timeout, uno stato rifiutato o un
+  `200` che è in realtà una pagina HTML/JSON d'errore non vengono più consegnati a Kodi come se
+  fossero media, così la finestra "impossibile riprodurre" viene evitata dove l'add-on può ancora
+  scegliere un'altra via.
+
 ## [0.30.9] - 2026-12-03
 
 Una rotta che Kodi non riesce ad aprire viene ora sostituita come una rotta che si ferma: un relay o

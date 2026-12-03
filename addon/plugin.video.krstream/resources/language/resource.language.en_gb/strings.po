@@ -324,3 +324,110 @@ msgctxt "#30082"
 msgid "Source status"
 msgstr ""
 
+msgctxt "#30083"
+msgid "Everything new from every source, newest first. See what appeared since your last visit."
+msgstr ""
+
+msgctxt "#30084"
+msgid "Browse by source: everything together, or one source at a time."
+msgstr ""
+
+msgctxt "#30085"
+msgid "Search across every source at once. Korean titles work."
+msgstr ""
+
+msgctxt "#30086"
+msgid "Connection, sign-in, language and updates."
+msgstr ""
+
+msgctxt "#30087"
+msgid "Every enabled source together: recently added, categories and popular."
+msgstr ""
+
+msgctxt "#30088"
+msgid "Open this source's own menu."
+msgstr ""
+
+msgctxt "#30089"
+msgid "Polling, last success and errors for each source."
+msgstr ""
+
+msgctxt "#30090"
+msgid "Everything this source lists."
+msgstr ""
+
+msgctxt "#30091"
+msgid "Films only."
+msgstr ""
+
+msgctxt "#30092"
+msgid "Series and episodes only."
+msgstr ""
+
+msgctxt "#30093"
+msgid "The other sections this source publishes."
+msgstr ""
+
+msgctxt "#30094"
+msgid "The newest additions first."
+msgstr ""
+
+msgctxt "#30095"
+msgid "The source's own sections, exactly as it lists them today."
+msgstr ""
+
+msgctxt "#30096"
+msgid "What is watched most."
+msgstr ""
+
+msgctxt "#30097"
+msgid "Open this source's own views."
+msgstr ""
+
+msgctxt "#30098"
+msgid "Play this title from %s."
+msgstr ""
+
+msgctxt "#30099"
+msgid "Open %s's episode list for this title."
+msgstr ""
+
+msgctxt "#30100"
+msgid "You are seeing what is new since your last visit. Open this to see the whole feed again."
+msgstr ""
+
+msgctxt "#30101"
+msgid "Show the whole feed"
+msgstr ""
+
+msgctxt "#30102"
+msgid "Nothing matched. Try a different spelling, or search again."
+msgstr ""
+
+msgctxt "#30103"
+msgid "Nothing here yet"
+msgstr ""
+
+msgctxt "#30104"
+msgid "The backend has nothing to show for this screen right now. It may still be polling."
+msgstr ""
+
+msgctxt "#30105"
+msgid "Try again"
+msgstr ""
+
+msgctxt "#30106"
+msgid "No sources enabled on the backend"
+msgstr ""
+
+msgctxt "#30107"
+msgid "The backend reports no enabled source. Check its configuration, then try again."
+msgstr ""
+
+msgctxt "#30108"
+msgid "Everything every enabled source lists."
+msgstr ""
+
+msgctxt "#30109"
+msgid "Only what arrived after your last visit on this device."
+msgstr ""

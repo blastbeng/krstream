@@ -42,8 +42,27 @@ def _opener(method: dict) -> urllib.request.OpenerDirector:
     return urllib.request.build_opener(*handlers)
 
 
+def _is_error_page(status: int, content_type: str, body: bytes) -> bool:
+    """Whether the answer is a page about the failure rather than the stream itself.
+
+    A media host behind a block or a dead proxy often answers 200 with its own HTML error page.
+    Handing that to Kodi produces the "unable to play" dialog the probe exists to prevent, so the
+    first bytes are checked: a manifest (``#EXTM3U`` / ``<MPD``) and media bytes pass, a text page
+    does not.
+    """
+    if status < 200 or status >= 400 or not body:
+        return True
+    kind = (content_type or "").lower()
+    if "text/html" in kind:
+        return True
+    head = body.lstrip()[:512].lower()
+    if head.startswith(b"<"):
+        return not (head.startswith(b"<?xml") or b"<mpd" in head)
+    return head.startswith((b"{", b"["))  # a JSON error object is not a manifest or a segment
+
+
 def answers(method: dict, *, timeout: float = TIMEOUT) -> bool:
-    """Whether this way to play returns bytes; ``True`` when the answer cannot be judged."""
+    """Whether this way to play returns playable bytes; ``False`` when it cannot be judged."""
     url = method.get("url") if isinstance(method.get("url"), str) else ""
     if not url:
         return False
@@ -55,12 +74,19 @@ def answers(method: dict, *, timeout: float = TIMEOUT) -> bool:
     request = urllib.request.Request(url, headers=headers, method="GET")
     try:
         with _opener(method).open(request, timeout=timeout) as answer:
-            return 200 <= answer.status < 400 and bool(answer.read(2048))
-    except urllib.error.HTTPError as error:
-        return 200 <= error.code < 400
-    except urllib.error.URLError as error:
-        # A refused connection is a refusal; a timeout is not an answer.
-        reason = getattr(error, "reason", None)
-        return isinstance(reason, TimeoutError) or "timed out" in str(reason)
+            body = answer.read(4096)
+            headers = getattr(answer, "headers", None)
+            content_type = ""
+            if headers is not None:
+                getter = getattr(headers, "get", None)
+                if getter is not None:
+                    content_type = getter("content-type", "") or getter("Content-Type", "") or ""
+            return not _is_error_page(int(getattr(answer, "status", 200)), content_type, body)
+    except urllib.error.HTTPError:
+        # Any refused status is a refusal: the player would show its dialog for it.
+        return False
+    except urllib.error.URLError:
+        # A refused connection and a timeout are both "this route did not answer in time".
+        return False
     except Exception:  # noqa: BLE001 - an unexpected failure is not a verdict
         return True

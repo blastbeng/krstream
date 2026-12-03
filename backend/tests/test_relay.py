@@ -241,6 +241,145 @@ def test_the_relay_rewrites_a_manifest_and_serves_its_segments() -> None:
     assert ("https://media.invalid/a/b/playlist.m3u8", "GET") in seen
 
 
+def test_a_dead_route_is_replaced_inside_the_same_stream() -> None:
+    """A free proxy dies between two segments: the relay asks the ladder, not the player (§9.2b.1)."""
+    seen: list[str | None] = []
+    outcomes: list[tuple[str | None, bool]] = []
+
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+            seen.append(route)
+            if route == "203.0.113.9:8080":
+                return MediaResponse(502, {}, io.BytesIO(b"bad gateway"))
+            return MediaResponse(200, {"Content-Type": "video/mp2t"}, io.BytesIO(SEGMENT))
+
+        return fetch
+
+    relay = RelayEngine(
+        fetch_for=fetch_for,
+        reroute=lambda host, current: ["203.0.113.9:8080", "203.0.113.10:3128"],
+        outcome=lambda host, route, ok: outcomes.append((route, ok)),
+    )
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay-proxy",
+        url="https://media.invalid/a/b/playlist.m3u8",
+        headers={},
+        route="203.0.113.9:8080",
+        verify_tls=True,
+        client="box",
+    )
+
+    response = relay.open(grant, "https://media.invalid/a/b/seg1.ts", request_headers={})
+
+    assert response.status == 200
+    assert seen == ["203.0.113.9:8080", "203.0.113.10:3128"]
+    assert grant.route == "203.0.113.10:3128", "the segment after this one skips the dead route"
+    assert outcomes == [("203.0.113.9:8080", False), ("203.0.113.10:3128", True)]
+    response.close()
+
+
+def test_a_direct_refusal_is_remembered_and_the_pool_carries_the_request() -> None:
+    seen: list[str | None] = []
+    outcomes: list[tuple[str | None, bool]] = []
+
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+            seen.append(route)
+            if route is None:
+                return MediaResponse(403, {}, io.BytesIO(b"forbidden"))
+            return MediaResponse(200, {"Content-Type": "video/mp2t"}, io.BytesIO(SEGMENT))
+
+        return fetch
+
+    relay = RelayEngine(
+        fetch_for=fetch_for,
+        reroute=lambda host, current: ["203.0.113.10:3128"],
+        outcome=lambda host, route, ok: outcomes.append((route, ok)),
+    )
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay",
+        url="https://media.invalid/a/b/playlist.m3u8",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+    )
+
+    response = relay.open(grant, "https://media.invalid/a/b/playlist.m3u8", request_headers={})
+
+    assert response.status == 200
+    assert seen == [None, "203.0.113.10:3128"]
+    assert outcomes[0] == (None, False), "a direct 403 belongs to our own egress, not to a proxy"
+    response.close()
+
+
+def test_a_source_answer_is_passed_through_without_spending_the_pool() -> None:
+    """A 404 is the source's answer: it is not a route failure and must not become a proxy search."""
+    seen: list[str | None] = []
+
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+            seen.append(route)
+            return MediaResponse(404, {}, io.BytesIO(b"gone"))
+
+        return fetch
+
+    relay = RelayEngine(fetch_for=fetch_for, reroute=lambda host, current: ["203.0.113.10:3128"])
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay-proxy",
+        url="https://media.invalid/a/b/playlist.m3u8",
+        headers={},
+        route="203.0.113.9:8080",
+        verify_tls=True,
+        client="box",
+    )
+
+    response = relay.open(grant, "https://media.invalid/a/b/seg1.ts", request_headers={})
+
+    assert response.status == 404
+    assert seen == ["203.0.113.9:8080"]
+
+
+def test_a_vpn_grant_never_falls_back_to_a_plain_route() -> None:
+    """The tunnel is the kill-switch: a refused VPN fetch is not silently re-issued elsewhere."""
+
+    class Vpn:
+        up = True
+
+        def fetch(self, url, headers, method, body, timeout):
+            return MediaResponse(403, {}, io.BytesIO(b"no"))
+
+    seen: list[tuple[str, str]] = []
+
+    relay = RelayEngine(
+        fetch_for=fetch_wire(seen),
+        vpn=Vpn(),
+        reroute=lambda host, current: ["203.0.113.10:3128"],
+    )
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay-vpn",
+        url="https://media.invalid/a/b/playlist.m3u8",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+        vpn=True,
+    )
+
+    response = relay.open(grant, "https://media.invalid/a/b/playlist.m3u8", request_headers={})
+
+    assert response.status == 403
+    assert seen == [], "no route was asked after the tunnel answered"
+
+
 def test_the_relay_refuses_an_absent_foreign_or_expired_token() -> None:
     client = make_client(RelayEngine(fetch_for=fetch_wire([])))
     assert client.get("/v1/relay/missing").status_code == 403

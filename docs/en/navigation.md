@@ -4,6 +4,9 @@ Language: [English](navigation.md) · [한국어](../ko/navigation.md) · [Itali
 
 Open the add-on and there are four doors, in this order: **News · Channels · Search · Settings**.
 Nothing else sits at the top, so a first-time user is never asked to guess where a feature hides.
+Each door carries its own icon and a line saying what stands behind it, and the same is true one
+level down: the menu is drawn with the add-on's own pictures, so a list is readable at a glance
+before a single label is.
 
 Everything below the doors comes from the backend at the moment you open it. No menu holds a list
 that was written into the add-on, and no menu holds a list the backend made up: sections are what
@@ -17,6 +20,8 @@ from. The page is paginated, and the first row is a filter:
 - **New since last visit** narrows the same feed to what arrived after your last visit on this
   device. The cursor is a per-device setting, so a second box in the house keeps its own place.
 - With no saved cursor the filter row is still offered, and choosing it simply shows the full feed.
+- While the filter is on, the same first row reads **Show the whole feed** and returns to the
+  complete list: a filtered feed is never a screen without a way back.
 
 ## Channels
 
@@ -51,7 +56,7 @@ list follows on the next refresh with no add-on update: the add-on renders what 
 
 The last row of **Channels** is **Source status**: the backend's own health, one row per adapter,
 with its last poll, last success, last error and circuit state. It is the same picture `/v1/health`
-gives.
+gives. Its rows are read, not clicked: a status line never opens another screen or a stream.
 
 ## Search
 
@@ -82,7 +87,8 @@ username and password), language, cache TTL, page size, timeout and self-update.
 
 Every dead end has a message in the language the interface is set to, and a way back:
 
-- no results for a query;
+- no results for a query, with a **Try again** row that opens the search field again;
+- an empty category, series or episode list, with the same retry row for that screen;
 - the backend unreachable, naming the setting to check;
 - the credentials refused, naming the authentication setting to fix;
 - a source that reports itself down, shown with the reason the backend gave.

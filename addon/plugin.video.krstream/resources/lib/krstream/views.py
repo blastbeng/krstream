@@ -17,6 +17,9 @@ class Row:
     info: dict[str, Any] = field(default_factory=dict)
     art: dict[str, str] = field(default_factory=dict)
     playable: bool = False
+    # The name of one bundled navigation icon ("news", "categories"...). Catalogue rows leave it
+    # empty: their art is the source's poster URL, and nothing of ours may stand in for it.
+    icon: str = ""
 
 
 def _text(value: Any) -> str:
@@ -245,8 +248,10 @@ def episode_rows(
     return rows
 
 
-def source_rows(payload: dict) -> list[Row]:
+def source_rows(payload: dict, *, labels: dict[int, str] | None = None) -> list[Row]:
     """The sources themselves: the ``Channels`` menu, named the way the service names them."""
+    text = labels or {}
+    note = text.get(30088, "Open this source's own menu.")
     rows = []
     for entry in payload.get("sources") or []:
         if not isinstance(entry, dict) or not entry.get("enabled", True):
@@ -255,11 +260,13 @@ def source_rows(payload: dict) -> list[Row]:
         display = _text(entry.get("display_name")) or name
         address = _text(entry.get("address"))
         # The address the finder proved now; the internal origin slug stays out of the screen.
+        plot = "\n".join(part for part in (address, note) if part)
         rows.append(
             Row(
                 label=display,
                 params={"action": "types", "source": name},
-                info={"title": display, "plot": address},
+                info={"title": display, "plot": plot},
+                icon="source",
             )
         )
     return rows
@@ -269,8 +276,21 @@ def channel_rows(payload: dict, *, labels: dict[int, str] | None = None) -> list
     """Channels: one aggregate entry, then every enabled source by its real name."""
     text = labels or {}
     all_sources = text.get(30079, "All sources")
-    rows = [Row(label=all_sources, params={"action": "types"})]
-    rows.extend(source_rows(payload))
+    rows = [
+        Row(
+            label=all_sources,
+            params={"action": "types"},
+            info={
+                "title": all_sources,
+                "plot": text.get(
+                    30087,
+                    "Every enabled source together: recently added, categories and popular.",
+                ),
+            },
+            icon="all",
+        )
+    ]
+    rows.extend(source_rows(payload, labels=text))
     return rows
 
 
@@ -303,20 +323,36 @@ def type_rows(
             if kind and kind not in kinds:
                 kinds.append(kind)
     names = labels or {}
+    all_label = names.get(30057, "All")
+    all_plot = names.get(
+        30090 if source else 30108,
+        "Everything this source lists." if source else "Everything every enabled source lists.",
+    )
     rows = [
         Row(
-            label=names.get(30057, "All"),
+            label=all_label,
             params={"action": "type_menu", "source": source, "kind": ""},
+            info={"title": all_label, "plot": all_plot},
+            icon="all",
         )
     ]
-    for kind, number in (("movie", 30058), ("tvshow", 30059), ("other", 30062)):
-        if kind in kinds:
-            rows.append(
-                Row(
-                    label=names.get(number, kind),
-                    params={"action": "type_menu", "source": source, "kind": kind},
-                )
+    kinds_offered = (
+        ("movie", 30058, 30091, "movie", "Films only."),
+        ("tvshow", 30059, 30092, "tvshow", "Series and episodes only."),
+        ("other", 30062, 30093, "sections", "The other sections this source publishes."),
+    )
+    for kind, label_number, plot_number, icon, default_plot in kinds_offered:
+        if kind not in kinds:
+            continue
+        label = names.get(label_number, kind)
+        rows.append(
+            Row(
+                label=label,
+                params={"action": "type_menu", "source": source, "kind": kind},
+                info={"title": label, "plot": names.get(plot_number, default_plot)},
+                icon=icon,
             )
+        )
     return rows
 
 
@@ -340,35 +376,62 @@ def menu_rows(
     """
     text = labels or {}
     scope = {"source": source} if source else {}
-    rows = [
-        Row(
-            label=text.get(30060, "Recently added"),
-            params={"action": "series", "kind": kind, "sort": "recent", **scope},
+    sections_offered = (
+        (
+            30060,
+            "Recently added",
+            "recent",
+            {"action": "series", "sort": "recent"},
+            30094,
+            "The newest additions first.",
         ),
-        Row(
-            label=text.get(30002, "Categories"),
-            params={"action": "categories", "kind": kind, **scope},
+        (
+            30002,
+            "Categories",
+            "categories",
+            {"action": "categories"},
+            30095,
+            "The source's own sections, exactly as it lists them today.",
         ),
-        Row(
-            label=text.get(30061, "Popular"),
-            params={"action": "series", "kind": kind, "sort": "popular", **scope},
+        (
+            30061,
+            "Popular",
+            "popular",
+            {"action": "series", "sort": "popular"},
+            30096,
+            "What is watched most.",
         ),
-    ]
+    )
+    rows = []
+    for label_number, default_label, icon, extra, plot_number, default_plot in sections_offered:
+        label = text.get(label_number, default_label)
+        rows.append(
+            Row(
+                label=label,
+                params={**extra, "kind": kind, **scope},
+                info={"title": label, "plot": text.get(plot_number, default_plot)},
+                icon=icon,
+            )
+        )
     if source:
         return rows
+    provider_note = text.get(30097, "Open this source's own views.")
     for name in sorted(carriers, key=lambda entry: carriers[entry].get("display") or entry):
         entry = carriers[name]
         if kind and kind not in entry.get("kinds", set()):
             continue
+        display = entry.get("display") or name
         rows.append(
             Row(
-                label=entry.get("display") or name,
+                label=display,
                 params={
                     "action": "series",
                     "source": name,
                     "kind": kind,
                     "sort": "recent",
                 },
+                info={"title": display, "plot": provider_note},
+                icon="source",
             )
         )
     return rows
@@ -396,14 +459,17 @@ def category_rows(
             if kind and _text(entry.get("kind")) != kind:
                 continue
             title = _text(entry.get("title")) or _text(entry.get("key"))
+            label = f"{display} · {title}" if show_source else title
             rows.append(
                 Row(
-                    label=f"{display} · {title}" if show_source else title,
+                    label=label,
                     params={
                         "action": "series",
                         "category": _text(entry.get("key")),
                         "source": source,
                     },
+                    info={"title": label, "plot": title},
+                    icon="categories",
                 )
             )
     return rows
@@ -480,12 +546,19 @@ def series_rows(
     return rows
 
 
-def chooser_rows(params: dict[str, str], *, names: dict[str, str]) -> list[Row]:
+def chooser_rows(
+    params: dict[str, str],
+    *,
+    names: dict[str, str],
+    labels: dict[int, str] | None = None,
+) -> list[Row]:
     """One row per source that carries the picked title, the source it came from first.
 
     A row whose source also has the very item that was clicked plays it; any other row opens that
-    source's episode list for the same series, because the item there has its own id.
+    source's episode list for the same series, because the item there has its own id. The plot says
+    which of the two the row will do, so the choice is about the source and not about guessing.
     """
+    text = labels or {}
     source = _text(params.get("source"))
     series_id = _text(params.get("series_id"))
     item_id = _text(params.get("id"))
@@ -495,11 +568,19 @@ def chooser_rows(params: dict[str, str], *, names: dict[str, str]) -> list[Row]:
     base = {"action": "from", "title": title, "series": series}
     if kind:
         base["kind"] = kind
+
+    def note(display: str, plays: bool) -> str:
+        if plays:
+            return text.get(30098, "Play this title from %s.") % display
+        return text.get(30099, "Open %s's episode list for this title.") % display
+
+    own_name = names.get(source, source)
     rows = [
         Row(
-            label=names.get(source, source),
+            label=own_name,
             params={**base, "source": source, "series_id": series_id, "id": item_id},
-            info={"title": title, "plot": names.get(source, source)},
+            info={"title": own_name, "plot": note(own_name, bool(item_id))},
+            icon="source",
         )
     ]
     seen = {source}
@@ -517,7 +598,11 @@ def chooser_rows(params: dict[str, str], *, names: dict[str, str]) -> list[Row]:
                     "series_id": entry["series_id"],
                     "id": "",
                 },
-                info={"title": title, "plot": entry["display_name"]},
+                info={
+                    "title": entry["display_name"],
+                    "plot": note(entry["display_name"], False),
+                },
+                icon="source",
             )
         )
     return rows
@@ -578,13 +663,13 @@ def source_status_rows(
         if not entry.get("enabled", True):
             lines.append(text.get(30081, "Disabled"))
         label = display_names.get(name) or name or "?"
-        # An informational row has no stream to play: reopening the status screen keeps a click
-        # from being handed to the player as an empty URL.
+        # An informational row carries no action at all: it is read, not clicked, so a click can
+        # never be handed to the player as an empty URL or reload the same screen.
         rows.append(
             Row(
                 label=label,
-                params={"action": "sources"},
                 info={"title": label, "plot": "\n".join(lines)},
+                icon="status",
             )
         )
     return rows

@@ -18,7 +18,7 @@ import xbmcgui
 import xbmcplugin
 import xbmcvfs
 
-from krstream import __version__, i18n, playback, probe, views
+from krstream import __version__, art, i18n, playback, probe, views
 from krstream.api import ApiError, Client
 from krstream.selfupdate import Updater, addon_icon
 from krstream.state import Cursor
@@ -187,13 +187,43 @@ class Plugin:
     # -- menus -------------------------------------------------------------
 
     def root(self) -> None:
-        """News, Channels, Search, Settings — the four doors, and nothing else."""
-        rows = [
-            views.Row(label=self._string(30055), params={"action": "new"}),
-            views.Row(label=self._string(30056), params={"action": "channels"}),
-            views.Row(label=self._string(30003), params={"action": "search"}),
-            views.Row(label=self._string(30005), params={"action": "settings"}),
-        ]
+        """News, Channels, Search, Settings — the four doors, each with its own icon and a line
+        saying what stands behind it, so the first screen explains itself."""
+        doors = (
+            (
+                30055,
+                "new",
+                "news",
+                30083,
+                "Everything new from every source, newest first. See what appeared since your last visit.",
+            ),
+            (
+                30056,
+                "channels",
+                "channels",
+                30084,
+                "Browse by source: everything together, or one source at a time.",
+            ),
+            (
+                30003,
+                "search",
+                "search",
+                30085,
+                "Search across every source at once. Korean titles work.",
+            ),
+            (30005, "settings", "settings", 30086, "Connection, sign-in, language and updates."),
+        )
+        rows = []
+        for label_number, action, icon, plot_number, default_plot in doors:
+            label = self._string(label_number)
+            rows.append(
+                views.Row(
+                    label=label,
+                    params={"action": action},
+                    info={"title": label, "plot": self._string(plot_number) or default_plot},
+                    icon=icon,
+                )
+            )
         self._end(rows)
         # After the listing: the menu is already on screen, so an update can never cost the user a
         # menu, however the check ends.
@@ -222,7 +252,8 @@ class Plugin:
         """The latest additions across every provider, with a "since your last visit" filter.
 
         The saved cursor narrows the same feed, it does not replace it: a first visit still shows
-        the newest of everything, and the filter row is what turns the cursor on.
+        the newest of everything, and the filter row is what turns the cursor on. The same row turns
+        it back off while it is on, so a filtered feed is never a screen without a way back.
         """
         since = self.params.get("since") or None
         offset = self._offset() if since is None else 0
@@ -233,28 +264,54 @@ class Plugin:
         for group in payload.get("sources") or []:
             if isinstance(group, dict) and isinstance(group.get("source"), str):
                 names[group["source"]] = group.get("display_name") or group["source"]
-        rows = views.new_rows(payload, labels=self._labels(), names=names)
+        feed = views.new_rows(payload, labels=self._labels(), names=names)
         if since is None:
-            filter_params = {"action": "new"}
-            if self.cursor.get("new_since"):
-                filter_params["since"] = self.cursor.get("new_since") or ""
-            filter_row = views.Row(label=self._string(30001), params=filter_params)
+            label = self._string(30001)
+            params = {"action": "new"}
+            cursor_since = self.cursor.get("new_since")
+            if cursor_since:
+                params["since"] = cursor_since
+            plot = self._string(30109)
             last_visit = self.cursor.get("last_visit")
             if last_visit:
-                filter_row.info["plot"] = self._string(30036) % last_visit
-            rows.insert(0, filter_row)
+                plot = self._string(30036) % last_visit
+        else:
+            # Filtered: the same row returns to the full feed, or the screen would be a one-way trip.
+            label = self._string(30101)
+            params = {"action": "new"}
+            plot = self._string(30100)
+        rows = [
+            views.Row(
+                label=label,
+                params=params,
+                info={"title": label, "plot": plot},
+                icon="filter",
+            )
+        ]
+        rows.extend(feed)
+        if not feed:
+            message = self._string(30006 if since else 30103)
+            rows.append(
+                views.Row(
+                    label=message,
+                    info={"title": message, "plot": self._string(30104)},
+                    icon="status",
+                )
+            )
+            self._notify(30006 if since else 30009)
+        elif since is None:
             total = payload.get("total") if isinstance(payload.get("total"), int) else 0
-            if offset + len(rows) - 1 < total:
+            if offset + len(feed) < total:
+                label = self._string(30053)
                 rows.append(
                     views.Row(
-                        label=self._string(30053),
-                        params={"action": "new", "offset": str(offset + len(rows) - 1)},
+                        label=label,
+                        params={"action": "new", "offset": str(offset + len(feed))},
+                        info={"title": label},
+                        icon="next",
                     )
                 )
         self.cursor.set(new_since=_now_iso(), last_visit=_now_iso())
-        if len(rows) <= 1:
-            # Only the filter row (or nothing at all): the feed itself is empty.
-            self._notify(30006)
         self._end(rows, content="episodes")
 
     # -- channels ----------------------------------------------------------
@@ -268,10 +325,27 @@ class Plugin:
         payload = self.client.sources()
         rows = views.channel_rows(payload, labels=self._labels())
         if len(rows) == 1:
-            # An aggregate entry that leads to nothing is a dead end: say there is no source.
+            # An aggregate entry that leads to nothing is a dead end: drop it, and say on the
+            # screen itself that there is no source, with the status screen one row below.
             self._notify(30035)
             rows = []
-        rows.append(views.Row(label=self._string(30082), params={"action": "sources"}))
+            label = self._string(30106)
+            rows.append(
+                views.Row(
+                    label=label,
+                    info={"title": label, "plot": self._string(30107)},
+                    icon="status",
+                )
+            )
+        label = self._string(30082)
+        rows.append(
+            views.Row(
+                label=label,
+                params={"action": "sources"},
+                info={"title": label, "plot": self._string(30089)},
+                icon="status",
+            )
+        )
         self._end(rows)
 
     def show_types(self) -> None:
@@ -283,8 +357,23 @@ class Plugin:
         payload = self.client.categories(source=source or None)
         allowed = None if source else self._enabled_sources()
         rows = views.type_rows(payload, source=source, labels=self._labels(), allowed=allowed)
-        if len(rows) == 1:
-            self._notify(30065 if source else 30034)
+        has_sections = any(
+            isinstance(entry, dict) and entry.get("title")
+            for group in payload.get("sources") or []
+            if isinstance(group, dict) and (not source or group.get("source") == source)
+            for entry in group.get("categories") or []
+        )
+        if len(rows) == 1 and not has_sections:
+            # "All" still opens the three views, so nothing is blocked; the row below says why no
+            # typed section is offered yet instead of leaving the user to wonder.
+            label = self._string(30103)
+            rows.append(
+                views.Row(
+                    label=label,
+                    info={"title": label, "plot": self._string(30065 if source else 30034)},
+                    icon="status",
+                )
+            )
         self._end(rows)
 
     def show_type_menu(self) -> None:
@@ -370,6 +459,19 @@ class Plugin:
                 30079,
                 30080,
                 30081,
+                30087,
+                30088,
+                30090,
+                30091,
+                30092,
+                30093,
+                30094,
+                30095,
+                30096,
+                30097,
+                30098,
+                30099,
+                30108,
             )
         }
 
@@ -403,7 +505,8 @@ class Plugin:
             allowed=allowed,
         )
         if not rows:
-            self._notify(30034)
+            self._empty(30103, 30034, dict(self.params))
+            return
         self._end(rows)
 
     def show_series(self) -> None:
@@ -419,7 +522,8 @@ class Plugin:
             labels=self._labels(),
         )
         if not rows:
-            self._notify(30009)
+            self._empty(30009, 30104, dict(self.params))
+            return
         content = {"movie": "movies", "tvshow": "tvshows"}.get(kind or "", "videos")
         self._end(rows, content=content)
 
@@ -441,6 +545,9 @@ class Plugin:
             kind=kind,
             labels=self._labels(),
         )
+        if not rows:
+            self._empty(30009, 30104, dict(self.params))
+            return
         self._end(rows, content="movies" if kind == "movie" else "episodes")
 
     def show_search(self) -> None:
@@ -462,14 +569,18 @@ class Plugin:
             self.client.search(query, limit=self._page_size()), labels=self._labels()
         )
         if not rows:
+            # A query with no hits is a screen, not a popup: the message stays, with the way to
+            # type another query beside it.
+            self._empty(30009, 30102, {"action": "search"})
             self._notify(30009)
+            return
         self._end(rows, content="videos")
 
     # -- the cross-provider chooser ---------------------------------------
 
     def show_choose(self) -> None:
         """One row per source that carries the picked title, named the way the backend names it."""
-        rows = views.chooser_rows(self.params, names=self._display_names())
+        rows = views.chooser_rows(self.params, names=self._display_names(), labels=self._labels())
         self._end(rows)
 
     def show_from(self) -> None:
@@ -622,12 +733,45 @@ class Plugin:
         """Answer Kodi without entering a directory, so the previous screen keeps its place."""
         xbmcplugin.endOfDirectory(self.handle, succeeded=False, cacheToDisc=False)
 
+    def _empty(self, label: int, plot: int, retry: dict[str, str] | None = None) -> None:
+        """A listing with nothing in it, said out loud and with a way to try again.
+
+        An empty directory is indistinguishable from a broken one; a designed row names the state
+        in the user's language, and the retry row runs the very screen again.
+        """
+        text = self._string(label)
+        rows = [
+            views.Row(
+                label=text,
+                info={"title": text, "plot": self._string(plot)},
+                icon="status",
+            )
+        ]
+        if retry is not None:
+            again = self._string(30105)
+            rows.append(
+                views.Row(
+                    label=again,
+                    params=retry,
+                    info={"title": again, "plot": self._string(30104)},
+                    icon="retry",
+                )
+            )
+        self._end(rows)
+
     def _end(self, rows, *, content: str | None = None) -> None:
         items = []
         for row in rows:
             item = xbmcgui.ListItem(label=row.label)
-            if row.art:
-                item.setArt(row.art)
+            graphic = dict(row.art)
+            # Catalogue art (the source's poster) wins; the bundled icon only fills the navigation
+            # rows that carry no poster of their own. Never both, and never our art on an item.
+            bundled = art.path(row.icon)
+            if bundled:
+                graphic.setdefault("thumb", bundled)
+                graphic.setdefault("icon", bundled)
+            if graphic:
+                item.setArt(graphic)
             self._apply_info(item, row.info)
             if row.playable:
                 item.setProperty("IsPlayable", "true")

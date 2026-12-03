@@ -381,8 +381,9 @@ def test_sources_lists_the_adapters_health(kodi, addon):
     make_plugin("sources", client=client, addon=addon).run()
     url, item, folder = xbmcplugin.DIRECTORIES[-1][1][0]
     assert item.label == "dotoritv"
-    # An informational row must stay a menu: a click must never be played as an empty stream.
-    assert url.endswith("action=sources") and folder is True
+    # An informational row is read, not clicked: no URL at all, so a click can never be played as
+    # an empty stream or reload the same screen.
+    assert url == "" and folder is False
 
 
 def test_settings_opens_the_dialog_and_redraws_the_root(kodi, addon):
@@ -959,6 +960,51 @@ def test_channels_without_an_enabled_source_offers_only_the_health_row(kodi, add
     }
     make_plugin("channels", client=client, addon=addon).run()
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
-    # No aggregate entry that would open an empty type menu: the health screen is all there is.
-    assert [item[1].label for item in items] == ["Source status"]
+    # No aggregate entry that would open an empty type menu: the screen says why, then the health.
+    assert [item[1].label for item in items] == [
+        "No sources enabled on the backend",
+        "Source status",
+    ]
     assert xbmcgui.NOTIFICATIONS[-1][1] == "No sources enabled on the backend"
+
+
+def test_root_rows_carry_their_own_icon(kodi, addon):
+    """The four doors are drawn with the add-on's bundled art, not left blank."""
+    _, _, xbmcplugin = kodi
+    make_plugin("", client=FakeClient(), addon=addon).run()
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    names = [Path(item[1].art["thumb"]).name for item in items]
+    assert names == ["news.png", "channels.png", "search.png", "settings.png"]
+    assert all(Path(item[1].art["thumb"]).is_file() for item in items)
+
+
+def test_the_filtered_feed_offers_the_way_back_to_everything(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["news"] = {"items": [], "total": 0}
+    make_plugin("new", client=client, addon=addon, since="2026-11-20T00:00:00+00:00").run()
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    assert items[0][1].label == "Show the whole feed"
+    assert items[0][0].endswith("action=new") and "since=" not in items[0][0]
+    assert items[1][1].label == "Nothing new since your last visit"
+    assert items[1][0] == ""
+
+
+def test_an_empty_listing_names_the_state_and_can_be_retried(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["categories"] = {"sources": []}
+    make_plugin("categories", client=client, addon=addon, source="dotoritv").run()
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    assert [item[1].label for item in items] == ["Nothing here yet", "Try again"]
+    assert "action=categories" in items[1][0] and "source=dotoritv" in items[1][0]
+
+
+def test_an_empty_search_is_a_screen_with_a_retry(kodi, addon):
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["search"] = {"items": [], "live": []}
+    make_plugin("search", client=client, addon=addon, q="없는제목").run()
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    assert [item[1].label for item in items] == ["No results", "Try again"]
+    assert items[1][0].endswith("action=search")

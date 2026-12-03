@@ -22,6 +22,7 @@ import secrets
 import ssl
 import threading
 from collections.abc import Callable, Iterator, Mapping
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from urllib.error import HTTPError
@@ -35,6 +36,15 @@ from krstream.mediaproxy import MediaResponse
 MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 CHUNK_BYTES = 64 * 1024
 DEFAULT_TIMEOUT_SECONDS = 30
+
+# Answers that say the route did not carry the request: a refused exit, a dead free proxy, a
+# tunnel that is not up. The request is not handed to the player with that failure while the
+# ladder has another route — a segment dying mid-stream is the same failure as a manifest dying
+# at the click (§9.2b.1). A 404 or the source's own 200 is its answer and is passed through.
+RETRY_STATUSES = frozenset({403, 407, 425, 429, 451, 500, 502, 503, 504})
+# How many routes one upstream request may spend: the named one, then at most two alternatives.
+# Enough for a free proxy that just died, few enough that a click is never a pool sweep.
+MAX_ROUTE_ATTEMPTS = 3
 
 # Headers a relay forwards from the client to the source. Everything else is dropped: the token is
 # the credential, and hop-by-hop or service-only headers have no business upstream.
@@ -390,6 +400,8 @@ class RelayEngine:
         fetch_for: Callable[[str | None, bool], RelayFetch] = _default_fetch,
         timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
         vpn: object | None = None,
+        reroute: Callable[[str, str | None], list[str]] | None = None,
+        outcome: Callable[[str, str | None, bool], None] | None = None,
     ) -> None:
         self.tokens = RelayTokens(token_seconds)
         self.limiter = RelayLimiter(
@@ -397,6 +409,11 @@ class RelayEngine:
         )
         self._fetch_for = fetch_for
         self._vpn = vpn
+        # The ladder is not only a click-time decision: a free proxy dies between two segments of
+        # the same playback, so the relay asks the same planner for another route before it gives
+        # the player a failure. Both are injected so the engine keeps no policy of its own.
+        self._reroute = reroute
+        self._outcome = outcome
         self.timeout_seconds = max(5, timeout_seconds)
         self._statistics = {"streams": 0, "manifests": 0, "bytes": 0, "refused": 0}
         self._lock = threading.Lock()
@@ -460,22 +477,86 @@ class RelayEngine:
         headers.setdefault("Accept-Encoding", "identity")
         if grant.vpn:
             # The marked transport is the kill-switch: a tunnel that is not up refuses the fetch
-            # instead of quietly leaving from our own address (§9.2b.4).
+            # instead of quietly leaving from our own address (§9.2b.4). No failover either — a
+            # different route here would leave from an address the grant never promised.
             if self._vpn is None or not getattr(self._vpn, "up", False):
                 raise RelayError("vpn egress is down")
-            fetch = self._vpn.fetch
-        else:
-            fetch = self._fetch_for(grant.route, grant.verify_tls)
+            return self._fetch_checked(
+                self._vpn.fetch, target, headers, method, body, timeout=self.timeout_seconds
+            )
+        host = urlsplit(target).netloc
+        route = grant.route
+        attempted: list[str | None] = []
+        last: MediaResponse | None = None
+        failure: Exception | None = None
+        for _ in range(MAX_ROUTE_ATTEMPTS):
+            attempted.append(route)
+            fetch = self._fetch_for(route, grant.verify_tls)
+            try:
+                response = self._fetch_checked(
+                    fetch, target, headers, method, body, timeout=self.timeout_seconds
+                )
+            except RelayError as error:
+                response, failure = None, error
+            if response is not None and response.status not in RETRY_STATUSES:
+                # The route carried the request: it is this grant's route from now on, so the
+                # segments that follow do not walk into the dead one again.
+                self._note(host, route, ok=True)
+                grant.route = route
+                return response
+            self._note(host, route, ok=False)
+            if response is not None:
+                # Hold the source's own answer: when no other route is left it is the answer the
+                # player should see, not one this service invented.
+                if last is not None:
+                    with suppress(Exception):
+                        last.close()
+                last, failure = response, None
+            next_route = self._next_route(host, attempted)
+            if next_route is None:
+                break
+            route = next_route
+        if last is not None:
+            return last
+        if failure is not None:
+            raise failure
+        raise RelayError("relay fetch failed: no route")
+
+    def _fetch_checked(
+        self,
+        fetch: RelayFetch,
+        target: str,
+        headers: Mapping[str, str],
+        method: str,
+        body: bytes | None,
+        *,
+        timeout: int,
+    ) -> MediaResponse:
         try:
-            response = fetch(target, headers, method.upper(), body, self.timeout_seconds)
+            return fetch(target, dict(headers), method.upper(), body, timeout)
         except RelayError:
             raise
         except Exception as error:  # noqa: BLE001 - any transport failure is a relay failure
             raise RelayError(f"relay fetch failed: {type(error).__name__}") from error
-        if response.status < 400 and not _header(response.headers, "accept-ranges"):
-            # urllib cannot invent range support; only say so when the origin did.
-            pass
-        return response
+
+    def _next_route(self, host: str, attempted: list[str | None]) -> str | None:
+        """Another route for this host, or ``None`` when the ladder has nothing left to offer."""
+        if self._reroute is None:
+            return None
+        try:
+            candidates = self._reroute(host, attempted[-1])
+        except Exception:  # noqa: BLE001 - a planner that cannot answer leaves the ladder as it is
+            return None
+        for address in candidates:
+            if address and address not in attempted:
+                return address
+        return None
+
+    def _note(self, host: str, route: str | None, *, ok: bool) -> None:
+        if self._outcome is None:
+            return
+        with suppress(Exception):
+            self._outcome(host, route, ok)
 
     def read_manifest(
         self, grant: RelayGrant, url: str, response: MediaResponse

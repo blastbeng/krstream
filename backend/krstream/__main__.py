@@ -310,9 +310,32 @@ def build_vpn(settings: Settings) -> VpnEgress:
     )
 
 
-def build_relay(settings: Settings, vpn: VpnEgress | None = None) -> RelayEngine:
+def build_relay(
+    settings: Settings,
+    vpn: VpnEgress | None = None,
+    router: ProxyRouter | None = None,
+) -> RelayEngine:
     """The relay the ladder's non-direct rungs run on. Always present: it carries no media by
-    itself, it only makes a route when a client asks for one with a capability."""
+    itself, it only makes a route when a client asks for one with a capability.
+
+    It shares the router with the click: a route that dies between two segments of one playback
+    is replaced without handing the player an error, because the ladder keeps escalating inside
+    the stream too (§9.2b.1).
+    """
+    reroute = None
+    outcome = None
+    if router is not None:
+
+        def reroute(host: str, current: str | None) -> list[str]:
+            return [route.address for route in router.plan(host) if route.address]
+
+        def outcome(host: str, address: str | None, ok: bool) -> None:
+            if address is None:
+                if not ok:
+                    router.note_direct_refusal(host)
+                return
+            router.note_outcome(host, address, ok=ok)
+
     return RelayEngine(
         token_seconds=settings.relay_token_seconds,
         max_streams=settings.relay_max_streams,
@@ -320,6 +343,8 @@ def build_relay(settings: Settings, vpn: VpnEgress | None = None) -> RelayEngine
         max_host_streams=settings.relay_max_host_streams,
         timeout_seconds=settings.relay_timeout_seconds,
         vpn=vpn,
+        reroute=reroute,
+        outcome=outcome,
     )
 
 
@@ -386,7 +411,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     router, discovery = build_media_router(settings, storage, client, runtime.adapters)
     vpn = build_vpn(settings)
-    relay = build_relay(settings, vpn)
+    relay = build_relay(settings, vpn, router)
     try:
         if args.poll_once:
             return _report(poller.poll_all())

@@ -44,6 +44,10 @@ DEAD_OPEN_SECONDS = 5.0
 # is indistinguishable from a pause unless the player is asked whether it holds anything.
 NO_MEDIA_SECONDS = 20.0
 MAX_WATCH_SECONDS = 6 * 3600.0
+# A replacement starts where the old route died, not at the first minute: a route swap must be
+# invisible to the user. Below this many seconds there is nothing worth seeking back to.
+RESUME_MIN_SECONDS = 20.0
+RESUME_WINDOW_SECONDS = 60.0
 
 
 def _ending_watch():
@@ -59,16 +63,23 @@ def _ending_watch():
                 super().__init__()
                 self.stopped = False
                 self.ended = False
+                self.failed = False
 
             def onPlayBackStarted(self):  # noqa: N802 - Kodi's own spelling
                 self.stopped = False
                 self.ended = False
+                self.failed = False
 
             def onPlayBackStopped(self):  # noqa: N802 - Kodi's own spelling
                 self.stopped = True
 
             def onPlayBackEnded(self):  # noqa: N802 - Kodi's own spelling
                 self.ended = True
+
+            def onPlayBackError(self):  # noqa: N802 - Kodi's own spelling
+                # The route died under the player. This is the one "not playing" that is not the
+                # user's decision, and the only one that earns a replacement after a picture.
+                self.failed = True
 
         return _Watch()
     except Exception:  # noqa: BLE001 - without callbacks the position watch still works
@@ -111,6 +122,8 @@ class PlaybackService:
         self._active_override = active
         self._player_instance = None
         self._state: dict = {}
+        # Where the next route must be picked up, while a replacement is being opened.
+        self._resume: dict | None = None
 
     # -- the loop ----------------------------------------------------------
 
@@ -164,63 +177,52 @@ class PlaybackService:
         except Exception:  # noqa: BLE001 - a player that cannot answer has no verdict
             return
         if not playing:
-            if state.get("seen") and _speed(player) == 0:
+            if state.get("seen") and _speed(player) == 0 and self._player_gone() is not True:
                 # Paused: the player still holds the stream, and the clock starts again on resume.
                 # Before the first picture a speed of 0 is not a pause — a route Kodi could not
                 # open leaves the player object idle at speed 0 (measured on the box), and calling
-                # that a pause is what kept a dead route on screen until the user gave up.
+                # that a pause is what kept a dead route on screen until the user gave up. The
+                # player list is the difference: a pause still holds the item, a stop does not.
                 state["moved_at"] = now
                 return
-            # Kodi has not opened the stream yet: the hand-over is younger than its start window.
-            if not state["seen"]:
-                closed = self._watch is not None and (
-                    getattr(self._watch, "stopped", False) or getattr(self._watch, "ended", False)
-                )
-                age = now - state["since"]
-                gone = self._player_gone()
-                # Kodi dropped the player at the demuxer, or the player holds nothing at all once
-                # the opening has had its seconds: either way no picture is coming.
-                dead = (closed and age >= DEAD_OPEN_SECONDS) or (
-                    gone is True and age >= NO_MEDIA_SECONDS
-                )
-                if dead:
-                    # This route died before one frame of picture: it is dead now, not after the
-                    # whole start window.
+            if state.get("seen"):
+                # The player came up. If no picture ever advanced, this is still a dead open: the
+                # demuxer refused the stream and Kodi closed it, with a stop callback either way.
+                if not state.get("moved"):
                     self._replace(record, "route did not play")
                     return
-                if now - state["since"] < START_GRACE_SECONDS:
+                # A picture has been on screen. From here a "not playing" is the user pressing
+                # stop or the stream reaching its end — both are final, and re-opening the item
+                # is the bug that made a stopped film start again from the first minute. Only an
+                # error callback says the route itself died and another way should be taken.
+                failed = self._watch is not None and getattr(self._watch, "failed", False)
+                if failed:
+                    self._replace(record, "route failed under the player")
                     return
-                # The window passed and nothing ever played: the route is dead at the start, and
-                # the next way to play is asked for exactly as it would be after a stall.
+                self._forget()
+                return
+            # Kodi has not opened the stream yet: the hand-over is younger than its start window.
+            closed = self._watch is not None and (
+                getattr(self._watch, "stopped", False) or getattr(self._watch, "ended", False)
+            )
+            age = now - state["since"]
+            gone = self._player_gone()
+            # Kodi dropped the player at the demuxer, or the player holds nothing at all once
+            # the opening has had its seconds: either way no picture is coming.
+            dead = (closed and age >= DEAD_OPEN_SECONDS) or (
+                gone is True and age >= NO_MEDIA_SECONDS
+            )
+            if dead:
+                # This route died before one frame of picture: it is dead now, not after the
+                # whole start window.
                 self._replace(record, "route did not play")
                 return
-            total = state.get("total")
-            last = state.get("position")
-            if self._watch is not None and self._watch.ended:
-                self._forget()
+            if now - state["since"] < START_GRACE_SECONDS:
                 return
-            if total and last is not None and total - last <= EARLY_END_SECONDS:
-                # The stream reached (or nearly reached) its own end: finished, not broken.
-                self._forget()
-                return
-            stopped = self._watch is not None and self._watch.stopped
-            ended = self._watch is not None and self._watch.ended
-            near_end = bool(total and last is not None and total - last <= EARLY_END_SECONDS)
-            if ended and near_end:
-                self._forget()
-                return
-            if stopped and state.get("moved") and now - state["moved_at"] < IDLE_SECONDS:
-                # The player closed right after the picture moved: that is the user's own decision.
-                self._forget()
-                return
-            if now - state["moved_at"] >= IDLE_SECONDS or not near_end:
-                # The player is open but nothing arrives, or it closed itself far from the end.
-                # A stream that dies under the player looks exactly like this — Kodi keeps the
-                # player up while it buffers and says "not playing" until audio and video start,
-                # which is what a rate-limited proxy leaves behind when it stops answering.
-                self._replace(record, "route stopped carrying the stream")
-                return
-            self._forget()
+            # The window passed and nothing ever played: the route is dead at the start, and
+            # the next way to play is asked for exactly as it would be after a stall.
+            self._replace(record, "route did not play")
+            return
         if not state["seen"]:
             state["seen"] = True
             self._log(f"following playback on {record.get('label') or 'direct'}", xbmc.LOGINFO)
@@ -231,6 +233,8 @@ class PlaybackService:
             state["window_at"] = None
             state["window_position"] = None
             return
+        if isinstance(position, (int, float)):
+            self._resume_at(player, position)
         if isinstance(position, (int, float)) and position >= 0:
             if state["position"] != position:
                 # Picture actually advanced: only then can a stop be the user's own decision.
@@ -245,9 +249,16 @@ class PlaybackService:
                 self._replace(record, "route is starving")
                 return
         else:
-            # A player reports a negative position for a stream whose clock it does not know: that
-            # is "cannot judge", not a frozen picture, so the watch does not hold it against the route.
-            state["moved_at"] = now
+            # A player reports a negative position while it rebuilds its clock (a seek, a re-open)
+            # and for a stream whose clock it does not know. Before the first picture that is
+            # "cannot judge"; after it, a clock that never comes back is a route that stopped —
+            # waiting forever is what left a dead stream frozen on screen until the user gave up.
+            if state.get("seen"):
+                if now - state["moved_at"] >= STALL_SECONDS:
+                    self._replace(record, "route stopped carrying the stream")
+                    return
+            else:
+                state["moved_at"] = now
         if state["total"] is None and hasattr(player, "getTotalTime"):
             with suppress(Exception):
                 total = player.getTotalTime()
@@ -331,13 +342,62 @@ class PlaybackService:
             "label": _method_label(method),
             "tried": tried,
         }
+        resume = self._resume_point()
         playback.write_record(self.profile, replacement)
         self._state = {}
+        # A route that dies mid-play is replaced under the same picture: the new route is opened
+        # and then seeked to where the old one stopped, so the swap is invisible instead of
+        # starting the film again from the first minute.
+        self._resume = (
+            {"target": resume, "until": self._clock() + RESUME_WINDOW_SECONDS}
+            if resume is not None
+            else None
+        )
         # The previous route's verdict belongs to the previous route: Kodi's player is one object
         # for the whole session, so it is cleared before the next route is handed over.
         self._arm()
         player.play(item.getPath(), item)
         self._log(f"handed over the next way to play: {replacement['label']}", xbmc.LOGINFO)
+
+    def _resume_point(self) -> float | None:
+        """Where the next route must pick up, or ``None`` when there is nothing to continue."""
+        position = self._state.get("position")
+        total = self._state.get("total")
+        if not isinstance(position, (int, float)) or position < RESUME_MIN_SECONDS:
+            return None
+        if isinstance(total, (int, float)) and total > 0 and position > total - RESUME_MIN_SECONDS:
+            return None  # essentially at the end: let it finish, do not seek back
+        return float(position)
+
+    def _resume_at(self, player, position: float) -> None:
+        """Seek a freshly opened replacement to the point the previous route reached."""
+        job = self._resume
+        if job is None:
+            return
+        if self._clock() > job.get("until", 0):
+            self._resume = None
+            return
+        target = job.get("target")
+        if not isinstance(target, (int, float)):
+            self._resume = None
+            return
+        if position <= 0:
+            # The new route has not put a clock on screen yet: seeking now is a no-op Kodi does
+            # not repeat, so the seek waits for the first second of real picture.
+            return
+        if position >= target - 5:
+            self._resume = None
+            return
+        seek = getattr(player, "seekTime", None)
+        if seek is None:
+            self._resume = None
+            return
+        try:
+            seek(float(target))
+            self._log(f"resumed the stream at {int(target)}s on the new route", xbmc.LOGINFO)
+        except Exception:  # noqa: BLE001 - a seek that fails is not worth another route
+            self._log("could not resume on the new route", xbmc.LOGWARNING)
+        self._resume = None
 
     def _give_up(self, tried: list[str]) -> None:
         labels = ", ".join(label for label in tried if isinstance(label, str) and label)
@@ -352,10 +412,12 @@ class PlaybackService:
         with suppress(Exception):
             self._watch.stopped = False
             self._watch.ended = False
+            self._watch.failed = False
 
     def _forget(self) -> None:
         playback.clear_record(self.profile)
         self._state = {}
+        self._resume = None
 
     # -- Kodi's own interface ---------------------------------------------
 

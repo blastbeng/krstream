@@ -4,6 +4,9 @@ Language: [English](../en/navigation.md) · [한국어](../ko/navigation.md) · 
 
 Apri l'add-on e trovi quattro porte, in questo ordine: **Notizie · Canali · Ricerca · Impostazioni**.
 Sopra non c'è altro, così chi apre per la prima volta non deve indovinare dove si nasconde una funzione.
+Ogni porta ha la propria icona e una riga che dice cosa c'è dietro, e lo stesso vale un livello sotto:
+il menu è disegnato con le immagini dell'add-on, così una lista si legge a colpo d'occhio prima ancora
+di leggere le etichette.
 
 Tutto ciò che sta sotto le porte arriva dal backend nel momento in cui lo apri. Nessun menu contiene una
 lista scritta dentro l'add-on, e nessun menu contiene una lista inventata dal backend: le sezioni sono
@@ -19,6 +22,8 @@ cui proviene. La pagina è divisa in pagine e la prima riga è un filtro:
   tiene il proprio posto.
 - Senza un cursore salvato la riga del filtro c'è comunque, e sceglierla mostra semplicemente il feed
   intero.
+- Mentre il filtro è attivo la stessa prima riga diventa **Mostra tutto il feed** e riporta all'elenco
+  completo: un feed filtrato non è mai una schermata senza via d'uscita.
 
 ## Canali
 
@@ -52,7 +57,8 @@ mostra ciò che riceve.
 
 L'ultima riga di **Canali** è **Stato delle fonti**: la salute del backend, una riga per adapter, con
 l'ultimo poll, l'ultimo successo, l'ultimo errore e lo stato del circuit breaker. È la stessa immagine
-di `/v1/health`.
+di `/v1/health`. Le sue righe si leggono e non si cliccano: una riga di stato non apre un'altra
+schermata né uno stream.
 
 ## Ricerca
 
@@ -84,7 +90,8 @@ auto-aggiornamento.
 
 Ogni vicolo cieco ha un messaggio nella lingua dell'interfaccia e una via d'uscita:
 
-- nessun risultato per una query;
+- nessun risultato per una query, con una riga **Riprova** che riapre il campo di ricerca;
+- una lista di categorie, serie o episodi vuota, con la stessa riga di retry per quella schermata;
 - backend irraggiungibile, con l'impostazione da controllare;
 - token rifiutato, con l'impostazione da correggere;
 - una sorgente che si dichiara giù, mostrata col motivo dato dal backend.

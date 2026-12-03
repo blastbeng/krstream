@@ -7,6 +7,59 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.31.0] - 2026-12-04
+
+Playback stops only when the user stops it, and the menus now explain themselves: every row carries
+an icon and a line of context, each level repeats the same structure, and no screen is an empty list
+without a way forward.
+
+### Added
+
+- **A menu drawn with its own icons.** News, Channels, Search and Settings, the sources, the types,
+  the three views, categories, the filter, the next page and the retry row all ship a bundled
+  picture: the navigation is readable at a glance before a single label is. Catalogue elements keep
+  their own art — or none at all — because a poster is the source's URL and never one of ours.
+- **A designed empty state.** A category, a series list, an episode list or a query with nothing in
+  it now shows the reason on the screen, in the chosen language, with a **Try again** row that
+  reopens exactly that screen. A backend unreachable and a refused credential still report the
+  setting to check and keep every stored value as typed.
+- **A one-line description on every navigation row**, so the first screen says what each door leads
+  to instead of asking a new user to guess.
+
+### Changed
+
+- **One structure from top to bottom.** Channels opens with the aggregate entry, then every enabled
+  source by its real name, then the read-only source status; a type opens with its three views and,
+  in the aggregate, one row per provider; a global row asks which source to play from and says for
+  each one whether it will play the item or open that source's episode list.
+- **The "new since last visit" filter is reversible.** While it is on, the same first row reads
+  **Show the whole feed** and returns to the complete list; the filtered feed is no longer a
+  one-way screen.
+- **Source status rows are read, not clicked.** They no longer link to themselves, so a status line
+  cannot open the same screen again or be handed to the player as an empty stream.
+
+### Fixed
+
+- **A dead proxy no longer ends the stream.** When the route under a live playback stopped
+  answering, the relay handed the player a `502` and Kodi showed its playback error. The relay now
+  asks the same ladder for another route before it answers — a segment goes out through the next
+  proxy (or the direct path, or the tunnel) and the player never sees the failure. The route that
+  answered becomes the grant's route, so the following segments skip the dead one, and the source's
+  own answer (a real `404`) is still passed through untouched.
+- **Stop is final.** Once a picture has been on screen, a player that closes is the user pressing
+  stop or the stream ending. The service used to read every closed player as a dead route and open
+  the next one, which is why a stopped film started again from minute zero. Only an error callback
+  earns a replacement now; a pause is still recognised because the player keeps holding the item.
+- **A replacement resumes where the old route stopped.** When a route does fail under the player,
+  the next one is opened and seeked to the position the previous one reached — a route swap is no
+  longer visible as a restart.
+- **A frozen clock is a dead route.** After playback started, a player that reports no position is
+  a lost stream; the stall watch now replaces it instead of resetting the timer forever, which is
+  what left a `502`-stuck stream frozen on screen.
+- **The click probe refuses what the player would refuse.** A timeout, a refused status or a `200`
+  that is really an HTML/JSON error page is no longer handed to Kodi as if it were media, so the
+  "unable to play" dialog is avoided where the add-on can still choose another way.
+
 ## [0.30.9] - 2026-12-03
 
 A route Kodi cannot open is now replaced like a route that stops, so a relay or proxy that refuses

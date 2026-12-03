@@ -38,6 +38,7 @@ class Player:
         self.total = total
         self.speed = speed
         self.played = []
+        self.seeks = []
 
     def isPlaying(self):
         return self.playing
@@ -56,6 +57,10 @@ class Player:
         self.played.append(item)
         self.playing = True
         self.position = 30.0
+
+    def seekTime(self, position):
+        self.seeks.append(position)
+        self.position = position
 
 
 class Watch:
@@ -125,8 +130,13 @@ def test_a_route_that_stops_carrying_the_stream_is_replaced(kodi, addon):
     assert note["tried"] == ["proxy:sticky 203.0.113.7:8080"]
 
 
-def test_a_stream_cut_mid_way_is_replaced(kodi, addon):
-    """Kodi reads a truncated stream as the end of the file: the distance to the total tells."""
+def test_a_stream_that_closes_without_an_error_is_the_users_decision(kodi, addon):
+    """Once a picture has played, a player that goes away is a stop — never a reason to restart.
+
+    The box showed the old behaviour: pressing stop made the service treat the closed player as a
+    dead route and open the next one, so the film started again from the first minute. Kodi says
+    "error" with its own callback when the route dies; a plain stop is final.
+    """
     clock = Clock()
     player = Player(position=300.0, total=3600.0)
     service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
@@ -140,9 +150,42 @@ def test_a_stream_cut_mid_way_is_replaced(kodi, addon):
     player.position = 300.0
     service.tick()
 
+    assert player.played == []
+    assert not [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+    assert playback.read_record(PROFILE) is None
+
+
+def test_a_route_that_fails_under_the_player_is_replaced_where_it_died(kodi, addon):
+    """An error callback is the one mid-play failure worth a swap, and the swap resumes."""
+    clock = Clock()
+    player = Player(position=300.0, total=3600.0)
+    watch = Watch()
+    service = make_service(
+        client=FakeClient(), addon=addon, player=player, clock=clock, watch=watch
+    )
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()
+    clock.advance(2.0)
+    service.tick()  # the stream is playing at 300 s
+    watch.failed = True
+    player.playing = False
+    service.tick()
+
     assert len(player.played) == 1
     asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
-    assert asked and asked[0][1]["error"] == "route stopped carrying the stream"
+    assert asked and asked[0][1]["error"] == "route failed under the player"
+
+    # The new route is opened and then seeked to where the old one stopped, not to the first
+    # minute: the replacement's first tick puts a clock on screen, the next one seeks.
+    clock.advance(2.0)
+    service.tick()
+    clock.advance(2.0)
+    service.tick()
+
+    assert player.seeks == [300.0]
+    assert service._resume is None
 
 
 def test_a_stream_the_user_stopped_is_left_alone(kodi, addon):
@@ -187,7 +230,7 @@ def test_a_player_that_closes_before_any_picture_is_a_dead_route(kodi, addon):
 
     assert len(player.played) == 1
     asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
-    assert asked and asked[0][1]["error"] == "route stopped carrying the stream"
+    assert asked and asked[0][1]["error"] == "route did not play"
 
 
 def test_a_handed_over_route_that_never_opens_is_replaced_in_seconds(kodi, addon):
@@ -419,7 +462,7 @@ def test_a_route_that_stops_answering_before_video_starts_is_replaced(kodi, addo
 
     assert len(player.played) == 1
     asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
-    assert asked and asked[0][1]["error"] == "route stopped carrying the stream"
+    assert asked and asked[0][1]["error"] == "route did not play"
 
 
 def test_the_box_proxy_is_never_borrowed_for_a_relay_route(kodi, addon):

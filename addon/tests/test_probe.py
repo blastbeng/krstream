@@ -76,9 +76,23 @@ def test_an_unreachable_host_does_not_answer(monkeypatch):
     assert answered is False
 
 
-def test_a_slow_answer_is_not_a_refusal(monkeypatch):
-    """A timeout says nothing either way: the player still gets the route."""
+def test_a_slow_answer_is_not_handed_to_the_player(monkeypatch):
+    """A route that does not answer in time would fail open with Kodi's dialog, so it is skipped."""
     answered, _ = _probe(monkeypatch, _method(), error=urllib.error.URLError(TimeoutError()))
+    assert answered is False
+
+
+def test_an_html_error_page_is_not_a_stream(monkeypatch):
+    """A 200 that is really the host's error page must not reach the player as if it were media."""
+    page = _Answer(200, b"<!DOCTYPE html><html><body>forbidden</body></html>")
+    answered, _ = _probe(monkeypatch, _method(), answer=page)
+    assert answered is False
+
+
+def test_a_manifest_is_still_an_answer(monkeypatch):
+    answered, _ = _probe(
+        monkeypatch, _method(), answer=_Answer(200, b"#EXTM3U\n#EXT-X-VERSION:3\n")
+    )
     assert answered is True
 
 

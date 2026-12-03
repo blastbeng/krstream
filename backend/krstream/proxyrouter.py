@@ -536,6 +536,16 @@ class ProxyRouter:
                     del self._proved[host]
         return True
 
+    def note_direct_refusal(self, host: str) -> None:
+        """The origin refused this network on our own egress: skip direct for a while.
+
+        The relay learns the same verdict as a click: a 403 on a route that is *us* is not a dead
+        proxy to ban but a statement about our address, and the next plan must not offer direct
+        again until the cooldown passes (§9.2b.2).
+        """
+        with self._lock:
+            self._direct_refused[host] = self._clock() + timedelta(seconds=DIRECT_COOLDOWN_SECONDS)
+
     def refusal(self, host: str, *, seconds: int = 900) -> str | None:
         """What the source itself answered for this host, while that verdict is still recent.
 

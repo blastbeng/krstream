@@ -550,3 +550,63 @@ def test_a_series_row_carries_the_description_and_the_poster_of_the_source():
     row = views.series_rows(payload, chooser=False)[0]
     assert row.info["plot"] == "줄거리"
     assert row.art["poster"] == "https://images.invalid/s.jpg"
+
+
+def test_every_navigation_row_carries_a_bundled_icon():
+    """The menus are drawn with the add-on's own icons; the names point at files we ship."""
+    channels = views.channel_rows(
+        {
+            "sources": [
+                {"name": "dotoritv", "display_name": "dotoritv.com", "enabled": True},
+            ]
+        }
+    )
+    assert [row.icon for row in channels] == ["all", "source"]
+    assert [row.icon for row in views.type_rows(CATEGORIES, source="dotoritv")] == [
+        "all",
+        "movie",
+        "tvshow",
+        "sections",
+    ]
+    assert [row.icon for row in views.menu_rows("dotoritv", "tvshow", {})] == [
+        "recent",
+        "categories",
+        "popular",
+    ]
+    categories = views.category_rows(
+        {
+            "sources": [
+                {
+                    "source": "dotoritv",
+                    "display_name": "dotoritv.com",
+                    "categories": [{"key": "drama", "title": "드라마"}],
+                }
+            ]
+        }
+    )
+    assert categories[0].icon == "categories"
+    health = views.source_status_rows({"adapters": [{"name": "dotoritv"}]})
+    assert health[0].icon == "status"
+
+
+def test_a_catalogue_row_never_borrows_a_menu_icon():
+    """§9.2a: an element with no poster keeps Kodi's default, not one of our pictures."""
+    item = {**ITEM, "poster": None, "thumb_url": None, "poster_url": None}
+    row = views.new_rows({"items": [item]})[0]
+    assert row.icon == ""
+    assert row.art == {}
+
+
+def test_the_chooser_says_what_each_row_will_do():
+    rows = views.chooser_rows(
+        {
+            "source": "dotoritv",
+            "id": "a1",
+            "series_id": "s1",
+            "title": "테이블",
+            "also": '[["nunoo","nooo42.tv","s2"]]',
+        },
+        names={"dotoritv": "dotoritv.com", "nunoo": "nooo42.tv"},
+    )
+    assert rows[0].info["plot"] == "Play this title from dotoritv.com."
+    assert rows[1].info["plot"] == "Open nooo42.tv's episode list for this title."
