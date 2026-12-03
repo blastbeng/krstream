@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from krstream import __version__
@@ -1195,6 +1196,11 @@ def create_app(
         except RelayError:
             lease.release()
             return PlainTextResponse("upstream unavailable", status_code=502)
+        except BaseException:
+            # A client that leaves while the upstream is still opening cancels this task; the
+            # slot must go back even though no response is ever built (§9.2b.6).
+            lease.release()
+            raise
         headers = _upstream_headers(upstream.headers)
         manifest = (
             request.method in ("GET", "HEAD")
@@ -1227,7 +1233,13 @@ def create_app(
             lease.release()
             return Response(status_code=upstream.status, headers=headers)
         return StreamingResponse(
-            relay.stream(upstream, lease), status_code=upstream.status, headers=headers
+            relay.stream(upstream, lease),
+            status_code=upstream.status,
+            headers=headers,
+            # The generator gives the slot back when it ends, but a read that is still blocked
+            # when the client goes away must not keep it; the task runs on completion and on
+            # disconnect, and releasing twice is a no-op.
+            background=BackgroundTask(lease.release),
         )
 
     # -- stats --------------------------------------------------------------

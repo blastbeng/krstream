@@ -7,6 +7,21 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.30.7] - 2026-12-03
+
+Uno slot del relay torna disponibile anche quando il client se ne va mentre l'upstream si sta
+ancora aprendo, così un proxy lento non può più bloccare ogni gradino successivo dietro "relay
+busy".
+
+### Corretto
+
+- **Lo slot di concorrenza del relay viene rilasciato in caso di cancellazione.** Un player che
+  rinunciava mentre il relay stava ancora aprendo l'upstream lasciava il lease contato, e raggiunto
+  il tetto per host ogni candidato successivo rispondeva `429 relay busy`: una sonda scaduta
+  sembrava un pool morto. Ora il task rilascia lo slot a ogni interruzione e la risposta in streaming
+  porta un task di completamento che lo rilascia alla disconnessione; rilasciare due volte è un
+  no-op (§9.2b.6).
+
 ## [0.30.6] - 2026-12-03
 
 Un riferimento del relay ora termina come il percorso upstream, così il player riconosce il

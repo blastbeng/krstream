@@ -7,6 +7,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.30.7] - 2026-12-03
+
+A relay slot comes back even when the client leaves while the upstream is still opening, so a slow
+proxy can no longer wedge every later rung behind "relay busy".
+
+### Fixed
+
+- **The relay's concurrency slot is released on cancellation.** A player that gave up while the
+  relay was still opening the upstream left the lease counted, and once the per-host cap was
+  reached every later candidate answered `429 relay busy` — a probe that timed out looked like a
+  dead pool. The task now releases the slot on any interruption, and the streamed response carries
+  a completion task that releases it on disconnect; releasing twice is a no-op (§9.2b.6).
+
 ## [0.30.6] - 2026-12-03
 
 A relay reference now ends the way the upstream path does, so a player recognises the segment, and
