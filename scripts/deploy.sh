@@ -251,6 +251,20 @@ else
     log "reusing the image the host already has"
 fi
 
+# The runtime is root with every capability dropped except NET_ADMIN (§9.2b.4): it can build its
+# tunnel, and it still cannot override the permissions of a file it does not own. A data volume
+# written by an image that ran under its own uid would therefore open read-only. Hand the volume to
+# the runtime user on every deploy; on a fresh volume compose creates it root-owned and this is a
+# no-op. The helper is a throwaway container over our own volume, never the running service.
+compose_project="${COMPOSE_PROJECT_NAME:-$(basename "$ROOT")}"
+data_volume="${compose_project}_krstream-data"
+if docker volume inspect "$data_volume" >/dev/null 2>&1; then
+    runtime_image="${KRSTREAM_IMAGE:-ghcr.io/blastbeng/krstream-backend:latest}"
+    log "handing the data volume to the runtime user"
+    docker run --rm --user 0 --cap-add CHOWN --cap-add DAC_OVERRIDE \
+        -v "$data_volume:/data" --entrypoint chown "$runtime_image" -R 0:0 /data >/dev/null
+fi
+
 log "applying migrations"
 compose run --rm --no-deps backend python -m krstream --migrate-only
 
