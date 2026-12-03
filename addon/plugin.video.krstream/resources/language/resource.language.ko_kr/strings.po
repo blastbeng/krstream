@@ -332,6 +332,3 @@ msgctxt "#30082"
 msgid "Source status"
 msgstr "소스 상태"
 
-msgctxt "#30083"
-msgid "krstream could not install itself. Check that the box can reach github.com and open krstream again."
-msgstr "krstream이 스스로 설치하지 못했습니다. 기기가 github.com에 연결되는지 확인한 뒤 krstream을 다시 열세요."

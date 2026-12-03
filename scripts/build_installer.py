@@ -1,19 +1,16 @@
 #!/usr/bin/env python3
 """Build the one Kodi artifact: ``krstream-installer.zip``.
 
-The zip is a small Kodi add-on with an id of its own (``plugin.video.krstream.installer``) that
-carries the version-matched ``plugin.video.krstream`` add-on inside it, at
-``resources/payload/plugin.video.krstream.zip``. On its first start it installs that payload beside
-itself and then no-ops; the installed add-on keeps itself current by downloading this same zip from
-the newest release and taking only the payload out of it. Nothing is fetched at install time, so the
-artifact is self-contained.
+The zip **is** the add-on: a single top-level ``plugin.video.krstream`` folder carrying the
+complete, version-matched tree and its real manifest (id ``plugin.video.krstream``, name
+``krstream``). Installing it installs krstream — one entry in Kodi's add-on list, nothing fetched,
+no second add-on and no bootstrap to open. From then on the add-on downloads this same file from
+the newest release and writes the package over its own directory.
 
 The archive is written the way every extractor expects a directory tree: one explicit entry per
-folder, then the files, with MS-DOS attributes (``create_system = 0``). Kodi's own zip reader
-synthesises the folders anyway, but Windows' extractors and Kodi's installer on Windows are happier
-with a conventional archive, and there is no reason to publish an unusual one. Both zips are
-deterministic (fixed timestamps, sorted entries), so two runs on the same commit produce the same
-bytes and CI can prove it.
+folder, then the files, with MS-DOS attributes (``create_system = 0``). It is deterministic (fixed
+timestamps, sorted entries), so two runs on the same commit produce the same bytes and CI can prove
+it.
 
     python3 scripts/build_installer.py [--out dist]
 """
@@ -29,89 +26,52 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from build_addon import build as build_addon_zip  # noqa: E402  (the payload builder)
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
-PLUGIN_DIR = REPO_ROOT / "addon" / "plugin.video.krstream"
-INSTALLER_DIR = REPO_ROOT / "installer"
-PLUGIN_ID = "plugin.video.krstream"
-INSTALLER_ID = "plugin.video.krstream.installer"
+ADDON_ID = "plugin.video.krstream"
+ADDON_NAME = "krstream"
+ADDON_DIR = REPO_ROOT / "addon" / ADDON_ID
+INIT_FILE = ADDON_DIR / "resources" / "lib" / "krstream" / "__init__.py"
 OUTPUT_NAME = "krstream-installer.zip"
+EXCLUDE_DIRS = {"__pycache__", "tests"}
+EXCLUDE_SUFFIXES = {".pyc", ".pyo", ".DS_Store"}
 FIXED_TIME = (2020, 1, 1, 0, 0, 0)
 
 # MS-DOS attributes: what a plain zip on any platform carries.
 FILE_ATTRIBUTE_DIRECTORY = 0x10
 FILE_ATTRIBUTE_ARCHIVE = 0x20
 
-# The modules the bootstrap imports, and nothing else: the bundled payload provides the rest.
-BOOTSTRAP_MODULES = ("__init__.py", "bootstrap.py", "selfupdate.py", "state.py", "transport.py")
-PAYLOAD_MEMBER = f"resources/payload/{PLUGIN_ID}.zip"
 
-MANIFEST_VERSION = re.compile(r'(^<addon\b[^>]*\bversion=")[^"]+(")', re.MULTILINE)
+def manifest() -> ElementTree.Element:
+    return ElementTree.parse(ADDON_DIR / "addon.xml").getroot()
 
 
 def addon_version() -> str:
-    version = ElementTree.parse(PLUGIN_DIR / "addon.xml").getroot().get("version")
+    version = manifest().get("version")
     if not version:
-        raise SystemExit("addon/plugin.video.krstream/addon.xml has no version")
+        raise SystemExit("addon.xml has no version")
     return version
 
 
-def render_manifest(version: str) -> bytes:
-    """The installer manifest, carrying the release version it installs."""
-    text = (INSTALLER_DIR / "addon.xml").read_text(encoding="utf-8")
-    updated, count = MANIFEST_VERSION.subn(
-        lambda match: f"{match.group(1)}{version}{match.group(2)}", text
-    )
-    if count != 1:
-        raise SystemExit("installer/addon.xml has no version on its <addon> root")
-    root = ElementTree.fromstring(updated)
-    if root.get("id") != INSTALLER_ID or root.get("version") != version:
-        raise SystemExit("installer/addon.xml does not name the installer and this version")
-    return updated.encode("utf-8")
+def module_version() -> str:
+    match = re.search(r'__version__ = "([^"]+)"', INIT_FILE.read_text(encoding="utf-8"))
+    if not match:
+        raise SystemExit("krstream/__init__.py has no __version__")
+    return match.group(1)
 
 
-def payload_zip(scratch: Path) -> bytes:
-    """The complete, version-matched add-on, as the bytes the installer carries."""
-    target = build_addon_zip(scratch)
-    version = addon_version()
-    if not target.name.endswith(f"-{version}.zip"):
-        raise SystemExit(f"payload {target.name} does not match addon.xml {version}")
-    return target.read_bytes()
-
-
-def _staging(scratch: Path) -> list[tuple[str, Path | bytes]]:
-    """Every file of the installer, as (path inside the add-on, source or bytes)."""
-    files: list[tuple[str, Path | bytes]] = [
-        ("addon.xml", render_manifest(addon_version())),
-        ("default.py", INSTALLER_DIR / "default.py"),
-        ("service.py", INSTALLER_DIR / "service.py"),
-        ("icon.png", PLUGIN_DIR / "icon.png"),
-        ("resources/settings.xml", PLUGIN_DIR / "resources" / "settings.xml"),
-        (PAYLOAD_MEMBER, payload_zip(scratch / "payload")),
-        ("LICENSE.txt", REPO_ROOT / "LICENSE"),
-    ]
-    lib = PLUGIN_DIR / "resources" / "lib" / "krstream"
-    for name in BOOTSTRAP_MODULES:
-        files.append((f"resources/lib/krstream/{name}", lib / name))
-    for language in sorted((PLUGIN_DIR / "resources" / "language").iterdir()):
-        for source in sorted(language.rglob("*")):
-            if source.is_file() and "__pycache__" not in source.parts:
-                relative = source.relative_to(PLUGIN_DIR / "resources")
-                files.append((f"resources/{relative.as_posix()}", source))
+def collect() -> list[Path]:
+    """Every file of the add-on, minus bytecode and the test tree."""
+    files = []
+    for path in sorted(ADDON_DIR.rglob("*")):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(ADDON_DIR)
+        if any(part in EXCLUDE_DIRS for part in relative.parts):
+            continue
+        if path.suffix in EXCLUDE_SUFFIXES:
+            continue
+        files.append(relative)
     return files
-
-
-def _directories(paths: list[str]) -> list[str]:
-    """Every folder the archive must declare, top-level first."""
-    folders = {INSTALLER_ID + "/"}
-    for path in paths:
-        parts = path.split("/")[:-1]
-        for depth in range(1, len(parts) + 1):
-            folders.add("/".join(parts[:depth]) + "/")
-    return sorted(folders)
 
 
 def _entry(name: str, *, directory: bool) -> zipfile.ZipInfo:
@@ -128,22 +88,40 @@ def _entry(name: str, *, directory: bool) -> zipfile.ZipInfo:
     return info
 
 
+def _directories(paths: list[str]) -> list[str]:
+    """Every folder the archive must declare, top-level first."""
+    folders = {ADDON_ID + "/"}
+    for path in paths:
+        parts = path.split("/")[:-1]
+        for depth in range(1, len(parts) + 1):
+            folders.add("/".join(parts[:depth]) + "/")
+    return sorted(folders)
+
+
 def build(out_dir: Path) -> Path:
+    version = addon_version()
+    if version != module_version():
+        raise SystemExit(f"addon.xml says {version}, krstream/__init__.py says {module_version()}")
+    root = manifest()
+    if root.get("id") != ADDON_ID or root.get("name") != ADDON_NAME:
+        raise SystemExit(f"addon.xml must declare {ADDON_ID} named {ADDON_NAME}")
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / OUTPUT_NAME
-    with tempfile.TemporaryDirectory(prefix="krstream-installer-") as scratch:
-        staging = Path(scratch) / "staging"
-        files = _staging(Path(scratch))
-        for relative, source in files:
+    files = collect()
+    license_file = REPO_ROOT / "LICENSE"
+    if license_file.exists():
+        files = [*files, Path("LICENSE.txt")]
+    with tempfile.TemporaryDirectory(prefix="krstream-addon-") as scratch:
+        staging = Path(scratch) / ADDON_ID
+        staging.mkdir(parents=True)
+        for relative in files:
             destination = staging / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
-            if isinstance(source, bytes):
-                destination.write_bytes(source)
-            else:
-                shutil.copy2(source, destination)
+            source = license_file if relative.name == "LICENSE.txt" else ADDON_DIR / relative
+            shutil.copy2(source, destination)
+        members = {f"{ADDON_ID}/{relative.as_posix()}": relative for relative in files}
         if target.exists():
             target.unlink()
-        members = {f"{INSTALLER_ID}/{relative}": relative for relative, _source in files}
         with zipfile.ZipFile(target, "w") as archive:
             for folder in _directories(list(members)):
                 archive.writestr(_entry(folder, directory=True), b"")
@@ -155,7 +133,7 @@ def build(out_dir: Path) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build the krstream installer zip")
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default=str(REPO_ROOT / "dist"), help="output directory")
     arguments = parser.parse_args(argv)
     target = build(Path(arguments.out).resolve())

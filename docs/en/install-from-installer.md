@@ -2,22 +2,18 @@
 
 Language: [English](install-from-installer.md) · [한국어](../ko/install-from-installer.md) · [Italiano](../it/install-from-installer.md)
 
-`krstream-installer.zip` is the **only Kodi artifact** krstream publishes. It is attached to the
-newest [Release](https://github.com/blastbeng/krstream/releases) and it is a small Kodi add-on that
-carries the complete, version-matched add-on inside it. Installing it fetches nothing: the add-on
-travels inside the zip, so the install works even when the box has no useful network. On its first
-start the installer unpacks that bundled copy into its own add-on folder, next to itself, then no-ops
-for good. The installer therefore has an add-on id of its own
-(`plugin.video.krstream.installer`): it never writes over the folder of the add-on it installs, which
-is also what lets the same zip install on Windows, where Kodi cannot rename an add-on folder whose
-files are loaded. From that moment the add-on updates itself when Kodi starts and every time you open
-it — there is nothing else to install or subscribe to.
+`krstream-installer.zip` is the **only Kodi artifact** krstream publishes, and it is the add-on
+itself: one zip, one add-on, named **krstream**. It is attached to the newest
+[Release](https://github.com/blastbeng/krstream/releases) and mirrored in the browsable directory
+below. Installing it fetches nothing — the whole add-on travels inside the zip, so the install
+works even when the box has no useful network. From that moment the add-on updates itself when Kodi
+starts and every time you open it: there is nothing else to install or subscribe to.
 
 ## What the release carries
 
 | Asset | What it is |
 | --- | --- |
-| `krstream-installer.zip` | the installer with the current add-on inside it |
+| `krstream-installer.zip` | the krstream add-on, complete |
 | `krstream-installer.zip.sha256` | its checksum, so you can prove the download |
 | `version.txt` | the version, read by the add-on's own update check |
 
@@ -33,10 +29,8 @@ produced by CI for that tag; nothing is built by hand.
 2. In Kodi open **Settings → System → Add-ons** and enable **Unknown sources** if Kodi has not asked
    you yet.
 3. **Add-ons → Install from zip file**, pick `krstream-installer.zip`, and wait for the notification.
-4. Open **krstream** once. The installer validates the bundled add-on, writes it into its own add-on
-   folder beside itself, asks Kodi to rescan local add-ons and enables it; the menu you get is the
-   real one, running under the add-on's own id. If Kodi had already started the installer's service,
-   this step happened at the last start instead.
+   Kodi reports the add-on it installed: krstream.
+4. Open **krstream** in your add-ons. That is the whole install; nothing was downloaded.
 5. Point the add-on at your backend on the first run, as described in
    [Install the Kodi add-on](install-addon.md).
 
@@ -64,16 +58,15 @@ the sha256 and the changelog are written down. Updates keep arriving through the
 updater, which reads the GitHub Release ([The add-on updates itself](self-update.md)), and uses this
 same mirrored file only if the Release download cannot be read.
 
-## What the installer does, and what it does not
+## What the zip is, and what it is not
 
-- It validates the zip before writing anything: the root manifest must be the installer's own id and
-  version, the bundled payload must be `plugin.video.krstream` with that same version, and any zip
-  entry that would write outside the target folder is refused.
-- It installs once and records a persisted flag; later starts are a no-op even if the bootstrap file
-  is somehow still the one running.
-- It never fetches anything, never prompts, never restarts Kodi and never updates the add-on: after
-  the first install the add-on's own updater is the only writer of its files.
-- It is not a Kodi repository; there is no catalogue to subscribe to.
+- It is the add-on: one top-level `plugin.video.krstream` folder with its own `addon.xml`, exactly
+  the tree Kodi expects from any add-on zip. Kodi's add-on manager installs it the normal way, and
+  the list shows one entry, **krstream**.
+- It is not a carrier for a second add-on and not a Kodi repository: there is no bootstrap to open,
+  no bundled payload, no catalogue to subscribe to and no update path through Kodi's add-on manager.
+- It never fetches anything at install time: the add-on is in the zip, so a box with no network
+  still gets a complete install.
 
 ## Verify the download
 
@@ -91,9 +84,8 @@ Uninstall the old repository entry so Kodi stops asking for a catalogue that no 
 
 **Add-ons → My add-ons → Add-on repository → krstream repository → Uninstall.**
 
-Keep the krstream add-on itself: the current release installs over it on its next start or open once
-it is running a version that carries this lane. If it is still an old version and refuses to update,
-install `krstream-installer.zip` over it once by hand and it joins the new lane.
+Keep the krstream add-on itself and install `krstream-installer.zip` over it once, as above: from
+then on it keeps itself current.
 
 Then the usual [Troubleshooting](troubleshooting.md) and the [FAQ](faq.md) apply. You are responsible
 for the rights to the content you access.

@@ -5,25 +5,27 @@ import importlib.util
 import re
 import zipfile
 from pathlib import Path
+from xml.etree import ElementTree
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 ADDON = REPO_ROOT / "addon" / "plugin.video.krstream"
 DOCS = REPO_ROOT / "docs"
-SCRIPT = REPO_ROOT / "scripts" / "build_addon.py"
+SCRIPT = REPO_ROOT / "scripts" / "build_installer.py"
 ADDON_ID = "plugin.video.krstream"
 
 
 def load_builder():
-    spec = importlib.util.spec_from_file_location("build_addon", SCRIPT)
+    spec = importlib.util.spec_from_file_location("build_installer", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-def test_zip_layout(tmp_path):
+def test_the_artifact_is_the_add_on_and_nothing_else(tmp_path):
+    """One top-level folder, the add-on's own id and name: installing the zip installs krstream."""
     builder = load_builder()
     target = builder.build(tmp_path)
-    assert target.name == f"{ADDON_ID}-{builder.addon_version()}.zip"
+    assert target.name == "krstream-installer.zip"
     with zipfile.ZipFile(target) as archive:
         names = archive.namelist()
         assert all(name.startswith(f"{ADDON_ID}/") for name in names)
@@ -31,9 +33,16 @@ def test_zip_layout(tmp_path):
         assert f"{ADDON_ID}/default.py" in names
         assert f"{ADDON_ID}/LICENSE.txt" in names
         assert f"{ADDON_ID}/resources/lib/krstream/plugin.py" in names
+        assert f"{ADDON_ID}/service.py" in names
         assert not any("__pycache__" in name or name.endswith(".pyc") for name in names)
         assert not any("/tests/" in name for name in names)
+        assert not any("installer" in name for name in names), "no second add-on in the artifact"
+        assert not any("resources/payload" in name for name in names), "the zip is not a carrier"
         assert f"{ADDON_ID}/resources/language/resource.language.ko_kr/strings.po" in names
+        manifest = ElementTree.fromstring(archive.read(f"{ADDON_ID}/addon.xml"))
+        assert manifest.get("id") == ADDON_ID
+        assert manifest.get("name") == "krstream"
+        assert manifest.get("version") == builder.addon_version()
 
 
 def test_build_is_deterministic(tmp_path):

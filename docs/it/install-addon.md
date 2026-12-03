@@ -29,9 +29,8 @@ backend krstream via HTTP.
 2. In Kodi apri **Impostazioni → Sistema → Add-on** e abilita **Sorgenti sconosciute** (Kodi lo chiede
    una volta sola).
 3. Vai su **Add-on → Installa da file zip**, scegli `krstream-installer.zip` e attendi la notifica di
-   installazione.
-4. Apri **krstream** una volta: l'installer scrive l'add-on incluso nello zip nella propria cartella
-   add-on, accanto a sé, e gli passa il controllo. A questo punto non viene scaricato nulla.
+   installazione: lo zip *è* krstream, quindi Kodi segnala quell'unico add-on.
+4. Apri **krstream** tra gli add-on. A questo punto non viene scaricato nulla.
 5. Apri **Add-on → Add-on di programmi → krstream → Configura**.
 
 ## Punta al tuo backend

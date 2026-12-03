@@ -29,7 +29,6 @@ ALLOW_MARKER = "spec-lint: allow"
 
 BACKEND = Path("backend/krstream")
 ADDON = Path("addon/plugin.video.krstream")
-INSTALLER = Path("installer")
 
 # Our own endpoints and operator overrides. Anything else shaped like a per-source address is a
 # violation of §9.2/§17: a source's address is runtime data, never configuration.
@@ -365,8 +364,7 @@ class Lint:
     # -- §11, §17: the add-on is stdlib only -----------------------------
 
     def addon_imports(self) -> None:
-        # The installer bootstrap runs inside Kodi too, so it lives under the same allowlist.
-        for root in (REPO_ROOT / ADDON, REPO_ROOT / INSTALLER):
+        for root in (REPO_ROOT / ADDON,):
             for path in sorted(root.rglob("*.py")):
                 relative = path.relative_to(REPO_ROOT)
                 try:

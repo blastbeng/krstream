@@ -12,8 +12,8 @@ fa per la prima volta. La versione di riferimento degli stessi passi è
   ancora, fermati e finisci prima l'[avvio rapido](../it/quick-start.md).
 - Kodi 21 "Omega" — su un box LibreELEC o su Android.
 - L'installer zip dalla [pagina delle release](https://github.com/blastbeng/krstream/releases):
-  `krstream-installer.zip`. CI lo costruisce dallo stesso commit su cui hanno girato i test e porta
-  dentro di sé l'add-on corrente, quindi l'installazione non richiede rete.
+  `krstream-installer.zip`. CI lo costruisce dallo stesso commit su cui hanno girato i test ed *è*
+  l'add-on, quindi l'installazione non richiede rete.
 - Una credenziale: la chiave API creata su `http://<host>:<port>/web` dopo l'accesso, oppure nome utente
   e password del tuo account approvato. Il backend non risponde a nessuna chiamata senza.
 
@@ -26,12 +26,11 @@ fa per la prima volta. La versione di riferimento degli stessi passi è
    attiva **Sorgenti sconosciute**. Kodi lo chiede una volta per installazione e poi se ne dimentica:
    normale.
 3. **Installa lo zip.** **Add-on → Installa dallo zip**, scegli `krstream-installer.zip`. Arriva la
-   notifica quando è fatto. Non serve installare altro prima: l'add-on non dichiara moduli esterni e
-   usa solo la libreria standard di Python che Kodi ha già.
-4. **Apri l'add-on una volta.** **Add-on → Add-on programma → krstream**. L'installer valida l'add-on
-   incluso nello zip, lo scrive nella propria cartella add-on accanto a sé e lo abilita; non viene
-   scaricato nulla. I menu sono:
-   Nuove dall'ultima visita, Canali, Cerca, Impostazioni.
+   notifica quando è fatto, con il nome dell'add-on installato: krstream. Non serve installare altro
+   prima: l'add-on non dichiara moduli esterni e usa solo la libreria standard di Python che Kodi ha
+   già.
+4. **Apri l'add-on.** **Add-on → Add-on programma → krstream**; non viene scaricato nulla. I menu
+   sono: Nuove dall'ultima visita, Canali, Cerca, Impostazioni.
 5. **Smetti di installare aggiornamenti a mano.** Da ora l'add-on controlla la release più recente
    all'avvio di Kodi e ogni volta che lo apri; vedi
    [l'add-on si aggiorna da solo](self-update.md).

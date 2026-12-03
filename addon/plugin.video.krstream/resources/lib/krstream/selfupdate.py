@@ -8,12 +8,12 @@ opening the add-on checks again. The mechanism is four steps, all inside the add
 2. if that version is newer than the running one, download the release's single Kodi artifact,
    ``krstream-installer.zip``, over HTTPS — the Release asset first, and the byte-identical copy
    in the documentation site's browsable ``/repo/`` directory if that asset cannot be read;
-3. verify its sha256 and unpack the ``plugin.video.krstream`` payload bundled inside it over the
-   running add-on's own directory, clearing stale bytecode;
+3. verify its sha256 and unpack the ``plugin.video.krstream`` package inside it over the running
+   add-on's own directory, clearing stale bytecode;
 4. ask Kodi to rescan local add-ons, so the new version is reported immediately.
 
-The same zip installs the add-on onto a clean box in the first place; this lane keeps it current.
-Nothing here is source-specific and nothing here talks to the backend.
+The artifact is the add-on: the same zip installs krstream onto a clean box in the first place, and
+this lane keeps it current. Nothing here is source-specific, nothing talks to the backend.
 """
 
 from __future__ import annotations
@@ -37,9 +37,7 @@ from krstream import __version__
 from krstream.transport import Session, TransportError
 
 ADDON_ID = "plugin.video.krstream"
-# The installer has an id of its own, so installing the zip never replaces the directory of the
-# add-on it installs: on Windows Kodi cannot rename an add-on directory whose files are loaded.
-INSTALLER_ID = "plugin.video.krstream.installer"
+
 
 # Our own published release assets, public by design. ``latest/download`` resolves to the newest
 # published (non-prerelease) release, so the add-on needs no API call and no rate-limited token.
@@ -57,9 +55,6 @@ PAGES_INSTALLER_URL = f"{PAGES}/{INSTALLER}"
 PAGES_CHECKSUM_URL = f"{PAGES_INSTALLER_URL}.sha256"
 USER_AGENT = f"krstream-addon/{__version__} (+https://github.com/blastbeng/krstream)"
 
-# Where the installer zip keeps the add-on it installs. One artifact travels to the user; the
-# add-on is bundled inside it, version-matched, so installation needs no network at all.
-PAYLOAD_PATH = f"resources/payload/{ADDON_ID}.zip"
 
 TIMEOUT = 15
 # The installer carries the whole add-on; this only stops a wrong URL from filling the box's storage.
@@ -176,59 +171,6 @@ def read_package(payload: bytes, version: str, addon_id: str = ADDON_ID) -> dict
     return files
 
 
-def _installer_files(
-    payload: bytes, addon_id: str, installer_id: str
-) -> tuple[dict[str, bytes], ElementTree.Element]:
-    """The installer's own files, whichever id its release was published under.
-
-    Installers from 0.28 carry their own id (``plugin.video.krstream.installer``); earlier ones were
-    published under the add-on's id. Both shapes are read, so an installed 0.27 add-on still updates
-    itself from a newer release.
-    """
-    problems: list[str] = []
-    for prefix in dict.fromkeys((installer_id, addon_id)):
-        try:
-            files = _unpack(payload, prefix)
-        except SelfUpdateError as error:
-            problems.append(f"{prefix}: {error}")
-            continue
-        if "addon.xml" not in files:
-            problems.append(f"{prefix}: installer has no addon.xml")
-            continue
-        try:
-            manifest = ElementTree.fromstring(files["addon.xml"])
-        except ElementTree.ParseError as error:
-            problems.append(f"{prefix}: addon.xml is not readable: {error}")
-            continue
-        if (manifest.get("id") or "").strip() not in (installer_id, addon_id):
-            problems.append(f"{prefix}: installer names another add-on")
-            continue
-        return files, manifest
-    raise SelfUpdateError("not an installer zip (" + "; ".join(problems) + ")")
-
-
-def read_installer(
-    payload: bytes,
-    version: str,
-    addon_id: str = ADDON_ID,
-    installer_id: str = INSTALLER_ID,
-) -> dict[str, bytes]:
-    """The add-on bundled inside an installer zip, or an error naming what did not match.
-
-    The installer is validated as an add-on first (one of the two ids, the published version), then
-    the ``plugin.video.krstream`` payload it carries is unpacked with the same rules as any package.
-    Only that payload is ever installed: the installer itself is never written anywhere.
-    """
-    files, manifest = _installer_files(payload, addon_id, installer_id)
-    declared = (manifest.get("version") or "").strip()
-    if declared != version:
-        raise SelfUpdateError(f"installer says {declared or 'no version'}, release says {version}")
-    bundled = files.get(PAYLOAD_PATH)
-    if not bundled:
-        raise SelfUpdateError(f"installer carries no {PAYLOAD_PATH}")
-    return read_package(bundled, version, addon_id)
-
-
 def _drop_bytecode(target: str) -> None:
     """Stale ``__pycache__`` would keep the old modules loadable; a fresh start must not see them."""
     for folder, directories, _files in os.walk(target):
@@ -311,7 +253,6 @@ class Updater:
         pages_installer_url: str = PAGES_INSTALLER_URL,
         pages_checksum_url: str = PAGES_CHECKSUM_URL,
         addon_id: str = ADDON_ID,
-        installer_id: str = INSTALLER_ID,
     ) -> None:
         self.addon = addon
         self.cursor = cursor
@@ -325,7 +266,6 @@ class Updater:
         self.pages_installer_url = pages_installer_url
         self.pages_checksum_url = pages_checksum_url
         self.addon_id = addon_id
-        self.installer_id = installer_id
 
     # -- what it asks the installation ------------------------------------
 
@@ -395,7 +335,7 @@ class Updater:
     def _package(self, version: str) -> dict[str, bytes]:
         payload, published = self._download()
         verify_checksum(payload, published)
-        return read_installer(payload, version, self.addon_id, self.installer_id)
+        return read_package(payload, version, self.addon_id)
 
     def _download(self) -> tuple[bytes, str]:
         """The installer and its published checksum: the Release asset first, then the mirror.

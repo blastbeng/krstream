@@ -5,9 +5,8 @@ Language: [English](../en/self-update.md) · [한국어](../ko/self-update.md) �
 krstream si installa una volta, con l'[installer](install-from-installer.md). Dopo non c'è alcun
 catalogo a cui iscriversi e nessun aggiornamento da installare a mano: l'add-on controlla la release
 pubblicata più recente **all'avvio di Kodi** e **ogni volta che apri l'add-on**. Se esiste una release
-più nuova scarica l'installer zip della release via HTTPS, ne estrae solo il payload dell'add-on,
-verifica tutto e sostituisce i propri file — nessuna finestra, nessuna schermata impostazioni, nessun
-riavvio di Kodi. Questa pagina dice esattamente cosa succede e come disattivarlo.
+più nuova scarica lo zip di quella release via HTTPS — lo zip è l'add-on stesso — verifica tutto e
+sostituisce i propri file — nessuna finestra, nessuna schermata impostazioni, nessun riavvio di Kodi. Questa pagina dice esattamente cosa succede e come disattivarlo.
 
 ## Cosa succede all'avvio di Kodi e a ogni apertura
 
@@ -18,14 +17,10 @@ riavvio di Kodi. Questa pagina dice esattamente cosa succede e come disattivarlo
    identica byte per byte dalla
    [cartella `/repo/`](https://blastbeng.github.io/krstream/repo/) del sito della documentazione:
    stesso file, stesso checksum, stessa validazione.
-3. Verifica il checksum, controlla che il pacchetto sia l'installer di krstream — il manifest di
-   radice deve essere `plugin.video.krstream.installer` (una build più vecchia che lo pubblicava con
-   l'id dell'add-on è ancora accettata) — che la sua versione sia
-   strettamente più nuova, poi estrae **solo** il payload `plugin.video.krstream` incluso in
-   `resources/payload/`. L'installer stesso non viene mai installato. L'`addon.xml` del payload deve
-   dichiarare la stessa versione e lo stesso id dell'add-on; le voci di percorso che uscirebbero dalla
-   cartella dell'add-on vengono rifiutate.
-4. Scrive il payload sopra la propria cartella, elimina il bytecode vecchio e chiede a Kodi di
+3. Verifica il checksum e scompatta il pacchetto `plugin.video.krstream` che contiene. L'`addon.xml`
+   di radice deve dichiarare lo stesso id dell'add-on e la versione pubblicata dalla release; le voci
+   di percorso che uscirebbero dalla cartella dell'add-on vengono rifiutate.
+4. Scrive il pacchetto sopra la propria cartella, elimina il bytecode vecchio e chiede a Kodi di
    rileggere gli add-on locali.
 5. Ricevi una notifica: *Aggiornamento installato: 0.26.0*. Quando la release non è più nuova non
    succede nulla e non viene mostrato nulla.
@@ -53,27 +48,28 @@ prodotto questa funzione, non dato per scontato:
   installato ma **disattivato** non controllava mai nulla. Il vecchio percorso a catalogo richiedeva
   anche un secondo add-on (`repository.krstream`) da tenere aggiornato a mano.
 
-Per questo il percorso distribuito ora è un installer zip più un add-on che si aggiorna da solo, senza
-repository Kodi in mezzo.
+Per questo il percorso distribuito ora è uno zip che installa l'add-on, più l'updater dell'add-on
+stesso, senza repository Kodi in mezzo.
 
 ## Cosa non farà
 
 - Non tocca impostazioni Kodi, repository o altri add-on. Scrive solo dentro la propria cartella.
-- Non installa nulla da terzi: `version.txt`, l'installer zip e il checksum sono asset della nostra
-  release GitHub, prodotti dalla CI per quel tag. L'installer e il checksum sono anche specchiati
+- Non installa nulla da terzi: `version.txt`, lo zip dell'add-on e il checksum sono asset della
+  nostra release GitHub, prodotti dalla CI per quel tag. Lo zip e il checksum sono anche specchiati
   byte per byte nella cartella `/repo/` del nostro sito di documentazione, e quello specchio viene
   letto solo quando l'asset della Release non è raggiungibile.
-- Non installa l'installer sopra se stesso: scrive solo il payload incluso dentro di esso.
+- Non scarica ciò che non serve: lo zip che scarica è l'add-on, e scrive solo l'albero
+  `plugin.video.krstream` che contiene.
 - Non gira quando l'add-on è inattivo: i controlli avvengono all'avvio di Kodi e quando lo apri.
 - Non sopravvive a un pacchetto rotto: un checksum sbagliato non installa nulla, i file sostituiti
-  vengono ripristinati se una scrittura fallisce, e la versione dentro l'installer deve coincidere con
+  vengono ripristinati se una scrittura fallisce, e la versione dentro lo zip deve coincidere con
   `version.txt`.
 
 ## Disattivarlo
 
 **Impostazioni → Add-on → krstream → Aggiornamenti → Aggiorna l'add-on all'avvio di Kodi e quando lo
 apri** — spegni l'interruttore. L'add-on resta sulla versione installata finché non reinstalli
-l'installer zip o sostituisci l'add-on a mano. Riaccendendolo, i controlli riprendono dal prossimo
+lo zip o sostituisci l'add-on a mano. Riaccendendolo, i controlli riprendono dal prossimo
 avvio o apertura.
 
 ## Cosa si vede nel log

@@ -7,6 +7,28 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.29.0] - 2026-12-03
+
+`krstream-installer.zip` installs krstream: one zip, one add-on.
+
+### Changed
+
+- **The artifact is the add-on.** `krstream-installer.zip` now contains exactly one
+  `plugin.video.krstream` tree with the add-on's own manifest, so **Install from zip file** installs
+  krstream — one entry in Kodi's add-on list, no second add-on, nothing fetched. The temporary
+  `plugin.video.krstream.installer` add-on of 0.28.0 is gone, together with its bootstrap and its
+  "installed once" flag.
+- **Opening the add-on is opening the add-on.** There is no hand-over step and no installer entry to
+  open, which removes the case where the installer opened an empty window.
+- **`/repo/` is a plain file directory:** `krstream-installer.zip`, its `.sha256` and one
+  autoindex-shaped page — name, last modified, size — where the file name is the link. The prose,
+  the "Direct link" line and the `/ko/repo/` and `/it/repo/` copies are gone.
+
+### Fixed
+
+- **Installing on Windows** no longer has to replace a folder Kodi already has loaded: the zip
+  installs the add-on into its own empty folder, the only step Windows ever refused.
+
 ## [0.28.0] - 2026-12-03
 
 The installer installs on Windows, and the browsable directory is just a directory.

@@ -24,7 +24,8 @@ curl -s -u '<admin-user>:<admin-password>' http://<host>:<port>/v1/health | pyth
 | DRM 스트림이 시작하자마자 끊김 | `inputstream.adaptive`가 비활성이거나 기기에 Widevine CDM이 없음 | inputstream 애드온을 켜고 `inputstreamhelper`가 CDM을 받게 하세요. 백엔드는 매니페스트와 라이선스 주소만 넘기며 DRM을 대리하지 않습니다 |
 | Kodi에서 한글이 네모 상자 | 글꼴 팩이 기본 글꼴을 교체 | Kodi 기본 글꼴 복원, 또는 한글 지원 Noto 설치 |
 | `zip으로 설치` 시 의존성 오류 | 옛 버전은 `script.module.requests`를 선언했습니다. 0.21.2부터는 아무것도 선언하지 않습니다 | 현재 릴리스의 zip을 다시 설치하세요. 외부 모듈은 필요 없습니다 |
-| Windows에서만 `zip으로 설치` 실패, LibreELEC에서는 같은 zip이 설치됨 | 0.27.x까지의 빌드는 설치 프로그램이 애드온 자신의 id를 그대로 썼기 때문에, Kodi가 Windows에 이미 로드된 폴더의 이름을 바꿔야 했습니다 | 현재 릴리스를 설치하세요. 0.28.0부터 설치 프로그램은 `plugin.video.krstream.installer`이며 애드온을 자기 옆에 쓰고 로드된 폴더를 덮지 않습니다. 그래도 실패하면 Kodi의 `addons` 폴더에 쓰기 권한이 있는지(`C:\Program Files` 아래 설치는 권한이 필요하고, 포터블 설치는 필요 없음), 백신이나 OneDrive가 폴더를 잠그고 있지 않은지 확인하세요 |
+| 애드온 목록에 **krstream installer**라는 두 번째 항목이 보임 | 0.28.0 릴리스가 임시로 별도 설치 프로그램 애드온을 배포했습니다 | 한 번 제거하고(애드온 → 내 애드온 → krstream installer → 제거) 현재 `krstream-installer.zip`을 설치하세요. 이 릴리스부터 zip은 krstream 하나만 설치합니다 |
+| `zip으로 설치`가 실패하거나 Kodi가 이미 설치된 애드온이라고 함 | 같은 애드온이 이미 있어 Kodi가 그 폴더를 교체해야 하는데, Windows에서는 Kodi나 다른 프로그램이 파일을 잡고 있으면 실패합니다 | 먼저 krstream을 제거하고 Kodi를 재시작한 뒤 zip을 다시 설치하세요. Kodi의 `addons` 폴더에 쓰기 권한이 있는지(`C:\Program Files` 아래 설치는 권한이 필요하고, 포터블 설치는 필요 없음), 백신이나 OneDrive가 폴더를 잠그고 있지 않은지도 확인하세요 |
 | `deploy.sh`가 `configuration error`로 멈춤 | 필수 변수가 없거나, 너무 짧거나, 예시 값 그대로 | 비밀 파일을 `.env.example`과 비교하세요. 메시지에 변수 이름이 나옵니다 |
 | `deploy.sh`가 스택 유닛에 접근하지 못함 | `systemctl` 권한 부족 또는 `KRSTREAM_STACK_NAME`과 실제 유닛 이름 불일치 | 호스트가 그 유닛에 쓰는 권한으로 실행하거나 `--compose`를 넘기세요 |
 | 목록은 되는데 재생만 바로 실패합니다 | 미디어 호스트는 어떤 지역에는 응답하고 우리 네트워크에는 무엇을 보내도 거부합니다 | `KRSTREAM_MEDIA_ROUTER=auto`를 그대로 두어 풀이 라우트를 공급하게 하거나, 운영자 프록시 `KRSTREAM_MEDIA_PROXY_URL`을 설정하세요. [미디어 라우팅](proxy-routing.md) 참조 |
