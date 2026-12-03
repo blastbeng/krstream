@@ -60,9 +60,11 @@ che ci è riuscita.
 - altrimenti **un probe, subito** — l'indirizzo diretto e, se rifiuta, la scala. La rotta che ha
   risposto viene indicata per prima e registrata esattamente come un successo del player, così i clic
   successivi sono memoria e non un altro probe;
-- se il probe non prova nulla, l'ordine per rank viene comunque offerto (una rotta non provata è
-  meglio di nessuna rotta) e quell'host è risparmiato da un altro probe per due minuti: è la scoperta
-  in background a riempire un pool vuoto per lui, non ogni clic.
+- se il probe non prova nulla, il clic riceve un **rifiuto** (`503`, `Retry-After: 60`) invece
+  dell'ordine per rank: un indirizzo che il servizio ha appena fallito a provare non è un modo per
+  riprodurre, e nominarne otto fa aspettare al player otto timeout prima dello stesso errore.
+  Quell'host è poi risparmiato da un altro probe per due minuti, mentre la scoperta in background
+  riempie il pool.
 
 Ciò che il probe accerta è anche ciò che un player non può accertare da solo: una sorgente che rifiuta
 questa rete non viene più offerta in diretta per 15 minuti, e un certificato che questa macchina non
@@ -329,7 +331,7 @@ aver bisogno della rotta successiva. È previsto; la richiesta dopo parte dalla 
 | Sintomo | Cosa significa | Cosa fare |
 | --- | --- | --- |
 | `/v1/health` mostra `"pool": 0` per un po' | la scoperta non è girata o tutte le liste hanno fallito | controlla il log del container per le righe `proxy-discovery`; gli endpoint delle liste devono essere raggiungibili dall'host |
-| `POST /v1/resolve` risponde `502` elencando solo `direct: HTTP 403` | il pool è vuoto o ogni rotta è bannata | aspetta un ciclo, alza `KRSTREAM_PROXY_VERIFY_BATCH`, o imposta `KRSTREAM_MEDIA_PROXY_URL` su un proxy di cui ti fidi |
+| `POST /v1/resolve` risponde `503` con `Retry-After: 60` | adesso nulla può trasportare questo contenuto: il diretto è rifiutato e nessuna rotta del pool è stata provata | aspetta un ciclo, alza `KRSTREAM_PROXY_VERIFY_BATCH`, o imposta `KRSTREAM_MEDIA_PROXY_URL` su un proxy di cui ti fidi |
 | La riproduzione parte ma si blocca dopo un minuto | la rotta è diventata lenta o è morta a metà flusso | l'add-on chiama `POST /v1/playback/failed` e riceve la rotta successiva; se continua, il pool è troppo piccolo per questo host — alza `KRSTREAM_PROXY_POOL_MAX` |
 | Ogni metodo fallisce con un errore di certificato nel log | l'edge media serve un certificato che questa macchina non accetta, per nodo d'uscita | `auto` già prova quegli host senza verifica; se hai messo `strict`, quella è la risposta che hai scelto. Controlla `tls_relaxed_hosts` in `/v1/stats` |
 | La playlist carica, poi ogni segmento è `403` | la sessione è stata aperta da un'uscita e i segmenti vengono chiesti a un'altra — la sorgente lega la sessione all'indirizzo d'uscita | è per questo che esiste il retry sticky; se persiste, la rotta sticky è morta. Nulla da configurare: il resolve successivo apre una nuova sessione attraverso una rotta viva |

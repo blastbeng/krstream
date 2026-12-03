@@ -383,12 +383,15 @@ def create_app(
             # verify becomes a fact every method carries. A ranked guess costs the user the
             # player's whole timeout when it is wrong, so the probe is spent here, once.
             proven = router.handoff(host, stream.url, stream.headers)
+            if proven is None:
+                # Nothing carries this host right now: the source refused this network directly and
+                # no pool route could be proved. Naming the ranking anyway is what handed a player
+                # eight dead addresses in a row, each paying its own timeout before the next one was
+                # tried; the click is answered with nothing and the API says so, while the pool's
+                # own discovery keeps looking for a route.
+                return []
             plan = [route for route in routes_for(host, avoid) if route.address not in dead]
-            if (
-                proven is not None
-                and _route_label(proven) not in avoid
-                and proven.address not in dead
-            ):
+            if _route_label(proven) not in avoid and proven.address not in dead:
                 # The proved route is named once: a plan that reached the same address under
                 # another label would offer the player the same failing way twice.
                 plan = [
@@ -409,6 +412,22 @@ def create_app(
             handed = replace(stream, proxy=hint, via=f"proxy:{route.label}")
             methods.append(_method(handed, route.describe(), relaxed_tls=relaxed))
         return methods or [_method(stream, relaxed_tls=relaxed)]
+
+    def answer(stream: ResolvedStream, key: tuple[str, str]) -> dict:
+        """The click's answer, or an honest refusal when nothing can carry the item right now.
+
+        A client that is handed no way to play asks again, which is the only useful thing it can do:
+        the pool's discovery keeps refilling the ladder in the background, so a later click can be
+        answered where this one could not.
+        """
+        methods = ways_to_play(stream, key)
+        if not methods:
+            raise HTTPException(
+                status_code=503,
+                detail="no route can carry this item right now; retry shortly",
+                headers={"Retry-After": "60"},
+            )
+        return _resolve_payload(methods)
 
     def _basic_credentials(request: Request) -> tuple[str, str] | None:
         scheme, _, presented = request.headers.get("Authorization", "").partition(" ")
@@ -722,7 +741,7 @@ def create_app(
         key = (payload.source, payload.id)
         cached = resolve_cache.get(key)
         if cached is not None:
-            return _resolve_payload(ways_to_play(cached, key))
+            return answer(cached, key)
         try:
             stream = adapter.resolve(_content_item(item))
         except AdapterUnsupported as error:
@@ -740,7 +759,7 @@ def create_app(
                 status_code=502, detail=f"{type(error).__name__}: {redact(str(error))}"
             ) from error
         resolve_cache.put(key, stream)
-        return _resolve_payload(ways_to_play(stream, key))
+        return answer(stream, key)
 
     @app.post("/v1/playback/failed", dependencies=guard)
     def playback_failed(payload: PlaybackFailedRequest) -> dict:

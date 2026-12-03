@@ -59,9 +59,10 @@ are asked and the one that did is named.
 - otherwise **one probe, now** — the direct address and, if it refuses, the ladder. The route that
   answered is named first and recorded exactly like a player's success, so the next clicks are memory
   instead of another probe;
-- if the probe proves nothing, the ranked order is still offered (an unproven route beats no route),
-  and that host is spared another probe for two minutes — background discovery is what refills a pool
-  that is empty for it, not every click.
+- if the probe proves nothing, the click is answered with a **refusal** (`503`, `Retry-After: 60`)
+  instead of the ranked order: an address the service has just failed to prove is not a way to play,
+  and naming eight of them makes the player wait out eight timeouts before the same error. That host
+  is then spared another probe for two minutes while background discovery refills the pool.
 
 What the probe settles is also what a player cannot settle on its own: a source that refuses this
 network outright is not offered directly again for 15 minutes, and a certificate this box will not
@@ -318,7 +319,7 @@ may still need the next route. That is expected; the next request starts from th
 | Symptom | What it means | What to do |
 | --- | --- | --- |
 | `/v1/health` shows `"pool": 0` for a while | discovery has not run or every list failed | check the container log for `proxy-discovery` lines; the list endpoints must be reachable from the host |
-| `POST /v1/resolve` answers `502` listing only `direct: HTTP 403` | the pool is empty or every route is banned | wait for a cycle, raise `KRSTREAM_PROXY_VERIFY_BATCH`, or set `KRSTREAM_MEDIA_PROXY_URL` to a proxy you trust |
+| `POST /v1/resolve` answers `503` with `Retry-After: 60` | nothing can carry this item right now: direct is refused and no pool route could be proved | wait for a cycle, raise `KRSTREAM_PROXY_VERIFY_BATCH`, or set `KRSTREAM_MEDIA_PROXY_URL` to a proxy you trust |
 | Playback starts but stalls after a minute | the route became slow or died mid-stream | the add-on asks `POST /v1/playback/failed` and the next route is handed over; if it keeps happening, the pool is too small for this host — raise `KRSTREAM_PROXY_POOL_MAX` |
 | Every method fails with a certificate error in the log | the media edge serves a certificate this box will not accept, per exit node | `auto` already probes those hosts without verification; if you set `strict`, that is the answer you chose. Check `tls_relaxed_hosts` in `/v1/stats` |
 | The playlist loads, then every segment is `403` | the session was opened by one exit and the segments are being asked from another — the source binds the session to the exit address | this is what the sticky retry exists for; if it persists, the sticky route is dead. Nothing to configure: the next resolve opens a new session through a live route |

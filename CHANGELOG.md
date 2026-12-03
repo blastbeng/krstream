@@ -7,6 +7,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.29.2] - 2026-12-03
+
+A click is answered with a route that was proved, or with an honest refusal — never with a list of
+addresses the service has just failed to prove.
+
+### Fixed
+
+- **A dead route is no longer named as a way to play.** Observed on the test box on 2026-12-03: the
+  primaries' media edges refused this network directly and all eight pool addresses `/v1/resolve`
+  named were already dead, so the player waited out eight timeouts before showing the same error.
+  When the click-time probe proves nothing, `/v1/resolve` now answers `503` with `Retry-After: 60`,
+  and the pool's own discovery keeps looking for a route in the background. A route that answered is
+  still named first, exactly as before.
+
 ## [0.29.1] - 2026-12-03
 
 A route that stalls no longer costs the click, and both primary sources boot by default.

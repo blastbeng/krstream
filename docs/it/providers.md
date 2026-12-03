@@ -11,6 +11,19 @@ configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-03 (ottavo passaggio) — il catalogo JSON apre il suo player, e lo richiude
+
+Il candidato parcheggiato al settimo passaggio è stato riprovato: i parametri che il suo player calcola
+sono stati individuati nel bundle pubblico del client della sorgente, reimplementati e provati con
+richieste reali dal Docker host.
+
+| Candidato (piattaforma e ruolo) | Evidenza | Verdetto |
+| --- | --- | --- |
+| Un catalogo drama pan-asiatico con una API JSON pubblica (la corsia del catalogo JSON) | Le rotte di elenco, dettaglio, ricerca ed episodio rispondono `200` a un client anonimo semplice (13.283 titoli nell'elenco, il filtro coreano ne restituisce 2.737). La chiave calcolata della rotta episodio è stata ricavata dal bundle pubblico e accettata: la risposta porta un indirizzo HLS reale, e `ffprobe` ha letto una durata di 51 minuti direttamente da questa rete, senza proxy. Ma la sorgente limita la maggior parte degli episodi: di 17 episodi di una serie coreana, 5 hanno risposto `200` e 12 `403`; un controllo su quattro paesi ha dato la stessa mescolanza. Solo una frazione di ciò che la corsia elenca è riproducibile in anonimo, il resto richiede un account. | **Parcheggiato** — una corsia che elenca ciò che non può riprodurre è lavoro incompiuto (§18). La navigazione è gratuita e provata; la riproduzione è un tiro di dado per episodio. Promuovere solo se compare una rotta gratuita provata per gli episodi elencati. |
+
+Nessun candidato è stato promosso, quindi la fetta di un adattatore per questa sessione è rimasta
+inutilizzata.
+
 ## 2026-12-03 (settimo passaggio) — un catalogo JSON al gate del token, e una rotazione colta dal vivo
 
 Verificato dal vivo dal host Docker con un normale client HTTP, senza browser e senza account.

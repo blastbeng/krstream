@@ -10,6 +10,18 @@ not by brand; hostnames here are the configured placeholders, never the real one
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-03 (eighth pass) — the JSON catalogue opens its player, and closes it again
+
+The parked candidate of the seventh pass was re-probed: the parameters its player computes were
+located in the source's own public client bundle, reimplemented, and proved with real requests from
+the Docker host.
+
+| Candidate (platform and role) | Evidence | Verdict |
+| --- | --- | --- |
+| A pan-Asian drama catalogue exposing a public JSON API (the JSON catalogue lane) | The list, detail, search and episode routes answer `200` to a plain anonymous client (13,283 titles in the list, the Korean filter answering 2,737). The episode route's computed key was re-derived from the public bundle and accepted: the answer carries a real HLS address, and `ffprobe` read a 51-minute duration directly from this network, no proxy. But the source gates most episodes: of 17 episodes of one Korean series, 5 answered `200` and 12 answered `403`; a spot-check across four countries gave the same mixture. Only a fraction of what the lane lists can be played anonymously, and the rest needs an account. | **Parked** — a lane that lists what it cannot play is unfinished work (§18). Browsing is free and proven; playback is a coin toss per episode. Promote only if a proved free route for the listed episodes appears. |
+
+No candidate was promoted, so the session's one-adapter slice went unused.
+
 ## 2026-12-03 (seventh pass) — a JSON catalogue at the token gate, and a rotation caught live
 
 Probed live from the Docker host with a plain HTTP client, no browser, no account.

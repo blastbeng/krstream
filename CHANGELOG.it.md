@@ -7,6 +7,20 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.29.2] - 2026-12-03
+
+Un clic riceve una rotta provata, oppure un rifiuto onesto — mai un elenco di indirizzi che il
+servizio ha appena fallito a provare.
+
+### Corretto
+
+- **Una rotta morta non viene più indicata come modo per riprodurre.** Osservato sul box di test il
+  2026-12-03: i media edge delle sorgenti primarie rifiutavano questa rete in diretta e tutti e otto
+  gli indirizzi del pool nominati da `/v1/resolve` erano già morti, così il player aspettava otto
+  timeout prima di mostrare lo stesso errore. Quando la sonda del clic non prova nulla, `/v1/resolve`
+  risponde ora `503` con `Retry-After: 60`, e la scoperta del pool continua a cercare una rotta in
+  background. Una rotta che ha risposto viene comunque indicata per prima, esattamente come prima.
+
 ## [0.29.1] - 2026-12-03
 
 Una rotta che si blocca non costa più il click, e le due sorgenti primarie partono per impostazione predefinita.

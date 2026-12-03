@@ -432,6 +432,36 @@ def test_resolve_names_a_proved_route_and_drops_a_refused_direct() -> None:
     assert len({(way.get("proxy") or {}).get("host") for way in ways}) == len(ways)
 
 
+def test_resolve_refuses_instead_of_naming_routes_it_could_not_prove() -> None:
+    # Observed on the test box: the source refused this network directly and every pool proxy the
+    # answer named was already dead, so the player paid eight timeouts before the error. A route
+    # that cannot be proved is not a way to play: the click is answered with a refusal instead.
+    storage = Storage(":memory:")
+    adapter = StubAdapter()
+    storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, {adapter.name: adapter}, http)
+    poller.poll(adapter.name)
+    pool = ProxyPool(limit=10)
+    pool.add_many([ProxyCandidate(address="203.0.113.9:3128", source="list")])
+
+    def transport_for(proxy: str | None, verify_tls: bool):
+        def transport(url: str, headers: dict, timeout: int) -> MediaResponse:
+            return MediaResponse(403, {}, io.BytesIO(b"no"))
+
+        return transport
+
+    router = ProxyRouter(pool, attempts=4, transport_for=transport_for)
+    settings = Settings(adapters=(adapter.name,))
+    app = create_app(settings, storage, {adapter.name: adapter}, http, poller, router=router)
+    response = TestClient(app).post(
+        "/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()
+    )
+    assert response.status_code == 503
+    assert response.headers["Retry-After"] == "60"
+    assert "route" in response.json()["detail"]
+
+
 def test_resolve_unknown_item_is_a_404(client: TestClient) -> None:
     response = client.post("/v1/resolve", json={"source": "stub", "id": "missing"}, headers=auth())
     assert response.status_code == 404

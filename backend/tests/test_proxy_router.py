@@ -358,7 +358,7 @@ def test_a_host_with_an_unverifiable_certificate_is_flaggd_to_the_player() -> No
     # without verification, and the player must be told the same thing or Kodi refuses to open it.
     router, _, wire, _ = build(PROXY_A)
     wire.tls_routes[(None, True)] = CERTIFICATE_REJECTED
-    wire.tls_routes[(None, False)] = (200, {}, b"ok")
+    wire.tls_routes[(None, False)] = (200, {}, b"#EXTM3U\n")
     router.fetch(MEDIA_URL, {})
     assert router.tls_relaxed(HOST) is True
 
@@ -371,7 +371,7 @@ def test_a_host_with_an_unverifiable_certificate_is_flaggd_to_the_player() -> No
 
 def test_a_host_whose_certificate_is_fine_is_not_flagged() -> None:
     router, _, wire, _ = build(PROXY_A)
-    wire.routes[None] = (200, {}, b"ok")
+    wire.routes[None] = (200, {}, b"#EXTM3U\n")
     router.fetch(MEDIA_URL, {})
     assert router.tls_relaxed(HOST) is False
 
@@ -463,16 +463,15 @@ def test_a_drm_stream_walks_the_same_ladder_as_any_other() -> None:
     assert wire.calls == [None]  # resolve proves the first way, and fetches no body of its own
 
 
-def test_a_lane_with_no_proxy_in_the_pool_is_offered_its_own_address_only() -> None:
+def test_a_lane_with_no_working_route_answers_with_a_refusal() -> None:
+    # Nothing configured answers: the source refuses this network and the pool is empty, so there
+    # is no way to play and the click says so instead of naming the address that just refused.
     router, pool, _, _ = build()
     assert pool.candidates(HOST) == []
     client = make_client(router)
-    payload = client.post(
-        "/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth()
-    ).json()
-    assert [method["kind"] for method in payload["methods"]] == ["direct"]
-    assert payload["proxy"] is None
-    assert payload["url"] == MEDIA_URL
+    response = client.post("/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth())
+    assert response.status_code == 503
+    assert response.headers["Retry-After"] == "60"
 
 
 def test_a_service_without_a_router_still_answers_with_the_source_address() -> None:
