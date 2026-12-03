@@ -45,6 +45,23 @@ def urllib_path(href: str) -> str:
     return parts.path + (f"?{parts.query}" if parts.query else "")
 
 
+def absolute_image(base_url: str, url: str) -> str:
+    """The image address the source printed, made absolute against the front serving it now.
+
+    The grid prints its covers as a mix of absolute addresses and root-relative paths, and the
+    front rotates: resolving here, on every poll, is what keeps a stored poster URL pointing at the
+    host the source uses today (§9.2a.2). An empty or missing address stays empty: no image means
+    no poster, never a stand-in.
+    """
+    if not url:
+        return ""
+    if url.startswith("//"):
+        return f"https:{url}"
+    if url.startswith("/"):
+        return f"{base_url}{url}"
+    return url
+
+
 SOURCE = "nunoo"
 
 # The page that carries this source's own browse navigation. The sections are read from it on every
@@ -173,9 +190,41 @@ def parse_episodes(html: str, category: str = "all") -> list[ContentItem]:
                 date_label=stamp.date().isoformat(),
                 published_at=stamp,
                 thumb_url=img.attr("src") if img is not None else "",
+                description=parse_description(html),
             )
         )
     return items
+
+
+def parse_description(html: str) -> str:
+    """The synopsis the program page publishes, read from the metadata it prints for every card.
+
+    The source puts the same text in ``og:description`` and in ``meta[name=description]``; the
+    first non-empty one is returned, unchanged. A page that carries neither yields an empty string
+    — the element then has no description, which is a fact about the source, not a blank to fill.
+    """
+    tree = parse_html(html)
+    for meta in tree.iter():
+        if meta.tag != "meta":
+            continue
+        key = (meta.attr("property") or meta.attr("name")).strip().lower()
+        if key not in ("og:description", "description"):
+            continue
+        text = " ".join(meta.attr("content").split())
+        if text:
+            return text
+    return ""
+
+
+def _overview(node: Node) -> str:
+    """The synopsis a search result block prints under the title, when it prints one."""
+    for child in node.iter():
+        if child.tag == "div" and "overview" in child.classes:
+            paragraph = _first(child, "p")
+            text = paragraph.clean_text() if paragraph is not None else child.clean_text()
+            if text:
+                return text
+    return ""
 
 
 def parse_search(html: str) -> list[ContentItem]:
@@ -215,6 +264,7 @@ def parse_search(html: str) -> list[ContentItem]:
                 category=SEARCH_CATEGORY,
                 page_path=link.attr("href"),
                 thumb_url=img.attr("src") if img is not None else "",
+                description=_overview(block),
             )
         )
     return items
@@ -298,6 +348,13 @@ class NunooAdapter(SourceAdapter):
 
     # -- pure parsing (the body in memory is the only input, never a stored page) ---
 
+    def _absolute_covers(self, items: list[ContentItem]) -> list[ContentItem]:
+        """Resolve every cover against the front that serves it now, on each poll (§9.2a.2)."""
+        base = self.base_url
+        return [
+            replace(item, thumb_url=absolute_image(base, item.thumb_url or "")) for item in items
+        ]
+
     def parse_listing(
         self,
         html: str,
@@ -306,16 +363,27 @@ class NunooAdapter(SourceAdapter):
         now: datetime | None = None,
     ) -> list[ContentItem]:
         _ = now
-        return parse_cards(html, category)
+        return self._absolute_covers(parse_cards(html, category))
 
     def parse_episodes(self, html: str, category: str = "all") -> list[ContentItem]:
-        return parse_episodes(html, category)
+        return self._absolute_covers(parse_episodes(html, category))
 
     def parse_search(self, html: str) -> list[ContentItem]:
-        return parse_search(html)
+        return self._absolute_covers(parse_search(html))
 
     def parse_play_page(self, html: str, item: ContentItem | None = None) -> ResolvedStream:
         return parse_embed_page(html)
+
+    def describe(self, item: ContentItem) -> str:
+        """Read one programme's own synopsis from its page, live, on the poll's budget.
+
+        The browse grid carries no synopsis, only the program page does; the poller asks for the
+        pages whose description is still missing, a bounded number per cycle, and stores what the
+        source publishes. A page that has none answers an empty string, which is stored as such.
+        """
+        if not item.page_path:
+            return ""
+        return parse_description(self.get(self.play_path(item)))
 
     # -- live work ----------------------------------------------------------
 
@@ -334,7 +402,10 @@ class NunooAdapter(SourceAdapter):
                 # stamped entries join the lane's rows, so the episode list the API serves is the
                 # source's own, not a reconstruction.
                 items[items.index(item)] = replace(
-                    item, published_at=entries[0].published_at, date_label=entries[0].date_label
+                    item,
+                    published_at=entries[0].published_at,
+                    date_label=entries[0].date_label,
+                    description=entries[0].description,
                 )
                 items.extend(entries)
         return items
@@ -342,7 +413,7 @@ class NunooAdapter(SourceAdapter):
     def search(self, query: str) -> list[ContentItem]:
         if not query.strip():
             raise AdapterError(f"{SOURCE}: empty search query")
-        return parse_search(self.get(self.search_path(query.strip())))
+        return self.parse_search(self.get(self.search_path(query.strip())))
 
     def resolve(self, item: ContentItem) -> ResolvedStream:
         """Two live hops per click: the page that carries the embed, then the embed itself.

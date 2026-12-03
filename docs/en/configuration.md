@@ -24,6 +24,7 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_SESSION_HOURS` | `168` | Lifetime of a browser session on the web interface. It does not affect API keys or passwords. |
 | `KRSTREAM_REGISTRATION_OPEN` | `true` | Whether `/web/register` accepts new accounts. They still wait for an administrator's approval. Set `false` once the household has its accounts. |
 | `KRSTREAM_PUBLIC_URL` | empty | The address clients type when a reverse proxy answers for the backend, e.g. `https://krstream.example.org`. Empty means "use the address the request arrived on", which is already correct for a LAN IP, a VPN address or `host:port`. Scheme and host only: the pages link root-relative, so a proxy that mounts the service under a path prefix is not supported. |
+| `KRSTREAM_TRUSTED_PROXIES` | empty | Comma-separated addresses or CIDRs of the reverse proxy that fronts this install. A request whose peer is one of them counts as proxied: its `X-Forwarded-For` decides the LAN rule, and a proxied request without a forwarded client is public. Forwarded headers from every other peer are ignored. Empty when clients reach the backend directly. |
 | `KRSTREAM_HOST` | `0.0.0.0` | Bind address inside the container. |
 | `KRSTREAM_PORT` | `8080` | Port inside the container; compose maps it to the host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | The one SQLite file, in the container volume. |
@@ -54,12 +55,14 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_SOURCE_HOST_TTL_MINUTES` | `360` | How long a discovered source address is trusted before it is proved again. Values below `15` are rejected. |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Read only by the parked kiwidisk stub, which stays disabled, and read only to report that they are set: nothing is ever sent anywhere with them. Paid tier, not implemented. |
 
-The `viki` lane needs a client identifier to sign its calls, and this repository carries none: not
-the app id, not any secret, not a device id. The lane asks at runtime, in this order — `VIKI_APP_ID`
-in the stack's `env_file`, or a `viki_app_id` file in the secrets directory (mode 600); then a value
-read from the provider's own live public client and proved with a signed request before use, stored
-in SQLite with its provenance and a TTL; and if neither works the lane reports itself degraded in
-`/v1/health` with the reason. The Viki API's own address is a platform constant, part of the adapter.
+The `viki` lane needs a public client identifier to sign its calls, and this repository carries none:
+not the app id, not any secret, not a device id. There is deliberately **no host setting for it**
+either — no `VIKI_APP_ID`, no file in the secrets directory. The lane reads the identifiers the
+provider's own live public client ships, proves them with a signed request before use, and stores
+the first accepted one in SQLite with its provenance and a TTL; when none is accepted it reports
+itself degraded in `/v1/health` with the reason, and it re-acquires by itself when the TTL expires or
+the provider rejects a cached value. A rotation therefore never needs a file edited on the host. The
+Viki API's own address is a platform constant, part of the adapter.
 
 ## Where a source address comes from
 

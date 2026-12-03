@@ -129,8 +129,8 @@ Solo migrazioni additive, applicate in ordine di nome da `backend/krstream/migra
 
 | Tabella | Colonne principali |
 | --- | --- |
-| `series` | `id`, `source`, `source_id`, `title`, `category`, `poster_url`, `first_seen_at`, `last_seen_at` |
-| `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `episode_label`, `published_at`, `published_hint`, `page_path`, `data_target`, `thumb_url`, `uploader`, `payload_hash`, `first_seen_at`, `last_seen_at` |
+| `series` | `id`, `source`, `source_id`, `title`, `category`, `poster_url`, `description`, `metadata_at`, `first_seen_at`, `last_seen_at` |
+| `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `episode_label`, `published_at`, `published_hint`, `page_path`, `data_target`, `thumb_url`, `description`, `uploader`, `payload_hash`, `first_seen_at`, `last_seen_at` |
 | `adapters` | `name`, `enabled`, `last_poll_at`, `last_ok_at`, `last_error`, `breaker_state` |
 | `categories` | `source`, `key`, `title`, `path`, `kind`, `position`, `seen_at` — riscritta dalla lista della sorgente a ogni poll, così una sezione tolta smette di essere offerta |
 | `source_hosts`, `endpoints` | dove ogni sorgente risponde ora, con provenienza, stato e ultima prova |
@@ -146,6 +146,25 @@ relativi ("4 시간 전"): li salviamo accanto al valore assoluto che ne ricavia
 parsing si vede invece di passare in silenzio. Un elemento della cui ora di pubblicazione non si può
 leggere nulla resta nel database e resta fuori dal feed: il feed preferisce tacere piuttosto che
 indovinare.
+
+## Metadati degli elementi: il testo della sorgente e l'indirizzo della sua immagine
+
+Ogni elemento restituito dall'API — da `/v1/news`, `/v1/series`, da una lista episodi, da `/v1/new` e
+da `/v1/search` — porta due campi presi dalla sorgente stessa:
+
+- `description`: la sinossi che la pagina della sorgente pubblica, letta dall'adapter dalla risposta che
+  già scarica e aggiornata a ogni polling. Una sorgente che non ne pubblica nessuna restituisce `""`;
+  nulla viene generato, tradotto, riassunto o sostituito dal titolo.
+- `poster`: l'URL assoluto dell'immagine che la pagina della sorgente usa per quell'elemento. Quando la
+  pagina non ha immagine il valore è `null`; il client disegna allora la propria icona neutra.
+
+Il backend conserva l'indirizzo, mai i byte. Non tiene file immagine, né directory di miniature, né
+BLOB, né un endpoint la cui risposta sia un'immagine, e non riscrive mai un poster verso un host nostro.
+Il client passa l'URL a Kodi, che lo scarica dall'host di terzi. Se una sorgente rifiuta quell'immagine
+a un client senza `Referer` o senza cookie, è un limite di metadati che si registra nel suo source log
+— il servizio non diventa un host di immagini per aggirarlo. Dove la griglia di navigazione non porta
+sinossi e la pagina del programma sì, il poller interroga un numero limitato di pagine per ciclo e
+registra la risposta, compreso il "nessuna sinossi", così il costo resta dentro il budget di polling.
 
 ## Cortesia verso le sorgenti
 
@@ -183,15 +202,25 @@ parte — i byte viaggiano da quell'host al player.
 
 ## Postura di sicurezza
 
-- Ogni chiamata `/v1`, health inclusa, richiede un account: una chiave API (`X-Api-Key` o bearer)
-  oppure nome utente e password (HTTP Basic). L'indirizzo di rete non è una credenziale: client LAN,
-  VPN e internet sono trattati allo stesso modo, e non c'è alcun token condiviso nell'ambiente.
+- Ogni chiamata `/v1`, health inclusa, richiede un account. Una **chiave API** (`X-Api-Key` o bearer) è
+  accettata su ogni percorso. Un **nome utente e password** (HTTP Basic) è accettato solo da un peer
+  privato o loopback su una connessione diretta; una richiesta arrivata dall'ingresso pubblico viene
+  rifiutata prima che il segreto sia verificato, con un motivo che nomina la chiave API. Non c'è alcun
+  token condiviso nell'ambiente.
+- L'interfaccia web dell'operatore (`/web/*`) è una superficie LAN/VPN. Una richiesta `/web` arrivata
+  dall'ingresso pubblico riceve `404` — nessun form, nessun redirect, nessun cookie — da un controllo
+  nel gestore delle richieste, non da una regola del proxy. Il reverse proxy è un semplice terminatore
+  TLS: termina TLS e inoltra la richiesta invariata, e nessuna garanzia dipende dalla sua configurazione.
+- Gli header inoltrati (`X-Forwarded-Proto`, `-Host`, `-Port`, `-For`, `Forwarded`) sono onorati solo dai
+  peer nominati in `KRSTREAM_TRUSTED_PROXIES`. Una richiesta da un proxy fidato conta come proxata anche
+  quando il proxy non nomina alcun client: un'origine sconosciuta è pubblica, mai LAN.
 - Gli account si registrano su `/web/register` e restano inutilizzabili finché un amministratore non li
   approva. Le password sono derivate con PBKDF2-HMAC-SHA256, le chiavi API sono digest SHA-256; una
   chiave è mostrata una sola volta, quando viene creata, e si revoca senza toccare la password.
 - Le sessioni del browser sono cookie HttpOnly, SameSite=Lax, e ogni form che cambia stato è un POST
   con token CSRF a doppio invio.
-- Solo LAN: nessuna esposizione pubblica, nessun tunnel, nessun port forwarding nel percorso documentato.
+- Il percorso documentato è solo LAN/VPN. Un operatore può pubblicare l'API JSON su un solo nome HTTPS
+  tramite il proprio reverse proxy; il progetto non gestisce tunnel, relay né domini propri.
 - I segreti stanno sull'host fuori dal repository, permessi 600; compose li interpola.
 - Log su stdout con credenziali, cookie e identificativi di account oscurati.
 - Container non privilegiato, filesystem root in sola lettura dove l'immagine lo consente.

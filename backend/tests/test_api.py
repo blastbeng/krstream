@@ -55,6 +55,8 @@ class StubAdapter:
                 episode_label="1",
                 published_hint="1 시간 전",
                 published_at=NOW - timedelta(minutes=3),
+                description="한 남자가 테이블 하나로 세상을 바꾼다.",
+                thumb_url="https://images.invalid/poster-1.jpg",
             ),
             ContentItem(
                 source=self.name,
@@ -328,10 +330,19 @@ def test_a_caller_that_came_through_a_proxy_still_needs_credentials() -> None:
     assert forwarded.get("/v1/categories", headers=auth()).status_code == 200
 
 
-def test_a_caller_from_outside_needs_credentials_too() -> None:
+def test_a_caller_from_outside_needs_an_api_key_not_a_password() -> None:
+    """Over the public entry the only credential is an API key (§16.2)."""
     outside = client_from(("8.8.8.8", 51234))
     assert outside.get("/v1/categories").status_code == 401
-    assert outside.get("/v1/categories", headers=auth()).status_code == 200
+    refused = outside.get("/v1/categories", headers=auth())
+    assert refused.status_code == 403
+    assert "X-Api-Key" in refused.json()["detail"]
+    key = outside.app.state.auth.create_api_key(1)
+    assert outside.get("/v1/categories", headers={"X-Api-Key": key}).status_code == 200
+    # The refusal is counted for health, and the account is not locked out by it.
+    report = outside.get("/v1/health", headers={"X-Api-Key": key}).json()
+    assert report["access"]["password_refused_public"] == 1
+    assert outside.get("/v1/categories", headers=auth()).status_code == 403
 
 
 def test_an_api_key_is_the_second_way_to_authenticate() -> None:
@@ -400,6 +411,30 @@ def test_news_walks_the_catalogue_newest_first_and_groups_by_source(client: Test
 
     second = client.get("/v1/news", params={"limit": 1, "offset": 1}, headers=auth()).json()
     assert [row["source_id"] for row in second["items"]] == ["v2"]
+
+
+def test_every_element_carries_its_description_and_poster(client: TestClient) -> None:
+    """§9.2a: the source's own text and its own image URL, passed through untouched."""
+    body = client.get("/v1/news", headers=auth()).json()
+    with_text = next(row for row in body["items"] if row["source_id"] == "v1")
+    assert with_text["description"] == "한 남자가 테이블 하나로 세상을 바꾼다."
+    assert with_text["poster"] == "https://images.invalid/poster-1.jpg"
+    # The source published neither for the second element: the fields say so, and nothing is made up.
+    without = next(row for row in body["items"] if row["source_id"] == "v2")
+    assert without["description"] == ""
+    assert without["poster"] is None
+
+
+def test_series_and_episodes_carry_the_same_metadata(client: TestClient) -> None:
+    rows = client.get("/v1/series", headers=auth()).json()["series"]
+    series = next(row for row in rows if row["title"] == "테이블의 주인")
+    assert series["description"] == "한 남자가 테이블 하나로 세상을 바꾼다."
+    assert series["poster"] == "https://images.invalid/poster-1.jpg"
+    episodes = client.get(
+        f"/v1/series/{series['source_id']}/episodes", params={"source": "stub"}, headers=auth()
+    ).json()["episodes"]
+    assert episodes[0]["description"] == "한 남자가 테이블 하나로 세상을 바꾼다."
+    assert episodes[0]["poster"] == "https://images.invalid/poster-1.jpg"
 
 
 def test_news_takes_a_cursor_and_rejects_a_bad_one(client: TestClient) -> None:
@@ -648,3 +683,40 @@ def test_a_source_the_service_no_longer_feeds_is_not_offered_in_a_menu() -> None
     assert {row["source"] for row in hits} == {kept.name}
     stub_hit = next(row for row in hits if row["source"] == kept.name)
     assert [entry["source"] for entry in stub_hit["sources"]] == [kept.name]
+
+
+def test_the_web_interface_is_hidden_from_the_public_entry() -> None:
+    """§16.4: `/web` answers 404 through the public entry, and normally on the LAN."""
+    outside = client_from(("8.8.8.8", 51234))
+    hidden = outside.get("/web/login")
+    assert hidden.status_code == 404
+    assert "Sign in" not in hidden.text
+    assert "set-cookie" not in {key.lower() for key in hidden.headers}
+
+    lan = client_from(("fd00::21", 51234))
+    page = lan.get("/web/login")
+    assert page.status_code == 200
+    assert "Sign in" in page.text
+
+
+def test_a_trusted_proxy_that_forgets_the_client_header_buys_no_lan_rights() -> None:
+    """§16.2: an unknown origin behind the named proxy is public, never LAN (fail closed)."""
+    behind_proxy = client_from(("fd00::5", 40000), trusted_proxies=("fd00::5/128",))
+    # The proxy terminates TLS and says nothing about who its client was.
+    assert behind_proxy.get("/web/login").status_code == 404
+    assert behind_proxy.get("/v1/categories", headers=auth()).status_code == 403
+
+
+def test_a_trusted_proxy_relays_the_real_caller_and_the_rule_still_holds() -> None:
+    """Forwarded values count from the named proxy; a public caller behind it stays public."""
+    behind_proxy = client_from(("fd00::5", 40000), trusted_proxies=("fd00::5/128",))
+    proxied = {"X-Forwarded-For": "8.8.8.8", "X-Forwarded-Proto": "https"}
+    assert behind_proxy.get("/v1/categories", headers=proxied).status_code == 401
+    assert behind_proxy.get("/v1/categories", headers={**proxied, **auth()}).status_code == 403
+    assert behind_proxy.get("/web/login", headers=proxied).status_code == 404
+    report = behind_proxy.get(
+        "/v1/health",
+        headers={**proxied, "X-Api-Key": behind_proxy.app.state.auth.create_api_key(1)},
+    ).json()
+    assert report["entry_point"]["proxied"] is True
+    assert report["entry_point"]["public"] is True

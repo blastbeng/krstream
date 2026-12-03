@@ -1,9 +1,9 @@
 #!/bin/sh
 # Idempotent deploy for the krstream backend stack.
 #
-# Runs on the Docker host, from the stack directory. Re-running it is safe: the published image is
-# pulled (or built locally with --build), migrations are additive, and `up -d` converges. It never
-# deletes data and never touches another stack.
+# Runs on the Docker host, from the stack directory. Re-running it is safe: the image CI published is
+# pulled, migrations are additive, and `up -d` converges. It never builds anything (the host runs
+# only the published `latest`), never deletes data and never touches another stack.
 #
 #   KRSTREAM_ENV_FILE=<secrets-dir>/krstream/krstream.env ./scripts/deploy.sh
 #
@@ -12,8 +12,7 @@
 #   --pull             force git pull
 #   --compose          always use docker compose, even when a systemd unit exists
 #   --systemd          require the docker-compose@<name>.service unit
-#   --build            build the image locally instead of pulling the published one
-#   --skip-build       neither pull nor build: use the image already on the host
+#   --skip-build       do not pull: use the image already on the host
 #   --timeout=<secs>   health wait budget (default 120)
 #   -h, --help         this text
 #
@@ -26,7 +25,6 @@ cd "$ROOT"
 PULL="auto"
 MODE="auto"
 PULL_IMAGE=1
-BUILD_IMAGE=0
 TIMEOUT=120
 
 log() { printf '%s\n' "deploy: $*"; }
@@ -39,7 +37,6 @@ for argument in "$@"; do
         --pull) PULL=1 ;;
         --compose) MODE=compose ;;
         --systemd) MODE=systemd ;;
-        --build) BUILD_IMAGE=1 PULL_IMAGE=0 ;;
         --skip-build) PULL_IMAGE=0 ;;
         --timeout=*) TIMEOUT="${argument#*=}" ;;
         -h|--help) usage; exit 0 ;;
@@ -145,11 +142,6 @@ if [ -n "$IMAGE" ]; then
         *:*) ;;
         *) die "KRSTREAM_IMAGE must carry a tag or an @sha256: digest, for example <image>:latest" ;;
     esac
-    if [ "$BUILD_IMAGE" = 1 ]; then
-        case "$IMAGE" in
-            *@*) die "--build needs a tag, not a digest: a local build cannot produce a pinned digest" ;;
-        esac
-    fi
 fi
 
 old_umask="$(umask)"
@@ -250,12 +242,9 @@ fi
 
 # --- build, migrate, start ------------------------------------------------
 
-# The image the compose file points at is the published one: pull it. A local build is opt-in with
-# --build, and --skip-build keeps whatever the host already has.
-if [ "$BUILD_IMAGE" = 1 ]; then
-    log "building the backend image locally"
-    compose build --pull backend
-elif [ "$PULL_IMAGE" = 1 ]; then
+# The image the compose file points at is the published one: pull it. The host never builds, and
+# --skip-build keeps whatever the host already has.
+if [ "$PULL_IMAGE" = 1 ]; then
     log "pulling the published backend image"
     compose pull -q backend
 else

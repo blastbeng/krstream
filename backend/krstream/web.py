@@ -21,6 +21,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from krstream import __version__
 from krstream.auth import SESSION_COOKIE, AuthError, AuthService
 from krstream.config import Settings
+from krstream.requestinfo import caller, forwarded_values, networks
 
 CSRF_COOKIE = "krstream_csrf"
 CSRF_MAX_AGE = 24 * 3600
@@ -198,28 +199,19 @@ def _first_header(request: Request, name: str) -> str:
     return (request.headers.get(name, "") or "").split(",")[0].strip()
 
 
-def _forwarded(request: Request) -> tuple[str, str, str]:
-    """Scheme, host and port as a reverse proxy reports them, empty where it says nothing.
+def _forwarded(request: Request, settings: Settings) -> tuple[str, str, str]:
+    """Scheme, host and port a trusted proxy reports, empty where none did (§16.3).
 
-    Both the de-facto ``X-Forwarded-*`` headers and the standard ``Forwarded`` one are read: a
-    proxy on the host may speak either, and the only thing built from them is the address the web
-    page tells the user to type, so a wrong or absent header falls back to the request itself.
+    Forwarded headers from an arbitrary client are ignored: only a peer this deployment named in
+    ``KRSTREAM_TRUSTED_PROXIES`` can widen what the page says the address is. The answer built from
+    them is only the address printed for the user, so a wrong header falls back to the request.
     """
-    scheme = _first_header(request, "x-forwarded-proto")
-    host = _first_header(request, "x-forwarded-host")
-    port = _first_header(request, "x-forwarded-port")
-    if not (scheme or host or port):
-        standard = _first_header(request, "forwarded")
-        for part in standard.split(";"):
-            key, _, value = part.partition("=")
-            value = value.strip().strip('"')
-            if not value:
-                continue
-            if key.strip().lower() == "proto" and not scheme:
-                scheme = value
-            elif key.strip().lower() == "host" and not host:
-                host = value
-    return scheme, host, port
+    info = getattr(request.state, "caller", None)
+    if info is None:
+        info = caller(request, networks(settings.trusted_proxies))
+    if not (info.trusted and info.forwarded):
+        return "", "", ""
+    return forwarded_values(request)
 
 
 def _base_url(request: Request, settings: Settings) -> str:
@@ -231,7 +223,7 @@ def _base_url(request: Request, settings: Settings) -> str:
     """
     if settings.public_url:
         return settings.public_url
-    scheme, host, port = _forwarded(request)
+    scheme, host, port = _forwarded(request, settings)
     if host:
         parts = host.split(":", 1)[0]
         if port and ":" not in host:

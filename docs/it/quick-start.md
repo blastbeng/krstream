@@ -60,8 +60,8 @@ backend si può verificare anche con `curl` e `python3` prima di toccare Kodi.
     ```
 
     Il container esegue l'immagine che la pipeline pubblica — `ghcr.io/blastbeng/krstream-backend`, tag mobile
-    `latest` — a meno che `KRSTREAM_IMAGE` non ne fissi una versione. `--build` la costruisce su
-    questo host invece di scaricarla.
+    `latest` — a meno che `KRSTREAM_IMAGE` non ne fissi una versione. L'host non costruisce mai
+    un'immagine: ogni versione consegnata arriva dalla CI.
 
     Se lo stack è governato da un'unità `docker-compose@<name>.service`, aggiungi
     `KRSTREAM_STACK_NAME=<name>`: `deploy.sh` riavvia quell'unità invece di chiamare

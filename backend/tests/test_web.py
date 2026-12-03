@@ -145,42 +145,59 @@ def test_registration_approval_and_the_two_ways_to_authenticate() -> None:
 
 
 def test_the_address_a_box_copies_follows_the_name_the_user_opened() -> None:
-    """A LAN IP, a VPN address and a proxied name are all just different Host headers."""
+    """The name the user opened is the name the operator page prints for a box to copy."""
     home = make_client()
 
-    for origin, headers in (
-        ("http://192.0.2.10:8787", {}),
-        ("http://198.51.100.7:8787", {}),
-        # A TLS proxy terminates https and forwards the request to us as plain http.
-        ("https://krstream.example.org", {"X-Forwarded-Proto": "https"}),
-        ("http://krstream.example.org", {}),
+    for origin in (
+        "http://192.0.2.10:8787",
+        "http://198.51.100.7:8787",
+        "http://krstream.example.org",
     ):
         client = TestClient(home.app, base_url=origin)
         assert sign_in(client).status_code == 303
-        page = client.get("/web/dashboard", headers=headers)
+        page = client.get("/web/dashboard")
         assert page.status_code == 200
         assert origin in page.text
 
 
-def test_a_reverse_proxy_address_is_read_from_the_forwarded_headers() -> None:
-    home = make_client(public_url=None)
-    client = TestClient(home.app, base_url="http://198.51.100.9:8787")
+def test_a_trusted_reverse_proxy_address_is_read_from_the_forwarded_headers() -> None:
+    """Forwarded values count only when the peer is the proxy this deployment named (§16.3)."""
+    proxy = ("fd00::5", 40000)
+    home = make_client(public_url=None, trusted_proxies=("fd00::5/128",))
+    # The proxy always names its client; this one is on the LAN.
+    client = TestClient(home.app, client=proxy, headers={"X-Forwarded-For": "fd00::21"})
     assert sign_in(client).status_code == 303
 
     page = client.get(
         "/web/dashboard",
-        headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "krstream.example.org"},
+        headers={
+            "X-Forwarded-For": "fd00::21",
+            "X-Forwarded-Proto": "https",
+            "X-Forwarded-Host": "krstream.example.org",
+        },
     )
     assert page.status_code == 200
     assert "https://krstream.example.org" in page.text
-    assert "198.51.100.9" not in page.text
+    assert "fd00::5" not in page.text
 
     standard = client.get(
         "/web/dashboard",
-        headers={"Forwarded": "for=192.0.2.1;proto=https;host=krstream.example.org"},
+        headers={"Forwarded": "for=fd00::21;proto=https;host=krstream.example.org"},
     )
     assert standard.status_code == 200
     assert "https://krstream.example.org" in standard.text
+
+
+def test_forwarded_headers_from_an_unnamed_peer_buy_nothing() -> None:
+    """A forged X-Forwarded-For can never widen the LAN rule, and an untrusted forward is public."""
+    home = make_client(public_url=None)
+    client = TestClient(home.app, client=("203.0.113.9", 40000))
+    forged = client.get(
+        "/web/login",
+        headers={"X-Forwarded-For": "fd00::99", "X-Forwarded-Host": "krstream.example.org"},
+    )
+    assert forged.status_code == 404
+    assert "Sign in" not in forged.text
 
 
 def test_a_pinned_public_url_wins_over_per_request_addresses() -> None:

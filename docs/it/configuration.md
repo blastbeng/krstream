@@ -25,6 +25,7 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_SESSION_HOURS` | `168` | Durata di una sessione browser sull'interfaccia web. Non tocca chiavi API né password. |
 | `KRSTREAM_REGISTRATION_OPEN` | `true` | Se `/web/register` accetta nuovi account. Restano comunque in attesa di approvazione. Metti `false` quando il nucleo familiare ha i suoi account. |
 | `KRSTREAM_PUBLIC_URL` | vuoto | L'indirizzo che i client digitano quando un reverse proxy risponde al posto del backend, es. `https://krstream.example.org`. Vuoto significa "usa l'indirizzo su cui è arrivata la richiesta", già corretto per un IP LAN, un indirizzo VPN o `host:port`. Solo schema e host: le pagine usano link relativi alla radice, quindi un proxy che monta il servizio sotto un prefisso di percorso non è supportato. |
+| `KRSTREAM_TRUSTED_PROXIES` | vuoto | Indirizzi o CIDR (separati da virgola) del reverse proxy davanti a questa installazione. Una richiesta il cui peer è uno di questi conta come inoltrata: il suo `X-Forwarded-For` decide la regola LAN, e una richiesta inoltrata senza client inoltrato è pubblica. Gli header inoltrati da ogni altro peer vengono ignorati. Vuoto quando i client raggiungono il backend direttamente. |
 | `KRSTREAM_HOST` | `0.0.0.0` | Indirizzo di bind nel container. |
 | `KRSTREAM_PORT` | `8080` | Porta nel container; compose la mappa sull'host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | L'unico file SQLite, nel volume del container. |
@@ -55,13 +56,14 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_SOURCE_HOST_TTL_MINUTES` | `360` | Per quanto un indirizzo di sorgente scoperto resta credibile prima di essere riprovato. Sotto `15` viene rifiutato. |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Letti solo dallo stub kiwidisk parcheggiato, che resta disabilitato, e letti solo per dire se sono impostati: nulla parte mai verso l'esterno con loro. Tier a pagamento, non implementato. |
 
-La corsia `viki` ha bisogno di un identificativo client per firmare le chiamate, e questo repository
-non ne contiene nessuno: né l'app id, né un segreto, né un device id. La corsia chiede a runtime, in
-quest'ordine: `VIKI_APP_ID` nell'`env_file` dello stack, oppure un file `viki_app_id` nella directory
-dei segreti (permessi 600); poi un valore letto dal client pubblico vivo del provider e provato con una
-richiesta firmata prima dell'uso, salvato in SQLite con provenienza e TTL; se nessuno dei due funziona
-la corsia si dichiara degradata in `/v1/health` con il motivo. L'indirizzo dell'API Viki è invece una
-costante di piattaforma, parte dell'adapter.
+La corsia `viki` ha bisogno di un identificativo client pubblico per firmare le chiamate, e questo
+repository non ne contiene nessuno: né l'app id, né un segreto, né un device id. Non esiste nemmeno
+un'impostazione sull'host, di proposito: niente `VIKI_APP_ID`, niente file nella directory dei segreti.
+La corsia legge gli identificativi che il client pubblico vivo del provider pubblica, li prova con una
+richiesta firmata prima dell'uso e salva in SQLite il primo accettato con provenienza e TTL; se nessuno
+viene accettato si dichiara degradata in `/v1/health` con il motivo, e si riapprovvigiona da sola quando
+il TTL scade o il provider rifiuta un valore in cache. Una rotazione non richiede quindi di modificare
+un file sull'host. L'indirizzo dell'API Viki è invece una costante di piattaforma, parte dell'adapter.
 
 ## Da dove viene l'indirizzo di una sorgente
 

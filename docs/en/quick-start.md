@@ -61,8 +61,8 @@ be verified with `curl` and `python3` before you touch Kodi.
     ```
 
     The container runs the image the pipeline publishes — `ghcr.io/blastbeng/krstream-backend`, floating tag
-    `latest` — unless `KRSTREAM_IMAGE` pins a version. `--build` builds it on this host instead of
-    pulling it.
+    `latest` — unless `KRSTREAM_IMAGE` pins a version. The host never builds an image: every
+    delivered version comes from CI.
 
     If the stack is driven by a `docker-compose@<name>.service` unit, add
     `KRSTREAM_STACK_NAME=<name>` so `deploy.sh` restarts that unit instead of calling

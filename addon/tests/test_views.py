@@ -501,3 +501,52 @@ def test_a_search_hit_found_in_two_sources_is_one_row():
     rows = views.search_rows({"items": [stored, twin]})
     assert [row.label for row in rows] == [ITEM["title"]]
     assert rows[0].params["action"] == "choose"
+
+
+def test_a_row_shows_the_source_description_whole_and_its_poster():
+    """§9.2a/§11: the plot is the source's text, the art is the source's own URL."""
+    item = {
+        **ITEM,
+        "description": "한 남자가 테이블 하나로 세상을 바꾼다.\n두 번째 줄도 그대로 남는다.",
+        "poster": "https://images.invalid/poster-1.jpg",
+    }
+    row = views.new_rows({"items": [item]})[0]
+    assert row.info["plot"] == item["description"]
+    assert row.art == {
+        "thumb": "https://images.invalid/poster-1.jpg",
+        "poster": "https://images.invalid/poster-1.jpg",
+        "icon": "https://images.invalid/poster-1.jpg",
+    }
+
+
+def test_a_source_that_publishes_no_image_leaves_kodi_s_default_icon():
+    item = {**ITEM, "poster": None, "thumb_url": None, "description": "줄거리만 있다."}
+    row = views.new_rows({"items": [item]})[0]
+    assert row.art == {}
+    assert row.info["plot"] == "줄거리만 있다."
+
+
+def test_when_the_source_publishes_no_description_the_menu_note_stands_in():
+    item = {k: v for k, v in ITEM.items() if k != "thumb_url"}
+    row = views.episode_rows(
+        {"episodes": [{**item, "description": ""}]}, source="dotoritv", series_title="테이블"
+    )[0]
+    assert row.info["plot"] == "1 시간 전"  # the contextual note, never a fabricated synopsis
+
+
+def test_a_series_row_carries_the_description_and_the_poster_of_the_source():
+    payload = {
+        "series": [
+            {
+                "source": "dotoritv",
+                "source_id": "abc",
+                "title": "테이블",
+                "description": "줄거리",
+                "poster": "https://images.invalid/s.jpg",
+                "episodes": 2,
+            }
+        ]
+    }
+    row = views.series_rows(payload, chooser=False)[0]
+    assert row.info["plot"] == "줄거리"
+    assert row.art["poster"] == "https://images.invalid/s.jpg"

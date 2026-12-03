@@ -127,8 +127,8 @@ in `schema_migrations`:
 
 | Table | Key columns |
 | --- | --- |
-| `series` | `id`, `source`, `source_id`, `title`, `category`, `poster_url`, `first_seen_at`, `last_seen_at` |
-| `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `episode_label`, `published_at`, `published_hint`, `page_path`, `data_target`, `thumb_url`, `uploader`, `payload_hash`, `first_seen_at`, `last_seen_at` |
+| `series` | `id`, `source`, `source_id`, `title`, `category`, `poster_url`, `description`, `metadata_at`, `first_seen_at`, `last_seen_at` |
+| `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `episode_label`, `published_at`, `published_hint`, `page_path`, `data_target`, `thumb_url`, `description`, `uploader`, `payload_hash`, `first_seen_at`, `last_seen_at` |
 | `adapters` | `name`, `enabled`, `last_poll_at`, `last_ok_at`, `last_error`, `breaker_state` |
 | `categories` | `source`, `key`, `title`, `path`, `kind`, `position`, `seen_at` — rewritten from the source's own list on every poll, so a section the source dropped stops being offered |
 | `source_hosts`, `endpoints` | where each source answers now, with provenance, state and the time it was last proved |
@@ -143,6 +143,25 @@ sit on a category's top row is not news. The source publishes relative times ("4
 stored next to the absolute value we derived from them, so a parsing change is visible instead of
 silent. An item whose publish time cannot be read is kept in the database and stays out of the feed:
 the feed would rather say nothing than guess.
+
+## Item metadata: the source's text and the source's image address
+
+Every element the API returns — from `/v1/news`, `/v1/series`, an episode list, `/v1/new` and
+`/v1/search` — carries two fields taken from the source itself:
+
+- `description`: the synopsis the source page publishes, scraped by the adapter from the response it
+  already reads, refreshed on each poll. A source that publishes none yields `""`; nothing is
+  generated, translated, summarised or replaced by the title.
+- `poster`: the absolute URL of the image the source page uses for that element. When the page has
+  no image the value is `null`; the client then draws its own neutral icon.
+
+The backend stores the address, never the bytes. It holds no image file, no thumbnail directory, no
+BLOB and no endpoint whose response is an image, and it never rewrites a poster to one of our hosts.
+The client hands the URL to Kodi, which fetches it from the third-party host. If a source refuses
+that image to a client without a `Referer` or a cookie, that is a metadata limitation recorded in its
+source log — the service does not become an image host to work around it. Where a browse grid carries
+no synopsis and the programme page does, the poller asks a bounded number of pages per cycle and
+records the answer, including "no synopsis", so the cost stays inside the poll budget.
 
 ## Politeness
 
@@ -179,15 +198,25 @@ steps aside — the bytes travel from that host to the player.
 
 ## Security posture
 
-- Every `/v1` call, health included, needs an account: an API key (`X-Api-Key` or bearer) or a
-  username and password (HTTP Basic). The network address is never a credential — LAN, VPN and
-  internet clients are treated the same — and there is no shared token in the environment.
+- Every `/v1` call, health included, needs an account. An **API key** (`X-Api-Key` or bearer) is
+  accepted on every path. A **username and password** (HTTP Basic) is accepted only from a private
+  or loopback peer on a direct connection; a request that arrived through the public entry is
+  refused before the secret is verified, with a reason that names the API key. There is no shared
+  token in the environment.
+- The operator web interface (`/web/*`) is a LAN/VPN surface. A `/web` request that arrived through
+  the public entry is answered `404` — no form, no redirect, no cookie — by a check in the request
+  handler, not by a proxy rule. The reverse proxy is a plain TLS terminator: it terminates TLS and
+  forwards the request unchanged, and no guarantee depends on its configuration.
+- Forwarded headers (`X-Forwarded-Proto`, `-Host`, `-Port`, `-For`, `Forwarded`) are honoured only
+  from the peers named in `KRSTREAM_TRUSTED_PROXIES`. A request from a trusted proxy counts as
+  proxied even when the proxy names no client: an unknown origin is public, never LAN.
 - Accounts register on `/web/register` and stay unusable until an administrator approves them.
   Passwords are stored as PBKDF2-HMAC-SHA256 derivations, API keys as SHA-256 digests; an API key is
   shown once, when it is created, and can be revoked without touching the password.
 - Browser sessions are HttpOnly, SameSite=Lax cookies, and every state-changing web form is a POST
   with a double-submit CSRF token.
-- LAN only: no public exposure, no tunnel, no port forwarding in the documented path.
+- The documented path is LAN/VPN only. An operator may publish the JSON API on one HTTPS name
+  through their own reverse proxy; the project operates no tunnel, no relay and no domain of its own.
 - Secrets live on the host outside the repository, mode 600; compose interpolates them.
 - Logs go to stdout with credentials, cookies and account identifiers redacted.
 - The container runs unprivileged, with a read-only root filesystem where the image allows it.

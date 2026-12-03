@@ -142,6 +142,58 @@ def test_a_korean_query_parses_the_source_s_own_results(
     assert all(item.published_at is None for item in items)  # search blocks carry no date
 
 
+# -- the metadata every element must carry (§9.2a) --------------------------
+
+
+def test_the_program_page_synopsis_is_the_source_s_own_text(adapter: NunooAdapter) -> None:
+    page = (
+        "<html><head>"
+        '<meta property="og:description" content="  두 남자의   마지막 승부.  ">'
+        '<meta name="description" content="이 값은 두 번째다">'
+        "</head><body></body></html>"
+    )
+    # describe() reads a live page; the parser is the piece being tested here.
+    from krstream.adapters.nunoo import parse_description
+
+    assert parse_description(page) == "두 남자의 마지막 승부."
+
+
+def test_a_page_without_a_synopsis_yields_an_empty_description() -> None:
+    from krstream.adapters.nunoo import parse_description
+
+    assert parse_description("<html><head></head><body>설명 없음</body></html>") == ""
+
+
+def test_a_search_block_overview_is_the_description_it_prints() -> None:
+    page = (
+        '<div class="info">'
+        '<a href="/all/program_view.php?id=9"><img src="/data/thumb/9.jpg"></a>'
+        '<h2><a href="/all/program_view.php?id=9">파이널 테이블</a></h2>'
+        '<div class="overview"><p>  테이블 위의   마지막 게임  </p></div>'
+        "</div>"
+    )
+    items = NunooAdapter(BASE_URL).parse_search(page)
+    assert items[0].description == "테이블 위의 마지막 게임"
+
+
+def test_a_relative_cover_is_resolved_against_the_front_serving_it_now() -> None:
+    adapter = NunooAdapter(BASE_URL)
+    grid = (
+        '<ul class="movie-list"><li>'
+        '<a href="/all/program_view.php?id=42">'
+        '<img src="/data/thumb/42.jpg">'
+        "<strong>상대 경로</strong></a></li></ul>"
+    )
+    item = adapter.parse_listing(grid, "latest")[0]
+    assert item.thumb_url == f"{BASE_URL}/data/thumb/42.jpg"
+    # An element the source shows without an image keeps no poster at all.
+    grid = (
+        '<ul class="movie-list"><li>'
+        '<a href="/all/program_view.php?id=43"><strong>이미지 없음</strong></a></li></ul>'
+    )
+    assert adapter.parse_listing(grid, "latest")[0].thumb_url == ""
+
+
 # -- the embed page: server-rendered media, no browser anywhere -------------
 
 

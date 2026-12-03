@@ -174,6 +174,22 @@ def test_the_client_id_is_read_from_the_provider_public_client_and_proved(
     assert calls == []
 
 
+def test_a_host_variable_named_like_the_constant_is_never_used(viki_drama: str) -> None:
+    """§13.2b.4: a public client constant has no operator path, even when the name matches."""
+    page = '<script>window.__c={"APP_ID":"browser1"}</script>'
+    calls, fetch = _fetcher(
+        {
+            "viki.com": page,
+            "app=browser1": '{"more":true,"response":[{"id":"1v"}]}',
+        }
+    )
+    credentials = CredentialProvider(Storage(":memory:"), env={"VIKI_APP_ID": "not-a-credential"})
+    adapter = VikiAdapter(BASE_URL, fetch, credentials=credentials)
+
+    assert adapter.app_id() == "browser1"
+    assert credentials.status("viki", "app_id")["provenance"] == "public-client"
+
+
 def test_a_public_client_without_an_accepted_identifier_is_reported_not_guessed() -> None:
     calls, fetch = _fetcher({"viki.com": "<html>no identifier here</html>"})
     credentials = CredentialProvider(Storage(":memory:"), env={})

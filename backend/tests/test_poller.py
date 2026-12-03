@@ -5,10 +5,11 @@ from urllib.parse import urlsplit
 
 import pages
 
+from krstream.adapters.base import SourceAdapter
 from krstream.adapters.dotoritv import DotoritvAdapter
 from krstream.discovery import DiscoveryError
 from krstream.httpclient import FetchError, HttpClient
-from krstream.models import Category
+from krstream.models import Category, ContentItem
 from krstream.poller import Poller
 from krstream.storage import Storage
 
@@ -182,3 +183,56 @@ def test_a_lane_that_served_nothing_records_the_failure() -> None:
     row = {entry["name"]: entry for entry in storage.stats()["adapters"]}["dotoritv"]
     assert row["last_error"]
     assert "drama" in row["last_error"]
+
+
+class MetaAdapter(SourceAdapter):
+    """A lane whose listing has no synopsis and whose page does: what the backfill is for."""
+
+    name = "meta"
+    enabled = True
+
+    def fetch_categories(self) -> list[Category]:
+        return [Category("drama", "드라마", "/drama")]
+
+    def parse_listing(self, html: str, category: str, *, now=None):
+        return [
+            ContentItem(
+                source=self.name,
+                source_id="9",
+                title="테이블",
+                series_title="테이블",
+                category=category,
+                page_path="/p/9",
+            )
+        ]
+
+    def play_path(self, item) -> str:
+        return item.page_path
+
+    def parse_play_page(self, html: str, item=None):
+        raise AssertionError("not used")
+
+    def describe(self, item) -> str:
+        return "테이블 위의 마지막 승부."
+
+
+def test_the_poll_fills_a_missing_description_from_the_source_once() -> None:
+    storage = Storage(":memory:")
+    adapter = MetaAdapter("https://source.invalid", fetch=lambda url: "<html></html>")
+    storage.ensure_adapter(adapter.name)
+    poller = Poller(storage, {adapter.name: adapter}, HttpClient(user_agent="krstream/test"))
+
+    first = poller.poll("meta")
+    assert first.ok is True
+    series = storage.list_series(source="meta")[0]
+    assert series["description"] == "테이블 위의 마지막 승부."
+    assert storage.episodes("meta", series["source_id"])[0]["description"] == (
+        "테이블 위의 마지막 승부."
+    )
+
+    # The look is recorded, so a second poll asks the source's page no more.
+    calls = []
+    adapter._fetch = lambda url: calls.append(url) or "<html></html>"
+    second = poller.poll("meta")
+    assert second.ok is True
+    assert not [url for url in calls if url.endswith("/p/9")]

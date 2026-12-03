@@ -58,8 +58,8 @@ Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Ita
     ```
 
     컨테이너가 실행하는 이미지는 파이프라인이 게시하는 것입니다 — `ghcr.io/blastbeng/krstream-backend`, 떠 있는
-    `latest` 태그 — `KRSTREAM_IMAGE`로 버전을 고정하지 않는 한 그렇습니다. `--build`는 pull 대신 이
-    호스트에서 빌드합니다.
+    `latest` 태그 — `KRSTREAM_IMAGE`로 버전을 고정하지 않는 한 그렇습니다. 호스트는 이미지를
+    빌드하지 않습니다. 배포되는 모든 버전은 CI에서 나옵니다.
 
     스택이 `docker-compose@<name>.service` 유닛으로 구동된다면 `KRSTREAM_STACK_NAME=<name>`을
     추가하세요. 그러면 `deploy.sh`가 `docker compose up` 대신 그 유닛을 재시작합니다. 다른 플래그는

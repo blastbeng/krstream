@@ -1,11 +1,13 @@
 """Where a lane's client credential comes from at runtime — never from this repository.
 
 The repository is public, so no client identifier, secret or token is written into it. A lane that
-needs one asks this module, which walks the order the contract fixes: the host's own secret first
-(the operator's override), then a value read from the provider's live public client and proved with
-a real request — cached in SQLite with a TTL and its provenance — and otherwise nothing at all. A
-lane with no credential reports itself degraded with the reason; it never falls back to a value
-compiled into this file.
+needs one asks this module, which walks the order the contract fixes. An **account credential** —
+a subscription or login the operator owns — starts from the host's own secret, then stored data. A
+**public client constant**, such as the identifier a provider's own web client signs with, has no
+operator path at all (§13.2b.4): it is read from the provider's live public client and proved with
+a real request, never from the environment or the secrets directory. Either way the proved value is
+cached in SQLite with a TTL and its provenance, and a lane with no credential reports itself
+degraded with the reason instead of falling back to a value compiled into this file.
 """
 
 from __future__ import annotations
@@ -79,19 +81,28 @@ class CredentialProvider:
         *,
         verify: Verifier | None = None,
         discover: Discover | None = None,
+        host_secret: bool = True,
     ) -> Credential | None:
+        """Resolve one credential, proving it before anyone signs a request with it.
+
+        ``host_secret=False`` is for a provider's *public client constants*: those have no
+        operator path at all (§13.2b.4), so the host environment and the secrets directory are not
+        consulted even when they happen to carry a matching name. Account credentials — a
+        subscription or login the operator owns — keep the host secret as their first source.
+        """
         key = (source, name)
         cached = self._memory.get(key)
         if cached is not None and not cached.expired(now=self._clock()):
             return cached
         self._memory.pop(key, None)
 
-        host = self._host_secret(source, name)
-        if host:
-            credential = self._proved(source, name, host, "host", verify)
-            if credential is not None:
-                return self._remember(credential)
-            return None
+        if host_secret:
+            host = self._host_secret(source, name)
+            if host:
+                credential = self._proved(source, name, host, "host", verify)
+                if credential is not None:
+                    return self._remember(credential)
+                return None
 
         stored = self._stored(source, name)
         if stored is not None and not stored.expired(now=self._clock()):

@@ -28,8 +28,21 @@ def _number(value: Any) -> int | None:
 
 
 def _item_art(item: dict) -> dict[str, str]:
-    thumb = _text(item.get("thumb_url")) or _text(item.get("poster_url"))
-    return {"thumb": thumb, "icon": thumb} if thumb else {}
+    """The image the service reported for this element, passed through untouched (§9.2a).
+
+    ``poster`` is the source's own absolute URL; ``thumb_url``/``poster_url`` keep an older
+    backend understandable. When the service reports none, the row carries no art at all and
+    Kodi's own default icon stays: never a placeholder, never another element's image.
+    """
+    thumb = (
+        _text(item.get("poster")) or _text(item.get("thumb_url")) or _text(item.get("poster_url"))
+    )
+    return {"thumb": thumb, "poster": thumb, "icon": thumb} if thumb else {}
+
+
+def _summary(item: dict) -> str:
+    """The description the source publishes, shown whole; empty when the source has none."""
+    return _text(item.get("description"))
 
 
 def carriers(item: dict) -> list[dict]:
@@ -152,10 +165,13 @@ def _play_row(
     # The series title only adds something when the row's own title does not already say it.
     series_note = "" if not series_title or title.startswith(series_title) else series_title
     parts = [part for part in (series_note, hint) if part]
+    summary = _summary(item)
     info: dict[str, Any] = {
         "title": title,
         "mediatype": "movie" if kind == "movie" else "episode",
-        "plot": " · ".join(parts),
+        # The source's own synopsis, whole. The contextual notes only stand in when the source
+        # publishes no description for this element (§9.2a: never a fabricated plot).
+        "plot": summary or " · ".join(parts),
     }
     if kind != "movie":
         episode = _number(item.get("episode_no"))
@@ -166,7 +182,7 @@ def _play_row(
     if aired:
         info["aired"] = aired[:10]
     others = carriers(item)
-    if others:
+    if others and not summary:
         note = text.get(30066, "Also found on %d other source(s)") % len(others)
         info["plot"] = f"{info['plot']} · {note}".strip(" ·")
     params = _play_params(item, label=title, chooser=chooser)
@@ -418,9 +434,11 @@ def series_rows(
         if count is not None:
             parts.append(text.get(30032, "%d episode(s)") % count)
         others = carriers(entry)
-        if others:
+        summary = _summary(entry)
+        if others and not summary:
             parts.append(text.get(30066, "Also found on %d other source(s)") % len(others))
-        plot = " · ".join(part for part in parts if part)
+        # The source's synopsis when it publishes one, whole; the menu notes otherwise.
+        plot = summary or " · ".join(part for part in parts if part)
         title = _text(entry.get("title")) or _text(entry.get("source_id"))
         if chooser and others:
             identity = _chooser_identity(title, source, others)

@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from krstream import __version__
@@ -33,6 +33,7 @@ from krstream.httpclient import CircuitOpen, FetchError, HttpClient, redact
 from krstream.models import ContentItem, ResolvedStream, match_key
 from krstream.poller import Poller
 from krstream.proxyrouter import ProxyRouter, Route
+from krstream.requestinfo import Caller, caller, networks
 from krstream.storage import Storage
 from krstream.web import build_web
 
@@ -112,6 +113,20 @@ def _since_moment(value: str | None) -> datetime | None:
     except ValueError as error:
         raise HTTPException(status_code=422, detail="since must be ISO-8601") from error
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _metadata(rows) -> None:
+    """Give every element the two fields the API promises: description and poster (§9.2a, §9.3).
+
+    The description is the source's own text, stored on the row; the poster is the source's own
+    absolute image URL, handed through untouched. The backend never holds the image's bytes and
+    never rewrites the address to one of our hosts. No image means ``poster: null``.
+    """
+    for row in rows:
+        text = row.get("description")
+        row["description"] = text if isinstance(text, str) else ""
+        image = row.get("poster_url") or row.get("thumb_url")
+        row["poster"] = image if isinstance(image, str) and image else None
 
 
 def _content_item(row: Mapping[str, object]) -> ContentItem:
@@ -344,6 +359,28 @@ def create_app(
     # leave the account store alone. A misconfigured bootstrap fails the boot, loudly.
     authenticator.ensure_admin(settings.admin_username, settings.admin_password)
     app.state.auth = authenticator
+    trusted_networks = networks(settings.trusted_proxies)
+    # Counters, never payloads: how often the two access rules answered, so health can report them
+    # without naming a caller or a host (§16.5).
+    app.state.public_password_refusals = 0
+    app.state.public_web_refusals = 0
+
+    @app.middleware("http")
+    async def public_surface(request: Request, call_next):
+        """Hide the operator interface from the public entry, before any handler runs (§16.4).
+
+        A public request for a ``/web`` path is answered 404 — not 403: the public surface does not
+        confirm that an interface exists — with no form, no redirect and no cookie. The decision is
+        ours, from the request itself; the proxy's own rules are irrelevant to it.
+        """
+        info = caller(request, trusted_networks)
+        request.state.caller = info
+        path = request.url.path
+        if info.public and (path == "/web" or path.startswith("/web/")):
+            app.state.public_web_refusals += 1
+            return PlainTextResponse("Not Found", status_code=404)
+        return await call_next(request)
+
     app.include_router(build_web(authenticator, settings))
     started = time.monotonic()
     resolve_cache = ResolveCache(settings.resolve_cache_seconds)
@@ -441,13 +478,20 @@ def create_app(
         return (username, given) if separator else None
 
     def require_auth(request: Request) -> dict:
-        """Identify the caller by an API key or a password; the network is irrelevant.
+        """Identify the caller by an API key on every path, or a password on the LAN/VPN only.
 
         A key may arrive as ``X-Api-Key`` or as a bearer token, so both the documented header and
-        the older bearer habit work. A password arrives as HTTP Basic. A browser session created
-        through the web interface is accepted too, which is what makes the dashboard's own calls
-        possible without handing the page a second credential.
+        the older bearer habit work, from the LAN, a VPN or the public entry alike. A password
+        arrives as HTTP Basic and is accepted only when the request came from a private or
+        loopback address on a direct connection: a request that arrived through the public entry is
+        refused before the secret is verified, with a reason that names the internet credential
+        (§16.2). A browser session belongs to the LAN-only web interface, so it is not accepted on
+        a public request either.
         """
+        info = getattr(request.state, "caller", None)
+        if not isinstance(info, Caller):
+            info = caller(request, trusted_networks)
+            request.state.caller = info
         headerkey = request.headers.get("X-Api-Key", "").strip()
         authorization = request.headers.get("Authorization", "")
         scheme, _, presented = authorization.partition(" ")
@@ -459,9 +503,18 @@ def create_app(
                 return authenticator.api_key_user(presented.strip())
             basic = _basic_credentials(request)
             if basic is not None:
+                if info.public:
+                    app.state.public_password_refusals += 1
+                    raise HTTPException(
+                        status_code=403,
+                        detail=(
+                            "username + password is a LAN-only credential; use an API key "
+                            "(X-Api-Key) over the internet"
+                        ),
+                    )
                 return authenticator.password_user(*basic)
             session = request.cookies.get(SESSION_COOKIE, "")
-            if session:
+            if session and not info.public:
                 user = authenticator.session_user(session)
                 if user is not None:
                     return user
@@ -481,7 +534,7 @@ def create_app(
     # -- health -------------------------------------------------------------
 
     @app.get("/v1/health", dependencies=guard)
-    def health() -> JSONResponse:
+    def health(request: Request) -> JSONResponse:
         report = storage.stats()
         rows = {row["name"]: row for row in report["adapters"]}
         entries = []
@@ -524,6 +577,18 @@ def create_app(
                 "blacklisted": pool["blacklisted"],
                 "last_discovery_at": pool["last_discovery_at"],
             }
+        info = getattr(request.state, "caller", None)
+        if not isinstance(info, Caller):
+            info = caller(request, trusted_networks)
+        payload["entry_point"] = {
+            "url": info.entry_point,
+            "proxied": info.proxied,
+            "public": info.public,
+        }
+        payload["access"] = {
+            "password_refused_public": int(app.state.public_password_refusals),
+            "web_hidden_public": int(app.state.public_web_refusals),
+        }
         payload["sources"] = _sources_report(hosts, adapters, storage)
         if credentials is not None:
             # What a lane needs from the host, whether it was proved, and why it is missing — never
@@ -600,6 +665,7 @@ def create_app(
         )
         names = {name: _label(adapter) for name, adapter in adapters.items()}
         _also_on(rows, storage.carriers(), names, title_key="title")
+        _metadata(rows)
         return {"kind": kind, "sort": sort, "series": rows}
 
     @app.get("/v1/series/{series_id}/episodes", dependencies=guard)
@@ -621,6 +687,7 @@ def create_app(
         rows = storage.episodes(chosen, series_id)
         if not rows:
             raise HTTPException(status_code=404, detail="unknown series")
+        _metadata(rows)
         return {"source": chosen, "series_id": series_id, "episodes": rows}
 
     @app.get("/v1/news", dependencies=guard)
@@ -643,6 +710,7 @@ def create_app(
         total = storage.count_latest(since=moment, sources=live)
         names = {name: _label(adapter) for name, adapter in adapters.items()}
         _also_on(rows, storage.carriers(), names, title_key="series_title")
+        _metadata(rows)
         groups: dict[str, list[dict]] = {}
         for row in rows:
             groups.setdefault(str(row["source"]), []).append(row)
@@ -669,6 +737,7 @@ def create_app(
         if moment is None:
             moment = datetime.now(UTC) - timedelta(days=DEFAULT_NEW_WINDOW_DAYS)
         rows = storage.list_new(moment, source=source, sources=tuple(adapters), limit=limit)
+        _metadata(rows)
         return {"since": _iso(moment), "count": len(rows), "items": rows}
 
     @app.get("/v1/search", dependencies=guard)
@@ -678,6 +747,7 @@ def create_app(
         limit: int = Query(100, ge=1, le=500),
     ) -> dict:
         rows = storage.search(q, source=source, sources=tuple(adapters), limit=limit)
+        _metadata(rows)
         # Every hit carries where else the same title is carried, so the client can ask the user
         # which source to play from without a second round trip per row.
         by_title = storage.title_sources(q)
@@ -718,6 +788,8 @@ def create_app(
                     "episode_no": item.episode_no,
                     "published_at": _iso(item.published_at) if item.published_at else None,
                     "thumb_url": item.thumb_url,
+                    "poster": item.thumb_url or None,
+                    "description": item.description,
                     "sources": where(item.series_title)
                     or [
                         {

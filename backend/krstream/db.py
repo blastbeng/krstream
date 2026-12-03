@@ -140,6 +140,7 @@ def payload_hash(item: ContentItem) -> str:
             "series": item.series_title,
             "episode": item.episode_label,
             "thumb": item.thumb_url,
+            "description": item.description,
             "published_hint": item.published_hint,
             "category": item.category,
         },
@@ -162,15 +163,16 @@ def upsert_items(
         for item in items:
             seen += 1
             existing_series = conn.execute(
-                "SELECT id FROM series WHERE source = ? AND source_id = ?",
+                "SELECT id, description FROM series WHERE source = ? AND source_id = ?",
                 (item.source, item.series_key),
             ).fetchone()
             if existing_series is None:
                 conn.execute(
                     """
                     INSERT INTO series
-                        (source, source_id, title, category, poster_url, first_seen_at, last_seen_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                        (source, source_id, title, category, poster_url, description,
+                         first_seen_at, last_seen_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         item.source,
@@ -178,6 +180,7 @@ def upsert_items(
                         item.series_title,
                         item.category,
                         item.thumb_url,
+                        item.description,
                         moment,
                         moment,
                     ),
@@ -186,6 +189,7 @@ def upsert_items(
                     "SELECT id FROM series WHERE source = ? AND source_id = ?",
                     (item.source, item.series_key),
                 ).fetchone()["id"]
+                series_description = item.description
             else:
                 series_id = existing_series["id"]
                 conn.execute(
@@ -194,11 +198,24 @@ def upsert_items(
                         title = ?,
                         category = ?,
                         poster_url = COALESCE(?, poster_url),
+                        description = CASE WHEN ? <> '' THEN ? ELSE description END,
                         last_seen_at = ?
                     WHERE id = ?
                     """,
-                    (item.series_title, item.category, item.thumb_url, moment, series_id),
+                    (
+                        item.series_title,
+                        item.category,
+                        item.thumb_url,
+                        item.description,
+                        item.description,
+                        moment,
+                        series_id,
+                    ),
                 )
+                series_description = item.description or existing_series["description"] or ""
+            # An episode carries the programme's synopsis when its own page publishes none: the
+            # source's text, never a reconstruction, and the same field as every other element.
+            description = item.description or series_description
 
             existing_item = conn.execute(
                 "SELECT payload_hash FROM items WHERE source = ? AND source_id = ?",
@@ -211,9 +228,9 @@ def upsert_items(
                     """
                     INSERT INTO items
                         (source, source_id, series_id, title, episode_no, episode_label,
-                         published_at, published_hint, page_path, data_target, thumb_url, uploader,
-                         rank, payload_hash, first_seen_at, last_seen_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         published_at, published_hint, page_path, data_target, thumb_url, description,
+                         uploader, rank, payload_hash, first_seen_at, last_seen_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         item.source,
@@ -227,6 +244,7 @@ def upsert_items(
                         item.page_path,
                         item.data_target,
                         item.thumb_url,
+                        description,
                         item.uploader,
                         item.rank,
                         digest,
@@ -249,6 +267,7 @@ def upsert_items(
                         page_path = ?,
                         data_target = ?,
                         thumb_url = ?,
+                        description = CASE WHEN ? <> '' THEN ? ELSE description END,
                         uploader = ?,
                         rank = ?,
                         payload_hash = ?,
@@ -265,6 +284,8 @@ def upsert_items(
                         item.page_path,
                         item.data_target,
                         item.thumb_url,
+                        description,
+                        description,
                         item.uploader,
                         item.rank,
                         digest,
@@ -279,7 +300,7 @@ def upsert_items(
 NEW_FEED_SQL = """
     SELECT i.id, i.source, i.source_id, i.title, i.episode_no, i.episode_label,
            i.published_at, i.published_hint, i.first_seen_at, i.last_seen_at,
-           i.thumb_url, i.page_path,
+           i.thumb_url, i.description, i.page_path,
            s.source_id AS series_id, s.title AS series_title, s.category
     FROM items AS i
     JOIN series AS s ON s.id = i.series_id
@@ -418,7 +439,7 @@ def list_new(
 LATEST_SQL = """
     SELECT i.id, i.source, i.source_id, i.title, i.episode_no, i.episode_label,
            i.published_at, i.published_hint, i.first_seen_at, i.last_seen_at,
-           i.thumb_url, i.page_path,
+           i.thumb_url, i.description, i.page_path,
            s.source_id AS series_id, s.title AS series_title, s.category
     FROM items AS i
     JOIN series AS s ON s.id = i.series_id
@@ -482,8 +503,9 @@ def find_item(conn: sqlite3.Connection, source: str, source_id: str) -> dict | N
     row = conn.execute(
         """
         SELECT i.id, i.source, i.source_id, i.title, i.episode_no, i.episode_label,
-               i.published_at, i.published_hint, i.first_seen_at, i.thumb_url, i.page_path,
-               i.data_target, s.source_id AS series_id, s.title AS series_title, s.category
+               i.published_at, i.published_hint, i.first_seen_at, i.thumb_url, i.description,
+               i.page_path, i.data_target, s.source_id AS series_id, s.title AS series_title,
+               s.category
         FROM items AS i
         JOIN series AS s ON s.id = i.series_id
         WHERE i.source = ? AND i.source_id = ?
@@ -502,8 +524,9 @@ def newest_item(conn: sqlite3.Connection, source: str) -> dict | None:
     row = conn.execute(
         """
         SELECT i.id, i.source, i.source_id, i.title, i.episode_no, i.episode_label,
-               i.published_at, i.published_hint, i.first_seen_at, i.thumb_url, i.page_path,
-               i.data_target, s.source_id AS series_id, s.title AS series_title, s.category
+               i.published_at, i.published_hint, i.first_seen_at, i.thumb_url, i.description,
+               i.page_path, i.data_target, s.source_id AS series_id, s.title AS series_title,
+               s.category
         FROM items AS i
         JOIN series AS s ON s.id = i.series_id
         WHERE i.source = ?
@@ -565,7 +588,7 @@ def list_series(
         else "s.last_seen_at DESC"
     )
     sql = """
-        SELECT s.source, s.source_id, s.title, s.category, s.poster_url,
+        SELECT s.source, s.source_id, s.title, s.category, s.poster_url, s.description,
                s.first_seen_at, s.last_seen_at, COUNT(i.id) AS episodes,
                COALESCE(c.kind, ?) AS kind,
                MIN(i.rank) AS source_rank
@@ -672,7 +695,8 @@ def search_items(
     pattern = f"%{escaped}%"
     sql = """
         SELECT i.source, i.source_id, i.title, i.episode_no, i.episode_label,
-               i.published_at, i.published_hint, i.first_seen_at, i.thumb_url, i.page_path,
+               i.published_at, i.published_hint, i.first_seen_at, i.thumb_url, i.description,
+               i.page_path,
                s.source_id AS series_id, s.title AS series_title, s.category
         FROM items AS i
         JOIN series AS s ON s.id = i.series_id
@@ -699,7 +723,7 @@ def episodes(conn: sqlite3.Connection, source: str, series_source_id: str) -> li
     rows: Sequence[sqlite3.Row] = conn.execute(
         """
         SELECT i.source, i.source_id, i.title, i.episode_no, i.episode_label, i.published_at,
-               i.published_hint, i.first_seen_at, i.thumb_url, i.page_path
+               i.published_hint, i.first_seen_at, i.thumb_url, i.description, i.page_path
         FROM items AS i
         WHERE i.series_id = ?
         ORDER BY COALESCE(i.episode_no, 0) DESC, i.first_seen_at DESC
@@ -707,6 +731,79 @@ def episodes(conn: sqlite3.Connection, source: str, series_source_id: str) -> li
         (series_row["id"],),
     ).fetchall()
     return [dict(row) for row in rows]
+
+
+# -- item metadata (§9.2a) --------------------------------------------------
+
+
+def series_missing_description(
+    conn: sqlite3.Connection,
+    source: str,
+    *,
+    limit: int = 40,
+    older_than: str | None = None,
+) -> list[dict]:
+    """One row per series whose description the source has not supplied yet.
+
+    ``metadata_at`` records that the source was asked, so a programme that publishes no synopsis is
+    not requested again on every poll. ``older_than`` lets a caller refresh an old answer (a
+    synopsis that changed since the last look), while ``None`` means "never looked only".
+    Returns a representative item per series, because that is what an adapter needs to fetch its
+    page.
+    """
+    sql = """
+        SELECT s.source, s.source_id AS series_key, s.title AS series_title, s.category,
+               i.source_id, i.title, i.page_path, i.episode_no, i.episode_label, i.data_target
+        FROM series AS s
+        JOIN items AS i ON i.series_id = s.id
+        WHERE s.source = ? AND i.page_path <> ''
+          AND (
+                s.metadata_at IS NULL
+                OR (? IS NOT NULL AND s.metadata_at < ?)
+              )
+        GROUP BY s.id
+        ORDER BY s.last_seen_at DESC
+        LIMIT ?
+    """
+    return [dict(row) for row in conn.execute(sql, (source, older_than, older_than, limit))]
+
+
+def set_series_description(
+    conn: sqlite3.Connection,
+    source: str,
+    series_key: str,
+    description: str,
+    *,
+    now: datetime | None = None,
+) -> int:
+    """Store the description the source published (or the fact that it published none).
+
+    The series row is updated, the episodes that still had no description inherit it, and
+    ``metadata_at`` records when the source was asked. An empty answer never erases text a previous
+    poll stored: it only marks the look.
+    """
+    moment = iso(now or utcnow())
+    with conn:
+        row = conn.execute(
+            "SELECT id FROM series WHERE source = ? AND source_id = ?",
+            (source, series_key),
+        ).fetchone()
+        if row is None:
+            return 0
+        series_id = row["id"]
+        if description:
+            conn.execute(
+                "UPDATE series SET description = ? WHERE id = ?",
+                (description, series_id),
+            )
+            changed = conn.execute(
+                "UPDATE items SET description = ? WHERE series_id = ? AND description = ''",
+                (description, series_id),
+            ).rowcount
+        else:
+            changed = 0
+        conn.execute("UPDATE series SET metadata_at = ? WHERE id = ?", (moment, series_id))
+    return changed
 
 
 # -- the proxy pool ---------------------------------------------------------

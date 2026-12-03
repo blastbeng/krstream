@@ -153,6 +153,31 @@ class Storage:
         with self._lock:
             return db.series_sources(self._conn, series_source_id)
 
+    # -- the description each source publishes (§9.2a) ----------------------
+
+    def series_missing_description(
+        self,
+        source: str,
+        *,
+        limit: int = 40,
+        older_than: str | None = None,
+    ) -> list[dict]:
+        with self._lock:
+            return db.series_missing_description(
+                self._conn, source, limit=limit, older_than=older_than
+            )
+
+    def set_series_description(
+        self,
+        source: str,
+        series_key: str,
+        description: str,
+        *,
+        now: datetime | None = None,
+    ) -> int:
+        with self._lock:
+            return db.set_series_description(self._conn, source, series_key, description, now=now)
+
     def find_item(self, source: str, source_id: str) -> dict | None:
         with self._lock:
             return db.find_item(self._conn, source, source_id)

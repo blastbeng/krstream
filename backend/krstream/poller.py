@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 from krstream.adapters.base import AdapterError, SourceAdapter
 from krstream.httpclient import HttpClient, redact
+from krstream.models import ContentItem
 from krstream.storage import Storage
 
 
@@ -45,12 +46,14 @@ class Poller:
         *,
         clock: Callable[[], datetime] = utcnow,
         timer: Callable[[], float] = time.monotonic,
+        metadata_budget: int = 20,
     ) -> None:
         self.storage = storage
         self.adapters = adapters
         self.client = client
         self._clock = clock
         self._timer = timer
+        self._metadata_budget = metadata_budget
         self._locks = {name: threading.Lock() for name in adapters}
         self.last_results: dict[str, PollResult] = {}
 
@@ -90,6 +93,7 @@ class Poller:
             result.updated += summary.updated
 
         result.ok = result.categories_ok > 0
+        self._backfill_descriptions(adapter, result)
         result.duration_ms = int((self._timer() - started) * 1000)
         # A lane that served at least one category is serving. A category that answered empty, or
         # with an error, stays in this poll's own result and in the log, but it does not turn the
@@ -124,6 +128,60 @@ class Poller:
         if entries:
             self.storage.replace_categories(adapter.name, entries, now=self._clock())
         return entries
+
+    def _backfill_descriptions(self, adapter: SourceAdapter, result: PollResult) -> None:
+        """Ask the source for the synopsis of a few elements that still have none (§9.2a).
+
+        Bounded per cycle so the extra page reads stay inside the adapter's poll budget (§15.5).
+        A source whose listing already carried the text, or that publishes none at all, keeps the
+        interface's default and costs nothing. Every answer — including "this page has none" — is
+        recorded with a timestamp, so a programme is not asked again on every poll.
+        """
+        describe = getattr(adapter, "describe", None)
+        if describe is None or getattr(describe, "__func__", None) is SourceAdapter.describe:
+            return
+        try:
+            pending = self.storage.series_missing_description(
+                adapter.name, limit=self._metadata_budget
+            )
+        except Exception as error:  # noqa: BLE001 - metadata must not break a poll
+            result.errors.append(f"metadata: {type(error).__name__}: {redact(str(error))}")
+            return
+        for row in pending:
+            item = ContentItem(
+                source=str(row["source"]),
+                source_id=str(row["source_id"]),
+                title=str(row["title"]),
+                series_title=str(row["series_title"]),
+                category=str(row["category"] or ""),
+                page_path=str(row["page_path"] or ""),
+                data_target=str(row["data_target"] or ""),
+                episode_no=row["episode_no"] if isinstance(row["episode_no"], int) else None,
+                episode_label=row["episode_label"]
+                if isinstance(row["episode_label"], str)
+                else None,
+            )
+            try:
+                description = adapter.describe(item)
+            except AdapterError as error:
+                result.errors.append(f"metadata {row['series_key']}: {redact(str(error))}")
+                continue
+            except Exception as error:  # noqa: BLE001 - one page must not kill the loop
+                result.errors.append(
+                    f"metadata {row['series_key']}: {type(error).__name__}: {redact(str(error))}"
+                )
+                continue
+            try:
+                self.storage.set_series_description(
+                    adapter.name,
+                    str(row["series_key"]),
+                    description,
+                    now=self._clock(),
+                )
+            except Exception as error:  # noqa: BLE001
+                result.errors.append(
+                    f"metadata {row['series_key']}: {type(error).__name__}: {redact(str(error))}"
+                )
 
     def breaker_state(self, adapter: SourceAdapter) -> str:
         try:

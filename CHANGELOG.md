@@ -7,6 +7,52 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.30.0] - 2026-12-03
+
+Every element carries the description and the image address its source publishes, and the two access
+rules the public entry depends on are decided by the backend itself.
+
+### Added
+
+- **Each element's description and poster (§9.2a).** `/v1/news`, `/v1/series`, an episode list,
+  `/v1/new` and `/v1/search` now return `description` — the synopsis the source page publishes,
+  scraped from the page the adapter already reads — and `poster`, the absolute image URL the source
+  page uses. A source that publishes neither yields `""` and `null`; nothing is generated,
+  translated or replaced by the title. The add-on renders the description as the row's plot and the
+  poster as its art, and leaves Kodi's own icon when there is none. The backend stores addresses,
+  never bytes: no image file, no cache, no image endpoint. Migration `0010_item_metadata.sql` adds
+  `series.description`, `series.metadata_at` and `items.description`.
+- **The source's own synopsis is read where only the programme page carries it.** The NunooTV-style
+  lane's browse grid prints no synopsis, so its `describe()` reads the page's `og:description` and
+  the poller fills a bounded number of elements per cycle — twenty by default — recording every
+  answer, including "this page has none", so a programme is not asked again on each poll.
+- **The access rules are enforced by the backend (§16.2, §16.4).** An API key is accepted on every
+  path. A username and password is accepted only from a private or loopback peer on a direct
+  connection, and a request that arrived through the public entry is refused before the secret is
+  verified, with a message that names the API key. A `/web` path reached from the public entry is
+  answered `404` by a check that runs before any handler: no form, no redirect, no cookie.
+  `/v1/health` reports the entry point the request arrived on and, as counters only, how many
+  password attempts and `/web` requests the two rules refused.
+
+### Changed
+
+- **Forwarded headers are believed only from `KRSTREAM_TRUSTED_PROXIES`.** A named proxy that
+  forwards no client address now yields a public request rather than a LAN one: an unknown origin
+  never gets LAN rights. The pages that print an address for the user derive it from the same
+  decision, so an untrusted forwarded header can no longer change what the interface says.
+- **Viki's client identifier has no operator path.** The lane reads the pair from the provider's own
+  public client and proves it with a signed request; a host variable or a secrets file named like it
+  is ignored, so nothing about the pair can live in `.env`, a compose file or a setting (§13.2b.4).
+- **The Docker host never builds.** `docker-compose.yml` has no `build` section and
+  `scripts/deploy.sh` only pulls the published image; `--skip-build` now means "do not pull".
+
+### Fixed
+
+- **A trusted proxy that forgets `X-Forwarded-For` no longer turns its clients into LAN callers.**
+  The request counts as proxied and its origin is unknown, which is public. Covered by
+  `test_a_trusted_proxy_that_forgets_the_client_header_buys_no_lan_rights`.
+- **An IPv6 `Host` header is printed correctly** instead of being split on its first colon.
+
 ## [0.29.9] - 2026-12-03
 
 Health answers even when a lane has proved its own client identifier.

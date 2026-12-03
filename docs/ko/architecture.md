@@ -126,8 +126,8 @@ Kodi 애드온은 설치 가능한 zip 하나에 두 개의 진입점을 가집�
 
 | 테이블 | 주요 컬럼 |
 | --- | --- |
-| `series` | `id`, `source`, `source_id`, `title`, `category`, `poster_url`, `first_seen_at`, `last_seen_at` |
-| `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `episode_label`, `published_at`, `published_hint`, `page_path`, `data_target`, `thumb_url`, `uploader`, `payload_hash`, `first_seen_at`, `last_seen_at` |
+| `series` | `id`, `source`, `source_id`, `title`, `category`, `poster_url`, `description`, `metadata_at`, `first_seen_at`, `last_seen_at` |
+| `items` | `id`, `source`, `source_id`, `series_id`, `title`, `episode_no`, `episode_label`, `published_at`, `published_hint`, `page_path`, `data_target`, `thumb_url`, `description`, `uploader`, `payload_hash`, `first_seen_at`, `last_seen_at` |
 | `adapters` | `name`, `enabled`, `last_poll_at`, `last_ok_at`, `last_error`, `breaker_state` |
 | `categories` | `source`, `key`, `title`, `path`, `kind`, `position`, `seen_at` — 폴링마다 소스의 목록으로 다시 씁니다. 소스가 없앤 항목은 더 이상 제공되지 않습니다 |
 | `source_hosts`, `endpoints` | 각 소스가 지금 답하는 주소, 출처, 상태, 마지막 증명 시각 |
@@ -141,6 +141,25 @@ Kodi 애드온은 설치 가능한 zip 하나에 두 개의 진입점을 가집�
 소스는 상대 시각("4 시간 전")을 주므로, 그 원문과 우리가 계산한 절대 시각을 함께 저장합니다. 파싱이
 바뀌면 조용히 넘어가지 않고 드러납니다. 공개 시각을 읽을 수 없는 항목은 데이터베이스에 남지만 피드에는
 들어가하지 않습니다. 피드는 추측 차보다는 침묵을 택합니다.
+
+## 항목 메타데이터: 소스의 글과 소스의 이미지 주소
+
+API가 반환하는 모든 항목 — `/v1/news`, `/v1/series`, 에피소드 목록, `/v1/new`, `/v1/search` — 은
+소스 자체에서 가져온 두 필드를 가집니다.
+
+- `description`: 소스 페이지가 게시하는 줄거리. 어댑터가 이미 읽는 응답에서 긁어 매 폴링마다
+  갱신합니다. 소스가 게시하지 않으면 `""`이며, 생성하거나 번역하거나 요약하거나 제목으로 대신하지
+  않습니다.
+- `poster`: 그 항목에 소스 페이지가 쓰는 이미지의 절대 URL. 이미지가 없으면 `null`이고, 클라이언트는
+  자기 중립 아이콘을 그립니다.
+
+백엔드는 주소만 저장하고 바이트는 저장하지 않습니다. 이미지 파일도, 썸네일 디렉터리도, BLOB도,
+이미지를 응답 본문으로 돌려주는 엔드포인트도 없으며, 포스터를 우리 호스트로 다시 쓰지 않습니다.
+클라이언트가 URL을 Kodi에 넘기면 Kodi가 제3자 호스트에서 직접 받습니다. 소스가 `Referer`나 쿠키
+없는 클라이언트에게 그 이미지를 거부한다면 그것은 소스 로그에 기록되는 메타데이터 한계이며, 서비스가
+이미지 호스트가 되어 우회하지 않습니다. 둘러보기 그리드에는 줄거리가 없고 프로그램 페이지에만 있는
+경우, 폴러는 회차마다 정해진 수의 페이지만 요청해 답을 기록하며("줄거리 없음"도 포함), 비용은 폴링
+예산 안에 머뭅니다.
 
 ## 예의
 
@@ -175,15 +194,23 @@ CDM도, 라이선스 트래픽 프록시도 없습니다.
 
 ## 보안 태세
 
-- 헬스를 포함한 모든 `/v1` 호출에 계정이 필요합니다: API 키(`X-Api-Key` 또는 bearer) 또는 사용자
-  이름과 비밀번호(HTTP Basic). 네트워크 주소는 자격 증명이 아닙니다. LAN, VPN, 인터넷 클라이언트를
-  똑같이 취급하며, 환경에 공유 토큰은 없습니다.
+- 헬스를 포함한 모든 `/v1` 호출에 계정이 필요합니다. **API 키**(`X-Api-Key` 또는 bearer)는 모든
+  경로에서 받습니다. **사용자 이름과 비밀번호**(HTTP Basic)는 직접 연결된 사설 또는 루프백 피어에서만
+  받습니다. 공개 진입점을 거쳐 도착한 요청은 비밀을 확인하기 전에 거부되며, 그 사유는 API 키를
+  가리킵니다. 환경에 공유 토큰은 없습니다.
+- 운영자 웹 인터페이스(`/web/*`)는 LAN/VPN 표면입니다. 공개 진입점을 거친 `/web` 요청은 요청 처리기의
+  검사로 `404`가 되며(폼도, 리다이렉트도, 쿠키도 없음), 프록시 규칙이 아닙니다. 리버스 프록시는 평범한
+  TLS 종단기입니다. TLS를 끝내고 요청을 그대로 전달하며, 어떤 보장도 그 설정에 의존하지 않습니다.
+- 전달 헤더(`X-Forwarded-Proto`, `-Host`, `-Port`, `-For`, `Forwarded`)는
+  `KRSTREAM_TRUSTED_PROXIES`에 지정한 피어에서만 받습니다. 신뢰 프록시에서 온 요청은 프록시가
+  클라이언트를 밝히지 않아도 프록시를 거친 것으로 봅니다. 알 수 없는 출처는 LAN이 아니라 공개입니다.
 - 계정은 `/web/register`에서 가입하고 관리자가 승인하기 전까지 쓸 수 없습니다. 비밀번호는
   PBKDF2-HMAC-SHA256 파생값, API 키는 SHA-256 다이제스트로 저장합니다. API 키는 만들 때 한 번만
   표시되고, 비밀번호를 바꾸지 않고 폐기할 수 있습니다.
 - 브라우저 세션은 HttpOnly, SameSite=Lax 쿠키이며, 상태를 바꾸는 모든 웹 폼은 이중 제출 CSRF
   토큰을 가진 POST입니다.
-- LAN 전용: 공개 노출, 터널, 문서화된 경로의 포트 포워딩 없음.
+- 문서화된 경로는 LAN/VPN 전용입니다. 운영자는 자기 리버스 프록시로 JSON API를 하나의 HTTPS 이름에
+  게시할 수 있습니다. 이 프로젝트는 자체 터널도, 릴레이도, 도메인도 운영하지 않습니다.
 - 비밀은 저장소 밖 호스트에 권한 600으로 두고 compose가 주입합니다.
 - 로그는 stdout으로 나가며 자격 증명, 쿠키, 계정 식별자는 가려집니다.
 - 컨테이너는 비특권으로 실행하고, 이미지가 허용하는 범위에서 루트 파일 시스템을 읽기 전용으로 둡니다.

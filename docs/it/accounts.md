@@ -2,10 +2,12 @@
 
 Language: [English](../en/accounts.md) · [한국어](../ko/accounts.md) · [Italiano](accounts.md)
 
-Ogni client si autentica. Un box Kodi sulla LAN, uno dietro una VPN e uno su internet sono trattati
-allo stesso modo: ognuno presenta una **chiave API** oppure un **nome utente e una password**, e
-l'account deve essere stato approvato da un amministratore. Non c'è alcun token API condiviso
-nell'ambiente del backend e nessuna eccezione basata sull'indirizzo.
+Ogni client si autentica. La credenziale che funziona ovunque è la **chiave API**: è accettata sulla
+LAN, attraverso una VPN e attraverso l'ingresso pubblico HTTPS. Un **nome utente e una password** è
+una credenziale solo LAN/VPN: il backend la rifiuta quando la richiesta è arrivata dall'ingresso
+pubblico, prima ancora di guardare il segreto, e il rifiuto indica la chiave API come credenziale per
+internet. L'account dietro l'una o l'altra deve essere stato approvato da un amministratore. Non c'è
+alcun token API condiviso nell'ambiente del backend.
 
 ## L'interfaccia web
 
@@ -19,12 +21,28 @@ dashboard con i valori che serve al box Kodi e una pagina amministratore per app
 | `/web/dashboard` | Mostra indirizzo del backend, nome utente, stato della chiave API e il pulsante per crearla o revocarla. Cambia anche la password. |
 | `/web/admin/users` | Solo amministratori: approva gli account in attesa, disabilita, abilita o elimina. |
 
-L'interfaccia risponde su qualunque indirizzo raggiunga il servizio: un IP LAN, un indirizzo VPN o
-il nome pubblico servito da un reverse proxy. La pagina di accesso mostra l'indirizzo su cui è stata
-aperta, quindi il valore da incollare nell'add-on viene dalla pagina stessa che stai guardando. Un
+L'interfaccia è una superficie **solo LAN/VPN**. Risponde su un IP LAN o un indirizzo VPN, e la pagina
+di accesso mostra l'indirizzo su cui è stata aperta, quindi il valore da incollare nell'add-on viene
+dalla pagina stessa che stai guardando. **Non viene mai servita attraverso l'ingresso pubblico HTTPS**:
+ogni richiesta `/web` che arriva attraverso il proxy riceve `404`, senza form, senza redirect e senza
+cookie, perché la superficie pubblica non conferma nemmeno che un'interfaccia esista. La decisione è
+del backend, presa dall'origine della richiesta, quindi non dipende da come è configurato il proxy. Un
 dispositivo che non riceve risposta non sta raggiungendo il servizio:
 [risoluzione dei problemi](troubleshooting.md#linterfaccia-web-non-si-apre-da-un-altro-dispositivo)
 passa in rassegna i percorsi.
+
+## Raggiungere il backend attraverso un reverse proxy
+
+Un operatore può pubblicare la sola API JSON su un nome HTTPS con un reverse proxy che termina il TLS
+e inoltra la richiesta invariata alla porta del backend. Il proxy non fa parte del confine di
+sicurezza: entrambe le regole di accesso sono applicate dal backend.
+
+- Di al backend quale peer è quel proxy: `KRSTREAM_TRUSTED_PROXIES` (indirizzi o CIDR). Gli header
+  inoltrati da ogni altro peer vengono ignorati.
+- Punta l'add-on all'URL base `https://` completo e scegli **Chiave API**. Una password digitata su un
+  box che raggiunge il servizio da quell'ingresso viene rifiutata, di proposito, e l'add-on conserva
+  il valore digitato invece di cancellarlo.
+- Una richiesta inoltrata senza client inoltrato è trattata come pubblica, mai come LAN.
 
 ## Il primo amministratore
 

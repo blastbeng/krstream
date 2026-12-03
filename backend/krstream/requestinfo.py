@@ -1,0 +1,181 @@
+"""Who is calling, and whether the call arrived through the public entry (§16).
+
+The reverse proxy in front of this service is a plain TLS terminator. It can be edited, left at
+defaults, or replaced without changing any guarantee here, because the two access rules that
+matter are decided in this module, from the request itself:
+
+* a forwarded request is believed only when the peer is a proxy this deployment named
+  (``KRSTREAM_TRUSTED_PROXIES``); forwarded headers from anyone else are ignored, and a request
+  that carries them from an untrusted peer is treated as public rather than as LAN traffic;
+* a request from the named proxy counts as forwarded even when the proxy does not say who its
+  client was: an unknown origin is public, never LAN (fail closed);
+* a caller is public unless the address it came from is a private or loopback address — so a
+  forged ``X-Forwarded-For`` can never widen the LAN rule.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+from dataclasses import dataclass
+
+from fastapi import Request
+
+FORWARDED_HEADERS = (
+    "x-forwarded-for",
+    "x-forwarded-proto",
+    "x-forwarded-host",
+    "x-forwarded-port",
+    "forwarded",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Caller:
+    """The decision about one request: where it came from and what it is therefore allowed."""
+
+    peer: str
+    client: str
+    proxied: bool
+    forwarded: bool
+    trusted: bool
+    public: bool
+    scheme: str
+    host: str
+    port: str
+
+    @property
+    def entry_point(self) -> str:
+        host = self.host or self.peer
+        if self.port and ":" not in host:
+            host = f"{host}:{self.port}"
+        return f"{self.scheme or 'http'}://{host}"
+
+
+def networks(values: tuple[str, ...]) -> tuple[ipaddress._BaseNetwork, ...]:
+    """Parse the configured trusted proxies once; a typo must fail the boot, not a request."""
+    parsed = []
+    for value in values:
+        text = value.strip()
+        if not text:
+            continue
+        parsed.append(ipaddress.ip_network(text, strict=False))
+    return tuple(parsed)
+
+
+def _address(host: str) -> ipaddress._BaseAddress | None:
+    try:
+        return ipaddress.ip_address(host)
+    except ValueError:
+        return None
+
+
+def is_private(host: str) -> bool:
+    """A private address is the LAN/VPN. A hostname proves nothing about the network."""
+    address = _address(host)
+    if address is None:
+        return False
+    return bool(address.is_private or address.is_loopback or address.is_link_local)
+
+
+def is_trusted(host: str, trusted: tuple[ipaddress._BaseNetwork, ...]) -> bool:
+    address = _address(host)
+    if address is None:
+        return False
+    return any(address in network for network in trusted)
+
+
+def _first(value: str) -> str:
+    return (value or "").split(",")[0].strip()
+
+
+def _forwarded_client(request: Request) -> str:
+    forwarded_for = _first(request.headers.get("x-forwarded-for", ""))
+    if forwarded_for:
+        return forwarded_for
+    standard = request.headers.get("forwarded", "")
+    for part in standard.split(",")[0].split(";"):
+        key, _, value = part.partition("=")
+        if key.strip().lower() in ("for", "by"):
+            candidate = value.strip().strip('"')
+            if candidate.startswith("["):
+                candidate = candidate[1:].split("]", 1)[0]
+            candidate = candidate.rsplit(":", 1)[0] if candidate.count(":") == 1 else candidate
+            if candidate:
+                return candidate
+    return ""
+
+
+def forwarded_values(request: Request) -> tuple[str, str, str]:
+    """The scheme, host and port a trusted proxy reports, empty where it says nothing."""
+    scheme = _first(request.headers.get("x-forwarded-proto", ""))
+    host = _first(request.headers.get("x-forwarded-host", ""))
+    port = _first(request.headers.get("x-forwarded-port", ""))
+    if not (scheme or host or port):
+        standard = request.headers.get("forwarded", "")
+        for part in standard.split(";") if standard else ():
+            key, _, value = part.partition("=")
+            value = value.strip().strip('"')
+            if not value:
+                continue
+            if key.strip().lower() == "proto" and not scheme:
+                scheme = value
+            elif key.strip().lower() == "host" and not host:
+                host = value
+    return scheme, host, port
+
+
+def caller(request: Request, trusted: tuple[ipaddress._BaseNetwork, ...]) -> Caller:
+    """Classify one request. Pure, and the only place either access rule is decided."""
+    peer = request.client.host if request.client is not None else ""
+    forwarded = any(request.headers.get(name) for name in FORWARDED_HEADERS)
+    trusted_peer = is_trusted(peer, trusted)
+    if trusted_peer:
+        # A request whose peer is the proxy this deployment named arrived through that proxy. The
+        # proxy is the only authority on who its client is, so its forwarded address is the one the
+        # rule looks at — and when it forwards none, the origin is unknown and the request is
+        # public: an unnamed origin never gets LAN rights (fail closed, §16.2).
+        client = _forwarded_client(request)
+        proxied = True
+        public = (not client) or not is_private(client)
+    else:
+        client = peer
+        proxied = False
+        # A peer that is not an address at all (a unix socket, the in-process test client) is not
+        # something the internet can connect from: it is local by construction. An internet peer is
+        # always an address, so this can never widen the rule for a public caller.
+        public = False if _address(peer) is None else not is_private(peer)
+        if forwarded:
+            # We cannot prove where an untrusted forward came from, so it does not buy LAN access.
+            public = True
+    scheme, host, port = forwarded_values(request) if trusted_peer else ("", "", "")
+    if not host:
+        raw_host = request.headers.get("host", "") or ""
+        if raw_host.startswith("["):
+            host, _, rest = raw_host[1:].partition("]")
+            port = rest.lstrip(":") if rest else ""
+        elif raw_host.count(":") == 1:
+            host, port = raw_host.split(":", 1)
+        else:
+            host = raw_host
+            port = ""
+    return Caller(
+        peer=peer,
+        client=client,
+        proxied=proxied,
+        forwarded=forwarded,
+        trusted=trusted_peer,
+        public=public,
+        scheme=scheme or request.url.scheme,
+        host=host,
+        port=port,
+    )
+
+
+__all__ = [
+    "Caller",
+    "caller",
+    "forwarded_values",
+    "is_private",
+    "is_trusted",
+    "networks",
+]

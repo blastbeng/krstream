@@ -7,6 +7,56 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.30.0] - 2026-12-03
+
+Ogni elemento porta la descrizione e l'indirizzo dell'immagine che la sua sorgente pubblica, e le due
+regole di accesso da cui dipende l'ingresso pubblico sono decise dal backend stesso.
+
+### Aggiunto
+
+- **Descrizione e poster di ogni elemento (§9.2a).** `/v1/news`, `/v1/series`, una lista episodi,
+  `/v1/new` e `/v1/search` restituiscono ora `description` — la sinossi che la pagina della sorgente
+  pubblica, letta dalla pagina che l'adapter già scarica — e `poster`, l'URL assoluto dell'immagine che
+  la pagina usa. Una sorgente che non pubblica né l'una né l'altra restituisce `""` e `null`; nulla
+  viene generato, tradotto o sostituito dal titolo. L'add-on mostra la descrizione come trama della
+  riga e il poster come art, e lascia l'icona di Kodi quando non c'è. Il backend conserva indirizzi,
+  mai byte: nessun file immagine, nessuna cache, nessun endpoint di immagini. La migrazione
+  `0010_item_metadata.sql` aggiunge `series.description`, `series.metadata_at` e `items.description`.
+- **La sinossi si legge dalla sorgente dove la porta solo la pagina del programma.** La griglia di
+  navigazione della corsia NunooTV non stampa sinossi, quindi il suo `describe()` legge
+  `og:description` dalla pagina e il poller riempie un numero limitato di elementi per ciclo — venti
+  per impostazione predefinita — registrando ogni risposta, compreso "questa pagina non ne ha", così
+  un programma non viene richiesto di nuovo a ogni polling.
+- **Le regole di accesso le applica il backend (§16.2, §16.4).** Una chiave API è accettata su ogni
+  percorso. Nome utente e password sono accettati solo da un peer privato o loopback su connessione
+  diretta, e una richiesta arrivata dall'ingresso pubblico è rifiutata prima che il segreto sia
+  verificato, con un messaggio che nomina la chiave API. Un percorso `/web` raggiunto dall'ingresso
+  pubblico riceve `404` da un controllo che gira prima di ogni handler: nessun form, nessun redirect,
+  nessun cookie. `/v1/health` riporta il punto d'ingresso su cui è arrivata la richiesta e, solo come
+  contatori, quante password e quante richieste `/web` le due regole hanno rifiutato.
+
+### Cambiato
+
+- **Gli header inoltrati sono creduti solo dai peer di `KRSTREAM_TRUSTED_PROXIES`.** Un proxy nominato
+  che non inoltra l'indirizzo del client produce ora una richiesta pubblica e non LAN: un'origine
+  sconosciuta non ottiene mai diritti LAN. Anche le pagine che stampano un indirizzo per l'utente lo
+  derivano dalla stessa decisione, quindi un header inoltrato non fidato non può più cambiare ciò che
+  l'interfaccia dice.
+- **L'identificativo client di Viki non ha un percorso per l'operatore.** La corsia legge la coppia dal
+  client pubblico del fornitore e la prova con una richiesta firmata; una variabile del host o un file
+  di segreti con quel nome vengono ignorati, così nulla della coppia può stare in `.env`, in un file
+  compose o in un'impostazione (§13.2b.4).
+- **Il host Docker non compila mai.** `docker-compose.yml` non ha una sezione `build` e
+  `scripts/deploy.sh` scarica soltanto l'immagine pubblicata; `--skip-build` ora significa "non
+  scaricare".
+
+### Corretto
+
+- **Un proxy fidato che dimentica `X-Forwarded-For` non trasforma più i suoi client in chiamanti LAN.**
+  La richiesta conta come proxata e la sua origine è sconosciuta, quindi pubblica. Coperto da
+  `test_a_trusted_proxy_that_forgets_the_client_header_buys_no_lan_rights`.
+- **Un header `Host` IPv6 viene stampato correttamente** invece di essere spezzato al primo due punti.
+
 ## [0.29.9] - 2026-12-03
 
 Health risponde anche quando una corsia ha provato il proprio identificativo client.

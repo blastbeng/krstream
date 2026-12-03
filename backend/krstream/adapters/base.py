@@ -178,6 +178,16 @@ class SourceAdapter(ABC):
     def resolve(self, item: ContentItem) -> ResolvedStream:
         return self.parse_play_page(self.get(self.play_path(item)), item)
 
+    def describe(self, item: ContentItem) -> str:
+        """The description the source publishes for this element, read live.
+
+        Lanes whose listing already carries the synopsis (viki) and lanes that publish none
+        (dotoritv) need no extra request and keep this default: an empty answer. The poller uses it
+        to fill the elements whose description is still missing, a bounded number per cycle, so the
+        catalogue converges on the source's own text without a burst of requests (§9.2a, §15.5).
+        """
+        return ""
+
     def media_answers(self, stream: ResolvedStream, timeout: int = 4) -> bool:
         """Whether the address the source just named answers at all, asked directly and briefly.
 

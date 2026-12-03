@@ -229,6 +229,27 @@ def _proxy_blacklist(raw: str, key: str = "KRSTREAM_PROXY_BLACKLIST") -> tuple[s
     return tuple(values)
 
 
+def _trusted_proxies(raw: str, key: str = "KRSTREAM_TRUSTED_PROXIES") -> tuple[str, ...]:
+    """The peers whose forwarded headers are believed, as addresses or CIDRs.
+
+    Empty means "believe none": forwarded headers are then ignored and a request that carries them
+    is treated as public, which is the fail-closed reading of §16.3. A typo fails the boot here
+    instead of quietly widening the LAN rule on the first request.
+    """
+    values: list[str] = []
+    for part in raw.split(","):
+        value = part.strip()
+        if not value:
+            continue
+        try:
+            ipaddress.ip_network(value, strict=False)
+        except ValueError as error:
+            raise ConfigError(f"{key} takes addresses or CIDRs, got {value!r}") from error
+        if value not in values:
+            values.append(value)
+    return tuple(values)
+
+
 def _router_mode(raw: str) -> str:
     value = raw.strip().lower()
     if value not in ROUTER_MODES:
@@ -271,6 +292,10 @@ class Settings:
     # request", which is what a LAN, VPN or plain LAN:port user sees anyway; a proxy that rewrites
     # Host, or answers on a public name, names the answer here.
     public_url: str | None = None
+    # Peers whose X-Forwarded-* / Forwarded headers are believed (§16.3). Empty means none: a
+    # forwarded request then counts as public, so a proxy that was never named cannot widen the
+    # LAN rule and cannot expose the web interface.
+    trusted_proxies: tuple[str, ...] = ()
     db_path: str = "/data/krstream.sqlite3"
     # Where the host keeps its secrets, one file per credential. Nothing here is required: an
     # operator may hand the same values in the environment instead.
@@ -315,6 +340,7 @@ class Settings:
             session_hours=_integer(source, "KRSTREAM_SESSION_HOURS", 24 * 7, minimum=1),
             registration_open=_switch(source, "KRSTREAM_REGISTRATION_OPEN", True),
             public_url=_public_url(source.get("KRSTREAM_PUBLIC_URL", ""), "KRSTREAM_PUBLIC_URL"),
+            trusted_proxies=_trusted_proxies(source.get("KRSTREAM_TRUSTED_PROXIES", "")),
             db_path=_text(source, "KRSTREAM_DB_PATH", "/data/krstream.sqlite3"),
             secrets_dir=_optional_text(source, "KRSTREAM_SECRETS_DIR") or None,
             log_level=_text(source, "KRSTREAM_LOG_LEVEL", "INFO").upper(),

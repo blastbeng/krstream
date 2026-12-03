@@ -119,6 +119,9 @@ class ContentItem:
     episode_no: int | None = None
     episode_label: str | None = None
     thumb_url: str | None = None
+    # The synopsis the source itself publishes for the element (§9.2a). Empty means the source
+    # published none; it is never generated, translated or replaced by the title.
+    description: str = ""
     date_label: str | None = None
     published_hint: str | None = None
     published_at: datetime | None = None

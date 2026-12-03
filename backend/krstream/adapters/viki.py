@@ -4,13 +4,13 @@ The request shapes are the ones the community add-on documented (see the attribu
 nothing is copied from its source. The parser knows only the response shapes recorded in the spike
 report, so it reads a body already in memory and is exercised offline on pages built in code.
 
-The client identifier this lane sends is a credential like any other: it is not written in this
-repository. It is read at runtime from the provider's own public web client — the page its browser
-client ships, which names the identifier it signs with — and proved with a real API request before
-use; the proved value is cached with a TTL and its provenance. A host secret (``VIKI_APP_ID``, or a
-``viki_app_id`` file in the secrets directory) still wins when the operator sets one, and a lane
-whose candidates are all refused reports itself degraded instead of signing with a value compiled in
-here (see ``krstream.credentials``).
+The client identifier this lane sends is a public client constant, and it is not written in this
+repository or configured anywhere: it is read at runtime from the provider's own public web client —
+the page its browser client ships, which names the identifier it signs with — and proved with a real
+API request before use. The proved value is cached with a TTL and its provenance. There is no
+operator path for it (§13.2b.4): the host environment and the secrets directory are not consulted,
+so a rotation never needs a file edited on the host. A lane whose candidates are all refused reports
+itself degraded instead of signing with a value compiled in here (see ``krstream.credentials``).
 
 Playback is deliberately not this adapter's job. Streams on this source are DRM protected and the
 community add-on on the box already owns them, so this module lists, searches and reports what is
@@ -31,8 +31,8 @@ from krstream.models import KIND_MOVIE, KIND_OTHER, KIND_TV, Category, ContentIt
 
 SOURCE = "viki"
 
-# The credential name this lane asks the provider module for. The host names it ``VIKI_APP_ID``; the
-# adapter never spells the value itself.
+# The credential name this lane asks the provider module for. The adapter never spells the value
+# itself, and the host has no variable for it (§13.2b.4).
 APP_ID_NAME = "app_id"
 
 PER_PAGE = 40
@@ -98,6 +98,27 @@ def pick_title(entry: Mapping[str, Any]) -> str:
             return value.strip()
     for language in sorted(titles):
         value = titles[language]
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def pick_description(entry: Mapping[str, Any]) -> str:
+    """The synopsis the API publishes for one entry, in the same language order as its title.
+
+    Viki ships a ``descriptions`` dictionary keyed by language. The source's own text is passed
+    through unchanged; when the entry carries none, the answer is an empty string, never a title
+    echo (§9.2a).
+    """
+    descriptions = entry.get("descriptions")
+    if not isinstance(descriptions, dict):
+        return ""
+    for language in TITLE_LANGUAGES:
+        value = descriptions.get(language)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    for language in sorted(descriptions):
+        value = descriptions[language]
         if isinstance(value, str) and value.strip():
             return value.strip()
     return ""
@@ -179,11 +200,11 @@ class VikiAdapter(SourceAdapter):
     # -- the client id, proved before first use ------------------------------
 
     def app_id(self) -> str:
-        """The client id this lane sends: the host's if it has one, otherwise the public client's.
+        """The client id this lane sends: read from the provider's public client, never configured.
 
         The provider's own web client names the identifier it signs with, so the lane reads it there
-        instead of asking the operator for it; either way nothing is trusted until a real API request
-        accepts it, and the proved value is cached with a TTL.
+        instead of asking the operator for it; nothing is trusted until a real API request accepts
+        it, and the proved value is cached with a TTL.
         """
         if self.credentials is None:
             raise AdapterUnsupported(
@@ -194,6 +215,9 @@ class VikiAdapter(SourceAdapter):
             APP_ID_NAME,
             verify=self._accepts,
             discover=self.discover_app_ids,
+            # A public client constant has no operator path (§13.2b.4): even when the host
+            # environment happens to carry a matching name, it is not consulted.
+            host_secret=False,
         )
         if credential is None:
             raise AdapterError(
@@ -345,6 +369,8 @@ class VikiAdapter(SourceAdapter):
             episode_no=episode_number,
             episode_label=label,
             thumb_url=_image_url(entry) or (_image_url(container) if container else None),
+            description=pick_description(entry)
+            or (pick_description(container) if container else ""),
             date_label=None,
             published_hint=None,
             published_at=parse_timestamp(entry.get("updated_at"))

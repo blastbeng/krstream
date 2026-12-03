@@ -2,10 +2,12 @@
 
 Language: [English](accounts.md) · [한국어](../ko/accounts.md) · [Italiano](../it/accounts.md)
 
-Every client authenticates. A Kodi box on the LAN, one behind a VPN and one on the internet are
-treated the same: each presents either an **API key** or a **username and password**, and the account
-behind it must have been approved by an administrator. There is no shared API token in the backend
-environment and no address-based exemption.
+Every client authenticates. The credential that works everywhere is an **API key**: it is accepted
+on the LAN, through a VPN and through the public HTTPS entry alike. A **username and password** is a
+LAN/VPN-only credential — the backend refuses it when the request arrived through the public entry,
+before it even looks at the secret, and the refusal names the API key as the internet credential.
+The account behind either credential must have been approved by an administrator. There is no
+shared API token in the backend environment.
 
 ## The web interface
 
@@ -20,11 +22,28 @@ that approves people.
 | `/web/dashboard` | Shows the backend address, the username, the API-key state, and the button that creates or revokes a key. Also changes the password. |
 | `/web/admin/users` | Administrators only: approve pending accounts, disable or enable accounts, delete them. |
 
-The interface answers on whatever address reaches the service: a LAN IP, a VPN address, or the
-public name a reverse proxy serves. The sign-in page prints the address it was opened on, so the
-value to paste into the add-on comes from the very page you are looking at. A device that gets no
-answer is not reaching the service at all — [troubleshooting](troubleshooting.md#the-web-interface-does-not-open-from-another-device)
-walks through the paths.
+The interface is a **LAN/VPN surface**. It answers on a LAN IP or a VPN address, and the sign-in
+page prints the address it was opened on, so the value to paste into the add-on comes from the very
+page you are looking at. It is **never served through the public HTTPS entry**: any `/web` request
+that arrives through the proxy is answered `404`, with no form, no redirect and no cookie, because
+the public surface does not confirm that an interface exists. That answer is decided by the backend
+itself, from the request's provenance, so it does not depend on how the proxy is configured. A
+device that gets no answer is not reaching the service at all —
+[troubleshooting](troubleshooting.md#the-web-interface-does-not-open-from-another-device) walks
+through the paths.
+
+## Reaching the backend through a reverse proxy
+
+An operator may publish the JSON API on one HTTPS name with a reverse proxy that only terminates
+TLS and forwards the request unchanged to the backend's port. The proxy is not part of the security
+boundary: both access rules are enforced in the backend.
+
+- Tell the backend which peer is that proxy: `KRSTREAM_TRUSTED_PROXIES` (addresses or CIDRs).
+  Forwarded headers from any other peer are ignored.
+- Point the add-on at the full `https://` base URL and choose **API key**. A password typed on a
+  box that reaches the service through that entry is refused — by design — and the add-on keeps the
+  value you typed instead of blanking it.
+- A proxied request that carries no forwarded client is treated as public, never as LAN.
 
 ## The first administrator
 
