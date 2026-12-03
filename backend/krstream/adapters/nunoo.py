@@ -18,10 +18,11 @@ page carries a date — the grid carries a badge and nothing else. A card is sta
 the source itself puts on its newest episode entry, and only that date; a row the lookup did not
 reach stays undated. The repeats answer ``304`` through the shared client's conditional GET.
 
-Playback is direct. The media edge refuses this network the same way the primary source's does —
-it answers some regions and not ours — so resolve hands the player an ordered list of ways and the
-proxy pool supplies a route this edge accepts; the adapter itself asks for no headers, no cookie and
-no session.
+Playback is direct. The media edges sit behind a referer allowlist: a request that names no referer,
+or names the player host, is refused with ``403``, while a request whose referer is the media
+edge's own origin is served. Resolve therefore hands the player, and the router's probe, a referer
+derived from the address the source printed — never a constant — so no cookie, no session and no
+account is involved either.
 """
 
 from __future__ import annotations
@@ -65,6 +66,10 @@ PROGRAM_ROUTE = "/all/program_view.php"
 # Cards per lane that get a program-page lookup per poll. The lookup is what turns a grid card
 # into a row the novelty feed can answer for; the grid itself carries no date.
 STAMP_BUDGET = 3
+
+# How many times the embed page is asked for a media address when the one it named does not answer.
+# The platform hands its media out from a pool of equivalent edges and names one at random.
+MEDIA_LOOKUPS = 3
 
 _DATE_IN_TITLE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b")
 _EMBED_SRC = re.compile(r'<iframe[^>]+src="(?P<url>[^"]+)"', re.IGNORECASE)
@@ -215,17 +220,32 @@ def parse_search(html: str) -> list[ContentItem]:
     return items
 
 
+def media_headers(media_url: str) -> dict[str, str]:
+    """The referer an edge of this platform's CDN accepts for the media it serves.
+
+    Measured on 2026-12-03 against the live pool: no referer gets ``403``, the player host as
+    referer gets ``403``, and the media edge's own origin gets ``200 video/mp4``. The allowlist is
+    the edge's own host, so the referer is derived from the address the source printed — never a
+    constant — and a rotation of the CDN carries over by itself. No cookie, no session, no account.
+    """
+    parts = urlsplit(media_url)
+    origin = f"{parts.scheme}://{parts.netloc}"
+    return {"Referer": f"{origin}/"}
+
+
 def parse_embed_page(html: str) -> ResolvedStream:
     """Read the media URL out of the platform's embed page — server-rendered, no browser needed.
 
     The page prints the address the player is built around, majority plain ``.mp4`` on the
     platform's CDN, sometimes a plain playlist; either way it is not DRM and it carries no
-    signature, no query and no expiry.
+    signature, no query and no expiry. The edge's referer condition travels with the answer, so the
+    client and the router's probe both present it.
     """
     match = _MEDIA_URL.search(html)
     if match is None:
         raise SourceGone(f"{SOURCE}: embed page carries no media URL")
-    return ResolvedStream(url=match.group("url"), is_direct=True)
+    url = match.group("url")
+    return ResolvedStream(url=url, headers=media_headers(url), is_direct=True)
 
 
 class NunooAdapter(SourceAdapter):
@@ -325,12 +345,25 @@ class NunooAdapter(SourceAdapter):
         return parse_search(self.get(self.search_path(query.strip())))
 
     def resolve(self, item: ContentItem) -> ResolvedStream:
-        """Two live hops per click: the page that carries the embed, then the embed itself."""
+        """Two live hops per click: the page that carries the embed, then the embed itself.
+
+        The address the embed page prints is the media's, and the edge's referer condition is
+        derived from that same address. The platform hands its media out from a pool of equivalent
+        edges, so an edge that does not answer is not the item's verdict: the embed page is asked
+        again, uncached, a bounded number of times. The last answer is returned when none answers,
+        so the route ladder still gets its chance through a proxy.
+        """
         page = self.get(self.play_path(item))
         match = _EMBED_SRC.search(page)
         if match is None:
             raise SourceGone(f"{SOURCE}: page for {item.source_id} carries no player embed")
-        return parse_embed_page(self.get(match.group("url")))
+        embed_url = match.group("url")
+        stream = parse_embed_page(self.get(embed_url))
+        for _attempt in range(1, MEDIA_LOOKUPS):
+            if self.media_answers(stream):
+                break
+            stream = parse_embed_page(self.get(embed_url, fresh=True))
+        return stream
 
 
 __all__ = ["NunooAdapter", "parse_cards", "parse_embed_page", "parse_episodes", "parse_search"]

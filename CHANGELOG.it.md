@@ -7,6 +7,30 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.29.4] - 2026-12-03
+
+La regola dell'edge media è stata misurata invece che presunta, e ora entrambi i primari riproducono
+da questa rete: uno in diretta, uno attraverso una rotta del pool provata.
+
+### Corretto
+
+- **L'edge media del secondo primario viene servito, non rifiutato.** Misurato sul box di test il
+  2026-12-03 contro il CDN in live: nessun referer → `403`, l'host del player come referer → `403`,
+  l'origine dell'edge stesso come referer → `200 video/mp4` (425.766.194 byte). Resolve ora deriva
+  quel referer dall'indirizzo che la sorgente ha stampato — mai una costante — e lo consegna al
+  player e alla sonda del router, così l'elemento riproduce senza cookie, senza sessione e senza
+  proxy. `ffmpeg` ne ha riprodotto 30,04 s in tempo reale, in diretta (722 frame). La lettura
+  precedente di "blocco regionale" veniva dal paese nominato dentro il rifiuto; era sbagliata, e il
+  rapporto di spike è corretto in questo stesso commit.
+- **Il pool di proxy ora prova i proxy che ammette.** Le liste di proxy sono molto più lunghe del
+  pool, e ogni ciclo sfrattava candidati mai interrogati, così nessuno arrivava mai a una prova. Un
+  candidato mai interrogato non è più la vittima dello sfratto e le ammissioni del ciclo vengono
+  verificate per prime: il pool ora accumula rotte che hanno davvero servito i nostri media. Sul box
+  di test il primo primario ha poi riprodotto 30,02 s attraverso un proxy del pool provato (900
+  frame).
+- **Un indirizzo media che non risponde viene richiesto di nuovo**, un numero limitato di volte,
+  perché la piattaforma del secondo primario nomina a caso uno di più edge equivalenti.
+
 ## [0.29.3] - 2026-12-03
 
 La sonda del clic ha ora un budget, così un rifiuto onesto arriva mentre il player lo sta ancora

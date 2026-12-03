@@ -54,6 +54,7 @@ def build_adapters(
     fetch: Fetcher | None = None,
     hosts: HostSource | None = None,
     credentials=None,
+    probe=None,
 ) -> dict[str, SourceAdapter]:
     """Instantiate the configured adapters.
 
@@ -75,6 +76,10 @@ def build_adapters(
         if not address:
             raise AdapterError(f"adapter {name!r} has neither an address nor a discovery rule")
         extra = {}
+        if probe is not None:
+            # A media address a source names from a pool of edges is confirmed before it is handed
+            # on; the probe is the small direct request that answers whether this edge is up.
+            extra["probe"] = probe
         if credentials is not None and getattr(factory, "needs_credentials", False):
             # The lane asks for its client id at request time; nothing is built into the module.
             extra["credentials"] = credentials

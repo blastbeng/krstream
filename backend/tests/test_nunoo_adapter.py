@@ -1,9 +1,9 @@
-"""The second dotoritv lane, tested offline on the committed captures.
+"""The second primary lane, tested offline on small inline literals.
 
-No test here touches the network: the parsers are handed captured bodies, and the live paths are
-exercised through an injected fetch that records the requests the adapter would make. The numbers
-asserted below are the counts and shapes of the captures themselves, taken from the network the
-service runs on — the report in ``docs/en/spike-nunoo.md`` is their evidence.
+No test here touches the network: the parsers are handed bodies built in code, and the live paths
+are exercised through an injected fetch that records the requests the adapter would make. The shapes
+asserted below are the ones the spike observed on the live source — the report in
+``docs/en/spike-nunoo.md`` is their evidence, and no captured response is ever stored.
 """
 
 from __future__ import annotations
@@ -153,7 +153,9 @@ def test_the_embed_page_carries_the_media_address(
         "https://cdn.invalid/260107/"
         "0bd02506048cc39180b32a45ab3b422c90dd57af765c9f62f6e3bc1a9be1be7b.mp4"
     )
-    assert stream.is_direct and not stream.headers and stream.drm is None
+    # The edge's allowlist is its own origin: nothing else, and certainly not the player host.
+    assert stream.is_direct and stream.drm is None
+    assert stream.headers == {"Referer": "https://cdn.invalid/"}
     assert stream.expires_at is None
 
 
@@ -198,6 +200,9 @@ def test_search_and_resolve_are_two_hops_and_live(
     assert found[1].title == "파이널 테이블"
     stream = adapter.resolve(_item(adapter))
     assert stream.url.startswith("https://cdn.invalid/")
+    # The media edge serves only a request whose referer is on its allowlist — its own origin — so
+    # the answer carries that condition to whoever plays it: the client and the router's probe alike.
+    assert stream.headers == {"Referer": "https://cdn.invalid/"}
     assert calls == [
         "https://source.invalid/nnnn/search.php?stx=%ED%85%8C%EC%9D%B4%EB%B8%94",
         "https://source.invalid/all/program_view.php?id=2752",
@@ -205,6 +210,67 @@ def test_search_and_resolve_are_two_hops_and_live(
         # learned at request time, never a constant in the adapter:
         "https://backend.invalid/stream/getPlayer/92943",
     ]
+
+
+def test_a_media_address_from_a_dead_edge_is_asked_again(adapter: NunooAdapter) -> None:
+    """The platform hands out one edge per answer; a refused edge is replaced, not the item.
+
+    Observed live on 2026-12-03: the same file was served by one edge of the platform's pool and
+    refused by another, and the embed page named either of them at random.
+    """
+    answers = iter(
+        [
+            '<html><body><script>var hls_url = "https://dead.invalid/a.mp4";</script></body></html>',
+            '<html><body><script>var hls_url = "https://live.invalid/a.mp4";</script></body></html>',
+        ]
+    )
+    calls: list[str] = []
+
+    def fetch(url: str, *, fresh: bool = False) -> str:
+        calls.append(("fresh " if fresh else "cached ") + url)
+        if "program_view.php" in url:
+            return (
+                "<html><body>"
+                '<iframe src="https://backend.invalid/stream/getPlayer/1"></iframe>'
+                "</body></html>"
+            )
+        return next(answers)
+
+    probed: list[str] = []
+
+    def probe(url: str, headers: dict[str, str], timeout: int) -> bool:
+        probed.append(url)
+        return url.startswith("https://live.")
+
+    adapter._fetch = fetch
+    adapter._probe = probe
+    stream = adapter.resolve(_item(adapter))
+    assert stream.url == "https://live.invalid/a.mp4"
+    assert probed == ["https://dead.invalid/a.mp4", "https://live.invalid/a.mp4"]
+    # The second answer had to come from the source, not from the body the dead edge came out of.
+    assert any(call.startswith("fresh ") for call in calls)
+
+
+def test_without_a_probe_the_first_media_address_is_taken_as_it_comes(
+    adapter: NunooAdapter,
+) -> None:
+    calls, fetch = _fetcher(
+        {
+            "program_view.php": (
+                "<html><body>"
+                '<iframe src="https://backend.invalid/stream/getPlayer/1"></iframe>'
+                "</body></html>"
+            ),
+            "getPlayer": (
+                '<html><body><script>var hls_url = "https://cdn.invalid/one.mp4";'
+                "</script></body></html>"
+            ),
+        }
+    )
+    adapter._fetch = fetch
+    stream = adapter.resolve(_item(adapter))
+    assert stream.url == "https://cdn.invalid/one.mp4"
+    assert len(calls) == 2  # the program page and the embed: nothing else is asked
 
 
 def test_a_page_without_an_embed_says_so(adapter: NunooAdapter) -> None:

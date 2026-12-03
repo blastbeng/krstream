@@ -47,14 +47,23 @@ def test_a_candidate_is_admitted_once_and_its_last_seen_moves() -> None:
     assert entry.source == "list"
 
 
-def test_the_pool_caps_itself_and_drops_the_least_useful_entry() -> None:
+def test_the_pool_caps_itself_and_drops_a_judged_failure_but_never_an_unasked_candidate() -> None:
     instance, _ = pool(limit=20)
     seed(instance, *[f"203.0.113.{index}:8080" for index in range(1, 21)])
     instance.note_success("203.0.113.1:8080", HOST, 120)
+    # Every other row is still waiting for its first check: the pool is full of things it has not
+    # judged, and a new address waits instead of pushing one of them out unseen.
     seed(instance, "203.0.113.99:8080")
     assert instance.stats()["pool"] == 20
+    assert instance.get("203.0.113.99:8080") is None
+    # Once a candidate has been asked and carries nothing, its slot is the one a new address takes.
+    assert instance.add_many([ProxyCandidate("203.0.113.98:8080", "list")]) == 0
+    instance.note_verification("203.0.113.2:8080", ok=False)
+    seed(instance, "203.0.113.98:8080")
+    assert instance.stats()["pool"] == 20
     assert instance.get("203.0.113.1:8080") is not None  # the one that works stays
-    assert instance.get("203.0.113.99:8080") is not None
+    assert instance.get("203.0.113.98:8080") is not None
+    assert instance.get("203.0.113.2:8080") is None
 
 
 def test_a_proxy_that_worked_for_this_host_is_asked_first() -> None:

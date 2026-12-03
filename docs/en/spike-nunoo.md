@@ -27,7 +27,7 @@ the repository carries only placeholders.
 | 1 | `GET <front>/all/program_list.php` (the source's own browse route; its front redirects here) | 200, server-rendered: cards linking `program_view.php?id=<n>`, posters on the platform's backend host, recent cards carrying the source's own *new* badge; the grid itself carries no date |
 | 2 | `GET <front>/all/program_view.php?id=<n>` | 200, server-rendered: Korean title and synopsis, the episode list as list items linking with `epi_id=<n>`, each entry's title stamped by the source with an absolute date (`YYYY-MM-DD`), and one `iframe` — the embed of the platform's player |
 | 3 | `GET https://<backend-host>/stream/getPlayer/<id>` (the iframe's own address) | 200, and **this page prints the media address in its body** (`var hls_url = "https://<cdn>/<yyyymmdd>/<sha>.mp4"`; some entries answer `.m3u8` instead) |
-| 4 | `GET <media address>` direct from our exit | **403** — the pull CDN refuses our network's address, and the denial names the request's country (`cdn-requestcountrycode: IT`); the media proxy was tested against the same edge and it refuses those exits too — see (b) |
+| 4 | `GET <media address>` direct, as the player asks it | **200 `video/mp4`** when the request's `Referer` is the media edge's own origin; **403** with no referer or with the player page as referer — the edge's condition is a referer allowlist, not geography: see (b), corrected 2026-12-03 |
 
 Step 3 is the resolver. It is a plain server render, not an XHR: the address arrives in the HTML of
 the embed page, so the whole chain is two `GET`s on pages plus one on the media, no browser, no
@@ -54,32 +54,34 @@ used no cookie jar and every hop answered in full.
 ## (b) Is a source directly playable from a plain HTTP client / ffmpeg?
 
 Resolution is — no browser is needed for any hop, which is the part a browser would have been
-needed for on other lanes. Playback is not, from this network: the media edge refuses every exit
-we can reach, and the measurements are recorded in full because they correct an earlier reading of
-this report.
+needed for on other lanes. Playback is too, and this section is rewritten because the earlier
+reading of it was wrong: the edge's condition is a **referer allowlist**, not a geographic gate. It
+serves the media to a request whose `Referer` is the media edge's own origin; it refuses a request
+that carries no referer, and it refuses one that names the player host. The `403` names the
+request's country in a response header, which is what led the earlier passes to read it as a
+regional refusal; the country was never the cause, and no exit, in any region or on any network,
+would have changed the outcome of those probes.
 
-| Route | Result |
+Measured on 2026-12-03 from our exit with a plain HTTP client, three episodes of the same programme,
+against exactly the address the embed page printed (`CDN-PullZone: 5662044`):
+
+| Request | Result |
 | --- | --- |
-| our own exit (IT) | 403, the denial naming the request's country |
-| the media proxy pool — the 116 exits it holds in the regions its hints favour (US, BR, IN) | 100 unreachable, 16 refused with 403 |
-| three Korean exits from a public list | unreachable |
-| a fourth Korean exit, a hosting-network address | **403, and the denial names KR** |
+| no `Referer` | **403** |
+| `Referer: https://<player host>/` | **403** |
+| `Referer: https://<media edge>/` | **200, `video/mp4`, `Content-Length: 425766194`** |
 
-The last row is the one that settles the reading: the edge refuses even an exit inside the
-platform's own country when that exit sits in a hosting network, so the restriction is not
-geography alone. Three further stagings were tested and none carries the stream — a browser user
-agent, the player page as `Referer` with the site as `Origin`, and full browser headers on a range
-request. The pool's country hints were written for dotoritv's media edge and say nothing
-about this one.
+The pool measurements of the earlier pass remain history and are consistent with this reading: every
+one of them sent no referer or the player page as referer, so every one of them was refused for the
+same reason, and the country hints of the pool could not have helped. With the right referer the
+file plays from this network with no proxy at all: `ffmpeg` on the test box played **30.04 s** in
+real time (722 frames) straight from the edge, no cookie, no session, no third-party route.
 
-Verdict, per the playback rule: the lane is reported **blocked** on playback, and this is the option
-chosen. `nunoo` stays enabled for browse, search and the novelty feed — it answers the same-day
-question anonymously and does so daily — while `/v1/resolve` keeps minting the click-time address
-it found, so the day a route the edge accepts exists (an operator-supplied residential exit in the
-platform's region, or a change on the edge) the lane plays without touching the adapter. The lane
-stays enabled for that reason, so a route that answers is used the moment one exists; nothing is
-proxied silently. What this lane proves today is listing and resolution, not
-playback: the research log says so, and the media router step owns the fix.
+Verdict, per the playback rule: the lane is **not blocked** — it is playable direct. The adapter
+carries the edge's condition as metadata: resolve derives the referer from the media address the
+embed page printed (never a constant, so a rotation of the CDN carries over by itself) and hands it
+to the player and to the router's probe. A media address that does not answer is asked again, a
+bounded number of times, because the platform names one of several equivalent edges at random.
 
 ## (c) Session-bound tokens / expiry
 
@@ -94,8 +96,10 @@ per-request id on the CDN's 403 is CDN bookkeeping, not a token.
 - the current front address from the discovery step, at runtime — no per-source setting exists; the
   backend host is not configured at all either, because the adapter learns it from the program page,
   from the iframe the source itself serves;
-- no headers beyond the honest user agent, no cookies, no session; conditional GET through the
-  shared client, so repeat polls answer `304`;
+- no cookies and no session, and the honest user agent for every page hop; conditional GET through
+  the shared client, so repeat polls answer `304`;
+- one header the media edge demands: a `Referer` on the edge's own origin, derived from the media
+  address at click time — the metadata resolve hands to the player and to the router's probe;
 - a poll budget of one request per browse lane, plus a bounded number of program-page lookups on
   the lane the source marks as new — the grid carries only the badge, and only the program page
   carries a date; a row the lookup did not reach stays undated;
@@ -106,10 +110,9 @@ per-request id on the CDN's 403 is CDN bookkeeping, not a token.
 
 ## Decision points this closes
 
-1. **Playback lane:** direct is refused and the media proxy's exits are refused as well, hosting
-   networks in the platform's own country included. The refusal is the edge's network policy, not a
-   session problem — the backend holds no session for this lane — and it is reported as blocked, per
-   the playback rule, with the option chosen in (b).
+1. **Playback lane:** direct, with the edge's referer condition carried as metadata — no proxy, no
+   cookie, no session, no account. The earlier "blocked" verdict came from a misread `403` and is
+   superseded here; the evidence and the 30-second playback are in (b).
 2. **No new account, ever, for this lane**: anonymous works end to end.
 3. **Nothing is baked:** the media address is read from the embed page at click time; the tests
    reproduce the pages in code so the parsers can be tested offline, and the service never reads a
@@ -119,6 +122,7 @@ per-request id on the CDN's 403 is CDN bookkeeping, not a token.
 
 Adapter and this report are committed together
 (`backend/krstream/adapters/nunoo.py`, tests in `backend/tests/test_nunoo_adapter.py`):
-parsers exercised on the in-code pages only, the live chain re-run on 2026-12-01 — browse,
-program page, embed page and a click-time media address for the day's episode — and playback
-measured against every route this network can reach, with the outcome and the option chosen in (b).
+parsers exercised on the in-code pages only, the live chain re-run on 2026-12-01 and again on
+2026-12-03 — browse, program page, embed page and a click-time media address for the day's episode —
+and playback re-measured on 2026-12-03, when the edge's referer condition was isolated: 30 s of
+real-time playback, direct, recorded in (b).

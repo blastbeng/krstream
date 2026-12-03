@@ -28,7 +28,7 @@ esattamente per questo che il repository contiene solo segnaposto.
 | 1 | `GET <front>/all/program_list.php` (la rotta di navigazione della sorgente; il suo frontend redirige qui) | 200, renderizzato dal server: card con link `program_view.php?id=<n>`, manifestazioni sul backend della piattaforma, le card recenti portano il badge *nuovo* della sorgente; la griglia di per sé non porta date |
 | 2 | `GET <front>/all/program_view.php?id=<n>` | 200, renderizzato dal server: titolo e sinossi in coreano, la lista episodi come voci con link `epi_id=<n>`, ogni titolo timbrato dalla sorgente con una data assoluta (`YYYY-MM-DD`), e un `iframe` — l'embed del player della piattaforma |
 | 3 | `GET https://<backend-host>/stream/getPlayer/<id>` (l'indirizzo dell'iframe) | 200, e **questa pagina stampa l'indirizzo media nel corpo** (`var hls_url = "https://<cdn>/<yyyymmdd>/<sha>.mp4`; alcune voci rispondono `.m3u8`) |
-| 4 | `GET <indirizzo media>` diretto dalla nostra uscita | **403** — il CDN pull rifiuta l'indirizzo della nostra rete e il rifiuto nomina il paese della richiesta (`cdn-requestcountrycode: IT`); provato anche il proxy media contro lo stesso edge, e rifiuta anche le sue uscite — vedi (b) |
+| 4 | `GET <indirizzo media>` diretto, come lo chiede il player | **200 `video/mp4`** quando il `Referer` della richiesta è l'origine dell'edge media stesso; **403** senza referer o con la pagina del player come referer — la condizione dell'edge è una lista di referer ammessi, non la geografia: vedi (b), corretto il 2026-12-03 |
 
 Il passo 3 è il resolver. È una normale renderizzazione del server, non una XHR: l'indirizzo arriva
 nell'HTML della pagina embed, quindi tutta la catena sono due `GET` sulle pagine più uno sul media,
@@ -58,33 +58,35 @@ anonimo. La cattura è stata fatta senza portachiavi di cookie e ogni salto ha r
 ## (b) Una sorgente è riproducibile da un client HTTP semplice / ffmpeg?
 
 La risoluzione lo è — nessun hop richiede un browser, ed è esattamente la parte che su altre corsie
-avrebbe richiesto un browser. La riproduzione non lo è, da questa rete: l'edge media rifiuta ogni
-uscita che riusciamo a raggiungere, e le misure si annotano per intero perché correggono una lettura
-precedente di questo rapporto.
+avrebbe richiesto un browser. Lo è anche la riproduzione, e questa sezione è riscritta perché la
+lettura precedente era sbagliata: la condizione dell'edge è una **lista di referer ammessi**, non un
+cancello geografico. L'edge serve il media a una richiesta il cui `Referer` è l'origine dell'edge
+stesso; rifiuta una richiesta senza referer, e rifiuta quella che nomina l'host del player. Il `403`
+nomina il paese della richiesta in un header di risposta, ed è questo che aveva fatto leggere i pass
+precedenti come rifiuto regionale; il paese non è mai stato la causa, e nessuna uscita, in nessuna
+regione o su nessuna rete, avrebbe cambiato l'esito di quelle sonde.
 
-| Rotta | Esito |
+Misurato il 2026-12-03 dalla nostra uscita con un client HTTP semplice, tre episodi dello stesso
+programma, esattamente contro l'indirizzo stampato dalla pagina embed (`CDN-PullZone: 5662044`):
+
+| Richiesta | Esito |
 | --- | --- |
-| la nostra uscita (IT) | 403, con il rifiuto che nomina il paese della richiesta |
-| il pool del proxy media — le 116 uscite che tiene nelle regioni dei suoi hint (US, BR, IN) | 100 irraggiungibili, 16 rifiutate con 403 |
-| tre uscite coreane da una lista pubblica | irraggiungibili |
-| una quarta uscita coreana, su rete di hosting | **403, e il rifiuto nomina KR** |
+| nessun `Referer` | **403** |
+| `Referer: https://<host del player>/` | **403** |
+| `Referer: https://<edge media>/` | **200, `video/mp4`, `Content-Length: 425766194`** |
 
-È l'ultima riga a chiudere la lettura: l'edge rifiuta anche un'uscita dentro il paese della
-piattaforma, quando quell'uscita sta su una rete di hosting — quindi il limite non è la geografia da
-sola. Tre ulteriori allestimenti sono stati provati e nessuno porta lo stream: uno user agent da
-browser, la pagina del player come `Referer` con il sito come `Origin`, e una richiesta range con
-tutte le intestazioni di un browser. Gli hint di paese del pool erano scritti per l'edge della prima
-sorgente dotoritv e non dicono nulla di questo.
+Le misure del pool del pass precedente restano storia e sono coerenti con questa lettura: ognuna
+mandava nessun referer o la pagina del player come referer, quindi ognuna era rifiutata per la stessa
+ragione, e gli hint di paese del pool non avrebbero potuto aiutare. Con il referer giusto il file
+riproduce da questa rete senza alcun proxy: `ffmpeg` sul box di test ha riprodotto **30,04 s** in
+tempo reale (722 frame) direttamente dall'edge, senza cookie, senza sessione, senza rotte di terzi.
 
-Verdetto, secondo la regola di riproduzione: la corsia è **bloccata** sulla riproduzione, e questa è
-l'opzione scelta. `nunoo` resta abilitata per navigazione, ricerca e feed delle novità — risponde
-anonima alla domanda del giorno stesso, e lo fa ogni giorno — mentre `/v1/resolve` continua a
-coniare l'indirizzo del momento del click che ha trovato, così il giorno in cui esisterà una rotta
-che l'edge accetta (un'uscita residenziale nella regione della piattaforma fornita dall'operatore, o
-un cambiamento sull'edge) la corsia riproduce senza toccare l'adapter. Non esiste alcun interruttore
-di instradamento per sorgente: le sonde decidono per ogni corsia, così una rotta che risponde viene
-usata appena esiste, e nulla viene proxato in silenzio. Ciò che questa corsia dimostra oggi è lista e risoluzione,
-non riproduzione: il log di ricerca lo dice, e la correzione è del passo del router media.
+Verdetto, secondo la regola di riproduzione: la corsia **non è bloccata** — è riproducibile in
+diretta. L'adapter porta la condizione dell'edge come metadato: resolve deriva il referer
+dall'indirizzo media stampato dalla pagina embed (mai una costante, così una rotazione del CDN si
+porta dietro da sola) e lo consegna al player e alla sonda del router. Un indirizzo media che non
+risponde viene richiesto di nuovo, un numero limitato di volte, perché la piattaforma nomina a caso
+uno di più edge equivalenti.
 
 ## (c) Token legati alla sessione / scadenza
 
@@ -100,8 +102,11 @@ CDN, non un token.
 - l'indirizzo corrente del frontend dalla fase di discovery, a runtime — non esiste alcuna
   impostazione per sorgente; nemmeno l'host di backend è configurato, perché l'adapter lo impara
   dalla pagina del programma, dall'iframe che la sorgente stessa serve;
-- nessun header oltre allo user agent onesto, nessun cookie, nessuna sessione; GET condizionale
+- nessun cookie e nessuna sessione, e lo user agent onesto su ogni hop di pagina; GET condizionale
   attraverso il client condiviso, così i polling ripetuti rispondono `304`;
+- un header che l'edge media pretende: un `Referer` sull'origine dell'edge stesso, derivato
+  dall'indirizzo media al momento del click — il metadato che resolve consegna al player e alla
+  sonda del router;
 - un budget di polling di una richiesta per corsia di navigazione, più un numero limitato di
   consultazioni della pagina programma sulla corsia che la sorgente segna come nuova — la griglia
   porta solo il badge, e solo la pagina programma porta una data; una riga che la consultazione non
@@ -114,10 +119,10 @@ CDN, non un token.
 
 ## Punti decisionali che questo chiude
 
-1. **Corsia di riproduzione:** la diretta è rifiutata e anche le uscite del proxy media lo sono,
-   reti di hosting nel paese della piattaforma comprese. Il rifiuto è una politica di rete
-   dell'edge, non un problema di sessione (il backend non tiene alcuna sessione per questa corsia),
-   ed è riportato come bloccato secondo la regola di riproduzione, con l'opzione scelta in (b).
+1. **Corsia di riproduzione:** diretta, con la condizione di referer dell'edge portata come
+   metadato — nessun proxy, nessun cookie, nessuna sessione, nessun account. Il verdetto "bloccata"
+   precedente veniva da un `403` letto male ed è superato qui; l'evidenza e i 30 secondi di
+   riproduzione sono in (b).
 2. **Mai un nuovo account per questa corsia:** l'anonimato funziona dall'inizio alla fine.
 3. **Nulla è cotto a tempo di build:** l'indirizzo media si legge dalla pagina embed al click; le
    pagine che i test analizzano si riproducono in codice, e il servizio non ne legge mai una.
@@ -126,7 +131,7 @@ CDN, non un token.
 
 Questo rapporto e l'adapter che giustifica sono committati insieme
 (`backend/krstream/adapters/nunoo.py`, test in `backend/tests/test_nunoo_adapter.py`):
-parser esercitati solo sulle pagine generate in codice, catena rieseguita in live il 2026-12-01 — navigazione,
-pagina programma, pagina embed e un indirizzo media al momento del click per l'episodio del giorno —
-e riproduzione misurata contro ogni rotta che questa rete raggiunge, con l'esito e l'opzione scelta
-in (b).
+parser esercitati solo sulle pagine generate in codice, catena rieseguita in live il 2026-12-01 e di
+nuovo il 2026-12-03 — navigazione, pagina programma, pagina embed e un indirizzo media al momento del
+click per l'episodio del giorno — e riproduzione rimisurata il 2026-12-03, quando la condizione di
+referer dell'edge è stata isolata: 30 s di riproduzione in tempo reale, in diretta, registrati in (b).

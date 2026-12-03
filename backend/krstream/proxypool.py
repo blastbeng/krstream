@@ -208,6 +208,14 @@ class ProxyPool:
 
     def add_many(self, candidates: Iterable[ProxyCandidate]) -> int:
         """Add what a discovery cycle found. Known addresses only move ``last_seen_at``."""
+        return len(self.admit(candidates))
+
+    def admit(self, candidates: Iterable[ProxyCandidate]) -> list[ProxyEntry]:
+        """Add candidates and hand back the entries actually admitted, in the order they came.
+
+        A discovery cycle checks what it just admitted before it drains the backlog, so it needs
+        the entries, not just how many there were.
+        """
         added: list[ProxyEntry] = []
         with self._lock:
             for candidate in candidates:
@@ -219,7 +227,7 @@ class ProxyPool:
                     if entry.country is None and candidate.country:
                         entry.country = candidate.country
                     continue
-                if len(self._entries) >= self.limit and not self._evict_one():
+                if len(self._entries) >= self.limit and not self._evict_one(disposable_only=True):
                     continue
                 seen = self._clock()
                 entry = ProxyEntry(
@@ -234,11 +242,23 @@ class ProxyPool:
             # Only what is still in the pool is written down: an entry evicted to make room for a
             # later one in this same batch must not reappear in the database at the end of it.
             self._save([entry for entry in added if self._entries.get(entry.address) is entry])
-        return len(added)
+        return added
 
-    def _evict_one(self) -> bool:
-        """Make room for a new candidate by dropping the least useful entry."""
-        if not self._entries:
+    def _evict_one(self, *, disposable_only: bool = False) -> bool:
+        """Make room for a new candidate by dropping the least useful entry.
+
+        ``disposable_only`` restricts the victim to an entry that has already been judged and
+        carries nothing. A candidate nobody has asked yet is not disposable: dropping it before its
+        first check is how a working route gets thrown away unseen, which is exactly what a pool fed
+        by lists much larger than itself did on every cycle. When nothing has been judged yet the
+        new candidate waits for a later cycle instead.
+        """
+        pool = [
+            entry
+            for entry in self._entries.values()
+            if not disposable_only or (entry.checks > 0 and entry.successes == 0)
+        ]
+        if not pool:
             return False
         now = self._clock()
 
@@ -252,7 +272,7 @@ class ProxyPool:
                 score += 1.0
             return score
 
-        victim = min(self._entries.values(), key=worth)
+        victim = min(pool, key=worth)
         del self._entries[victim.address]
         for key in [key for key in self._hosts if key[0] == victim.address]:
             del self._hosts[key]
@@ -411,8 +431,14 @@ class ProxyPool:
                     best = (memory.last_ok_at, entry)
         return best[1] if best else None
 
-    def unverified(self, limit: int) -> list[ProxyEntry]:
-        """Candidates that most need a check: never checked first, then the stalest."""
+    def unverified(self, limit: int, preferred: Iterable[str] = ()) -> list[ProxyEntry]:
+        """Candidates that most need a check: never checked first, then the stalest.
+
+        Addresses named in ``preferred`` are checked before the backlog, because a discovery cycle
+        that just admitted new candidates should judge them in the same cycle instead of leaving
+        them to chance.
+        """
+        wanted = frozenset(preferred)
         now = self._clock()
         with self._lock:
             pool = [
@@ -425,6 +451,7 @@ class ProxyPool:
             ]
         pool.sort(
             key=lambda entry: (
+                0 if entry.address in wanted else 1,
                 entry.checks,
                 entry.last_checked_at or datetime.min.replace(tzinfo=UTC),
             )

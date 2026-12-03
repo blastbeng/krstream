@@ -59,8 +59,10 @@ class KiwidiskAdapter(SourceAdapter):
         base_url: str,
         fetch: Fetcher | None = None,
         credentials: Mapping[str, str] | None = None,
+        *,
+        probe=None,
     ) -> None:
-        super().__init__(base_url, fetch)
+        super().__init__(base_url, fetch, probe=probe)
         # Read once, at build time, from the variables the config names. Nothing is ever sent
         # anywhere by this class, so reading them costs nothing and proves the wiring works.
         self._credentials = (

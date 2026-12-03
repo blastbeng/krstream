@@ -9,7 +9,7 @@ how to ask the network for a page (through an injected callable, so tests never 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Protocol
@@ -19,6 +19,11 @@ from krstream.models import Category, ContentItem, ResolvedStream
 # A callable that performs one GET and returns the decoded body. The hardened HTTP client with
 # conditional GET, backoff and the circuit breaker is injected by the poll loop.
 Fetcher = Callable[[str], str]
+
+# A callable that says whether a media address the source just named answers at all: one small,
+# bounded direct request, no cache, no client. A source that hands out its media from a pool of
+# equivalent edges needs it, because the source itself may name a dead one.
+MediaProbe = Callable[[str, Mapping[str, str], int], bool]
 
 
 class AdapterError(RuntimeError):
@@ -76,7 +81,13 @@ class SourceAdapter(ABC):
         """The human-visible name: the real one when declared, the identifier otherwise."""
         return self.display_name or self.name
 
-    def __init__(self, base_url: str | HostSource, fetch: Fetcher | None = None) -> None:
+    def __init__(
+        self,
+        base_url: str | HostSource,
+        fetch: Fetcher | None = None,
+        *,
+        probe: MediaProbe | None = None,
+    ) -> None:
         if isinstance(base_url, str):
             self._address = base_url.rstrip("/")
             self._hosts: HostSource | None = None
@@ -84,6 +95,7 @@ class SourceAdapter(ABC):
             self._address = ""
             self._hosts = base_url
         self._fetch = fetch
+        self._probe = probe
 
     @property
     def base_url(self) -> str:
@@ -166,6 +178,20 @@ class SourceAdapter(ABC):
     def resolve(self, item: ContentItem) -> ResolvedStream:
         return self.parse_play_page(self.get(self.play_path(item)), item)
 
+    def media_answers(self, stream: ResolvedStream, timeout: int = 4) -> bool:
+        """Whether the address the source just named answers at all, asked directly and briefly.
+
+        A source that serves its media from a pool of equivalent edges may name one that is down
+        for this network today; the source's own next answer can name another. Without a probe
+        injected (tests, a lane that does not need it) the address is taken as it comes.
+        """
+        if self._probe is None:
+            return True
+        try:
+            return bool(self._probe(stream.url, dict(stream.headers), timeout))
+        except Exception:  # noqa: BLE001 - a probe that cannot run proves nothing
+            return True
+
     def search(self, query: str) -> list[ContentItem]:
         raise AdapterUnsupported(f"{self.name}: search is not implemented")
 
@@ -180,10 +206,17 @@ class SourceAdapter(ABC):
             return f"{self.base_url}{path}"
         return f"{self.base_url}/{path}"
 
-    def get(self, path: str) -> str:
+    def get(self, path: str, *, fresh: bool = False) -> str:
         if self._fetch is None:
             raise AdapterError(f"{self.name}: no HTTP client injected")
         try:
+            if fresh:
+                # A cached page cannot name a different address than the one just refused. The
+                # shared client understands the keyword; a test's plain callable does not.
+                try:
+                    return self._fetch(self.absolute_url(path), fresh=True)  # type: ignore[call-arg]
+                except TypeError:
+                    pass
             return self._fetch(self.absolute_url(path))
         except AdapterError as error:
             # A page that stopped answering is the signal that the front moved: forget it here, so

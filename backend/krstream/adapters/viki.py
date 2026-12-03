@@ -150,8 +150,8 @@ class VikiAdapter(SourceAdapter):
     needs_credentials = True
     credential_names: tuple[str, ...] = (APP_ID_NAME,)
 
-    def __init__(self, base_url, fetch=None, credentials=None) -> None:
-        super().__init__(base_url, fetch)
+    def __init__(self, base_url, fetch=None, credentials=None, *, probe=None) -> None:
+        super().__init__(base_url, fetch, probe=probe)
         self.credentials = credentials
 
     def lanes(self) -> list[Category]:

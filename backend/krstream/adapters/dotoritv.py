@@ -115,8 +115,8 @@ class DotoritvAdapter(SourceAdapter):
     fetches_categories = True
     categories_page = CATEGORIES_PATH
 
-    def __init__(self, base_url: str, fetch=None) -> None:
-        super().__init__(base_url, fetch)
+    def __init__(self, base_url: str, fetch=None, *, probe=None) -> None:
+        super().__init__(base_url, fetch, probe=probe)
 
     def parse_categories(self, body: str) -> list[Category]:
         """The source's own navigation, read live: every category link it prints, in its order.

@@ -243,9 +243,17 @@ class HttpClient:
             breaker.half_open = False
 
 
-def make_fetcher(client: HttpClient) -> Callable[[str], str]:
-    """The callable adapters receive, so they never see the client itself."""
-    return client.get
+def make_fetcher(client: HttpClient) -> Callable[..., str]:
+    """The callable adapters receive, so they never see the client itself.
+
+    ``fresh=True`` bypasses the cache for one request: a source asked again for an address must
+    answer from its own pages, never from the body the refused address came out of.
+    """
+
+    def fetch(url: str, *, fresh: bool = False) -> str:
+        return client.get(url, cache_seconds=0) if fresh else client.get(url)
+
+    return fetch
 
 
 def redact(text: str | None) -> str | None:

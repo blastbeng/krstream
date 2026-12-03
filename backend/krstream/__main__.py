@@ -105,7 +105,11 @@ def build_runtime(settings: Settings) -> Runtime:
         secrets_dir=settings.secrets_dir,
     )
     adapters = build_adapters(
-        settings.adapters, make_fetcher(client), hosts, credentials=credentials
+        settings.adapters,
+        make_fetcher(client),
+        hosts,
+        credentials=credentials,
+        probe=_media_answers,
     )
     for name in adapters:
         # A parked adapter is registered disabled: the registry's flag is the truth, so a lane that
@@ -113,6 +117,20 @@ def build_runtime(settings: Settings) -> Runtime:
         storage.ensure_adapter(name, enabled=adapters[name].enabled)
     poller = Poller(storage, adapters, client)
     return Runtime(storage, client, adapters, poller, hosts, credentials)
+
+
+def _media_answers(url: str, headers: Mapping[str, str], timeout: int) -> bool:
+    """Does the media address a source just named answer at all, asked directly and briefly?
+
+    A source that hands its media out from a pool of equivalent edges can name one that is down for
+    this network; the adapter asks the source again instead of declaring the item unplayable. This is
+    the small, budgeted probe the contract allows: no media is relayed, nothing is cached.
+    """
+    try:
+        status, read = _media_probe_via("", url, headers, timeout)
+    except Exception:  # noqa: BLE001 - a probe that cannot run proves nothing
+        return False
+    return status < 400 and read > 0
 
 
 def _probe_via(proxy_url: str, url: str, timeout: int) -> tuple[int, str]:

@@ -332,8 +332,8 @@ class DramacoolAdapter(SourceAdapter):
     # it boots only when an operator names it, while a research slice looks for a playback route.
     enabled = False
 
-    def __init__(self, base_url: str, fetch=None) -> None:
-        super().__init__(base_url, fetch)
+    def __init__(self, base_url: str, fetch=None, *, probe=None) -> None:
+        super().__init__(base_url, fetch, probe=probe)
         # Grouping term id -> series name, filled from the live taxonomy when a JSON lane needs it.
         self._names: dict[int, str] = {}
 

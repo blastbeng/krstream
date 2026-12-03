@@ -35,7 +35,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 
-from krstream.proxypool import ProxyCandidate, ProxyPool
+from krstream.proxypool import ProxyCandidate, ProxyEntry, ProxyPool
 
 # ``ip:port`` anywhere in a body, with or without the scheme in front.
 _ADDRESS = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})(?![\d])")
@@ -201,7 +201,7 @@ class ProxyDiscovery:
     def run(self) -> dict:
         """Do one cycle and return what it did, for the log line and for ``/v1/stats``."""
         found = 0
-        added = 0
+        added_entries: list[ProxyEntry] = []
         errors: list[str] = []
         for url in self.lists:
             try:
@@ -211,9 +211,13 @@ class ProxyDiscovery:
                 continue
             candidates = parse_list(body, _host_of(url))
             found += len(candidates)
-            added += self.pool.add_many(candidates)
+            added_entries.extend(self.pool.admit(candidates))
+        added = len(added_entries)
 
-        checked, working = self._verify_batch()
+        # The candidates this cycle admitted are judged first: a candidate left unchecked until a
+        # later cycle may be evicted before it is ever asked, and the working routes in a list are
+        # what the pool exists to find, not the newest addresses in it.
+        checked, working = self._verify_batch([entry.address for entry in added_entries])
         pruned = self.pool.prune()
 
         from datetime import UTC, datetime  # local import keeps the module free of clock magic
@@ -240,9 +244,9 @@ class ProxyDiscovery:
             )
         return dict(self.pool.last_discovery_counts)
 
-    def _verify_batch(self) -> tuple[int, int]:
-        """Check the candidates that need it most: never checked first, then worst reputation."""
-        batch = self.pool.unverified(self.verify_batch)
+    def _verify_batch(self, preferred: Sequence[str] = ()) -> tuple[int, int]:
+        """Check the candidates that need it most: this cycle's admissions, then the backlog."""
+        batch = self.pool.unverified(self.verify_batch, preferred)
         if not batch:
             return 0, 0
         working = 0

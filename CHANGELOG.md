@@ -7,6 +7,28 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.29.4] - 2026-12-03
+
+The media edge's own rule was measured instead of assumed, and both primaries now play from this
+network: one direct, one through a proved pool route.
+
+### Fixed
+
+- **The second primary's media edge is served, not refused.** Measured on the test box on
+  2026-12-03 against the live CDN: no referer → `403`, the player host as referer → `403`, the media
+  edge's own origin as referer → `200 video/mp4` (425,766,194 bytes). Resolve now derives that
+  referer from the address the source printed — never a constant — and hands it to the player and to
+  the router's probe, so the item plays with no cookie, no session and no proxy. `ffmpeg` played
+  30.04 s of it in real time, direct (722 frames). The earlier "region block" reading came from the
+  country named inside the refusal; it was wrong, and the spike report is corrected in this commit.
+- **The proxy pool now proves the proxies it admits.** Proxy lists are far longer than the pool, and
+  every cycle used to evict candidates that had never been asked, so nothing ever reached a proof. A
+  never-asked candidate is no longer the eviction victim and the cycle's admissions are verified
+  first: the pool now accumulates routes that actually served our media. On the test box the first
+  primary then played 30.02 s through a proved pool proxy (900 frames).
+- **A media address that does not answer is asked again**, a bounded number of times, because the
+  second primary's platform names one of several equivalent edges at random.
+
 ## [0.29.3] - 2026-12-03
 
 The click's probe now has a budget, so an honest refusal arrives while the player is still waiting
