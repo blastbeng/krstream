@@ -68,9 +68,7 @@ class FakeCursor:
 
 
 class FakeAddon:
-    def __init__(
-        self, *, version="0.18.0", path="/tmp/addon", setting="true", language=""
-    ) -> None:
+    def __init__(self, *, version="0.18.0", path="/tmp/addon", setting="true", language="") -> None:
         self.version = version
         self.path = path
         self.setting = setting
