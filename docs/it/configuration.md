@@ -29,7 +29,7 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_PORT` | `8080` | Porta nel container; compose la mappa sull'host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | L'unico file SQLite, nel volume del container. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Log su stdout, con dati sensibili oscurati. |
-| `KRSTREAM_ADAPTERS` | `dotoritv` | Nomi degli adapter da attivare, separati da virgola. La build avvia `dotoritv`, `nunoo` e `viki`, più la corsia `dramacool` parcheggiata e lo stub `kiwidisk` disabilitato, che partono solo se un operatore li nomina; un nome sconosciuto rifiuta l'avvio invece di essere ignorato. |
+| `KRSTREAM_ADAPTERS` | `dotoritv,nunoo` | Nomi degli adapter da attivare, separati da virgola. Le due corsie primarie partono per impostazione predefinita. Nomina `viki` per aggiungere la corsia secondaria di browse/ricerca/novità (si registra degradata finché sul host non c'è una credenziale client), `dramacool` per la corsia comunitaria parcheggiata o `kiwidisk` per lo stub a pagamento; le ultime due si registrano disabilitate e non inviano richieste. Un nome sconosciuto rifiuta l'avvio invece di essere ignorato. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | Cadenza di polling per adapter. Valori sotto `10` vengono rifiutati. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | Per quanto una pagina scaricata può essere riusata nel ciclo di polling. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | Per quanto un URL risolto può essere riusato da `/v1/resolve`. Volutamente breve. |

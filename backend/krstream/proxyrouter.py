@@ -776,8 +776,22 @@ class ProxyRouter:
             raise MediaProxyError(f"{type(error).__name__}: {error}") from error
         if response.status < 400:
             return response
-        body = response.read(2048)
-        response.close()
+        try:
+            body = response.read(2048)
+        except Exception as error:  # noqa: BLE001 - a body that never arrives is a failed route
+            # A refusal whose body stalls is the same verdict as a refusal: this route did not carry
+            # the stream. Letting the read error escape would abort the whole click on the first
+            # slow proxy instead of moving down the ladder.
+            detail = (
+                f"HTTP {response.status} with an unreadable body ({type(error).__name__}: {error})"
+            )
+            with suppress(Exception):
+                response.close()
+            if note:
+                self._note_failure(route, host, refused=response.status in (403, 451))
+            raise MediaProxyError(detail) from error
+        with suppress(Exception):
+            response.close()
         detail = f"HTTP {response.status}"
         if body and b"<" not in body[:200]:
             detail += f" {body[:80].decode('utf-8', 'replace')}"

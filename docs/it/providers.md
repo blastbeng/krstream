@@ -11,6 +11,21 @@ configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-03 (settimo passaggio) — un catalogo JSON al gate del token, e una rotazione colta dal vivo
+
+Verificato dal vivo dal host Docker con un normale client HTTP, senza browser e senza account.
+
+| Candidato (piattaforma e ruolo) | Evidenza | Verdetto |
+| --- | --- | --- |
+| Un catalogo drama pan-asiatico che espone un'API JSON pubblica (la corsia catalogo JSON) | La rotta di elenco risponde `200` in JSON: 13.283 titoli e i filtri per paese/tipo che il sito usa; una rotta di dettaglio risponde `200` con gli id degli episodi. La rotta degli episodi esiste ma risponde `403` dal nostro exit finché il client della pagina non invia parametri che calcola lui (`kkey`, `time`, `ts`); il meccanismo è nel bundle client pubblico. | **Parcheggiato in attesa di uno spike di riproduzione** — browse, ricerca ed elenchi episodi sono browser-free, ma nessun indirizzo di stream è ancora disponibile senza i parametri calcolati dal client. Secondo §13 il meccanismo può essere ri-derivato e provato a runtime con una richiesta reale; un candidato non viene promosso sulla sola evidenza del browse. |
+| Un VOD pan-regionale di un broadcaster coreano ad-supported (la corsia catalogo gratuito) | La rotta home finisce su un gate regionale di iscrizione prima di ogni elenco. | **Parcheggiato** — il gate precede ogni elenco |
+| Un catalogo globale film/drama ad-supported (la corsia film gratuiti) | La rotta home risponde `200` ma è una shell di consenso/regione senza alcun anchor di programma o media. | **Parcheggiato** — gate di regione e consenso; l'elenco esiste solo dopo lo script della pagina |
+| Il portale VOD gratuito di un broadcaster coreano | Nessuna risposta dal nostro exit (connessione fallita). | **Parcheggiato** — irraggiungibile |
+| I fronti delle due primarie (il core committato, non un candidato) | `nooo42.tv` risponde `200` solo redirigendo a un altro fronte della stessa famiglia, che il finder aveva già risolto e pollato; `dotoritv.com` risponde `200` invariato. | **Riportato** — rotazione osservata e già assorbita dal finder |
+
+Nessun candidato è stato promosso, quindi lo slot singolo di adapter di questa sessione è rimasto
+inutilizzato; il catalogo JSON è il prossimo slot se il suo spike di riproduzione risponde sì.
+
 ## 2026-12-03 (sesto passaggio) — le corsie ad-supported si fermano al gate
 
 Questo passaggio ha sondato le corsie che le risposte di ricerca indicano per il contenuto coreano.

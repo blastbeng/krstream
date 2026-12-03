@@ -7,6 +7,29 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.29.1] - 2026-12-03
+
+Una rotta che si blocca non costa più il click, e le due sorgenti primarie partono per impostazione predefinita.
+
+### Corretto
+
+- **Un rifiuto il cui corpo non arriva è una rotta fallita, non una richiesta fallita.** Quando una rotta
+  media rispondeva con uno stato di errore e poi andava in timeout mentre inviava il corpo, l'errore
+  usciva dal router: `/v1/resolve` rispondeva `500` invece di passare alla rotta successiva. La lettura
+  del corpo ora fa parte del verdetto della rotta, quindi un proxy lento o che gocciola viene contato e
+  la scala continua. Un test di regressione lo tiene fermo: una rotta che risponde `503` con un corpo che
+  si blocca, e la rotta successiva che porta lo stream.
+- **Una riproduzione fallita su una rotta viene ritentata sulla successiva.** Osservato sul box di test
+  il 2026-12-03: il primo resolve ha incontrato un proxy del pool che si bloccava e ha risposto `500`; il
+  tentativo successivo, attraverso la rotta seguente, ha risposto `200`.
+
+### Cambiato
+
+- **Entrambe le corsie primarie partono per impostazione predefinita.** `KRSTREAM_ADAPTERS` ora vale
+  `dotoritv,nunoo` per default, e `.env.example` lo dice. Prima il default documentato abilitava solo
+  `dotoritv`, quindi un'installazione nuova perdeva una delle due sorgenti di prima classe. `viki` resta
+  una corsia secondaria opzionale e si registra degradata finché sul host non c'è una credenziale client.
+
 ## [0.29.0] - 2026-12-03
 
 `krstream-installer.zip` installa krstream: uno zip, un add-on.

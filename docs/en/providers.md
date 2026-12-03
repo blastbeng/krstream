@@ -10,6 +10,21 @@ not by brand; hostnames here are the configured placeholders, never the real one
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-03 (seventh pass) — a JSON catalogue at the token gate, and a rotation caught live
+
+Probed live from the Docker host with a plain HTTP client, no browser, no account.
+
+| Candidate (platform and role) | Evidence | Verdict |
+| --- | --- | --- |
+| A pan-Asian drama catalogue exposing a public JSON API (the JSON catalogue lane) | The list route answers `200` with JSON: 13,283 titles plus the country/type filters the site uses; a detail route answers `200` with the episode ids. The episode route exists but answers `403` from our exit unless the page's own client sends parameters it computes (`kkey`, `time`, `ts`); the mechanism is in the public client bundle. | **Parked pending a playback spike** — browsing, search and episode lists are browser-free, but no stream address is available yet without the client-computed parameters. Per §13 the mechanism may be re-derived and proved at runtime with a real request; a candidate is not promoted on browse evidence alone. |
+| A pan-regional ad-supported Korean broadcaster VOD (the free catalogue lane) | The home route ends on a signup region gate before any list. | **Parked** — the gate precedes every list |
+| A global ad-supported film/drama catalogue (the free film lane) | The home route answers `200` but is a consent/region shell with no programme or media anchor. | **Parked** — region and consent gate; the list exists only after the page script runs |
+| A Korean broadcaster's free VOD portal | No answer from our exit (connection failed). | **Parked** — unreachable |
+| The two primaries' fronts (the committed core, not a candidate) | `nooo42.tv` answers `200` only by redirecting to another front of the same family, which the finder had already resolved and polled; `dotoritv.com` answers `200` unchanged. | **Reported** — a rotation observed and already absorbed by the finder |
+
+No candidate was promoted, so the session's one-adapter slice went unused; the JSON catalogue is the
+next slot if its playback spike answers yes.
+
 ## 2026-12-03 (sixth pass) — the ad-supported lanes stop at the gate
 
 This pass probed the lanes that the search answers name for Korean content. Probed live from the

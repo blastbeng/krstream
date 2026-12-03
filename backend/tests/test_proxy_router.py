@@ -52,6 +52,8 @@ class Wire:
                 answer = answer.pop(0) if len(answer) > 1 else answer[0]
             if isinstance(answer, Exception):
                 raise answer
+            if isinstance(answer, MediaResponse):
+                return answer
             status, headers_out, body = answer if answer is not None else (403, {}, b"")
             buffer = io.BytesIO(body)
             if status < 400:
@@ -59,6 +61,19 @@ class Wire:
             return MediaResponse(status, headers_out, buffer)
 
         return transport
+
+
+class StallingBody:
+    """A refusal whose body never arrives: the socket times out while the reader waits."""
+
+    def __init__(self) -> None:
+        self.closed = False
+
+    def read(self, limit: int = -1) -> bytes:
+        raise TimeoutError("The read operation timed out")
+
+    def close(self) -> None:
+        self.closed = True
 
 
 class Clock:
@@ -120,6 +135,20 @@ def test_a_refused_direct_request_is_skipped_for_that_host_afterwards() -> None:
     router.fetch(MEDIA_URL, {})
     assert [route.label for route in router.plan(HOST)][0] != "direct"
     assert HOST in router.stats()["direct_refused"]
+
+
+def test_a_refusal_whose_body_stalls_is_a_failed_route_not_a_dead_click() -> None:
+    """A proxy that answers ``503`` and then never sends the body must not abort the request."""
+    router, pool, wire, _ = build(PROXY_A, parallel=1)
+    stalled = StallingBody()
+    wire.routes[None] = MediaResponse(503, {}, stalled)
+    wire.routes[f"http://{PROXY_A}"] = (200, {}, b"media")
+
+    response = router.fetch(MEDIA_URL, {})
+
+    assert response.read() == b"media"
+    assert stalled.closed  # the route that stalled was let go, not left open
+    assert pool.host_memory(PROXY_A, HOST).successes == 1
 
 
 # -- the fallback -----------------------------------------------------------

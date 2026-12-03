@@ -28,7 +28,7 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_PORT` | `8080` | Port inside the container; compose maps it to the host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | The one SQLite file, in the container volume. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Logs go to stdout and are redacted. |
-| `KRSTREAM_ADAPTERS` | `dotoritv` | Comma-separated adapter names to enable. The build ships `dotoritv`, `nunoo` and `viki` enabled, plus the parked `dramacool` lane and the disabled `kiwidisk` stub, which boot only when an operator names them; an unknown name refuses the boot instead of being ignored. |
+| `KRSTREAM_ADAPTERS` | `dotoritv,nunoo` | Comma-separated adapter names to enable. Both primary lanes boot by default. Name `viki` to add the secondary browse/search/new-releases lane (it registers itself degraded until a client credential is on the host), `dramacool` for the parked community lane, or `kiwidisk` for the paid stub; the last two register disabled and send no request. An unknown name refuses the boot instead of being ignored. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | Poll cadence per adapter. Values below `10` are rejected. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | How long a fetched source page may be reused inside the poll loop. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | How long a resolved stream URL may be reused by `/v1/resolve`. Kept short on purpose. |

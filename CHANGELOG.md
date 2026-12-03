@@ -7,6 +7,29 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.29.1] - 2026-12-03
+
+A route that stalls no longer costs the click, and both primary sources boot by default.
+
+### Fixed
+
+- **A refusal whose body never arrives is a failed route, not a failed request.** When a media route
+  answered with an error status and then timed out while sending the body, the error escaped the
+  router: `/v1/resolve` answered `500` instead of walking on to the next route. The body read is now
+  part of the route's verdict, so a slow or trickling proxy is counted and the ladder continues. A
+  regression test holds it: a route answering `503` with a stalling body, and the next route carrying
+  the stream.
+- **A play that failed on one route is retried on the next.** Observed on the test box on
+  2026-12-03: the first resolve hit a stalling pool proxy and answered `500`; the retry through the
+  next route answered `200`.
+
+### Changed
+
+- **Both primary lanes boot by default.** `KRSTREAM_ADAPTERS` now defaults to `dotoritv,nunoo`, and
+  `.env.example` says so. Before, the documented default enabled only `dotoritv`, so a fresh install
+  was missing one of the two first-class sources. `viki` remains an opt-in secondary lane and
+  registers itself degraded until a client credential is on the host.
+
 ## [0.29.0] - 2026-12-03
 
 `krstream-installer.zip` installs krstream: one zip, one add-on.

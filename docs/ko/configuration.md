@@ -27,7 +27,7 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_PORT` | `8080` | 컨테이너 내부 포트. compose가 호스트로 매핑합니다. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | 볼륨 안의 SQLite 파일 하나. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. 로그는 stdout으로 나가며 민감 정보가 가려집니다. |
-| `KRSTREAM_ADAPTERS` | `dotoritv` | 활성화할 어댑터 이름을 쉼표로 구분. 빌드는 `dotoritv`, `nunoo`, `viki`를 활성 상태로 제공하고, 보류된 `dramacool` 레인과 비활성 `kiwidisk` 스텁은 운영자가 이름을 지정할 때만 기동합니다. 알 수 없는 이름은 무시하지 않고 기동을 거부합니다. |
+| `KRSTREAM_ADAPTERS` | `dotoritv,nunoo` | 활성화할 어댑터 이름을 쉼표로 구분. 두 주 소스 레인은 기본으로 기동합니다. `viki`는 보조 브라우즈/검색/신작 레인으로 추가할 수 있고(호스트에 클라이언트 자격 증명이 없으면 스스로 저하 상태로 등록됩니다), `dramacool`은 보류된 커뮤니티 레인, `kiwidisk`는 유료 스텁입니다. 마지막 둘은 비활성으로 등록되고 요청을 보내지 않습니다. 알 수 없는 이름은 무시하지 않고 기동을 거부합니다. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | 어댑터별 폴링 주기. `10` 미만은 거부됩니다. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | 폴링 루프에서 가져온 페이지를 재사용할 수 있는 시간. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | `/v1/resolve`가 해석한 URL을 재사용하는 시간. 의도적으로 짧게 유지합니다. |

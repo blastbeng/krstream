@@ -268,7 +268,7 @@ class Settings:
     # operator may hand the same values in the environment instead.
     secrets_dir: str | None = None
     log_level: str = "INFO"
-    adapters: tuple[str, ...] = ("dotoritv",)
+    adapters: tuple[str, ...] = ("dotoritv", "nunoo")
     poll_interval_minutes: int = 12
     http_cache_seconds: int = 600
     resolve_cache_seconds: int = 120
@@ -298,7 +298,7 @@ class Settings:
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
         source = os.environ if env is None else env
-        adapters = _adapter_names(_text(source, "KRSTREAM_ADAPTERS", "dotoritv"))
+        adapters = _adapter_names(_text(source, "KRSTREAM_ADAPTERS", "dotoritv,nunoo"))
         return cls(
             host=_text(source, "KRSTREAM_HOST", "0.0.0.0"),
             port=_integer(source, "KRSTREAM_PORT", 8080, minimum=1, maximum=65535),

@@ -78,7 +78,7 @@ KRSTREAM_ENV_FILE=<secrets-file> ./scripts/deploy.sh
 curl -i -m 8 http://<host>:<port>/web/login     # 200과 로그인 폼을 기대합니다
 ```
 
-## 다른 기기에서 웹 인터페이스가 열리지 않습니다
+## 다른 기기에서 웹 인터페이스가 열리지 않습니다 {#web-from-another-device}
 
 세션 없이 응답하는 페이지는 `/web/login` 하나뿐입니다. `/web`는 그곳으로 넘기고 `/v1/*`는 자격
 증명을 요구합니다. 그래서 서비스에 도달한 요청은 언제나 답을 받습니다 — 로그인 폼이거나 `401`이며,
