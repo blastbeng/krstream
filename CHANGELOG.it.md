@@ -7,6 +7,31 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.30.6] - 2026-12-03
+
+Un riferimento del relay ora termina come il percorso upstream, così il player riconosce il
+segmento, e un volume dati esistente viene consegnato all'utente di runtime prima dell'avvio.
+
+### Corretto
+
+- **I segmenti HLS serviti da `/v1/relay` sono accettati da ffmpeg e inputstream.adaptive.** Il
+  sotto-percorso codificato non aveva estensione e il demuxer HLS di ffmpeg rispondeva `… is not in
+  allowed_extensions` per ogni segmento, facendo sembrare morta una corsia relay. Ora il
+  riferimento aggiunge il suffisso del percorso upstream (`.ts`, `.m4s`, `.mp4`, `.m3u8`, `.vtt`,
+  `.key`, …), che il relay rimuove prima di decodificare; base64url non contiene punti, quindi i due
+  non si confondono mai. Anche i riferimenti a licenze DRM e sottotitoli seguono la stessa regola
+  (`test_a_relay_reference_keeps_the_suffix_the_player_needs`).
+- **`scripts/deploy.sh` consegna un volume dati esistente all'utente di runtime.** Il runtime è root
+  con tutte le capability rimosse tranne `NET_ADMIN`, quindi non può scrivere un volume posseduto
+  dall'uid con cui girava l'immagine precedente; il database si apriva in sola lettura e il
+  container si riavviava. Un container helper usa-e-getta sul nostro volume corregge la proprietà a
+  ogni deploy, e un volume nuovo è già di root.
+
+### Verificato
+
+- Suite backend 403 passati, suite add-on 182 passati, `ruff` pulito, `spec-lint` pulito, controllo
+  segreti pulito, controllo documenti trilingue pulito, versione 0.30.6 in 6 punti.
+
 ## [0.30.5] - 2026-12-03
 
 La scala è ora un motore di relay: i media possono uscire da questo servizio con il suo indirizzo,

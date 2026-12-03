@@ -7,6 +7,31 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.30.6] - 2026-12-03
+
+A relay reference now ends the way the upstream path does, so a player recognises the segment, and
+an existing data volume is handed to the runtime user before the service starts.
+
+### Fixed
+
+- **HLS segments served through `/v1/relay` are accepted by ffmpeg and inputstream.adaptive.** The
+  encoded sub-path carried no extension, and ffmpeg's HLS demuxer answered `… is not in
+  allowed_extensions` for every segment, so a relayed lane looked dead. The reference now appends
+  the upstream path's own suffix (`.ts`, `.m4s`, `.mp4`, `.m3u8`, `.vtt`, `.key`, …), which the
+  relay removes before decoding; base64url contains no dot, so the two can never be confused.
+  DRM licence and subtitle references get the same treatment
+  (`test_a_relay_reference_keeps_the_suffix_the_player_needs`).
+- **`scripts/deploy.sh` hands an existing data volume to the runtime user.** The runtime is root
+  with every capability dropped but `NET_ADMIN`, so it cannot write a volume owned by the uid the
+  previous image ran as; the database opened read-only and the container restarted. A throwaway
+  helper container over our own volume fixes the ownership on every deploy, and a fresh volume is
+  already root-owned.
+
+### Verified
+
+- Backend suite 403 passed, add-on suite 182 passed, `ruff` clean, `spec-lint` clean, secret check
+  clean, trilingual docs check clean, version 0.30.6 in 6 places.
+
 ## [0.30.5] - 2026-12-03
 
 The ladder is now a relay engine: media can leave this service through its own address, a proved

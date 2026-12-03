@@ -76,15 +76,54 @@ class RelayError(RuntimeError):
     """The relay could not fetch the upstream: no cache, no stored page, no silent fallback."""
 
 
-def encode_target(url: str) -> str:
-    """A URL as one path segment: base64url, so no slash can confuse the route."""
-    return base64.urlsafe_b64encode(url.encode("utf-8")).decode("ascii").rstrip("=")
+# A player decides what a manifest reference is by its path extension: ffmpeg's HLS demuxer refuses
+# a segment whose URL ends with no known one (``is not in allowed_extensions``). The encoded URL is
+# opaque, so the real suffix travels after it and is removed before decoding; base64url never
+# contains a dot, so the two can never be confused.
+_TARGET_SUFFIXES = (
+    ".m3u8",
+    ".mpd",
+    ".ts",
+    ".m4s",
+    ".mp4",
+    ".m4v",
+    ".m4a",
+    ".aac",
+    ".mp3",
+    ".ac3",
+    ".ec3",
+    ".vtt",
+    ".webvtt",
+    ".srt",
+    ".key",
+    ".cmfv",
+    ".cmfa",
+)
+
+
+def _target_suffix(url: str) -> str:
+    path = urlsplit(url).path.lower()
+    for suffix in _TARGET_SUFFIXES:
+        if path.endswith(suffix):
+            return suffix
+    return ""
+
+
+def encode_target(url: str, suffix: str | None = None) -> str:
+    """A URL as one path segment: base64url plus the suffix a player needs to recognise it."""
+    encoded = base64.urlsafe_b64encode(url.encode("utf-8")).decode("ascii").rstrip("=")
+    return encoded + (_target_suffix(url) if suffix is None else suffix)
 
 
 def decode_target(value: str) -> str | None:
     """The URL inside a relay sub-path, or ``None`` when the segment is not one this service made."""
     if not value:
         return None
+    lowered = value.lower()
+    for suffix in _TARGET_SUFFIXES:
+        if lowered.endswith(suffix):
+            value = value[: -len(suffix)]
+            break
     padded = value + "=" * (-len(value) % 4)
     try:
         return base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")

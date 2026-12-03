@@ -123,6 +123,22 @@ def test_target_round_trips_through_one_path_segment() -> None:
     assert decode_target("not base64!") is None
 
 
+def test_a_relay_reference_keeps_the_suffix_the_player_needs() -> None:
+    # ffmpeg's HLS demuxer refuses a segment URL with no known extension ("is not in
+    # allowed_extensions"), so the encoded reference ends the way the upstream path does.
+    segment = "https://media.invalid/a/b/seg1.ts?nimble=1"
+    playlist = "https://media.invalid/a/b/chunklist.m3u8?nimble=2"
+    subtitle = "https://media.invalid/a/b/ko.vtt"
+    assert encode_target(segment).endswith(".ts")
+    assert encode_target(playlist).endswith(".m3u8")
+    assert encode_target(subtitle).endswith(".vtt")
+    assert decode_target(encode_target(segment)) == segment
+    assert decode_target(encode_target(playlist)) == playlist
+    assert decode_target(encode_target("https://media.invalid/a/b/no-extension")) == (
+        "https://media.invalid/a/b/no-extension"
+    )
+
+
 def test_a_token_expires_and_is_bound_to_one_client() -> None:
     tokens = RelayTokens(ttl_seconds=30)
     grant = tokens.mint(
