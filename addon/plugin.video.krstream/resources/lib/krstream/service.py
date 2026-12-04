@@ -13,11 +13,12 @@ from __future__ import annotations
 import json
 import time
 from contextlib import suppress
+from urllib.parse import parse_qsl, urlsplit
 
 import xbmc
 import xbmcaddon
 
-from . import playback
+from . import playback, probe
 from .api import ApiError
 from .plugin import ADDON_ID, Plugin, _method_label, _methods
 
@@ -47,7 +48,14 @@ MAX_WATCH_SECONDS = 6 * 3600.0
 # A replacement starts where the old route died, not at the first minute: a route swap must be
 # invisible to the user. Below this many seconds there is nothing worth seeking back to.
 RESUME_MIN_SECONDS = 20.0
-RESUME_WINDOW_SECONDS = 60.0
+RESUME_WINDOW_SECONDS = 180.0
+# A replacement is proved before the player is asked to open it: handing Kodi a dead route is its
+# "Playback failed" dialog, and one per route is the loop this service used to produce. The proof
+# is short, because the viewer is already looking at a stopped picture.
+REPLACE_PROBE_SECONDS = 8.0
+REPLACE_BUDGET_SECONDS = 24.0
+# A swap chain longer than this is not converging: one message is better than another dialog.
+MAX_REPLACEMENTS = 6
 
 
 def _ending_watch():
@@ -111,6 +119,8 @@ class PlaybackService:
         player=None,
         watch=None,
         active=None,
+        prober=None,
+        item_file=None,
     ):
         self.addon = addon if addon is not None else xbmcaddon.Addon(ADDON_ID)
         self.plugin = plugin if plugin is not None else Plugin(-1, "plugin://" + ADDON_ID, {})
@@ -120,6 +130,12 @@ class PlaybackService:
         self._player_override = player
         self._watch = watch if watch is not None else _ending_watch()
         self._active_override = active
+        self._prober = (
+            prober
+            if prober is not None
+            else (lambda method, timeout=None: probe.answers(method, timeout=timeout))
+        )
+        self._item_file_override = item_file
         self._player_instance = None
         self._state: dict = {}
         # Where the next route must be picked up, while a replacement is being opened.
@@ -152,8 +168,19 @@ class PlaybackService:
         player = self._player()
         if player is None or not hasattr(player, "isPlaying"):
             return
+        if self._playing_ours(record) is False:
+            # The note names one item, the player holds another: a note left behind by a hand-over
+            # that never played, or the user opening something else. Following it would re-open our
+            # item under the user's film, so the note is history and nothing is touched.
+            self._forget()
+            return
         key = (record.get("url"), record.get("label"))
         if self._state.get("key") != key:
+            # A new hand-over arrives with the previous route's verdict still set on Kodi's one
+            # player object. Without clearing it, the first seconds of the new route look like a
+            # dead open and the service restarts the item — a film that began again at the first
+            # minute right after the previous one was stopped.
+            self._arm()
             self._state = {
                 "key": key,
                 "position": None,
@@ -177,7 +204,15 @@ class PlaybackService:
         except Exception:  # noqa: BLE001 - a player that cannot answer has no verdict
             return
         if not playing:
-            if state.get("seen") and _speed(player) == 0 and self._player_gone() is not True:
+            failed = self._watch is not None and getattr(self._watch, "failed", False)
+            stopped = self._watch is not None and getattr(self._watch, "stopped", False)
+            ended = self._watch is not None and getattr(self._watch, "ended", False)
+            if (
+                state.get("seen")
+                and _speed(player) == 0
+                and self._player_gone() is not True
+                and not (failed or stopped or ended)
+            ):
                 # Paused: the player still holds the stream, and the clock starts again on resume.
                 # Before the first picture a speed of 0 is not a pause — a route Kodi could not
                 # open leaves the player object idle at speed 0 (measured on the box), and calling
@@ -191,33 +226,45 @@ class PlaybackService:
                 if not state.get("moved"):
                     self._replace(record, "route did not play")
                     return
-                # A picture has been on screen. From here a "not playing" is the user pressing
-                # stop or the stream reaching its end — both are final, and re-opening the item
-                # is the bug that made a stopped film start again from the first minute. Only an
-                # error callback says the route itself died and another way should be taken.
-                failed = self._watch is not None and getattr(self._watch, "failed", False)
-                if failed:
+                # A picture has been on screen. From here a stop is the user's decision, full
+                # stop — including when Kodi also reports an error while closing the stream the
+                # user just stopped (a relay's read is aborted, which ffmpeg reports as one). The
+                # one "not playing" worth another route is a stream that ended far from its own
+                # end: Kodi reads a truncated stream as EOF, and that is the route, not the user.
+                position = state.get("position")
+                total = state.get("total")
+                if (
+                    ended
+                    and isinstance(position, (int, float))
+                    and isinstance(total, (int, float))
+                    and total > 0
+                    and position < total - EARLY_END_SECONDS
+                ):
+                    self._replace(record, "route ended before the stream's own end")
+                    return
+                if failed and not stopped:
                     self._replace(record, "route failed under the player")
                     return
                 self._forget()
                 return
             # Kodi has not opened the stream yet: the hand-over is younger than its start window.
-            closed = self._watch is not None and (
-                getattr(self._watch, "stopped", False) or getattr(self._watch, "ended", False)
-            )
             age = now - state["since"]
             gone = self._player_gone()
+            if failed and age >= DEAD_OPEN_SECONDS:
+                # Kodi's own error callback before a single frame: this route did not open.
+                self._replace(record, "route failed before a picture")
+                return
+            if (stopped or ended) and not failed:
+                # The user cancelled the open. Opening the item again would be a playback the
+                # user did not ask for, at the first minute.
+                self._forget()
+                return
             # Kodi dropped the player at the demuxer, or the player holds nothing at all once
             # the opening has had its seconds: either way no picture is coming.
-            dead = (closed and age >= DEAD_OPEN_SECONDS) or (
-                gone is True and age >= NO_MEDIA_SECONDS
-            )
-            if dead:
-                # This route died before one frame of picture: it is dead now, not after the
-                # whole start window.
+            if gone is True and age >= NO_MEDIA_SECONDS:
                 self._replace(record, "route did not play")
                 return
-            if now - state["since"] < START_GRACE_SECONDS:
+            if age < START_GRACE_SECONDS:
                 return
             # The window passed and nothing ever played: the route is dead at the start, and
             # the next way to play is asked for exactly as it would be after a stall.
@@ -304,27 +351,20 @@ class PlaybackService:
         label = record.get("label") if isinstance(record.get("label"), str) else ""
         if label and label not in tried:
             tried.append(label)
-        self._log(f"route stopped after playing: {label or 'direct'}", xbmc.LOGWARNING)
-        try:
-            answer = self.plugin.client.playback_failed(
-                record.get("source", ""),
-                record.get("id", ""),
-                method_tried=label,
-                tried=tried,
-                error=reason,
-            )
-        except ApiError as error:
-            self._log(f"next route not asked: {error.kind}", xbmc.LOGWARNING)
+        swaps = record.get("replaces")
+        swaps = swaps + 1 if isinstance(swaps, int) else 1
+        self._log(
+            f"route stopped after playing: {label or 'direct'} ({reason}, swap {swaps})",
+            xbmc.LOGWARNING,
+        )
+        if swaps > MAX_REPLACEMENTS:
+            # A chain this long is not converging. One message is better than another dead open
+            # and the dialog that comes with it.
             self._give_up(tried)
             return
-        if answer.get("exhausted"):
-            self._give_up(answer.get("tried") or tried)
+        method = self._next_route(record, tried, reason)
+        if method is None:
             return
-        methods = _methods(answer)
-        if not methods:
-            self._give_up(tried)
-            return
-        method = methods[0]
         item, message = playback.build_item(method, title=record.get("title"))
         if item is None:
             if message is not None:
@@ -335,14 +375,22 @@ class PlaybackService:
         if player is None or not hasattr(player, "play"):
             self._give_up(tried)
             return
+        resume = self._resume_point(record)
         replacement = {
             **record,
             "url": method.get("url"),
             "method": method,
             "label": _method_label(method),
             "tried": tried,
+            "replaces": swaps,
+            "resume_at": resume,
         }
-        resume = self._resume_point()
+        # The proof above takes seconds, and the viewer can stop the item while it runs: the note
+        # is read again before anything is handed over, and a stop wins over the replacement.
+        current = playback.read_record(self.profile)
+        if current is None or current.get("url") != record.get("url"):
+            self._forget()
+            return
         playback.write_record(self.profile, replacement)
         self._state = {}
         # A route that dies mid-play is replaced under the same picture: the new route is opened
@@ -359,10 +407,80 @@ class PlaybackService:
         player.play(item.getPath(), item)
         self._log(f"handed over the next way to play: {replacement['label']}", xbmc.LOGINFO)
 
-    def _resume_point(self) -> float | None:
-        """Where the next route must pick up, or ``None`` when there is nothing to continue."""
-        position = self._state.get("position")
-        total = self._state.get("total")
+    def _next_route(self, record: dict, tried: list[str], reason: str) -> dict | None:
+        """The first way to play that answers, walking the answer and asking for more.
+
+        Kodi shows its "Playback failed" dialog for every dead route it is asked to open, so a dead
+        route is never handed over: the proof happens here, exactly as the click's does. When
+        nothing answers, the message names what was tried instead of putting another dialog on
+        screen.
+        """
+        source = record.get("source", "")
+        item_id = record.get("id", "")
+        label = record.get("label") if isinstance(record.get("label"), str) else ""
+        deadline = self._clock() + REPLACE_BUDGET_SECONDS
+        seen: set[tuple[str, str]] = set()
+        answer: dict | None = None
+        while True:
+            if answer is None:
+                try:
+                    answer = self.plugin.client.playback_failed(
+                        source,
+                        item_id,
+                        method_tried=label,
+                        tried=tried,
+                        error=reason,
+                    )
+                except ApiError as error:
+                    self._log(f"next route not asked: {error.kind}", xbmc.LOGWARNING)
+                    self._give_up(tried)
+                    return None
+                if answer.get("exhausted"):
+                    self._give_up(answer.get("tried") or tried)
+                    return None
+            methods = _methods(answer)
+            answer = None
+            if not methods:
+                self._give_up(tried)
+                return None
+            progressed = False
+            for method in methods:
+                candidate = (str(method.get("url")), _method_label(method))
+                if candidate in seen:
+                    continue
+                seen.add(candidate)
+                candidate_label = candidate[1]
+                if candidate_label in tried:
+                    continue
+                left = deadline - self._clock()
+                if left <= 0:
+                    break
+                progressed = True
+                if self._prober(method, timeout=min(REPLACE_PROBE_SECONDS, max(1.0, left))):
+                    return method
+                tried.append(candidate_label)
+                self._log(f"route refused: {candidate_label}", xbmc.LOGWARNING)
+            if not progressed:
+                self._give_up(tried)
+                return None
+            if self._clock() >= deadline:
+                self._give_up(tried)
+                return None
+
+    def _resume_point(self, record: dict) -> float | None:
+        """Where the next route must pick up, or ``None`` when there is nothing to continue.
+
+        A chain of swaps keeps the point the first stop recorded: by the second swap the player
+        never carried a picture, so its own clock says nothing.
+        """
+        position = record.get("resume_at")
+        if not isinstance(position, (int, float)):
+            position = self._state.get("position")
+        total = (
+            record.get("total")
+            if isinstance(record.get("total"), (int, float))
+            else self._state.get("total")
+        )
         if not isinstance(position, (int, float)) or position < RESUME_MIN_SECONDS:
             return None
         if isinstance(total, (int, float)) and total > 0 and position > total - RESUME_MIN_SECONDS:
@@ -420,6 +538,69 @@ class PlaybackService:
         self._resume = None
 
     # -- Kodi's own interface ---------------------------------------------
+
+    def _playing_ours(self, record: dict) -> bool | None:
+        """Whether the player holds the item the note names; ``None`` when this build cannot say.
+
+        A note outlives a failed hand-over, and Kodi's player is one object for the whole session:
+        without this check the service would follow whatever is playing and, at its stop, reopen
+        our item under the user's film. The player's own file is the witness — the plugin path it
+        was asked for, or the relay address a replacement handed over.
+        """
+        if self._item_file_override is not None:
+            try:
+                file = self._item_file_override()
+            except Exception:  # noqa: BLE001 - a check that cannot answer has no verdict
+                return None
+        else:
+            file = self._item_file()
+        if file is None:
+            return None
+        if not file:
+            # Nothing plays; whether the note is stale is decided by the tick's own windows.
+            return None
+        stream = record.get("url") if isinstance(record.get("url"), str) else ""
+        head = file.split("|", 1)[0]
+        if stream and head == stream:
+            return True
+        if head.startswith("plugin://" + ADDON_ID):
+            params = dict(parse_qsl(urlsplit(head).query))
+            return (
+                params.get("action") == "play"
+                and params.get("source") == record.get("source")
+                and params.get("id") == record.get("id")
+            )
+        return False
+
+    def _item_file(self) -> str | None:
+        """The file the active player holds, ``""`` when no player is active, ``None`` if unknown."""
+        runner = getattr(xbmc, "executeJSONRPC", None)
+        if runner is None:
+            return None
+        try:
+            answer = json.loads(
+                runner('{"jsonrpc":"2.0","id":1,"method":"Player.GetActivePlayers"}')
+            )
+            players = answer.get("result") if isinstance(answer, dict) else None
+            if not isinstance(players, list):
+                return None
+            if not players:
+                return ""
+            first = players[0] if isinstance(players[0], dict) else {}
+            body = json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "Player.GetItem",
+                    "params": {"playerid": first.get("playerid"), "properties": ["file"]},
+                }
+            )
+            held = json.loads(runner(body))
+            item = (held.get("result") or {}).get("item") if isinstance(held, dict) else None
+            value = item.get("file") if isinstance(item, dict) else None
+            return value if isinstance(value, str) else None
+        except Exception:  # noqa: BLE001 - a player list that cannot be read has no verdict
+            return None
 
     def _player_gone(self) -> bool | None:
         """Whether Kodi holds no player at all, or ``None`` when this build cannot say.

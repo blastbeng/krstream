@@ -76,10 +76,22 @@ def test_an_unreachable_host_does_not_answer(monkeypatch):
     assert answered is False
 
 
-def test_a_slow_answer_is_not_handed_to_the_player(monkeypatch):
-    """A route that does not answer in time would fail open with Kodi's dialog, so it is skipped."""
+def test_a_slow_answer_is_handed_over_anyway(monkeypatch):
+    """A timeout is not a refusal: the route may be slow and still play, and the player decides.
+
+    Skipping it was the bug: a relay proving a fresh route takes longer than a plain host, so a
+    click that treated slowness as death never handed over the route that would have played.
+    """
     answered, _ = _probe(monkeypatch, _method(), error=urllib.error.URLError(TimeoutError()))
-    assert answered is False
+    assert answered is True
+
+
+def test_a_relay_route_gets_the_longer_window(monkeypatch):
+    """The relay spends its own budget before the first byte; a plain host does not."""
+    _answered, seen = _probe(monkeypatch, _method(kind="relay-proxy"), answer=_Answer(200))
+    assert seen["timeout"] == probe.RELAY_TIMEOUT
+    _answered, seen = _probe(monkeypatch, _method(kind="direct"), answer=_Answer(200))
+    assert seen["timeout"] == probe.TIMEOUT
 
 
 def test_an_html_error_page_is_not_a_stream(monkeypatch):

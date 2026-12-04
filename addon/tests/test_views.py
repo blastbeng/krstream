@@ -106,7 +106,7 @@ def test_source_rows_list_the_channels_by_their_real_names():
         "sources": [
             {
                 "name": "dotoritv",
-                "display_name": "dotoritv.com",
+                "display_name": "dotoritv",
                 "address": "https://dotoritv.invalid",
                 "origin": "primary",
                 "enabled": True,
@@ -114,7 +114,7 @@ def test_source_rows_list_the_channels_by_their_real_names():
         ]
     }
     rows = views.source_rows(payload)
-    assert rows[0].label == "dotoritv.com"
+    assert rows[0].label == "dotoritv"
     assert rows[0].label2 == "https://dotoritv.invalid"
     assert rows[0].params == {"action": "types", "source": "dotoritv"}
     assert "Open this source" in rows[0].info["plot"]
@@ -152,10 +152,10 @@ def test_source_status_rows_use_the_real_name_and_the_selected_language():
     }
     rows = views.source_status_rows(
         payload,
-        names={"dotoritv": "dotoritv.com"},
+        names={"dotoritv": "dotoritv"},
         labels={30026: "Ultimo polling: %s", 30027: "Circuito: %s", 30080: "Ultimo successo: %s"},
     )
-    assert rows[0].label == "dotoritv.com"
+    assert rows[0].label == "dotoritv"
     assert "Ultimo polling: 2026-11-29T22:00:00+00:00" in rows[0].info["plot"]
     assert "Ultimo successo: 2026-11-29T22:00:00+00:00" in rows[0].info["plot"]
     assert "Circuito: closed" in rows[0].info["plot"]
@@ -165,7 +165,7 @@ CATEGORIES = {
     "sources": [
         {
             "source": "dotoritv",
-            "display_name": "dotoritv.com",
+            "display_name": "dotoritv",
             "categories": [
                 {"key": "drama", "title": "드라마", "kind": "tvshow"},
                 {"key": "movie", "title": "영화", "kind": "movie"},
@@ -174,7 +174,7 @@ CATEGORIES = {
         },
         {
             "source": "nunoo",
-            "display_name": "nooo42.tv",
+            "display_name": "nooo42",
             "categories": [{"key": "drama", "title": "드라마", "kind": "tvshow"}],
         },
     ]
@@ -199,8 +199,8 @@ def test_a_source_with_only_drama_gets_only_the_types_it_has():
 
 def test_a_provider_type_menu_stays_inside_that_provider():
     carriers = {
-        "dotoritv": {"display": "dotoritv.com", "kinds": {"tvshow"}},
-        "nunoo": {"display": "nooo42.tv", "kinds": {"tvshow"}},
+        "dotoritv": {"display": "dotoritv", "kinds": {"tvshow"}},
+        "nunoo": {"display": "nooo42", "kinds": {"tvshow"}},
     }
     rows = views.menu_rows("dotoritv", "tvshow", carriers)
     assert [row.label for row in rows] == ["Recently added", "Categories", "Popular"]
@@ -215,8 +215,8 @@ def test_a_provider_type_menu_stays_inside_that_provider():
 
 def test_the_aggregate_type_menu_lists_the_views_then_every_provider_with_that_kind():
     carriers = {
-        "dotoritv": {"display": "dotoritv.com", "kinds": {"tvshow"}},
-        "nunoo": {"display": "nooo42.tv", "kinds": {"tvshow"}},
+        "dotoritv": {"display": "dotoritv", "kinds": {"tvshow"}},
+        "nunoo": {"display": "nooo42", "kinds": {"tvshow"}},
         "dramacool": {"display": "dramacool", "kinds": {"movie"}},
     }
     rows = views.menu_rows("", "tvshow", carriers)
@@ -224,8 +224,8 @@ def test_the_aggregate_type_menu_lists_the_views_then_every_provider_with_that_k
         "Recently added",
         "Categories",
         "Popular",
-        "dotoritv.com",
-        "nooo42.tv",
+        "dotoritv",
+        "nooo42",
     ]
     # The aggregate views carry no source; the provider rows do.
     assert rows[0].params == {"action": "series", "kind": "tvshow", "sort": "recent"}
@@ -240,12 +240,12 @@ def test_the_aggregate_type_menu_lists_the_views_then_every_provider_with_that_k
 def test_a_row_that_other_sources_carry_asks_which_one_first():
     item = dict(ITEM)
     item["series_id"] = "s1"
-    item["also_on"] = [{"source": "nunoo", "display_name": "nooo42.tv", "series_id": "s2"}]
+    item["also_on"] = [{"source": "nunoo", "display_name": "nooo42", "series_id": "s2"}]
     row = views.new_rows({"items": [item]})[0]
     assert row.params["action"] == "choose"
     assert row.params["id"] == item["source_id"]
     assert views.decode_carriers(row.params["also"]) == [
-        {"source": "nunoo", "display_name": "nooo42.tv", "series_id": "s2"}
+        {"source": "nunoo", "display_name": "nooo42", "series_id": "s2"}
     ]
 
 
@@ -261,7 +261,7 @@ def test_a_provider_menu_never_asks_again_where_to_play():
                 "source": "dotoritv",
                 "source_id": "abc",
                 "title": "테이블",
-                "also_on": [{"source": "nunoo", "display_name": "nooo42.tv", "series_id": "x"}],
+                "also_on": [{"source": "nunoo", "display_name": "nooo42", "series_id": "x"}],
             }
         ]
     }
@@ -276,13 +276,13 @@ def test_the_chooser_puts_the_clicked_source_first_and_names_every_source():
                 dict(
                     ITEM,
                     series_id="s1",
-                    also_on=[{"source": "nunoo", "display_name": "nooo42.tv", "series_id": "s2"}],
+                    also_on=[{"source": "nunoo", "display_name": "nooo42", "series_id": "s2"}],
                 )
             ]
         }
     )[0]
-    rows = views.chooser_rows(row.params, names={"dotoritv": "dotoritv.com", "nunoo": "nooo42.tv"})
-    assert [r.label for r in rows] == ["dotoritv.com", "nooo42.tv"]
+    rows = views.chooser_rows(row.params, names={"dotoritv": "dotoritv", "nunoo": "nooo42"})
+    assert [r.label for r in rows] == ["dotoritv", "nooo42"]
     assert [r.params["action"] for r in rows] == ["from", "from"]
     assert rows[0].params["id"] == ITEM["source_id"]
     assert rows[1].params["id"] == ""
@@ -297,13 +297,13 @@ def test_channels_lists_one_aggregate_entry_then_the_sources():
     rows = views.channel_rows(
         {
             "sources": [
-                {"name": "dotoritv", "display_name": "dotoritv.com", "enabled": True},
+                {"name": "dotoritv", "display_name": "dotoritv", "enabled": True},
                 {"name": "kiwidisk", "display_name": "kiwidisk", "enabled": False},
             ]
         },
         labels={30079: "All sources"},
     )
-    assert [row.label for row in rows] == ["All sources", "dotoritv.com"]
+    assert [row.label for row in rows] == ["All sources", "dotoritv"]
     assert rows[0].params == {"action": "types"}
 
 
@@ -323,7 +323,7 @@ def test_categories_inside_a_provider_do_not_repeat_the_provider_name():
         "sources": [
             {
                 "source": "dotoritv",
-                "display_name": "dotoritv.com",
+                "display_name": "dotoritv",
                 "categories": [{"key": "movie", "title": "영화", "kind": "movie"}],
             }
         ]
@@ -337,7 +337,7 @@ def test_a_row_that_opens_the_source_chooser_is_a_menu_not_a_stream():
     item = dict(
         ITEM,
         series_id="s1",
-        also_on=[{"source": "nunoo", "display_name": "nooo42.tv", "series_id": "s2"}],
+        also_on=[{"source": "nunoo", "display_name": "nooo42", "series_id": "s2"}],
     )
     row = views.new_rows({"items": [item]})[0]
     assert row.params["action"] == "choose"
@@ -403,10 +403,10 @@ def test_a_scoped_series_plot_never_shows_the_internal_slug():
 
 
 def test_a_news_row_says_which_source_it_came_from():
-    row = views.new_rows({"items": [ITEM]}, names={"dotoritv": "dotoritv.com"})[0]
+    row = views.new_rows({"items": [ITEM]}, names={"dotoritv": "dotoritv"})[0]
     # The title stays clean and the source sits on the second line, the way a skin draws it.
     assert row.label == "테이블 17-1화"
-    assert row.label2 == "dotoritv.com"
+    assert row.label2 == "dotoritv"
     assert row.params["title"] == "테이블 17-1화"
 
 
@@ -414,7 +414,7 @@ def test_the_chooser_carries_the_series_title_not_the_clicked_episode_title():
     item = dict(
         ITEM,
         series_id="s1",
-        also_on=[{"source": "nunoo", "display_name": "nooo42.tv", "series_id": "s2"}],
+        also_on=[{"source": "nunoo", "display_name": "nooo42", "series_id": "s2"}],
     )
     row = views.new_rows({"items": [item]})[0]
     assert row.params["series"] == "테이블"
@@ -433,9 +433,7 @@ def test_another_sources_episode_is_not_renamed_with_our_row_title():
 
 
 def test_the_chooser_row_passes_the_series_title_on_to_the_episode_menu():
-    also = views.encode_carriers(
-        [{"source": "nunoo", "display_name": "nooo42.tv", "series_id": "s2"}]
-    )
+    also = views.encode_carriers([{"source": "nunoo", "display_name": "nooo42", "series_id": "s2"}])
     rows = views.chooser_rows(
         {
             "source": "dotoritv",
@@ -445,7 +443,7 @@ def test_the_chooser_row_passes_the_series_title_on_to_the_episode_menu():
             "series": "테이블",
             "also": also,
         },
-        names={"dotoritv": "dotoritv.com"},
+        names={"dotoritv": "dotoritv"},
     )
     assert rows[0].params["series"] == "테이블"
     assert rows[1].params["series"] == "테이블"
@@ -459,21 +457,19 @@ def test_an_aggregate_list_shows_one_row_for_a_title_two_sources_carry():
                 "source_id": "a",
                 "title": "테이블",
                 "episodes": 12,
-                "also_on": [{"source": "nunoo", "display_name": "nooo42.tv", "series_id": "b"}],
+                "also_on": [{"source": "nunoo", "display_name": "nooo42", "series_id": "b"}],
             },
             {
                 "source": "nunoo",
                 "source_id": "b",
                 "title": "테이블",
                 "episodes": 12,
-                "also_on": [
-                    {"source": "dotoritv", "display_name": "dotoritv.com", "series_id": "a"}
-                ],
+                "also_on": [{"source": "dotoritv", "display_name": "dotoritv", "series_id": "a"}],
             },
         ]
     }
     rows = views.series_rows(
-        payload, chooser=True, names={"dotoritv": "dotoritv.com", "nunoo": "nooo42.tv"}
+        payload, chooser=True, names={"dotoritv": "dotoritv", "nunoo": "nooo42"}
     )
     assert [row.label for row in rows] == ["테이블"]
     assert rows[0].params["action"] == "choose"
@@ -494,13 +490,13 @@ def test_two_titles_only_one_source_carries_are_both_listed():
 def test_a_search_hit_found_in_two_sources_is_one_row():
     stored = dict(
         ITEM,
-        also_on=[{"source": "nunoo", "display_name": "nooo42.tv", "series_id": "x"}],
+        also_on=[{"source": "nunoo", "display_name": "nooo42", "series_id": "x"}],
     )
     twin = dict(
         ITEM,
         source="nunoo",
         source_id="b2",
-        also_on=[{"source": "dotoritv", "display_name": "dotoritv.com", "series_id": "x"}],
+        also_on=[{"source": "dotoritv", "display_name": "dotoritv", "series_id": "x"}],
     )
     rows = views.search_rows({"items": [stored, twin]})
     assert [row.label for row in rows] == [ITEM["title"]]
@@ -561,7 +557,7 @@ def test_every_navigation_row_carries_a_bundled_icon():
     channels = views.channel_rows(
         {
             "sources": [
-                {"name": "dotoritv", "display_name": "dotoritv.com", "enabled": True},
+                {"name": "dotoritv", "display_name": "dotoritv", "enabled": True},
             ]
         }
     )
@@ -582,7 +578,7 @@ def test_every_navigation_row_carries_a_bundled_icon():
             "sources": [
                 {
                     "source": "dotoritv",
-                    "display_name": "dotoritv.com",
+                    "display_name": "dotoritv",
                     "categories": [{"key": "drama", "title": "드라마"}],
                 }
             ]
@@ -607,7 +603,7 @@ def test_categories_across_sources_are_grouped_one_row_per_source():
         group_by_source=True,
         labels={30112: "%d categories", 30113: "Open this source's categories."},
     )
-    assert [row.label for row in rows] == ["dotoritv.com", "nooo42.tv"]
+    assert [row.label for row in rows] == ["dotoritv", "nooo42"]
     assert rows[0].label2 == "3 categories"
     assert rows[0].params == {"action": "categories", "source": "dotoritv"}
     assert rows[0].info["plot"] == "Open this source's categories."
@@ -615,7 +611,7 @@ def test_categories_across_sources_are_grouped_one_row_per_source():
 
 def test_a_grouped_category_row_keeps_the_kind_it_was_opened_under():
     rows = views.category_rows(CATEGORIES, kind="tvshow", group_by_source=True)
-    assert [row.label for row in rows] == ["dotoritv.com", "nooo42.tv"]
+    assert [row.label for row in rows] == ["dotoritv", "nooo42"]
     assert all(row.params["kind"] == "tvshow" for row in rows)
 
 
@@ -631,9 +627,9 @@ def test_series_rows_put_the_source_and_the_count_on_the_second_line():
             }
         ]
     }
-    row = views.series_rows(payload, chooser=True, names={"dotoritv": "dotoritv.com"})[0]
+    row = views.series_rows(payload, chooser=True, names={"dotoritv": "dotoritv"})[0]
     assert row.label == "테이블"
-    assert row.label2 == "dotoritv.com · 12 episode(s)"
+    assert row.label2 == "dotoritv · 12 episode(s)"
     assert row.info["plot"] == "줄거리"
 
 
@@ -651,9 +647,9 @@ def test_the_chooser_says_what_each_row_will_do():
             "id": "a1",
             "series_id": "s1",
             "title": "테이블",
-            "also": '[["nunoo","nooo42.tv","s2"]]',
+            "also": '[["nunoo","nooo42","s2"]]',
         },
-        names={"dotoritv": "dotoritv.com", "nunoo": "nooo42.tv"},
+        names={"dotoritv": "dotoritv", "nunoo": "nooo42"},
     )
-    assert rows[0].info["plot"] == "Play this title from dotoritv.com."
-    assert rows[1].info["plot"] == "Open nooo42.tv's episode list for this title."
+    assert rows[0].info["plot"] == "Play this title from dotoritv."
+    assert rows[1].info["plot"] == "Open nooo42's episode list for this title."

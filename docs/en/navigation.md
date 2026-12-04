@@ -61,7 +61,7 @@ Inside a type there are three views:
 **Recently added · Categories · Popular**
 
 - opened from one source's row, they are that source's own views and no other channel is listed:
-  inside `dotoritv.com` the menu stays inside `dotoritv.com`;
+  inside `dotoritv` the menu stays inside `dotoritv`;
 - opened from **All sources**, the same three views read every enabled source at once, and the menu
   ends with one row per provider; choosing a provider row opens that provider's own views for the
   same type.

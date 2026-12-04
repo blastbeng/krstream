@@ -59,7 +59,8 @@ Il backend non può spingere nulla dentro Kodi. L'add-on elenca esattamente ciò
 `GET /v1/sources`, quindi una sorgente appena abilitata compare con il suo nome reale senza una
 nuova release del client.
 
-- **Adapter, un modulo ciascuno.** `dotoritv.com` e `nooo42.tv` sono le due sorgenti primarie;
+- **Adapter, un modulo ciascuno.** `dotoritv` e `nooo42` sono le due sorgenti primarie — i nomi
+  di famiglia che i menu mostrano, con accanto l'indirizzo del front che il finder risolve;
   `dramacool`, `viki` e `kiwidisk` completano l'insieme delle cinque al proprio livello. Il dominio
   front di una sorgente ruota, quindi il **finder degli URL** lo scopre a runtime e lo registra con
   provenienza e TTL — nessun hostname è configurazione.
@@ -157,8 +158,8 @@ Questa tabella è lo stato onesto del repository, non una promessa su una releas
 | Area | Stato |
 | --- | --- |
 | Backend, ciclo di polling, API `/v1`, SQLite, migrazioni | funzionante |
-| `dotoritv.com` — primo primario | live: categorie, serie, episodi, ricerca, novità, descrizione + URL del poster, resolve attraverso la scala |
-| `nooo42.tv` — secondo primario | live: stessa superficie, front scoperto a runtime |
+| `dotoritv` — primo primario | live: categorie, serie, episodi, ricerca, novità, descrizione + URL del poster, resolve attraverso la scala |
+| `nooo42` — secondo primario | live: stessa superficie, front scoperto a runtime |
 | Relay, pool mondiale di proxy, VPN nel container | in piedi e coperti da test: `/v1/relay/{token}` con token di capacità e tetti, ranking del pool e blacklist, gradino WireGuard/OpenVPN dietro `NET_ADMIN` e `/dev/net/tun`. Il passaggio sul box della prossima sessione prova relay, pool e VPN end to end |
 | Add-on Kodi, installer, auto-aggiornamento | funzionante: menu da `/v1/sources`, rendering dei metadati, fallback automatico, un solo zip CI |
 | `viki` | abilitato per navigazione, ricerca e nuove uscite; la riproduzione è rifiutata con un messaggio progettato finché la corsia non ha una rotta provata |

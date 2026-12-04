@@ -8,7 +8,7 @@ sys.path.insert(
 )
 
 from krstream.plugin import Plugin  # noqa: E402
-from krstream.service import PlaybackService  # noqa: E402
+from krstream.service import MAX_REPLACEMENTS, PlaybackService  # noqa: E402
 from test_plugin import PROFILE, FakeClient, _answer, _method  # noqa: E402
 
 from krstream import playback  # noqa: E402
@@ -69,7 +69,17 @@ class Watch:
         self.ended = ended
 
 
-def make_service(*, client=None, addon, player=None, watch=None, clock=None, active=None):
+def make_service(
+    *,
+    client=None,
+    addon,
+    player=None,
+    watch=None,
+    clock=None,
+    active=None,
+    prober=None,
+    item_file=None,
+):
     client = client or FakeClient()
     plugin = Plugin(-1, "plugin://plugin.video.krstream/", {}, addon=addon, client=client)
     return PlaybackService(
@@ -79,6 +89,9 @@ def make_service(*, client=None, addon, player=None, watch=None, clock=None, act
         watch=watch,
         clock=clock or Clock(),
         active=active,
+        # No test talks to the network: the proof a replacement needs is what the test decides.
+        prober=prober or (lambda method, timeout=None: True),
+        item_file=item_file,
         log=lambda message, level=None: None,
     )
 
@@ -255,8 +268,13 @@ def test_a_handed_over_route_that_never_opens_is_replaced_in_seconds(kodi, addon
     assert watch.stopped is False, "the route just handed over starts with a clean verdict"
 
     player.playing = False
-    watch.stopped = True  # this one cannot open the media either
-    for _ in range(6):
+    clock.advance(2.0)
+    service.tick()  # the replacement's note is read: its verdict starts clean
+    service.plugin.client.payloads["playback_failed"] = _answer(
+        _method(proxy=("203.0.113.9", 1080), label="pool2", via="proxy:pool")
+    )
+    watch.failed = True  # Kodi's own error callback: this one cannot open the media either
+    for _ in range(8):
         clock.advance(2.0)
         service.tick()
         if len(player.played) == 2:
@@ -498,3 +516,191 @@ def test_the_box_proxy_is_never_borrowed_for_a_relay_route(kodi, addon):
 
     assert xbmc.KODI_SETTINGS["network.usehttpproxy"] is False
     assert xbmc.KODI_SETTINGS["network.httpproxyserver"] == ""
+
+
+def test_a_dead_replacement_is_never_handed_to_the_player(kodi, addon):
+    """A route handed to Kodi is a route that answered: a dead one is its "Playback failed" dialog.
+
+    The loop the viewer saw was one dialog per route, because the service used to give the player
+    every candidate in turn. The proof now happens in the service, and only what answers is opened.
+    """
+    clock = Clock()
+    player = Player(position=120.0)
+    refused = []
+
+    def prober(method, timeout=None):
+        refused.append(method["url"])
+        return "dead" not in method["url"]
+
+    service = make_service(
+        client=FakeClient(), addon=addon, player=player, clock=clock, prober=prober
+    )
+    dead = {
+        **_method(proxy=("203.0.113.7", 8080), label="dead", via="proxy:dead"),
+        "url": "https://e8.source.invalid/A/20261130/dead.m3u8",
+    }
+    live = _method(proxy=("203.0.113.8", 3128), label="pool", via="proxy:pool")
+    service.plugin.client.payloads["playback_failed"] = _answer(dead, live)
+    hand_over()
+
+    service.tick()
+    for _ in range(40):
+        clock.advance(2.0)
+        service.tick()
+        if player.played:
+            break
+
+    assert len(player.played) == 1
+    assert player.played[0].getPath() == live["url"], "only the route that answered is opened"
+    assert "https://e8.source.invalid/A/20261130/dead.m3u8" in refused
+
+
+def test_no_replacement_answering_ends_with_one_message_not_a_dialog(kodi, addon):
+    """Nothing answers: the note is cleared and the player is never asked to open anything."""
+    _xbmc, xbmcgui, _ = kodi
+    clock = Clock()
+    player = Player(playing=False)
+    service = make_service(
+        client=FakeClient(),
+        addon=addon,
+        player=player,
+        clock=clock,
+        prober=lambda method, timeout=None: False,
+    )
+    service.plugin.client.payloads["playback_failed"] = _answer(
+        _method(proxy=("203.0.113.9", 1), label="pool", via="proxy:pool")
+    )
+    hand_over()
+
+    service.tick()
+    clock.advance(120.0)
+    service.tick()
+
+    assert player.played == []
+    assert playback.read_record(PROFILE) is None
+    assert xbmcgui.NOTIFICATIONS[-1][0] == "krstream"
+
+
+def test_a_swap_chain_longer_than_the_cap_stops(kodi, addon):
+    """A chain that does not converge is ended with one message, not another dead open."""
+    clock = Clock()
+    player = Player(position=300.0)
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+    playback.write_record(
+        PROFILE,
+        {
+            **playback.read_record(PROFILE),
+            "replaces": MAX_REPLACEMENTS,
+        },
+    )
+
+    service.tick()  # the note is read
+    clock.advance(2.0)
+    service.tick()  # a picture is playing at 300 s
+    clock.advance(40.0)
+    service.tick()  # and the route stopped carrying it
+
+    assert player.played == []
+    assert not [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+    assert playback.read_record(PROFILE) is None
+
+
+def test_a_note_for_another_item_is_forgotten(kodi, addon):
+    """Kodi's player is one object: a note must only be followed while it is our item playing."""
+    clock = Clock()
+    player = Player(position=100.0)
+    service = make_service(
+        client=FakeClient(),
+        addon=addon,
+        player=player,
+        clock=clock,
+        item_file=lambda: "plugin://plugin.video.krstream/?action=play&source=nunoo&id=b9",
+    )
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()
+    for _ in range(20):
+        clock.advance(2.0)
+        service.tick()
+
+    assert player.played == []
+    assert playback.read_record(PROFILE) is None
+    assert not [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+
+
+def test_our_own_item_keeps_its_note(kodi, addon):
+    clock = Clock()
+    player = Player(position=100.0)
+    service = make_service(
+        client=FakeClient(),
+        addon=addon,
+        player=player,
+        clock=clock,
+        item_file=lambda: "plugin://plugin.video.krstream/?action=play&source=dotoritv&id=a1",
+    )
+    hand_over()
+
+    service.tick()
+    clock.advance(2.0)
+    service.tick()
+
+    assert playback.read_record(PROFILE) is not None
+
+
+def test_a_stop_left_on_the_player_is_not_read_as_the_next_route_dying(kodi, addon):
+    """The stop that made the next film start at the first minute: Kodi's one player kept the flag.
+
+    After a stop, the callback stays set on the single player object. A new hand-over starts with
+    a clean verdict, so its first seconds are not mistaken for a dead open and reopened.
+    """
+    clock = Clock()
+    player = Player(playing=False, position=0.0)
+    service = make_service(
+        client=FakeClient(),
+        addon=addon,
+        player=player,
+        clock=clock,
+        watch=Watch(stopped=True),
+    )
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    for _ in range(10):  # twenty seconds of opening: longer than the dead-open window
+        clock.advance(2.0)
+        service.tick()
+
+    assert player.played == []
+    assert playback.read_record(PROFILE) is not None
+
+
+def test_a_user_stop_wins_over_an_error_kodi_reports_while_closing(kodi, addon):
+    """A relay's aborted read is reported as an error too: the stop is still the user's decision."""
+    clock = Clock()
+    player = Player(position=300.0, total=3600.0)
+    watch = Watch()
+    service = make_service(
+        client=FakeClient(), addon=addon, player=player, clock=clock, watch=watch
+    )
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()
+    clock.advance(2.0)
+    service.tick()  # a picture is playing
+    player.playing = False
+    watch.stopped = True
+    watch.failed = True  # ffmpeg reports the aborted read as an error
+    service.tick()
+
+    assert player.played == []
+    assert playback.read_record(PROFILE) is None
+
+
+def test_a_swap_chain_keeps_the_point_the_first_stop_recorded(kodi, addon):
+    """The second swap has no picture of its own: it resumes where the first one stopped."""
+    service = make_service(client=FakeClient(), addon=addon, player=Player(), clock=Clock())
+    assert service._resume_point({"resume_at": 300.0}) == 300.0
+    assert service._resume_point({"resume_at": 5.0}) is None

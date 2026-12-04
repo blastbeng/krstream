@@ -7,6 +7,39 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.31.6] - 2026-12-04
+
+Un clic che mostrava "Riproduzione non riuscita" sopra uno stream che partiva un attimo dopo, uno
+stop che riapriva il film dal primo minuto, e sorgenti ancora nominate col dominio su cui
+rispondevano.
+
+### Modificato
+
+- **Le sorgenti si nominano per famiglia, non per front.** Canali, Novità, Ricerca e la schermata di
+  stato elencano i due primari come `dotoritv` e `nooo42`. L'indirizzo che il finder risolve oggi
+  viaggia accanto al nome, così una rotazione resta visibile senza rinominare la riga.
+
+### Corretto
+
+- **Il clic risponde a Kodi entro la pazienza di Kodi.** Una rotta viene ancora provata prima di
+  arrivare al player, ma la prova gira con un budget di dodici secondi e ciò che resta quando
+  scade viene consegnato non provato: un plugin ancora intento a sondare quando Kodi rinunciava
+  era la finestra "Riproduzione non riuscita" sopra uno stream che partiva pochi secondi dopo.
+- **Un relay lento non è una rotta morta.** Una prova che va in timeout non conta più come rifiuto —
+  solo uno stato rifiutato, una connessione rifiutata o una pagina d'errore lo sono — e le rotte in
+  relay hanno una finestra più lunga di una diretta, perché un relay può spendere il proprio budget
+  prima del primo byte.
+- **Lo stop resta uno stop.** Una callback di stop che arriva insieme a un errore di chiusura è la
+  decisione dell'utente, non un guasto della rotta: la riproduzione non viene riaperta alle sue
+  spalle; e il verdetto precedente del player viene azzerato a ogni nuova rotta consegnata, così il
+  flusso successivo non viene più letto come un'apertura morta e non riparte dal primo minuto.
+- **Un messaggio invece di un ciclo di finestre.** Ogni rotta sostitutiva viene provata prima che il
+  player la apra, la catena di sostituzioni è limitata a sei, e la nota di consegna viene seguita
+  solo finché il player tiene davvero il nostro elemento. Una rotta morta ora non costa finestre, e
+  una scala esaurita costa un solo messaggio che nomina ciò che è stato provato.
+- **Il punto di ripresa sopravvive a una catena di sostituzioni**, così una rotta rimpiazzata
+  continua dove la vecchia si è fermata invece di ricominciare il film.
+
 ## [0.31.5] - 2026-12-04
 
 Una riproduzione che non partiva perché un proxy gratuito aveva smesso di rispondere, e una riga di

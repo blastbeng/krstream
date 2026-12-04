@@ -30,7 +30,7 @@ run on LibreELEC and Android with the Python standard library only.
 
 | Piece | What it does |
 | --- | --- |
-| Source adapters | One module per source. `dotoritv.com` and `nooo42.tv` are the two primaries, live at runtime; `viki` is enabled for browse, search and new releases; `dramacool` and `kiwidisk` are delivered adapters that currently ship disabled, with the reason in the source log. A source's front domain is discovered at runtime, never configured. |
+| Source adapters | One module per source. `dotoritv` and `nooo42` are the two primaries (the family name is what the menus show; the front each answers on today is the finder's runtime data), live at runtime; `viki` is enabled for browse, search and new releases; `dramacool` and `kiwidisk` are delivered adapters that currently ship disabled, with the reason in the source log. A source's front domain is discovered at runtime, never configured. |
 | Poll loop | APScheduler, 10–15 minutes per adapter, conditional GET, aggressive cache, single-flight, exponential backoff, per-host circuit breaker. |
 | Storage | SQLite: `series`, `items` (with `first_seen_at`, `description`, `poster_url`), `categories`, `adapters`, `endpoints`, proxies and per-host route memory. Additive migrations only. |
 | HTTP API | `/v1/health`, `/v1/sources`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/news`, `/v1/new`, `/v1/search`, `/v1/stats`, `POST /v1/resolve`, `POST /v1/playback/failed`, and the media surface `/v1/relay/{token}`. An API key works on every path; a username and password only from the LAN/VPN; `/web` is never public. |
@@ -54,8 +54,8 @@ This table is the honest state of `main`, not a promise about a future release.
 | Area | State |
 | --- | --- |
 | Backend, poll loop, `/v1` API, SQLite, migrations | working |
-| `dotoritv.com` — first primary | live: categories, series, episodes, search, news, description + poster URL, resolve through the ladder |
-| `nooo42.tv` — second primary | live: same surface, front discovered at runtime |
+| `dotoritv` — first primary | live: categories, series, episodes, search, news, description + poster URL, resolve through the ladder |
+| `nooo42` — second primary | live: same surface, front discovered at runtime |
 | Relay, worldwide proxy pool, in-container VPN | in place: capability tokens and caps, pool ranking and blacklists, WireGuard/OpenVPN rung behind `NET_ADMIN` and `/dev/net/tun` |
 | Kodi add-on, installer, self-update | working: menus from `/v1/sources`, metadata rendering, automatic fallback, one CI zip |
 | `viki` | enabled for browse, search and new releases; playback is refused with a designed message while the lane has no proved route |

@@ -412,7 +412,7 @@ def menu_rows(
     """The menu inside a type.
 
     Inside one provider the three views are that provider's own, and no other channel is listed:
-    a menu reached through ``dotoritv.com`` stays inside ``dotoritv.com``. The aggregate entry
+    a menu reached through ``dotoritv`` stays inside ``dotoritv``. The aggregate entry
     (``source`` empty) is the only place where the same views span every source and one row per
     provider switches to that provider's own menu.
 

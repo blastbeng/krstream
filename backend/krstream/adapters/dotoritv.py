@@ -113,7 +113,9 @@ def _absolute(base_url: str, url: str | None) -> str | None:
 
 class DotoritvAdapter(SourceAdapter):
     name = SOURCE
-    display_name = "dotoritv.com"
+    # The label the client shows: the family name, not the front domain it answers on today. The
+    # domain travels in the source's address, where a rotation is visible without renaming the row.
+    display_name = "dotoritv"
     origin = "primary"
     enabled = True
     fetches_categories = True

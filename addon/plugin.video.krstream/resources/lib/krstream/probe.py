@@ -18,8 +18,22 @@ import urllib.error
 import urllib.request
 
 RANGE = "bytes=0-2047"
+# A plain host answers or refuses quickly; a relay may spend its own budget proving a route before
+# the first byte, so it gets a longer window than the player's own open of the same address.
 TIMEOUT = 6.0
+RELAY_TIMEOUT = 12.0
+RELAY_KINDS = frozenset({"relay", "relay-proxy", "relay-vpn", "relay-vpn-proxy"})
 USER_AGENT = "krstream"
+
+
+def timeout_for(method: dict) -> float:
+    """How long this way to play may take before the answer is "not known", per its kind."""
+    kind = method.get("kind")
+    if isinstance(kind, str) and kind in RELAY_KINDS:
+        return RELAY_TIMEOUT
+    if isinstance(method.get("relay_token"), str) and method.get("relay_token"):
+        return RELAY_TIMEOUT
+    return TIMEOUT
 
 
 def _opener(method: dict) -> urllib.request.OpenerDirector:
@@ -61,11 +75,19 @@ def _is_error_page(status: int, content_type: str, body: bytes) -> bool:
     return head.startswith((b"{", b"["))  # a JSON error object is not a manifest or a segment
 
 
-def answers(method: dict, *, timeout: float = TIMEOUT) -> bool:
-    """Whether this way to play returns playable bytes; ``False`` when it cannot be judged."""
+def answers(method: dict, *, timeout: float | None = None) -> bool:
+    """Whether this way to play returns playable bytes; ``True`` when it cannot be judged.
+
+    Only a refusal is a verdict: a refused status, a refused connection or a page about the
+    failure. A timeout means the answer did not arrive in time, and handing the route over is the
+    only way left to learn whether it plays — treating a slow relay as dead is what made a click
+    give up on the route that would have carried the stream.
+    """
     url = method.get("url") if isinstance(method.get("url"), str) else ""
     if not url:
         return False
+    if timeout is None:
+        timeout = timeout_for(method)
     headers = {"Range": RANGE, "User-Agent": USER_AGENT}
     handed = method.get("headers") if isinstance(method.get("headers"), dict) else {}
     for name, value in handed.items():
@@ -85,8 +107,14 @@ def answers(method: dict, *, timeout: float = TIMEOUT) -> bool:
     except urllib.error.HTTPError:
         # Any refused status is a refusal: the player would show its dialog for it.
         return False
-    except urllib.error.URLError:
-        # A refused connection and a timeout are both "this route did not answer in time".
-        return False
+    except TimeoutError:
+        # The route is slower than this probe, not dead: the player gets the same address and the
+        # service replaces it only if it really does not play.
+        return True
+    except urllib.error.URLError as error:
+        reason = getattr(error, "reason", None)
+        # A timeout wrapped in URLError says the same: the answer did not arrive in time. A refused
+        # connection is a refusal, and so is a name that does not resolve.
+        return isinstance(reason, TimeoutError) or "timed out" in str(reason).lower()
     except Exception:  # noqa: BLE001 - an unexpected failure is not a verdict
         return True

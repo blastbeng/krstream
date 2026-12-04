@@ -64,7 +64,7 @@ Dentro un tipo ci sono tre viste:
 **Aggiunti di recente · Categorie · Popolari**
 
 - aperte dalla riga di una sorgente, sono le viste di quella sorgente e nessun altro canale viene
-  elencato: dentro `dotoritv.com` il menu resta dentro `dotoritv.com`;
+  elencato: dentro `dotoritv` il menu resta dentro `dotoritv`;
 - aperte da **Tutte le fonti**, le stesse tre viste leggono insieme ogni sorgente abilitata, e il menu
   finisce con una riga per provider; scegliendo un provider si aprono le sue viste per lo stesso tipo.
 

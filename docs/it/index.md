@@ -31,7 +31,7 @@ di Python.
 
 | Pezzo | Cosa fa |
 | --- | --- |
-| Adapter delle sorgenti | Un modulo per sorgente. `dotoritv.com` e `nooo42.tv` sono i due primari, live a runtime; `viki` è abilitato per navigazione, ricerca e nuove uscite; `dramacool` e `kiwidisk` sono adapter consegnati che oggi viaggiano disabilitati, con il motivo nel registro delle sorgenti. Il dominio front di una sorgente viene scoperto a runtime, mai configurato. |
+| Adapter delle sorgenti | Un modulo per sorgente. `dotoritv` e `nooo42` sono i due primari (il nome di famiglia è quello che mostrano i menu; il front su cui rispondono oggi è dato di runtime del finder), live a runtime; `viki` è abilitato per navigazione, ricerca e nuove uscite; `dramacool` e `kiwidisk` sono adapter consegnati che oggi viaggiano disabilitati, con il motivo nel registro delle sorgenti. Il dominio front di una sorgente viene scoperto a runtime, mai configurato. |
 | Ciclo di polling | APScheduler, 10–15 minuti per adapter, GET condizionale, cache aggressiva, single-flight, backoff esponenziale, circuit breaker per host. |
 | Storage | SQLite: `series`, `items` (con `first_seen_at`, `description`, `poster_url`), `categories`, `adapters`, `endpoints`, proxy e memoria delle rotte per host. Solo migrazioni additive. |
 | API HTTP | `/v1/health`, `/v1/sources`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/news`, `/v1/new`, `/v1/search`, `/v1/stats`, `POST /v1/resolve`, `POST /v1/playback/failed` e la superficie media `/v1/relay/{token}`. Una chiave API funziona su ogni percorso; nome utente e password solo da LAN/VPN; `/web` non è mai pubblico. |
@@ -56,8 +56,8 @@ Questa tabella è lo stato onesto di `main`, non una promessa su una release fut
 | Area | Stato |
 | --- | --- |
 | Backend, ciclo di polling, API `/v1`, SQLite, migrazioni | funzionante |
-| `dotoritv.com` — primo primario | live: categorie, serie, episodi, ricerca, novità, descrizione + URL del poster, resolve attraverso la scala |
-| `nooo42.tv` — secondo primario | live: stessa superficie, front scoperto a runtime |
+| `dotoritv` — primo primario | live: categorie, serie, episodi, ricerca, novità, descrizione + URL del poster, resolve attraverso la scala |
+| `nooo42` — secondo primario | live: stessa superficie, front scoperto a runtime |
 | Relay, pool mondiale di proxy, VPN nel container | in piedi: token di capacità e tetti, ranking del pool e blacklist, gradino WireGuard/OpenVPN dietro `NET_ADMIN` e `/dev/net/tun` |
 | Add-on Kodi, installer, auto-aggiornamento | funzionante: menu da `/v1/sources`, rendering dei metadati, fallback automatico, un solo zip CI |
 | `viki` | abilitato per navigazione, ricerca e nuove uscite; la riproduzione è rifiutata con un messaggio progettato finché la corsia non ha una rotta provata |

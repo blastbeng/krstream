@@ -8,6 +8,7 @@ backend's job.
 from __future__ import annotations
 
 import sys
+import time
 from contextlib import suppress
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl, urlencode
@@ -24,6 +25,11 @@ from krstream.selfupdate import Updater, addon_icon
 from krstream.state import Cursor
 
 ADDON_ID = "plugin.video.krstream"
+# The click answers Kodi within this many seconds. Probing a route before handing it over is what
+# keeps a refused stream from becoming a dialog, but the probing may not outlast Kodi's patience:
+# a plugin still running when Kodi gives up leaves a "Playback failed" dialog over a stream that
+# starts a moment later. Whatever is left when the budget runs out is handed over unprobed.
+PROBE_BUDGET_SECONDS = 12.0
 
 
 def _now_iso() -> str:
@@ -790,6 +796,7 @@ class Plugin:
         tried: list[str] = []
         seen: set[tuple[str, str, str]] = set()
         pending = _methods(answer)
+        deadline = time.monotonic() + PROBE_BUDGET_SECONDS
         while pending:
             method = pending.pop(0)
             key = _route_key(method)
@@ -797,7 +804,16 @@ class Plugin:
                 continue
             seen.add(key)
             label = _method_label(method)
-            if self._route_answers(method):
+            left = deadline - time.monotonic()
+            if left <= 0:
+                # Out of time: answer Kodi now with the best-ranked route left, unprobed. The
+                # service follows the playback either way, so a route that does not play is still
+                # replaced — but a click that keeps probing is a click Kodi gives up on.
+                self._log(f"probe budget spent; handing over {label} unproven", xbmc.LOGWARNING)
+                if self._hand_over(method, tried=tried) is None:
+                    return
+                return
+            if self._route_answers(method, timeout=min(left, probe.timeout_for(method))):
                 # The answer Kodi asked for, and the whole of what a plugin may do here: its script
                 # is stopped the moment the item is resolved, so everything after playback starts
                 # belongs to the service, which reads the note written by the hand-over.
@@ -876,15 +892,21 @@ class Plugin:
         return None, url
 
     @staticmethod
-    def _route_answers(method: dict) -> bool:
+    def _route_answers(method: dict, *, timeout: float | None = None) -> bool:
         """Ask the route first, so the player is never handed what the source already refused."""
-        return probe.answers(method)
+        return probe.answers(method, timeout=timeout)
 
     def _give_up(self, source: str, item_id: str, tried: list[str]) -> None:
-        """The answer, once there is no route left: one message, naming what was tried."""
+        """The answer, once there is no route left: one message, naming what was tried.
+
+        Kodi's request is answered too. A plugin that runs out of routes and simply returns leaves
+        the item unresolved, which is Kodi's own "Playback failed" dialog; answering with a refusal
+        closes the request once, so the dialog is not followed by a retry of the same dead item.
+        """
         labels = ", ".join(label for label in tried if isinstance(label, str) and label)
         self._log(f"every route failed for {source} ({item_id}): {labels}", xbmc.LOGERROR)
         self._notify(30051, labels or "-")
+        self._fail()
 
     def _fail(self) -> None:
         """Refuse the resolution, for the player or for a Kodi that has already been answered."""

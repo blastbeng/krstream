@@ -7,6 +7,37 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.31.6] - 2026-12-04
+
+A click that put "Playback failed" on screen over a stream that started a moment later, a stop that
+reopened the film at the first minute, and sources still named after the domain they answered on.
+
+### Changed
+
+- **Sources named by family, not by front.** Channels, News, Search and the source status screen
+  list the two primaries as `dotoritv` and `nooo42`. The address the finder resolves today travels
+  beside the name, so a rotation stays visible without renaming the row.
+
+### Fixed
+
+- **The click answers Kodi inside Kodi's patience.** A route is still proved before it reaches the
+  player, but the proof runs under a twelve-second budget and anything left when it runs out is
+  handed over unprobed: a plugin still probing when Kodi gave up was the "Playback failed" dialog
+  over a stream that started seconds later.
+- **A slow relay is not a dead route.** A probe that times out no longer counts as a refusal — only
+  a refused status, a refused connection or an error page does — and relay routes get a longer
+  window than a direct one, because a relay may spend its own budget before the first byte.
+- **Stop stays stopped.** A stop callback that arrives together with a close-time error is the
+  user's decision, not a route failure, so playback is not reopened behind their back; and the
+  player's previous verdict is cleared whenever a new route is handed over, so the next stream no
+  longer reads as a dead open and restarts at the first minute.
+- **One message instead of a dialog loop.** Every replacement route is proved before the player is
+  asked to open it, a swap chain is capped at six, and the hand-over note is followed only while
+  the player really holds our item. A dead route now costs no dialog, and an exhausted ladder
+  costs a single message naming what was tried.
+- **The resume point survives a chain of swaps**, so a replaced route continues where the old one
+  died instead of starting the film again.
+
 ## [0.31.5] - 2026-12-04
 
 A playback that could not start because a free proxy had stopped answering, and a menu line that

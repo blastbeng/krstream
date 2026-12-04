@@ -29,7 +29,7 @@ krstream은 직접 운영하는 Docker 호스트 위의 작은 백엔드와 얇�
 
 | 구성 | 하는 일 |
 | --- | --- |
-| 소스 어댑터 | 소스마다 모듈 하나. `dotoritv.com`과 `nooo42.tv`가 런타임에 살아 있는 두 주요 소스이고, `viki`는 둘러보기·검색·새 릴리스에 활성화되어 있으며, `dramacool`과 `kiwidisk`는 전달된 어댑터지만 현재 비활성으로 배포되며 이유는 소스 로그에 있습니다. 소스의 프론트 도메인은 런타임에 발견되고 결코 설정되지 않습니다. |
+| 소스 어댑터 | 소스마다 모듈 하나. `dotoritv`과 `nooo42`가 런타임에 살아 있는 두 주요 소스이고(메뉴에 보이는 것은 계열 이름이며, 오늘 응답하는 프런트는 파인더의 런타임 데이터입니다), `viki`는 둘러보기·검색·새 릴리스에 활성화되어 있으며, `dramacool`과 `kiwidisk`는 전달된 어댑터지만 현재 비활성으로 배포되며 이유는 소스 로그에 있습니다. 소스의 프론트 도메인은 런타임에 발견되고 결코 설정되지 않습니다. |
 | 폴링 루프 | APScheduler, 어댑터별 10–15분, 조건부 GET, 적극적 캐시, single-flight, 지수 백오프, 호스트별 서킷 브레이커. |
 | 저장 | SQLite: `series`, `items`(`first_seen_at`, `description`, `poster_url` 포함), `categories`, `adapters`, `endpoints`, 프록시와 호스트별 경로 기억. 추가형 마이그레이션만. |
 | HTTP API | `/v1/health`, `/v1/sources`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/news`, `/v1/new`, `/v1/search`, `/v1/stats`, `POST /v1/resolve`, `POST /v1/playback/failed`, 그리고 미디어 표면 `/v1/relay/{token}`. API 키는 모든 경로에서 작동하고, 사용자 이름과 비밀번호는 LAN/VPN에서만, `/web`은 결코 공개되지 않습니다. |
@@ -52,8 +52,8 @@ krstream은 직접 운영하는 Docker 호스트 위의 작은 백엔드와 얇�
 | 영역 | 상태 |
 | --- | --- |
 | 백엔드, 폴링 루프, `/v1` API, SQLite, 마이그레이션 | 작동 |
-| `dotoritv.com` — 첫 주요 소스 | 라이브: 카테고리, 시리즈, 에피소드, 검색, 새 소식, 설명 + 포스터 URL, 사다리를 통한 resolve |
-| `nooo42.tv` — 둘째 주요 소스 | 라이브: 같은 표면, 프론트는 런타임에 발견 |
+| `dotoritv` — 첫 주요 소스 | 라이브: 카테고리, 시리즈, 에피소드, 검색, 새 소식, 설명 + 포스터 URL, 사다리를 통한 resolve |
+| `nooo42` — 둘째 주요 소스 | 라이브: 같은 표면, 프론트는 런타임에 발견 |
 | 릴레이, 전 세계 프록시 풀, 컨테이너 내 VPN | 갖춤: 능력 토큰과 상한, 풀 순위와 블랙리스트, `NET_ADMIN`과 `/dev/net/tun` 뒤의 WireGuard/OpenVPN 단 |
 | Kodi 애드온, 설치 프로그램, 자체 업데이트 | 작동: `/v1/sources` 기반 메뉴, 메타데이터 렌더링, 자동 폴백, CI zip 하나 |
 | `viki` | 둘러보기, 검색, 새 릴리스에 활성화; 레인에 증명된 경로가 없어 재생은 설계된 메시지로 거부 |
