@@ -241,6 +241,44 @@ def test_the_relay_rewrites_a_manifest_and_serves_its_segments() -> None:
     assert ("https://media.invalid/a/b/playlist.m3u8", "GET") in seen
 
 
+def test_a_playlist_is_fetched_whole_and_only_a_segment_keeps_the_range() -> None:
+    """Kodi asks for ``bytes=0-`` on the manifest; an edge bound to the session answers 403 to that."""
+    seen: list[tuple[str, dict[str, str]]] = []
+
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+            seen.append((url, dict(headers)))
+            if url.endswith(".m3u8"):
+                return MediaResponse(
+                    200, {"Content-Type": "application/vnd.apple.mpegurl"}, io.BytesIO(MANIFEST)
+                )
+            return MediaResponse(200, {"Content-Type": "video/mp2t"}, io.BytesIO(SEGMENT))
+
+        return fetch
+
+    relay = RelayEngine(fetch_for=fetch_for)
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay",
+        url="https://media.invalid/a/b/playlist.m3u8",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+    )
+
+    relay.open(
+        grant, "https://media.invalid/a/b/playlist.m3u8", request_headers={"Range": "bytes=0-"}
+    )
+    relay.open(
+        grant, "https://media.invalid/a/b/seg1.ts", request_headers={"Range": "bytes=0-2047"}
+    )
+
+    assert "range" not in {name.lower() for name in seen[0][1]}
+    assert seen[1][1].get("range") == "bytes=0-2047"
+
+
 def test_a_dead_route_is_replaced_inside_the_same_stream() -> None:
     """A free proxy dies between two segments: the relay asks the ladder, not the player (§9.2b.1)."""
     seen: list[str | None] = []

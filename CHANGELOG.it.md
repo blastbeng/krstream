@@ -7,6 +7,19 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.31.4] - 2026-12-04
+
+Uno stream HLS in relay si apriva in Kodi e non partiva mai: il player chiedeva il manifest come
+intervallo di byte, il relay inoltrava la richiesta e un edge che lega la sessione alla playlist
+rispondeva 403. Ora il relay scarica la playlist intera e tiene l'intervallo per i segmenti, dove
+serve.
+
+### Corretto
+
+- **Un manifest in relay viene scaricato intero.** Il demuxer di Kodi manda `Range: bytes=0-` sul
+  manifest; inoltrarlo faceva rifiutare alla sorgente una playlist che altrimenti serve. I segmenti
+  conservano l'intervallo del client, quindi la ricerca e le letture progressive non cambiano.
+
 ## [0.31.3] - 2026-12-04
 
 I menu ricostruiti nella 0.31.2 erano organizzati bene ma sul box si leggevano male: la skin

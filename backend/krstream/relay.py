@@ -332,6 +332,13 @@ def _default_fetch(route: str | None, verify_tls: bool) -> RelayFetch:
     return fetch
 
 
+def _is_playlist_target(url: str) -> bool:
+    """Whether this address is a playlist by its own name, before a byte of it is read."""
+
+    path = urlsplit(url).path.lower()
+    return path.endswith(".m3u8") or path.endswith(".mpd")
+
+
 def _header(headers: Mapping[str, str], name: str) -> str:
     lowered = name.lower()
     for key, value in headers.items():
@@ -456,7 +463,14 @@ class RelayEngine:
         body: bytes | None = None,
     ) -> MediaResponse:
         headers = dict(grant.headers)
+        # A playlist is not a byte range: a player that asks for one anyway (Kodi's demuxer sends
+        # ``Range: bytes=0-`` on the manifest) must not make the source answer it. Media edges that
+        # bind a session to the playlist refuse a ranged read of it with 403, which is exactly what
+        # a whole manifest cannot fail on. Segments keep the range: that is where it matters.
+        ranged = not _is_playlist_target(target)
         for name in FORWARDED_REQUEST_HEADERS:
+            if not ranged and name in ("range", "if-range"):
+                continue
             value = _header(request_headers, name)
             if value:
                 headers[name] = value

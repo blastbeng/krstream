@@ -7,6 +7,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.31.4] - 2026-12-04
+
+A relayed HLS stream opened in Kodi and never started: the player asked for the manifest as a byte
+range, the relay passed that request on, and a media edge that binds a session to its playlist
+answered 403. The relay now fetches a playlist whole and keeps the range for the segments, where it
+belongs.
+
+### Fixed
+
+- **A relayed manifest is fetched whole.** Kodi's demuxer sends `Range: bytes=0-` on the manifest;
+  forwarding it made the source refuse a playlist it otherwise serves. Segments still carry the
+  client's range, so seeking and progressive reads are unchanged.
+
 ## [0.31.3] - 2026-12-04
 
 The menus rebuilt in 0.31.2 were organised right but read wrong on the box: the default skin silently
