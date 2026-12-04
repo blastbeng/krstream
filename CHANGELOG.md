@@ -7,6 +7,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.31.8] - 2026-12-04
+
+The two primaries are named the way the project names them: `dotoritv.com` and `nooo42.tv`, with
+the address the finder resolved shown beside the label. A short family label beside a rotating
+front reads as if the source had been renamed when the domain moves; the public name does not.
+
+### Changed
+
+- **A source's public name, everywhere.** `/v1/sources`, News, Search, Channels and the
+  cross-provider dialog show `dotoritv.com` and `nooo42.tv` instead of the shortened slugs. The
+  current front domain stays in the address field, so a rotation is visible without renaming a row,
+  and the add-on still renders what the backend reports — it hardcodes no label of its own.
+
 ## [0.31.7] - 2026-12-04
 
 A nooo42 click that could only offer dead proxies while the item played fine one page load later:

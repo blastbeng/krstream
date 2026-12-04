@@ -318,8 +318,9 @@ def parse_embed_page(html: str, embed_url: str | None = None) -> ResolvedStream:
 
 class NunooAdapter(SourceAdapter):
     name = SOURCE
-    # The family label, not the rotating front: the address the finder resolves is shown beside it.
-    display_name = "nooo42"
+    # The family's public name, not the rotating front: the address the finder resolves is shown
+    # beside it, so a rotation is visible without renaming the row (§9.1).
+    display_name = "nooo42.tv"
     origin = "primary"
     enabled = True
     fetches_categories = True

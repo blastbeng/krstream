@@ -7,6 +7,19 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.31.8] - 2026-12-04
+
+Le due fonti primarie si chiamano come le chiama il progetto: `dotoritv.com` e `nooo42.tv`, con
+accanto l'indirizzo che il finder ha risolto. Un'etichetta corta di famiglia davanti a un front che
+ruota fa sembrare la fonte rinominata quando il dominio si sposta; il nome pubblico no.
+
+### Changed
+
+- **Il nome pubblico di una fonte, ovunque.** `/v1/sources`, Novità, Ricerca, Canali e la finestra
+  di scelta della fonte mostrano `dotoritv.com` e `nooo42.tv` invece degli slug abbreviati. Il
+  dominio del front resta nel campo indirizzo, così una rotazione è visibile senza rinominare una
+  riga, e l'add-on continua a disegnare ciò che il backend dichiara — nessuna etichetta propria.
+
 ## [0.31.7] - 2026-12-04
 
 Un clic su nooo42 che poteva offrire solo proxy morti mentre lo stesso elemento andava in onda una
