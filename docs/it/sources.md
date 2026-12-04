@@ -15,7 +15,7 @@ Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 | `dotoritv` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, caricamenti dello stesso giorno. | Diretto rifiutato dalla nostra rete; la scala la serve col relay, con un proxy del pool provato o con la VPN nel container | Live: polling, storage, feed novità, ricerca, resolve attraverso la scala |
 | `nunoo` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, date al giorno dalle titolazioni della sorgente stessa. | Diretto con il referer dell'edge; la scala copre il resto (corretto il 2026-12-03: il verdetto "bloccata" era una allowlist sul referer, non la geografia) | Live: polling, storage, feed novità, ricerca, resolve |
 | `viki` | Browse, ricerca, novità tramite l'API pubblica | Non ancora consegnata: la corsia elenca e cerca, `resolve` rifiuta con un messaggio previsto | Attiva per impostazione predefinita da 0.29.8: il suo identificativo client è letto a runtime dal client web pubblico del provider e provato prima dell'uso, quindi non serve alcun segreto sul host |
-| `dramacool` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Non nostra: una pagina episodio non porta un URL media (`resolve` risponde 501) | Parcheggiato in 0.24.0 e rimisurato il 2026-12-03: i suoi front pubblici rispondono come gusci, i domini sono stati rilevati e nessuna ricerca pubblica ne prova uno per il finder — quindi si avvia solo se un operatore lo nomina, e si registra disabilitato |
+| `dramacool` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Non ancora nostra: il modulo rifiuta (`resolve` risponde 501), e il player del front live non ha restituito nessuna sorgente per ogni episodio campionato | Parcheggiato in 0.24.0 e rimisurato il 2026-12-04: un front live della famiglia elenca davvero il catalogo, ma il suo player non risponde con una sorgente (fallimento di handshake TLS verso il proprio upstream) per tre serie campionate — quindi resta disabilitato e non registra nulla da interrogare |
 | `kiwidisk` | Nulla per ora: interfaccia più stub disabilitato che legge solo credenziali da env | — | Stub parcheggiato consegnato al passo 11 |
 
 ## Adapter dotoritv
@@ -119,6 +119,8 @@ implementa per conto proprio la forma di richiesta documentata e non copia codic
 licenza della parte copiata viaggia con essa.
 
 ## Adapter dramacool
+
+**Rimisurato il 2026-12-04.** La forma che questo modulo interpreta non è più quella che serve un front live della famiglia. Un front live, raggiunto attraverso la catena di redirect di un mirror noto, elenca davvero il catalogo (36 card nella home, pagine `/drama-detail/…` con link episodio, un poster assoluto e una descrizione generica), ma il suo player è un iframe sullo stesso host `/streaming.php?id=<n>` che ha risposto `No source found` e un fallimento di handshake TLS verso il proprio upstream per tre serie campionate. Il modulo resta quindi disabilitato; il testo sotto descrive la forma che conosce ancora, non un front live, e rieseguire lo spike è la precondizione del suo passo.
 
 Una sorgente comunitaria che ospita contenuti coreani all'estero, scelta al passo 10 — e risponde a un
 client HTTP semplice e anonimo: nessun account tuo, nessun cookie, nessuna chiave. Cosa fa oggi, tutto

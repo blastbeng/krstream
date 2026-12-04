@@ -337,6 +337,13 @@ class DramacoolAdapter(SourceAdapter):
     # addressed from the box: enabling it would put a menu entry with nothing behind it and a failing
     # poll in the log (§21.3). It stays one env value away, and this comment is the evidence that
     # reversing it needs a front that the finder can prove, not a code change.
+    #
+    # Re-measured again on 2026-12-04 (step 15's re-spike, from the box): one front now redirects into
+    # the new theme and does serve the catalogue (/drama-detail/<slug>.html, /video-watch/<slug>-episode-N,
+    # absolute poster, generic description), but its player — the same-host /streaming.php?id=<n> iframe —
+    # answers HTTP 200 with "No source found" and a JSON body carrying an "sslv3 alert handshake failure"
+    # for every sampled series. The media lane is broken at the source's own server, so no adapter change on
+    # our side can make it play (§18). Verdict unchanged: blocked, enabled=False, evidence in docs/*/providers.md.
     enabled = False
 
     def __init__(self, base_url: str, fetch=None, *, probe=None) -> None:

@@ -57,14 +57,27 @@ jobs:
             --dir "$RUNNER_TEMP/release"
           python3 scripts/publish_installer_dir.py \
             --assets "$RUNNER_TEMP/release" --site site
-          # The directory is a plain file directory: the zip, its checksum and one listing page
-          # (contract §7.15, §17). No addons.xml, no version.txt, no second zip, no localized copies.
+          # The directory is a plain file directory: the zip, its checksum and one listing page per
+          # language (contract §7.12, §7.15, §17). No addons.xml, no version.txt, no second zip, no
+          # archived version; the zip lives only beside the English listing and the other two link it.
           test "$(find site/repo -maxdepth 1 -type f -printf '%f\n' | sort | tr '\n' ' ')" = \
             "index.html krstream-installer.zip krstream-installer.zip.sha256 "
-          test ! -e site/ko/repo
-          test ! -e site/it/repo
-          # The listing must not grow prose back: the file name is the link.
-          ! grep -q 'Direct link' site/repo/index.html
+          for lang in ko it; do
+            test "$(find "site/$lang/repo" -maxdepth 1 -type f -printf '%f\n' | sort | tr '\n' ' ')" = \
+              "index.html "
+          done
+          test -z "$(find site -name 'addons.xml*' -o -name '*.zip' -not -path 'site/repo/*')"
+          # Every listing prints the release version, the same sha256 and the direct URL (§7.12, §7.15).
+          checksum="$(cut -d' ' -f1 site/repo/krstream-installer.zip.sha256)"
+          version="$(python3 -c "import sys, zipfile, xml.etree.ElementTree as ET; \
+            print(ET.fromstring(zipfile.ZipFile('site/repo/krstream-installer.zip') \
+            .read('plugin.video.krstream/addon.xml')).get('version'))")"
+          test -n "$version"
+          for page in site/repo/index.html site/ko/repo/index.html site/it/repo/index.html; do
+            grep -q ">$version<" "$page"
+            grep -q "$checksum" "$page"
+            grep -q 'https://blastbeng.github.io/krstream/repo/krstream-installer.zip' "$page"
+          done
       - name: refuse private data in the published artefact
         run: |
           if grep -rIEn '(10\.[0-9]+\.[0-9]+\.[0-9]+|192\.168\.|/home/[a-z]|PHPSESSID=)' site; then

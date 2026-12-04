@@ -70,7 +70,7 @@ servizio non conserva, non preleva e non decifra mai una licenza.
 ## Poi guarda di nuovo
 
 Lo stato di ogni corsia su questa rete è misurato e riscritto quando cambia — le prove complete sono nel
-report dello spike di ogni corsia e nel [registro di ricerca](providers.md). Una corsia che elenca ma
+report dello spike di ogni corsia e nel [registro delle sorgenti](providers.md). Una corsia che elenca ma
 non riproduce è lavoro incompiuto, e questo progetto lo dice apertamente invece di lasciarla abilitata
 in silenzio.
 

@@ -1,15 +1,26 @@
-# Registro di ricerca dei provider
+# Registro delle sorgenti dei provider
 
 Language: [English](../en/providers.md) · [한국어](../ko/providers.md) · [Italiano](providers.md)
 
-krstream si alimenta da più di una sorgente, e l'elenco cresce attraverso il loop di ricerca, non a
-memoria: ogni sessione controlla dei candidati, registra le prove ed esprime un verdetto —
-implementare, o parcheggiare con una ragione. Al massimo un candidato viene promosso per sessione;
-promuovere significa un adapter vero: modulo proprio, test e slot di polling proprio. I
-candidati si nominano per piattaforma e ruolo, non per marchio; gli hostname qui sono i segnaposto
-configurati, mai quelli reali.
+L'insieme delle sorgenti è chiuso a cinque: i due primari e i tre secondari, nell'ordine che il
+contratto fissa. Non c'è nessun loop di scoperta e nessuna lista di candidati da far crescere: una
+voce datata qui sotto è una nuova esecuzione dello spike per una di quelle cinque, e le voci più
+vecchie sono il registro storico di come l'insieme è stato scelto. Una sorgente viene promossa solo
+quando risponde con elenco, metadati e una via di riproduzione da questa rete al livello che il
+contratto definisce; una sorgente che non ci riesce viene riportata con le sue prove e resta
+disabilitata. Le voci nominano una sorgente per piattaforma e ruolo, non per marchio; gli hostname
+qui sono i segnaposto configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
+
+## 2026-12-04 — la corsia di catalogo comunitario elenca di nuovo, e il suo player non ha sorgente
+
+La corsia di catalogo comunitario già nell'albero (`dramacool`) è stata rimisurata dal Docker host
+prima del suo passo. È una nuova esecuzione della corsia stessa, non un nuovo candidato.
+
+| Sorgente (piattaforma e ruolo) | Evidenza | Verdetto |
+| --- | --- | --- |
+| La corsia di catalogo comunitario già nell'albero (`dramacool`) | I front della famiglia hanno risposto in tre forme: gusci identici per ogni percorso, domini parcheggiati dietro la catena di redirect di un mirror, e un indice informativo le cui pagine episodio non portano alcun anchor media. Un front live della famiglia è stato raggiunto attraverso la catena di redirect di un mirror noto e serve davvero il catalogo: home page da 126 KB con 36 card, pagine `/drama-detail/…` con link episodio (`/video-watch/…-episode-N`), un URL poster assoluto e una descrizione generica "Watch …". Il player è un iframe sullo stesso host `/streaming.php?id=<n>`; per tre serie campionate ha risposto HTTP 200 con `No source found` e `{"success": false, "error": "… sslv3 alert handshake failure"}`, perché il server del sito riporta un fallimento di handshake TLS verso il proprio upstream. | **Resta parcheggiata** — il browse è vivo, ma la riproduzione è rotta alla sorgente per ogni episodio campionato, e attivare una corsia il cui player non risponde con una sorgente metterebbe una voce di menu senza nulla dietro (§21.3). Rieseguire quando il suo player risponde con una sorgente. |
 
 ## 2026-12-03 (nono passaggio) — la lista dell'operatore, e cosa si poteva attivare davvero
 

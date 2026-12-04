@@ -7,6 +7,37 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.31.9] - 2026-12-04
+
+La directory dell'installer torna a mostrare l'elenco nelle tre lingue del progetto, e la pagina dei
+provider si chiama per quello che è: un registro delle sorgenti.
+
+### Ripristinato
+
+- **`/repo/`, `/ko/repo/` e `/it/repo/`.** Ogni elenco stampa la versione della release, lo sha256 e il
+  link diretto dello stesso zip (contratto §7.12, §7.15). La versione si legge dal manifest dentro lo
+  zip, quindi la directory contiene ancora solo lo zip, il suo checksum e le pagine di elenco: nessun
+  `addons.xml`, nessun secondo zip, nessuna versione archiviata. `/repo/` resta l'indirizzo di
+  installazione — lo zip sta accanto all'elenco inglese, e le altre due pagine collegano il file e sé
+  stesse.
+
+### Cambiato
+
+- **La pagina dei provider è un registro delle sorgenti, non un ciclo di ricerca.** Dice che l'insieme
+  è chiuso alle cinque sorgenti previste dal contratto e che una voce datata è la ripetizione della
+  misura di una di esse; le voci più vecchie restano come storia di come l'insieme è stato scelto
+  (§0A.4, §23).
+- **Il registro degli adapter timbra ogni adapter spedito.** All'avvio scrive il flag con cui ogni
+  adapter è spedito nella sua riga di registro, così una riga lasciata da una corsa in cui la corsia
+  girava ancora non può leggersi come abilitata (§9.2). Le risposte dell'API non cambiano.
+
+### Non cambiato
+
+- **dramacool resta parcheggiata.** Rimisurata dal Docker host il 2026-12-04: un front della famiglia
+  serve il catalogo, ma il suo player risponde `No source found` con un `sslv3 alert handshake failure`
+  a monte per ogni serie campionata, quindi la corsia non può riprodurre da qui e resta `enabled=False`
+  finché il player non restituisce una sorgente (§18, passo 15).
+
 ## [0.31.8] - 2026-12-04
 
 Le due fonti primarie si chiamano come le chiama il progetto: `dotoritv.com` e `nooo42.tv`, con

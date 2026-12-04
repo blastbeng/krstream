@@ -70,7 +70,7 @@ or decrypts a licence.
 ## Then look again
 
 The state of each lane on this network is measured and restated whenever it changes — the full
-evidence is in each lane's spike report and in the [research log](providers.md). A lane that lists but
+evidence is in each lane's spike report and in the [source log](providers.md). A lane that lists but
 cannot play is unfinished work, and this project says so out loud rather than leaving it silently
 enabled.
 

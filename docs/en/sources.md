@@ -15,7 +15,7 @@ Users are responsible for the rights to the content they access.
 | `dotoritv` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Direct refused from our network; the ladder serves it through the relay, a proved pool proxy or the in-container VPN | Live: poll, store, novelty feed, search, resolve through the ladder |
 | `nunoo` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, day-granular stamps from the source's own titles. | Direct with the edge's own referer condition; the ladder covers the rest (corrected 2026-12-03: the earlier "blocked" verdict was a referer allowlist, not geography) | Live: poll, store, novelty feed, search, resolve |
 | `viki` | Browse, search, new releases via the public API | Refused with a designed message: the lane has no proved route yet and does not pretend | Enabled for browse since 0.29.8: its client identifier is read from the provider's public web client at runtime and proved before use, so no host secret is needed |
-| `dramacool` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours: an episode page carries no media URL (`resolve` answers 501) | Parked at 0.24.0 and re-measured on 2026-12-03: its public fronts answer as shells, its domains were taken over, and no public search proves a front for the finder — so it boots only when an operator names it, and registers disabled |
+| `dramacool` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours yet: the module refuses (`resolve` answers 501), and the live front's own player returned no source for every episode sampled | Parked at 0.24.0 and re-measured on 2026-12-04: one live front of the family does list the catalogue, but its player answers no source (TLS handshake failure to its own upstream) for three series sampled — so it stays disabled and registers nothing to poll |
 | `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked stub shipped at step 11 |
 
 ## dotoritv adapter
@@ -113,6 +113,8 @@ implementation of the documented request shape and copies no code from it; if th
 the licence of the copied part comes with it.
 
 ## dramacool adapter
+
+**Measured again on 2026-12-04.** The shape this module parses is no longer what a live front of the family serves. One live front, reached through a known mirror's redirect chain, does list the catalogue (36 cards on the home page, `/drama-detail/…` series pages with episode links, an absolute poster and a generic description), but its player is a same-host `/streaming.php?id=<n>` iframe that answered `No source found` and a TLS handshake failure to its own upstream for three series sampled. The module therefore stays disabled; the text below describes the shape it still knows, not a live front, and re-running the spike is the precondition of its step.
 
 A community source that hosts Korean content abroad, chosen per roadmap step 10 — and it answers an
 anonymous plain HTTP client: no account of yours, no cookie, no key. What it does today, every bit of

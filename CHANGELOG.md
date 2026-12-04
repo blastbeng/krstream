@@ -7,6 +7,35 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.31.9] - 2026-12-04
+
+The installer directory lists again, in the three languages the project publishes, and the provider
+page is titled what it is.
+
+### Restored
+
+- **`/repo/`, `/ko/repo/` and `/it/repo/`.** Each listing prints the release version, the sha256 and
+  the direct URL of the same zip (contract §7.12, §7.15). The version is read from the zip's own
+  manifest, so the directory still holds nothing but the zip, its checksum and the listing pages:
+  no `addons.xml`, no second zip, no archived version. `/repo/` stays the install URL — the zip is
+  beside the English listing, and the other two pages link it and each other.
+
+### Changed
+
+- **The provider page is a source log, not a research loop.** It now says the set is closed at the
+  five in-scope sources and that a dated entry is a re-run of one of them; the older entries stay as
+  the history of how the set was chosen (§0A.4, §23).
+- **The adapter registry stamps every shipped adapter.** Startup writes each adapter's shipped flag
+  into its registry row, so a row left from a run where a lane still ran cannot read as enabled
+  (§9.2). The answers of the API do not change.
+
+### Not changed
+
+- **dramacool stays parked.** Re-measured from the Docker host on 2026-12-04: one front of the family
+  serves the catalogue, but its player answers `No source found` with an upstream
+  `sslv3 alert handshake failure` for every series sampled, so the lane cannot play from here and
+  stays `enabled=False` until its player answers a source (§18, step 15).
+
 ## [0.31.8] - 2026-12-04
 
 The two primaries are named the way the project names them: `dotoritv.com` and `nooo42.tv`, with

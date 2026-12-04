@@ -23,7 +23,7 @@ import uvicorn
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from krstream import __version__, db
-from krstream.adapters import AdapterError, SourceAdapter, build_adapters
+from krstream.adapters import ADAPTERS, AdapterError, SourceAdapter, build_adapters
 from krstream.api import create_app
 from krstream.config import ConfigError, Settings
 from krstream.credentials import CredentialProvider
@@ -113,10 +113,12 @@ def build_runtime(settings: Settings) -> Runtime:
         credentials=credentials,
         probe=_media_answers,
     )
-    for name in adapters:
+    for name, factory in ADAPTERS.items():
         # A parked adapter is registered disabled: the registry's flag is the truth, so a lane that
-        # was named on purpose still reports itself as not running in /v1/health.
-        storage.ensure_adapter(name, enabled=adapters[name].enabled)
+        # was named on purpose still reports itself as not running in /v1/health. Shipped adapters
+        # are stamped too, so a row left over from a run where the lane ran cannot read as enabled.
+        adapter = adapters.get(name) or factory
+        storage.ensure_adapter(name, enabled=adapter.enabled)
     poller = Poller(storage, adapters, client)
     return Runtime(storage, client, adapters, poller, hosts, credentials)
 

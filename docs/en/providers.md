@@ -1,14 +1,25 @@
-# Provider research log
+# Provider source log
 
 Language: [English](providers.md) · [한국어](../ko/providers.md) · [Italiano](../it/providers.md)
 
-krstream feeds from more than one source, and the list grows through the research loop, never from
-memory: each session checks candidates, records the evidence, and states a verdict — implement, or
-park with a reason. At most one candidate is promoted per session; a promotion means a real
-adapter: its own module, its own tests and poll slot. Candidates are named by platform and role,
-not by brand; hostnames here are the configured placeholders, never the real ones.
+The source set is closed at five: the two primaries and the three secondaries, in the order the
+contract fixes. There is no discovery loop and no candidate list to grow: a dated entry below is a
+re-run of the spike for one of those five, and the older entries are the historical record of how
+the set was chosen. A source is promoted only when it answers listing, metadata and a playing route
+from this network at the tier the contract defines; a source that cannot is reported with its
+evidence and stays disabled. Entries name a source by platform and role, not brand; hostnames here
+are the configured placeholders, never the real ones.
 
 Users are responsible for the rights to the content they access.
+
+## 2026-12-04 — the community catalogue lists again, and its player has no source
+
+The community catalogue lane already in the tree (`dramacool`) was re-measured from the Docker host
+before its step. This is the lane's own re-run, not a new candidate.
+
+| Source (platform and role) | Evidence | Verdict |
+| --- | --- | --- |
+| The community catalogue lane already in the tree (`dramacool`) | The family's fronts answered in three shapes: identical shells for every path, parked domains behind a mirror's redirect chain, and one informational index whose episode pages carry no media anchor. One live front of the family was reached through a known mirror's own redirect chain and does serve the catalogue: a 126 KB home page with 36 cards, `/drama-detail/…` pages with episode links (`/video-watch/…-episode-N`), an absolute poster URL and a generic "Watch …" description. The player is a same-host iframe `/streaming.php?id=<n>`; for three series sampled it answered HTTP 200 with `No source found` and `{"success": false, "error": "… sslv3 alert handshake failure"}`, because the site's own server reports a TLS handshake failure to its upstream. | **Stays parked** — browsing is live, but playback is broken at the source for every episode sampled, and enabling a lane whose player answers no source would put a menu entry with nothing behind it (§21.3). Re-run when its player answers a source. |
 
 ## 2026-12-03 (ninth pass) — the operator's list, and what could honestly be enabled
 
