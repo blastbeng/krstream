@@ -590,6 +590,54 @@ def test_resolve_refuses_instead_of_naming_routes_it_could_not_prove() -> None:
     assert "route" in response.json()["detail"]
 
 
+def test_an_exhausted_click_asks_the_source_for_another_player_once() -> None:
+    """A source that picks one of several players may name one that no longer exists.
+
+    Rung (h) of the ladder: when the address at hand has no route left, the item is asked of the
+    source once more, and the new media address is probed like any other. Observed live on
+    2026-12-04: two loads of the same program page named two players, and the first one's pull zone
+    had been suspended.
+    """
+
+    class Rotating(StubAdapter):
+        def resolve(self, item: ContentItem) -> ResolvedStream:
+            self.play_calls += 1
+            host = "dead.invalid" if self.play_calls == 1 else "live.invalid"
+            return ResolvedStream(
+                url=f"https://{host}/a/b/playlist.m3u8",
+                headers={"Referer": "https://source.invalid/"},
+                is_direct=True,
+            )
+
+    storage = Storage(":memory:")
+    adapter = Rotating()
+    storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, {adapter.name: adapter}, http)
+    poller.poll(adapter.name)
+    pool = ProxyPool(limit=10)
+    seen: list[str] = []
+
+    def transport_for(proxy: str | None, verify_tls: bool):
+        def transport(url: str, headers: dict, timeout: int) -> MediaResponse:
+            seen.append(url)
+            return MediaResponse(403, {}, io.BytesIO(b"no"))
+
+        return transport
+
+    router = ProxyRouter(pool, attempts=2, transport_for=transport_for)
+    settings = Settings(adapters=(adapter.name,))
+    app = create_app(settings, storage, {adapter.name: adapter}, http, poller, router=router)
+    response = TestClient(app).post(
+        "/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()
+    )
+    # The click is refused only after the source was asked for a second player…
+    assert adapter.play_calls == 2
+    assert response.status_code == 503
+    # …and that player's address was probed like any other way to play.
+    assert any("live.invalid" in url for url in seen)
+
+
 def test_resolve_unknown_item_is_a_404(client: TestClient) -> None:
     response = client.post("/v1/resolve", json={"source": "stub", "id": "missing"}, headers=auth())
     assert response.status_code == 404

@@ -7,6 +7,25 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.31.7] - 2026-12-04
+
+Un clic su nooo42 che poteva offrire solo proxy morti mentre lo stesso elemento andava in onda una
+pagina dopo: il player lo sceglie la pagina del programma, quindi un player la cui media non esiste
+più viene sostituito chiedendo di nuovo la pagina — e un clic senza più rotte chiede alla sorgente
+un altro player prima di essere rifiutato.
+
+### Corretto
+
+- **Un player morto viene sostituito, non ripetuto.** La piattaforma nomina un player diverso a ogni
+  caricamento della pagina del programma, e uno di essi punta regolarmente a una pull zone sospesa.
+  L'adapter richiedeva lo stesso embed, ottenendo lo stesso indirizzo morto; ora richiede di nuovo la
+  pagina del programma, verifica la media che ogni player nomina e tiene il primo indirizzo che
+  risponde, con un limite di tre player per clic.
+- **La scala sale a un altro player prima di arrendersi.** Quando ogni rotta per l'indirizzo in mano
+  è esaurita, l'elemento viene richiesto di nuovo alla sorgente; un indirizzo media diverso è il
+  gradino (h) — un altro endpoint player dello stesso elemento — e viene verificato come ogni altra
+  via di riproduzione. Il clic viene rifiutato solo dopo.
+
 ## [0.31.6] - 2026-12-04
 
 Un clic che mostrava "Riproduzione non riuscita" sopra uno stream che partiva un attimo dopo, uno

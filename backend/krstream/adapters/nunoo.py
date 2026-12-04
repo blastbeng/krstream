@@ -85,8 +85,10 @@ PROGRAM_ROUTE = "/all/program_view.php"
 # into a row the novelty feed can answer for; the grid itself carries no date.
 STAMP_BUDGET = 3
 
-# How many times the embed page is asked for a media address when the one it named does not answer.
-# The platform hands its media out from a pool of equivalent edges and names one at random.
+# How many players the program page is asked for when the one it named first does not answer.
+# The platform hands out a different player per page load, and one of them regularly points at a
+# pull zone that no longer exists (measured: a suspended CDN zone answers 403 HTML to every
+# referer), so a dead answer is replaced by asking the page again — never the same player twice.
 MEDIA_LOOKUPS = 3
 
 _DATE_IN_TITLE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b")
@@ -437,10 +439,12 @@ class NunooAdapter(SourceAdapter):
 
         The address the embed page prints is the media's, and the allowlist is the pull zone's, so
         the referer is decided empirically: the media origin first, the player origin next — both
-        read from what the source printed, never a constant. The platform also hands its media out
-        from a pool of equivalent edges, so an edge that does not answer is not the item's verdict:
-        the embed page is asked again, uncached, a bounded number of times. The last answer is
-        returned when none answers, so the route ladder still gets its chance through a proxy.
+        read from what the source printed, never a constant. The player itself is chosen by the
+        program page, which names a different one on each load: when the media a player names does
+        not answer (a pull zone that was suspended is common), the *page* is asked again for
+        another player, uncached and a bounded number of times. Asking the same embed again only
+        repeats a dead address. The last player's answer is returned when none answers, so the
+        route ladder still gets its chance through a proxy.
         """
         page = self.get(self.play_path(item))
         match = _EMBED_SRC.search(page)
@@ -453,6 +457,11 @@ class NunooAdapter(SourceAdapter):
                 candidate = replace(stream, headers={"Referer": origin})
                 if self.media_answers(candidate):
                     return candidate
+            page = self.get(self.play_path(item), fresh=True)
+            match = _EMBED_SRC.search(page)
+            if match is None:
+                return stream
+            embed_url = match.group("url")
             stream = parse_embed_page(self.get(embed_url, fresh=True), embed_url)
         return stream
 

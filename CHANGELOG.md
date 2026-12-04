@@ -7,6 +7,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.31.7] - 2026-12-04
+
+A nooo42 click that could only offer dead proxies while the item played fine one page load later:
+the player is chosen by the program page, so a player whose media no longer exists is replaced by
+asking the page again — and a click with no route left asks the source for another player before it
+is refused.
+
+### Fixed
+
+- **A dead player is replaced, not repeated.** The platform names a different player on every load
+  of a program page, and one of them regularly points at a pull zone that has been suspended. The
+  adapter used to ask the same embed again, which only returned the same dead address; it now asks
+  the program page again, probes the media each player names, and keeps the first address that
+  answers, bounded to three players per click.
+- **The ladder escalates to another player before giving up.** When every route for the address at
+  hand is exhausted, the item is asked of the source once more; a different media address is rung
+  (h) — another player endpoint of the same item — and is probed like any other way to play. A click
+  is refused only after that.
+
 ## [0.31.6] - 2026-12-04
 
 A click that put "Playback failed" on screen over a stream that started a moment later, a stop that

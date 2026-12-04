@@ -666,14 +666,31 @@ def create_app(
         *,
         base_url: str = "",
         client: str = "",
+        retried: bool = False,
     ) -> dict:
         """The click's answer, or an honest refusal when nothing can carry the item right now.
 
         A client that is handed no way to play asks again, which is the only useful thing it can do:
         the pool's discovery keeps refilling the ladder in the background, so a later click can be
         answered where this one could not.
+
+        A source that hands out one of several players can also hand out one that no longer exists.
+        When the ladder is empty for the address at hand, the item is asked of the source once more
+        before the click is refused: a different media address is rung (h) of the ladder — another
+        player endpoint of the same item — and it is offered when the first one is exhausted.
         """
         methods = ways_to_play(stream, key, base_url=base_url, client=client)
+        if not methods and not retried:
+            adapter = adapters.get(key[0])
+            item = storage.find_item(*key)
+            if adapter is not None and item is not None:
+                try:
+                    fresh = adapter.resolve(_content_item(item))
+                except Exception:  # noqa: BLE001 - a second answer is a bonus, never the click
+                    fresh = None
+                if fresh is not None and fresh.url != stream.url:
+                    resolve_cache.put(key, fresh)
+                    return answer(fresh, key, base_url=base_url, client=client, retried=True)
         if not methods:
             # The refusal carries what the source itself answered when it was probed, when that is
             # what happened: a lane whose CDN will not serve this network is a different fact from

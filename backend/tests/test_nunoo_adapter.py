@@ -303,6 +303,56 @@ def test_a_media_address_from_a_dead_edge_is_asked_again(adapter: NunooAdapter) 
     assert any(call.startswith("fresh ") for call in calls)
 
 
+def test_a_dead_player_is_replaced_by_another_player_from_the_page(
+    adapter: NunooAdapter,
+) -> None:
+    """The page, not the embed, chooses the player: a dead one is replaced by asking it again.
+
+    Measured live on 2026-12-04: two loads of the same program page named two different players,
+    and the first one pointed at a pull zone that had been suspended (403 HTML to every referer).
+    Re-fetching that embed returned the same dead address, so the page itself is what must be
+    asked again.
+    """
+    pages = iter(
+        [
+            "<html><body>"
+            '<iframe src="https://backend.invalid/stream/getPlayer/1"></iframe>'
+            "</body></html>",
+            "<html><body>"
+            '<iframe src="https://backend.invalid/stream/getPlayer/2"></iframe>'
+            "</body></html>",
+        ]
+    )
+    embeds = {
+        "getPlayer/1": (
+            '<html><body><script>var hls_url = "https://suspended.invalid/vod/playlist.m3u8";'
+            "</script></body></html>"
+        ),
+        "getPlayer/2": (
+            '<html><body><script>var hls_url = "https://cdn.invalid/live.mp4";'
+            "</script></body></html>"
+        ),
+    }
+    calls: list[str] = []
+
+    def fetch(url: str, *, fresh: bool = False) -> str:
+        calls.append(url)
+        if "program_view.php" in url:
+            return next(pages)
+        return embeds["getPlayer/1" if "getPlayer/1" in url else "getPlayer/2"]
+
+    def probe(url: str, headers: dict[str, str], timeout: int) -> bool:
+        return url.startswith("https://cdn.invalid/")
+
+    adapter._fetch = fetch
+    adapter._probe = probe
+    stream = adapter.resolve(_item(adapter))
+    assert stream.url == "https://cdn.invalid/live.mp4"
+    # The second player came from a second load of the program page.
+    assert any("getPlayer/2" in call for call in calls)
+    assert sum(1 for call in calls if "program_view.php" in call) == 2
+
+
 def test_a_zone_that_refuses_the_media_origin_falls_back_to_the_player_origin(
     adapter: NunooAdapter,
 ) -> None:
