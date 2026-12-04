@@ -467,3 +467,7 @@ msgstr "모든 소스에서 다시 검색합니다."
 msgctxt "#30118"
 msgid "An API key works on the LAN, over a VPN and through the public HTTPS entry. A username and a password is accepted only from the LAN or a VPN; the backend refuses it over the internet."
 msgstr "API 키는 LAN, VPN, 공개 HTTPS 진입점에서 동작합니다. 사용자 이름과 비밀번호는 LAN 또는 VPN에서만 허용되며, 인터넷에서는 백엔드가 거부합니다."
+
+msgctxt "#30119"
+msgid "Also on %s"
+msgstr "%s 소스에도 있습니다"

@@ -14,6 +14,8 @@ from krstream.mediaproxy import MediaResponse
 from krstream.models import Category, ContentItem, ResolvedStream
 from krstream.poller import Poller
 from krstream.relay import (
+    ATTEMPT_TIMEOUT_SECONDS,
+    OPEN_BUDGET_SECONDS,
     RelayEngine,
     RelayLimiter,
     RelayTokens,
@@ -510,3 +512,42 @@ def test_health_reports_the_tunnel_without_a_profile_or_a_key() -> None:
         "kind": "wireguard",
         "profiles": 1,
     }
+
+
+def test_a_stalled_route_is_refused_before_the_player_gives_up() -> None:
+    """A dead free proxy answers nothing for as long as the player waits; the relay must decide first.
+
+    Kodi abandons a URL it cannot read within twenty seconds, so an upstream attempt is bounded
+    well below that and the whole open by a deadline below it: a stalled route becomes a fast
+    refusal the client reads as "next method" instead of a playback that never starts (§9.2b.6).
+    """
+    timeouts: list[int] = []
+    seen: list[str | None] = []
+
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+            seen.append(route)
+            timeouts.append(timeout)
+            if len(timeouts) == 1:
+                raise TimeoutError("the proxy never answered")
+            return MediaResponse(200, {"Content-Type": "video/mp2t"}, io.BytesIO(SEGMENT))
+
+        return fetch
+
+    relay = RelayEngine(fetch_for=fetch_for, reroute=lambda host, current: ["203.0.113.5:8080"])
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay",
+        url="https://media.invalid/a/b/seg1.ts",
+        headers={},
+        route="198.51.100.9:8080",
+        verify_tls=True,
+        client="box",
+    )
+    response = relay.open(grant, "https://media.invalid/a/b/seg1.ts", request_headers={})
+
+    assert response.status == 200
+    assert len(seen) == 2, "the stalled route must fall through to the next one"
+    assert max(timeouts) <= ATTEMPT_TIMEOUT_SECONDS
+    assert ATTEMPT_TIMEOUT_SECONDS < 20 and OPEN_BUDGET_SECONDS < 20

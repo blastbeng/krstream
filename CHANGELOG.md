@@ -7,6 +7,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.31.5] - 2026-12-04
+
+A playback that could not start because a free proxy had stopped answering, and a menu line that
+counted to one. The relay now refuses a stalled route before the player gives up on it, and a title
+carried by a single other source names that source instead of saying "1 other sources".
+
+### Fixed
+
+- **A stalled relay route is refused before Kodi gives up.** A player abandons a URL it cannot read
+  within twenty seconds, while the relay waited thirty for a dead free proxy: the user saw a failed
+  playback instead of the next route. Each upstream attempt now gets a short budget and the whole
+  open a deadline below the player's, so a stalled route turns into a fast refusal that the add-on
+  reads as "next method".
+- **One carrier is named, not counted.** A row whose title another source also carries now says
+  "Also on <source>" when there is one, and keeps the count for more, in English, Korean and Italian.
+
 ## [0.31.4] - 2026-12-04
 
 A relayed HLS stream opened in Kodi and never started: the player asked for the manifest as a byte

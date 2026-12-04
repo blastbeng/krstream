@@ -7,6 +7,23 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.31.5] - 2026-12-04
+
+Una riproduzione che non partiva perché un proxy gratuito aveva smesso di rispondere, e una riga di
+menu che contava fino a uno. Ora il relay rifiuta una rotta bloccata prima che il player ci rinunci,
+e un titolo presente su una sola altra fonte nomina quella fonte invece di dire "1 altre fonti".
+
+### Corretto
+
+- **Una rotta in relay bloccata viene rifiutata prima che Kodi ci rinunci.** Un player abbandona un
+  URL che non risponde entro venti secondi, mentre il relay ne aspettava trenta un proxy gratuito
+  morto: l'utente vedeva una riproduzione fallita invece della rotta successiva. Ogni tentativo
+  upstream ha ora un budget breve e l'apertura intera una scadenza sotto quella del player, così una
+  rotta bloccata diventa un rifiuto rapido che l'add-on legge come "metodo successivo".
+- **Una sola fonte viene nominata, non contata.** Una riga il cui titolo è presente anche su un'altra
+  fonte ora dice "Anche su <fonte>" quando è una sola, e tiene il conteggio per più di una, in
+  inglese, coreano e italiano.
+
 ## [0.31.4] - 2026-12-04
 
 Uno stream HLS in relay si apriva in Kodi e non partiva mai: il player chiedeva il manifest come

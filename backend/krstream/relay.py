@@ -20,6 +20,7 @@ import binascii
 import re
 import secrets
 import threading
+import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -42,6 +43,13 @@ RETRY_STATUSES = frozenset({403, 407, 425, 429, 451, 500, 502, 503, 504})
 # How many routes one upstream request may spend: the named one, then at most two alternatives.
 # Enough for a free proxy that just died, few enough that a click is never a pool sweep.
 MAX_ROUTE_ATTEMPTS = 3
+
+# A player gives up on a URL that has not answered within twenty seconds, and a dead free proxy
+# answers nothing for that whole time. The relay therefore decides first: one attempt gets a short
+# budget and the whole open a deadline below the player's, so a stalled route turns into a fast
+# refusal the client reads as "next method" instead of a playback that never starts (§9.2b.6).
+ATTEMPT_TIMEOUT_SECONDS = 9
+OPEN_BUDGET_SECONDS = 16
 
 # Headers a relay forwards from the client to the source. Everything else is dropped: the token is
 # the credential, and hop-by-hop or service-only headers have no business upstream.
@@ -475,6 +483,7 @@ class RelayEngine:
             if value:
                 headers[name] = value
         headers.setdefault("Accept-Encoding", "identity")
+        deadline = time.monotonic() + min(self.timeout_seconds, OPEN_BUDGET_SECONDS)
         if grant.vpn:
             # The marked transport is the kill-switch: a tunnel that is not up refuses the fetch
             # instead of quietly leaving from our own address (§9.2b.4). No failover either — a
@@ -482,7 +491,12 @@ class RelayEngine:
             if self._vpn is None or not getattr(self._vpn, "up", False):
                 raise RelayError("vpn egress is down")
             return self._fetch_checked(
-                self._vpn.fetch, target, headers, method, body, timeout=self.timeout_seconds
+                self._vpn.fetch,
+                target,
+                headers,
+                method,
+                body,
+                timeout=self._attempt_timeout(deadline),
             )
         host = urlsplit(target).netloc
         route = grant.route
@@ -490,11 +504,14 @@ class RelayEngine:
         last: MediaResponse | None = None
         failure: Exception | None = None
         for _ in range(MAX_ROUTE_ATTEMPTS):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
             attempted.append(route)
             fetch = self._fetch_for(route, grant.verify_tls)
             try:
                 response = self._fetch_checked(
-                    fetch, target, headers, method, body, timeout=self.timeout_seconds
+                    fetch, target, headers, method, body, timeout=self._attempt_timeout(deadline)
                 )
             except RelayError as error:
                 response, failure = None, error
@@ -521,6 +538,12 @@ class RelayEngine:
         if failure is not None:
             raise failure
         raise RelayError("relay fetch failed: no route")
+
+    @staticmethod
+    def _attempt_timeout(deadline: float) -> int:
+        """How long one upstream attempt may take: short, and never past the open's deadline."""
+        remaining = deadline - time.monotonic()
+        return max(3, int(min(ATTEMPT_TIMEOUT_SECONDS, remaining)))
 
     def _fetch_checked(
         self,

@@ -71,6 +71,20 @@ def carriers(item: dict) -> list[dict]:
     ]
 
 
+def _carrier_note(others: list[dict], text) -> str:
+    """How many other sources carry the title: named when there is one, counted when more.
+
+    "Also found on 1 other sources" is the kind of line that makes a menu feel unfinished; with
+    a single carrier the source's own name says more and reads correctly in all three languages.
+    """
+    if not others:
+        return ""
+    if len(others) == 1:
+        name = others[0]["display_name"] or others[0]["source"]
+        return text.get(30119, "Also on %s") % name
+    return text.get(30066, "Also found on %d other source(s)") % len(others)
+
+
 def _chooser_identity(title: str, source: str, others: list[dict]) -> tuple[str, frozenset[str]]:
     """What two rows must share to be the same screen: the title and the sources it lives on.
 
@@ -194,7 +208,7 @@ def _play_row(
         info["aired"] = aired[:10]
     others = carriers(item)
     if others and not summary:
-        note = text.get(30066, "Also found on %d other source(s)") % len(others)
+        note = _carrier_note(others, text)
         info["plot"] = f"{info['plot']} · {note}".strip(" ·")
     params = _play_params(item, label=title, chooser=chooser)
     # Where the title stays clean, the source and the context live on the second line. An
@@ -578,11 +592,7 @@ def series_rows(
             parts.append(_episode_note(count, text))
         others = carriers(entry)
         summary = _summary(entry)
-        carrier_note = (
-            text.get(30066, "Also found on %d other source(s)") % len(others)
-            if others and not summary
-            else ""
-        )
+        carrier_note = _carrier_note(others, text) if others and not summary else ""
         # The source's synopsis when it publishes one, whole; the menu notes otherwise.
         plot = summary or " · ".join(part for part in (*parts, carrier_note) if part)
         title = _text(entry.get("title")) or _text(entry.get("source_id"))

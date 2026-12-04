@@ -467,3 +467,7 @@ msgstr "Cerca di nuovo su tutte le fonti."
 msgctxt "#30118"
 msgid "An API key works on the LAN, over a VPN and through the public HTTPS entry. A username and a password is accepted only from the LAN or a VPN; the backend refuses it over the internet."
 msgstr "La chiave API funziona sulla LAN, su una VPN e attraverso l'ingresso HTTPS pubblico. Nome utente e password sono accettati solo dalla LAN o da una VPN; il backend li rifiuta da internet."
+
+msgctxt "#30119"
+msgid "Also on %s"
+msgstr "Anche su %s"

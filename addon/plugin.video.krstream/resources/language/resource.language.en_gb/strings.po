@@ -467,3 +467,7 @@ msgstr ""
 msgctxt "#30118"
 msgid "An API key works on the LAN, over a VPN and through the public HTTPS entry. A username and a password is accepted only from the LAN or a VPN; the backend refuses it over the internet."
 msgstr ""
+
+msgctxt "#30119"
+msgid "Also on %s"
+msgstr ""
