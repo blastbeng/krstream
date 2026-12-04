@@ -7,6 +7,34 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.31.3] - 2026-12-04
+
+I menu ricostruiti nella 0.31.2 erano organizzati bene ma sul box si leggevano male: la skin
+predefinita sostituiva ogni riga col solo titolo, quindi la sorgente, il numero di sezioni e la data
+che questa sessione aveva messo nella seconda riga discreta non arrivavano mai allo schermo. Ora è
+corretto, e la schermata dice quello che sa.
+
+### Corretto
+
+- **Il contesto è di nuovo visibile.** Kodi disegna il titolo del tag video al posto dell'etichetta
+  della lista nel momento in cui il tag viene assegnato: una seconda riga impostata sulla voce andava
+  persa e ogni riga si leggeva col solo titolo. La riga composta — titolo più il suo contesto più
+  tenue — ora viaggia come titolo stesso, in colore attenuato, ed è stata verificata sul box con la
+  skin predefinita.
+- **Una sola sezione è "1 categoria".** I conteggi dicono "1 categoria" e "1 episodio", non
+  "1 categorie" e "1 episodi".
+
+### Aggiunto
+
+- **Cerca di nuovo.** La schermata dei risultati si apre con la riga Cerca di nuovo: una ricerca non
+  lascia mai l'utente senza il modo di scriverne un'altra.
+
+### Cambiato
+
+- **Impostazioni nell'ordine che conta.** Prima Connessione, poi Autenticazione. I due metodi ora
+  dichiarano la loro portata dove si scelgono — chiave API, LAN e internet; nome utente e password,
+  solo LAN — e il campo del metodo spiega dove ciascuno è accettato, nelle tre lingue.
+
 ## [0.31.2] - 2026-12-04
 
 I menu sono ricostruiti intorno a ciò che chi guarda vuole per primo — il contenuto — e ogni schermata

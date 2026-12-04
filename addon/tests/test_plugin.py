@@ -18,6 +18,11 @@ from krstream.api import ApiError  # noqa: E402
 PROFILE = "special://profile/addon_data/plugin.video.krstream/"
 
 
+def shown(item) -> str:
+    """The title as it reads on one line: the row's context is folded into the label, dimmed."""
+    return item.label.split("[COLOR")[0]
+
+
 @pytest.fixture(autouse=True)
 def answering_routes(monkeypatch):
     """Every route answers unless a test says otherwise: the probe has its own tests."""
@@ -367,7 +372,11 @@ def test_search_uses_the_keyboard_text(kodi, addon):
     }
     make_plugin("search", client=client, addon=addon).run()
     assert ("search", {"query": "테이블", "limit": 50}) in client.calls
-    assert xbmcplugin.DIRECTORIES[-1][1][0][1].label == "테이블 1화"
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    # The result screen starts with the way to type another query, then the hits.
+    assert shown(items[0][1]) == "Search again"
+    assert items[0][0].endswith("action=search") and "q=" not in items[0][0]
+    assert items[1][1].label == "테이블 1화"
 
 
 def test_search_with_a_q_parameter_skips_the_keyboard(kodi, addon):
@@ -632,14 +641,42 @@ def test_channels_lists_the_live_sources_by_their_real_names(kodi, addon):
     }
     make_plugin("channels", client=client, addon=addon).run()
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
-    assert [item[1].label for item in items] == [
+    assert [shown(item[1]) for item in items] == [
         "All sources",
         "dotoritv.com",
         "Source status",
     ]
+    # The resolved address rides along, dimmed, on the source's own row.
+    assert "dotoritv.invalid" in items[1][1].label2
+    assert items[1][1].label.endswith(f"  ·  {items[1][1].label2}[/COLOR]")
     assert items[0][0].endswith("action=types")
     assert "action=types" in items[1][0] and "source=dotoritv" in items[1][0]
     assert items[2][0].endswith("action=sources")
+
+
+def test_the_context_a_row_builds_is_its_info_title_too(kodi, addon):
+    """Kodi draws the video tag's title instead of the label: both must carry the composed line.
+
+    Measured on the box: a label set before the info tag disappears from the screen, because the
+    tag's own title takes its place. The context is therefore written into the title as well.
+    """
+    _, _, xbmcplugin = kodi
+    client = FakeClient()
+    client.payloads["sources"] = {
+        "sources": [
+            {
+                "name": "dotoritv",
+                "display_name": "dotoritv.com",
+                "address": "https://dotoritv.invalid",
+                "enabled": True,
+            }
+        ]
+    }
+    make_plugin("channels", client=client, addon=addon).run()
+    _, items, _ = xbmcplugin.DIRECTORIES[-1]
+    row = next(item[1] for item in items if shown(item[1]) == "dotoritv.com")
+    assert row.tag.data["title"] == row.label
+    assert "dotoritv.invalid" in row.tag.data["title"]
 
 
 def test_the_types_menu_offers_what_the_source_lists_today(kodi, addon):
@@ -660,7 +697,8 @@ def test_the_types_menu_offers_what_the_source_lists_today(kodi, addon):
     make_plugin("types", client=client, addon=addon, source="dotoritv").run()
     assert client.calls[-1] == ("categories", {"source": "dotoritv"})
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
-    assert [item[1].label for item in items] == ["All", "Movies", "TV Shows"]
+    assert [shown(item[1]) for item in items] == ["All", "Movies", "TV Shows"]
+    assert [item[1].label2 for item in items] == ["2 categories", "1 category", "1 category"]
 
 
 def test_a_provider_type_menu_offers_only_that_providers_views(kodi, addon):
@@ -706,7 +744,7 @@ def test_the_aggregate_type_menu_offers_the_views_and_every_enabled_provider(kod
     }
     make_plugin("type_menu", client=client, addon=addon, kind="tvshow").run()
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
-    assert [item[1].label for item in items] == [
+    assert [shown(item[1]) for item in items] == [
         "Recently added",
         "Categories",
         "Popular",
@@ -834,7 +872,7 @@ def test_the_aggregate_types_read_every_enabled_source(kodi, addon):
     make_plugin("types", client=client, addon=addon).run()
     assert ("categories", {"source": None}) in client.calls
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
-    assert [item[1].label for item in items] == ["All", "Movies", "TV Shows"]
+    assert [shown(item[1]) for item in items] == ["All", "Movies", "TV Shows"]
 
 
 def test_categories_inside_a_provider_stay_that_providers(kodi, addon):
@@ -947,8 +985,9 @@ def test_the_news_feed_badges_every_row_with_its_source(kodi, addon):
     }
     make_plugin("new", client=client, addon=addon).run()
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
-    assert items[1][1].label == "테이블"
+    assert shown(items[1][1]) == "테이블"
     assert items[1][1].label2 == "dotoritv.com"
+    assert "dotoritv.com" in items[1][1].label
     assert "title=%ED%85%8C%EC%9D%B4%EB%B8%94" in items[1][0]
 
 
@@ -1054,13 +1093,14 @@ def test_categories_across_sources_ask_which_source_first(kodi, addon):
     }
     make_plugin("categories", client=client, addon=addon).run()
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
-    assert [item[1].label for item in items] == ["dotoritv.com", "nooo42.tv"]
+    assert [shown(item[1]) for item in items] == ["dotoritv.com", "nooo42.tv"]
+    assert [item[1].label2 for item in items] == ["1 category", "1 category"]
     assert all("action=categories" in url for url, _, _ in items)
 
     # Inside the chosen source the sections are listed directly, without the source prefix.
     make_plugin("categories", client=client, addon=addon, source="dotoritv").run()
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
-    assert [item[1].label for item in items] == ["드라마"]
+    assert [shown(item[1]) for item in items] == ["드라마"]
 
 
 def test_a_full_series_page_offers_the_next_one(kodi, addon):

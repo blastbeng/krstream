@@ -351,7 +351,7 @@ def type_rows(
     names = labels or {}
 
     def count_note(number: int) -> str:
-        return names.get(30112, "%d categories") % number if number else ""
+        return _count_note(number, names)
 
     all_label = names.get(30057, "All")
     all_plot = names.get(
@@ -506,7 +506,7 @@ def category_rows(
             rows.append(
                 Row(
                     label=display,
-                    label2=text.get(30112, "%d categories") % len(entries),
+                    label2=_count_note(len(entries), text),
                     params=params,
                     info={
                         "title": display,
@@ -536,6 +536,22 @@ def category_rows(
     return rows
 
 
+def _count_note(number: int, text: dict[int, str]) -> str:
+    """How many categories, said the way a person says it: one category, three categories."""
+    if number <= 0:
+        return ""
+    if number == 1:
+        return text.get(30114, "1 category")
+    return text.get(30112, "%d categories") % number
+
+
+def _episode_note(number: int, text: dict[int, str]) -> str:
+    """How many episodes, with the singular spelled out instead of printed as "1 episodes"."""
+    if number == 1:
+        return text.get(30115, "1 episode")
+    return text.get(30032, "%d episode(s)") % number
+
+
 def series_rows(
     payload: dict,
     *,
@@ -559,7 +575,7 @@ def series_rows(
         if chooser:
             parts.append(display_names.get(source) or source)
         if count is not None and (entry_kind != "movie" or count > 1):
-            parts.append(text.get(30032, "%d episode(s)") % count)
+            parts.append(_episode_note(count, text))
         others = carriers(entry)
         summary = _summary(entry)
         carrier_note = (

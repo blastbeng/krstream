@@ -72,6 +72,20 @@ def _method_label(method: dict) -> str:
     return kind if isinstance(kind, str) and kind else "direct"
 
 
+def _display_label(row) -> str:
+    """The row's title with its quiet context folded in, because the default skin keeps one line.
+
+    The context (which source, how many categories, when an episode aired) is composed into the
+    label in a dimmer colour: Estuary draws no ``Label2`` for plugin items, so a second line set
+    on the ``ListItem`` is invisible there. It is still set below for skins that do draw it.
+    """
+    suffix = row.label2
+    if not suffix:
+        return row.label
+
+    return f"{row.label}[COLOR=ff9b9b9b]  ·  {suffix}[/COLOR]"
+
+
 def _profile_path(addon) -> str:
     raw = addon.getAddonInfo("profile")
     try:
@@ -542,6 +556,8 @@ class Plugin:
                 30108,
                 30112,
                 30113,
+                30114,
+                30115,
             )
         }
 
@@ -711,6 +727,18 @@ class Plugin:
             self._empty(30009, 30102, {"action": "search"})
             self._notify(30009)
             return
+        # A result screen without a way to type another query is a dead end: the first row reopens
+        # the keyboard, the same way the feed's filter row is the way back to the whole feed.
+        label = self._string(30116)
+        rows.insert(
+            0,
+            views.Row(
+                label=label,
+                params={"action": "search"},
+                info={"title": label, "plot": self._string(30117)},
+                icon="search",
+            ),
+        )
         self._end(rows, content="videos")
 
     # -- the cross-provider chooser ---------------------------------------
@@ -899,10 +927,11 @@ class Plugin:
     def _end(self, rows, *, content: str | None = None) -> None:
         items = []
         for row in rows:
-            item = xbmcgui.ListItem(label=row.label)
+            line = _display_label(row)
+            item = xbmcgui.ListItem(label=line)
             if row.label2:
-                # The quiet line under the title: the source, the episode count, the date. Skins
-                # that do not draw it lose nothing; the label always stands on its own.
+                # Set as well, for a skin that draws the second line itself; the label above carries
+                # the same words because the default skin does not.
                 with suppress(AttributeError):
                     item.setLabel2(row.label2)
             graphic = dict(row.art)
@@ -914,7 +943,14 @@ class Plugin:
                 graphic.setdefault("icon", bundled)
             if graphic:
                 item.setArt(graphic)
-            self._apply_info(item, row.info)
+            info = dict(row.info)
+            if info:
+                # Kodi draws a video tag's title in place of the list label the moment the tag is
+                # set, so the composed line must travel as the title too: measured on the box with
+                # 0.31.2, where a label set before the tag simply vanished and every row read as
+                # its bare title.
+                info["title"] = line
+            self._apply_info(item, info)
             if row.playable:
                 item.setProperty("IsPlayable", "true")
                 target = self._url(**row.params)

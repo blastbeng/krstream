@@ -8,9 +8,10 @@ asked to guess where a feature hides. Each door carries its own icon and a line 
 behind it, and the same is true one level down: the menu is drawn with the add-on's own pictures, so
 a list is readable at a glance before a single label is.
 
-A row that needs context carries a second, quieter line — the source a title came from, how many
-sections a source has — instead of a prefix glued to the title. The titles stay the source's, and an
-aggregated screen stays readable.
+A row that needs context keeps it quiet instead of gluing a prefix to the title: the source a title
+came from, how many sections a source has, the day an episode aired. The default skin draws a single
+line per row, so that context follows the title on the same line in a dimmer colour; a skin with a
+second line draws it there too. Titles stay the source's, and an aggregated screen stays readable.
 
 Everything below the doors comes from the backend at the moment you open it. No menu holds a list
 that was written into the add-on, and no menu holds a list the backend made up: sections are what
@@ -82,6 +83,9 @@ A query in Korean, English or Italian, sent to the backend, answered from every 
 Korean input is the point: the field accepts it, the backend percent-encodes it, and results come
 back with the Korean title when the source has one.
 
+The result screen starts with **Search again**, which opens the search field again: a query never
+leaves you without a way to type another one.
+
 ## Choosing a source
 
 When a title is picked from a **global** menu — News, Search, or one of the aggregated views — the
@@ -98,8 +102,9 @@ that source's episode list instead of a player, which is where the choice belong
 
 ## Settings
 
-The last door opens the add-on's own settings: backend address, authentication method (API key, or
-username and password), language, cache TTL, page size, timeout and self-update.
+The last door opens the add-on's own settings: backend address, authentication method (**API key —
+LAN and internet**, or **username and password — LAN only**), language, cache TTL, page size,
+timeout and self-update.
 
 ## Empty and broken states
 

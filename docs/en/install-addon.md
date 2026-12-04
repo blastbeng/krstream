@@ -38,7 +38,7 @@ your krstream backend over HTTP.
 | Setting | Value | Notes |
 | --- | --- | --- |
 | Backend base URL | `http://<host>:<port>` | No trailing slash needed. Must be reachable from the Kodi box, not just from your laptop. |
-| Authentication method | `API key` or `Username and password` | Every box authenticates, whether it is on the LAN, a VPN or the internet. Pick one of the two methods. |
+| Authentication method | `API key — LAN and internet` or `Username and password — LAN only` | An API key is the credential for the LAN, a VPN and the internet. Username and password is accepted only from the LAN or a VPN; the backend refuses it over the internet. |
 | API key | the key from `/web` | Create it on the dashboard and paste it here. Shown once. |
 | Username / Password | the approved account | Used when the method is username and password. |
 | Cache TTL | seconds, default `300` | How long menu lists are reused before asking the backend again. |

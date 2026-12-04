@@ -61,8 +61,8 @@ msgid "API key"
 msgstr "Chiave API"
 
 msgctxt "#30014"
-msgid "The API key shown on your krstream dashboard. Create one after signing in at /web on the backend. Leave empty if you authenticate with a username and password instead."
-msgstr "La chiave API mostrata nella dashboard di krstream. Creala dopo aver effettuato l'accesso a /web sul backend. Lascia vuoto se usi nome utente e password."
+msgid "The API key shown on your krstream dashboard. Create one after signing in at /web on the backend. It is the credential for the LAN, a VPN and the internet. Leave it empty only when you sign in with a username and a password on the LAN."
+msgstr "La chiave API mostrata nella dashboard di krstream. Creala dopo aver effettuato l'accesso a /web sul backend. È la credenziale per la LAN, una VPN e internet. Lasciala vuota solo se accedi con nome utente e password sulla LAN."
 
 msgctxt "#30015"
 msgid "Catalogue"
@@ -269,12 +269,12 @@ msgid "Authentication method"
 msgstr "Metodo di autenticazione"
 
 msgctxt "#30069"
-msgid "API key"
-msgstr "Chiave API"
+msgid "API key — LAN and internet"
+msgstr "Chiave API — LAN e internet"
 
 msgctxt "#30070"
-msgid "Username and password"
-msgstr "Nome utente e password"
+msgid "Username and password — LAN only"
+msgstr "Nome utente e password — solo LAN"
 
 msgctxt "#30071"
 msgid "Username"
@@ -285,12 +285,12 @@ msgid "Password"
 msgstr "Password"
 
 msgctxt "#30073"
-msgid "The account name you registered on the krstream dashboard."
-msgstr "Il nome dell'account registrato nella dashboard di krstream."
+msgid "The account name you registered on the krstream dashboard. Accepted only from the LAN or a VPN."
+msgstr "Il nome dell'account registrato nella dashboard di krstream. Accettato solo dalla LAN o da una VPN."
 
 msgctxt "#30074"
-msgid "The password you registered on the krstream dashboard."
-msgstr "La password registrata nella dashboard di krstream."
+msgid "The password registered on the krstream dashboard. It is refused when it arrives over the internet."
+msgstr "La password registrata nella dashboard di krstream. Viene rifiutata se arriva da internet."
 
 msgctxt "#30075"
 msgid "Request timeout (seconds)"
@@ -447,3 +447,23 @@ msgstr "%d categorie"
 msgctxt "#30113"
 msgid "Open this source's categories."
 msgstr "Apri le categorie di questa fonte."
+
+msgctxt "#30114"
+msgid "1 category"
+msgstr "1 categoria"
+
+msgctxt "#30115"
+msgid "1 episode"
+msgstr "1 episodio"
+
+msgctxt "#30116"
+msgid "Search again"
+msgstr "Cerca di nuovo"
+
+msgctxt "#30117"
+msgid "Search every source again."
+msgstr "Cerca di nuovo su tutte le fonti."
+
+msgctxt "#30118"
+msgid "An API key works on the LAN, over a VPN and through the public HTTPS entry. A username and a password is accepted only from the LAN or a VPN; the backend refuses it over the internet."
+msgstr "La chiave API funziona sulla LAN, su una VPN e attraverso l'ingresso HTTPS pubblico. Nome utente e password sono accettati solo dalla LAN o da una VPN; il backend li rifiuta da internet."

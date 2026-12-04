@@ -7,6 +7,33 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.31.3] - 2026-12-04
+
+The menus rebuilt in 0.31.2 were organised right but read wrong on the box: the default skin silently
+replaced each row with its bare title, so the source, the section count and the date this session put
+in the quiet second line never reached the screen. That is fixed, and the screen now says what it
+knows.
+
+### Fixed
+
+- **The context is visible again.** Kodi draws a video tag's title in place of the list label the
+  moment the tag is attached, so a second line set on the item was lost and every row read as its
+  bare title. The composed line — title plus its quieter context — now travels as the title itself,
+  dimmed, and was verified on the box in the default skin.
+- **A single section is "1 category".** Counts read "1 category" and "1 episode", not "1 categories"
+  and "1 episodes".
+
+### Added
+
+- **Search again.** The result screen opens with a Search again row, so a search never leaves the
+  user without the way to type another one.
+
+### Changed
+
+- **Settings in the order they matter.** Connection first, then Authentication. The two methods now
+  carry their reach where they are chosen — API key, LAN and internet; username and password, LAN
+  only — and the method field explains where each is accepted, in all three languages.
+
 ## [0.31.2] - 2026-12-04
 
 The menus are rebuilt around what a viewer wants first — the content — and every screen says what it

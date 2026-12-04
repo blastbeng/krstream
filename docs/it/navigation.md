@@ -8,9 +8,11 @@ deve indovinare dove si nasconde una funzione. Ogni porta ha la propria icona e 
 c'è dietro, e lo stesso vale un livello sotto: il menu è disegnato con le immagini dell'add-on, così
 una lista si legge a colpo d'occhio prima ancora di leggere le etichette.
 
-Una riga che ha bisogno di contesto porta una seconda riga più discreta — la sorgente da cui viene un
-titolo, quante sezioni ha una sorgente — invece di un prefisso incollato al titolo: i titoli restano
-quelli della sorgente e una schermata aggregata resta leggibile.
+Una riga che ha bisogno di contesto lo tiene discreto invece di incollare un prefisso al titolo: la
+sorgente da cui viene un titolo, quante sezioni ha una sorgente, il giorno in cui è andato in onda un
+episodio. La skin predefinita disegna una sola riga per voce, quindi quel contesto segue il titolo
+sulla stessa riga in un colore più tenue; una skin con la seconda riga lo mostra anche lì. I titoli
+restano quelli della sorgente e una schermata aggregata resta leggibile.
 
 Tutto ciò che sta sotto le porte arriva dal backend nel momento in cui lo apri. Nessun menu contiene una
 lista scritta dentro l'add-on, e nessun menu contiene una lista inventata dal backend: le sezioni sono
@@ -84,6 +86,9 @@ Una query in coreano, inglese o italiano, inviata al backend, con risposta da tu
 L'input coreano è il punto: il campo lo accetta, il backend lo codifica e i risultati tornano col titolo
 coreano quando la sorgente ce l'ha.
 
+La schermata dei risultati inizia con **Cerca di nuovo**, che riapre il campo di ricerca: una query
+non ti lascia mai senza il modo di scriverne un'altra.
+
 ## Scegliere la sorgente
 
 Quando un titolo viene scelto da un menu **globale** — Novità, Ricerca o una delle viste aggregate —
@@ -100,9 +105,9 @@ quella sorgente invece del player, che è comunque il posto giusto per la scelta
 
 ## Impostazioni
 
-L'ultima porta apre le impostazioni dell'add-on: indirizzo del backend, metodo di autenticazione (chiave
-API, oppure nome utente e password), lingua, TTL della cache, dimensione pagina, timeout e
-auto-aggiornamento.
+L'ultima porta apre le impostazioni dell'add-on: indirizzo del backend, metodo di autenticazione
+(**chiave API — LAN e internet**, oppure **nome utente e password — solo LAN**), lingua, TTL della
+cache, dimensione pagina, timeout e auto-aggiornamento.
 
 ## Stati vuoti e guasti
 

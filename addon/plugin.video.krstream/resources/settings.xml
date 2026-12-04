@@ -8,9 +8,47 @@
 -->
 <settings version="2">
     <section id="plugin.video.krstream">
+        <category id="connection" label="30010">
+            <group id="1">
+                <setting id="backend_url" type="string" label="30011" help="30012">
+                    <level>0</level>
+                    <default></default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string">
+                        <heading>30011</heading>
+                    </control>
+                </setting>
+                <setting id="request_timeout" type="integer" label="30075" help="30076">
+                    <level>0</level>
+                    <default>60</default>
+                    <constraints>
+                        <minimum>10</minimum>
+                        <maximum>180</maximum>
+                        <step>5</step>
+                    </constraints>
+                    <control type="spinner" format="integer">
+                        <heading>30075</heading>
+                    </control>
+                </setting>
+                <setting id="request_retries" type="integer" label="30077" help="30078">
+                    <level>0</level>
+                    <default>1</default>
+                    <constraints>
+                        <minimum>0</minimum>
+                        <maximum>3</maximum>
+                        <step>1</step>
+                    </constraints>
+                    <control type="spinner" format="integer">
+                        <heading>30077</heading>
+                    </control>
+                </setting>
+            </group>
+        </category>
         <category id="authentication" label="30067">
             <group id="1">
-                <setting id="auth_method" type="string" label="30068" help="30070">
+                <setting id="auth_method" type="string" label="30068" help="30118">
                     <level>0</level>
                     <default>api_key</default>
                     <constraints>
@@ -53,44 +91,6 @@
                     <control type="edit" format="string">
                         <heading>30072</heading>
                         <hidden>true</hidden>
-                    </control>
-                </setting>
-            </group>
-        </category>
-        <category id="connection" label="30010">
-            <group id="1">
-                <setting id="backend_url" type="string" label="30011" help="30012">
-                    <level>0</level>
-                    <default></default>
-                    <constraints>
-                        <allowempty>true</allowempty>
-                    </constraints>
-                    <control type="edit" format="string">
-                        <heading>30011</heading>
-                    </control>
-                </setting>
-                <setting id="request_timeout" type="integer" label="30075" help="30076">
-                    <level>0</level>
-                    <default>60</default>
-                    <constraints>
-                        <minimum>10</minimum>
-                        <maximum>180</maximum>
-                        <step>5</step>
-                    </constraints>
-                    <control type="spinner" format="integer">
-                        <heading>30075</heading>
-                    </control>
-                </setting>
-                <setting id="request_retries" type="integer" label="30077" help="30078">
-                    <level>0</level>
-                    <default>1</default>
-                    <constraints>
-                        <minimum>0</minimum>
-                        <maximum>3</maximum>
-                        <step>1</step>
-                    </constraints>
-                    <control type="spinner" format="integer">
-                        <heading>30077</heading>
                     </control>
                 </setting>
             </group>

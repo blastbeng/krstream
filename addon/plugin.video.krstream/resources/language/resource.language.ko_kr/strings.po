@@ -61,8 +61,8 @@ msgid "API key"
 msgstr "API 키"
 
 msgctxt "#30014"
-msgid "The API key shown on your krstream dashboard. Create one after signing in at /web on the backend. Leave empty if you authenticate with a username and password instead."
-msgstr "krstream 대시보드에 표시되는 API 키입니다. 백엔드의 /web에 로그인한 뒤 발급하세요. 사용자 이름과 비밀번호로 인증한다면 비워 두세요."
+msgid "The API key shown on your krstream dashboard. Create one after signing in at /web on the backend. It is the credential for the LAN, a VPN and the internet. Leave it empty only when you sign in with a username and a password on the LAN."
+msgstr "krstream 대시보드에 표시되는 API 키입니다. 백엔드의 /web에 로그인한 뒤 발급하세요. LAN, VPN, 인터넷에서 쓰는 자격 증명입니다. LAN에서 사용자 이름과 비밀번호로 로그인할 때만 비워 두세요."
 
 msgctxt "#30015"
 msgid "Catalogue"
@@ -269,12 +269,12 @@ msgid "Authentication method"
 msgstr "인증 방식"
 
 msgctxt "#30069"
-msgid "API key"
-msgstr "API 키"
+msgid "API key — LAN and internet"
+msgstr "API 키 — LAN 및 인터넷"
 
 msgctxt "#30070"
-msgid "Username and password"
-msgstr "사용자 이름과 비밀번호"
+msgid "Username and password — LAN only"
+msgstr "사용자 이름과 비밀번호 — LAN 전용"
 
 msgctxt "#30071"
 msgid "Username"
@@ -285,12 +285,12 @@ msgid "Password"
 msgstr "비밀번호"
 
 msgctxt "#30073"
-msgid "The account name you registered on the krstream dashboard."
-msgstr "krstream 대시보드에서 등록한 계정 이름입니다."
+msgid "The account name you registered on the krstream dashboard. Accepted only from the LAN or a VPN."
+msgstr "krstream 대시보드에서 등록한 계정 이름입니다. LAN 또는 VPN에서만 허용됩니다."
 
 msgctxt "#30074"
-msgid "The password you registered on the krstream dashboard."
-msgstr "krstream 대시보드에서 등록한 비밀번호입니다."
+msgid "The password registered on the krstream dashboard. It is refused when it arrives over the internet."
+msgstr "krstream 대시보드에서 등록한 비밀번호입니다. 인터넷을 통해 도착하면 거부됩니다."
 
 msgctxt "#30075"
 msgid "Request timeout (seconds)"
@@ -447,3 +447,23 @@ msgstr "카테고리 %d개"
 msgctxt "#30113"
 msgid "Open this source's categories."
 msgstr "이 소스의 카테고리를 엽니다."
+
+msgctxt "#30114"
+msgid "1 category"
+msgstr "카테고리 1개"
+
+msgctxt "#30115"
+msgid "1 episode"
+msgstr "에피소드 1개"
+
+msgctxt "#30116"
+msgid "Search again"
+msgstr "다시 검색"
+
+msgctxt "#30117"
+msgid "Search every source again."
+msgstr "모든 소스에서 다시 검색합니다."
+
+msgctxt "#30118"
+msgid "An API key works on the LAN, over a VPN and through the public HTTPS entry. A username and a password is accepted only from the LAN or a VPN; the backend refuses it over the internet."
+msgstr "API 키는 LAN, VPN, 공개 HTTPS 진입점에서 동작합니다. 사용자 이름과 비밀번호는 LAN 또는 VPN에서만 허용되며, 인터넷에서는 백엔드가 거부합니다."
