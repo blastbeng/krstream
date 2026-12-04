@@ -329,9 +329,11 @@ class Settings:
     proxy_blacklist_minutes: int = 24 * 60
     # The relay (§9.2b): a short-lived capability per method, and the caps that keep the box safe.
     relay_token_seconds: int = 30 * 60
-    relay_max_streams: int = 4
-    relay_max_client_streams: int = 2
-    relay_max_host_streams: int = 2
+    # An HLS player opens the variant and several segment fetches at once; a cap of two per client
+    # refused the player's own parallel reads and the demuxer failed on a stream that was healthy.
+    relay_max_streams: int = 6
+    relay_max_client_streams: int = 4
+    relay_max_host_streams: int = 4
     relay_timeout_seconds: int = 30
     # The in-container VPN rung (§9.2b.4). Profiles are the operator's own, from the on-host secret;
     # this process never learns an endpoint from configuration. Disabled means the rung is absent,
@@ -431,12 +433,12 @@ class Settings:
             relay_token_seconds=_integer(
                 source, "KRSTREAM_RELAY_TOKEN_SECONDS", 30 * 60, minimum=60, maximum=6 * 60 * 60
             ),
-            relay_max_streams=_integer(source, "KRSTREAM_RELAY_MAX_STREAMS", 4, minimum=1),
+            relay_max_streams=_integer(source, "KRSTREAM_RELAY_MAX_STREAMS", 6, minimum=1),
             relay_max_client_streams=_integer(
-                source, "KRSTREAM_RELAY_MAX_CLIENT_STREAMS", 2, minimum=1
+                source, "KRSTREAM_RELAY_MAX_CLIENT_STREAMS", 4, minimum=1
             ),
             relay_max_host_streams=_integer(
-                source, "KRSTREAM_RELAY_MAX_HOST_STREAMS", 2, minimum=1
+                source, "KRSTREAM_RELAY_MAX_HOST_STREAMS", 4, minimum=1
             ),
             relay_timeout_seconds=_integer(
                 source, "KRSTREAM_RELAY_TIMEOUT_SECONDS", 30, minimum=5, maximum=120

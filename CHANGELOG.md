@@ -7,6 +7,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.31.1] - 2026-12-04
+
+A route that fails is now a route the player stops asking for. The dotoritv click that said "unable
+to play" and only started half a minute later was two bugs meeting: the player reported every relay
+route under the same name, so the backend never learned which one had died, and the first way it was
+handed was our own egress, which that media host refuses.
+
+### Fixed
+
+- **A dead route is named as itself.** The player echoed "relay-proxy" for every proxy route instead
+  of the label the backend minted, so the backend could not count any of them as tried and handed the
+  same one back every ten seconds. The label is now reported untouched, the ladder advances, and the
+  retry loop ends at the last rung with the designed message.
+- **Our own relay is not offered to a host that refused this network.** The probe already records the
+  refusal per host; the resolve answer now honours it instead of spending the player's start window
+  on a guaranteed 403 before the proxy route that works gets its turn.
+- **The relay's caps match how an HLS player reads.** Total 6, per client 4, per upstream host 4: a
+  player opens the variant and several segment fetches at once, and the old 2 per client refused the
+  player's own healthy reads, which the demuxer reported as a dead stream.
+
 ## [0.31.0] - 2026-12-04
 
 Playback stops only when the user stops it, and the menus now explain themselves: every row carries

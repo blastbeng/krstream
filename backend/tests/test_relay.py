@@ -415,7 +415,7 @@ def test_the_relay_reports_its_caps_in_health() -> None:
     client = make_client(RelayEngine(fetch_for=fetch_wire([])))
     health = client.get("/v1/health", headers=auth()).json()
     assert health["relay"]["enabled"] is True
-    assert health["relay"]["streams"]["total"] == 4
+    assert health["relay"]["streams"]["total"] == 6
     assert health["relay"]["tokens"]["tokens"] == 0
 
 

@@ -73,8 +73,9 @@ così un host bloccato dei segmenti e un host bloccato del manifest si raggiungo
 
 ## Limiti di risorsa
 
-Il box è piccolo, quindi il relay è limitato: stream simultanei totali (4 per impostazione predefinita),
-per client (2) e per host a monte (2). Uno stream oltre il limite riceve un rifiuto immediato che il
+Il box è piccolo, quindi il relay è limitato: stream simultanei totali (6 per impostazione predefinita),
+per client (4) e per host a monte (4). Il valore per client non è una coda: un lettore HLS apre
+legittimamente la variante e più segmenti insieme, e un limite più basso rifiuta le sue stesse letture. Uno stream oltre il limite riceve un rifiuto immediato che il
 client trasforma in «metodo successivo», mai un'attesa senza fine. Nessun buffering su disco, nessuna
 cache dei media, nessun pre-fetch.
 

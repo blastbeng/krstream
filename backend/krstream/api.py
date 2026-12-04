@@ -357,10 +357,18 @@ def _route_label(route) -> str:
 
 
 def _address_in_label(label: str) -> str:
-    """The proxy address inside a route label, or nothing when the label names no proxy."""
+    """The proxy address inside a route label, or nothing when the label names no proxy.
+
+    Two shapes are understood: ``proxy:<address>`` from an older client and the relay's own
+    ``relay-proxy:<route kind> <address>``. Only the address is returned, because the pool learns
+    a strike against the address, never against the name a route happened to carry.
+    """
     _, _, rest = (label or "").partition(":")
-    _, _, address = rest.partition(" ")
-    return address.strip()
+    rest = rest.strip()
+    if " " in rest:
+        rest = rest.rsplit(" ", 1)[-1]
+    host, _, port = rest.rpartition(":")
+    return rest if host and port.isdigit() else ""
 
 
 def _label_of(method: Mapping[str, object]) -> str:
@@ -568,18 +576,23 @@ def create_app(
             seen.add(label)
             methods.append(method)
 
+        plan = routes_for(host, avoid)
         # (a)/(b) direct, with the metadata the stream needs. A source that already answered with
         # somebody else's address is still offered as it was published; the relay follows as the
         # path that can manufacture a route when that address is blocked from the client.
-        if not stream.is_direct:
+        direct_ready = not stream.is_direct or (
+            any(route.address is None for route in plan) and "direct" not in avoid
+        )
+        if direct_ready:
             add(_method(stream, relaxed_tls=relaxed, label="direct"))
-        else:
-            plan = routes_for(host, avoid)
-            if any(route.address is None for route in plan) and "direct" not in avoid:
-                add(_method(stream, relaxed_tls=relaxed, label="direct"))
 
-        # (c) relay direct: our own egress, the last resort before a third-party one.
-        if "relay" not in avoid:
+        # (c) relay direct: our own egress, the last resort before a third-party one. It is offered
+        # only while our own address is still a route this host answers: the finder's own probe
+        # records a refusal per host, and handing a 403 to the player first spends the start window
+        # before the proxy rung that works gets its turn (§9.2b.2).
+        if "relay" not in avoid and (
+            router is None or any(route.address is None for route in plan)
+        ):
             add(
                 _relay_method(
                     relay,
@@ -597,7 +610,7 @@ def create_app(
 
         # (d)/(e) the proxy pool: proved first, then the ranking. The client is never told to run a
         # proxy; it is told to fetch the relay, and the relay goes out through the route.
-        plan = [route for route in routes_for(host, avoid) if route.address not in dead]
+        plan = [route for route in plan if route.address not in dead]
         if proven is not None and _route_label(proven) not in avoid:
             plan = [proven, *(route for route in plan if route.address != proven.address)]
         for route in plan:
@@ -1215,6 +1228,11 @@ def create_app(
             except RelayError:
                 lease.release()
                 return PlainTextResponse("manifest unavailable", status_code=502)
+            except BaseException:
+                # A client that leaves while the manifest is being read cancels this task: the
+                # slot must come back even though no response is ever built (§9.2b.6).
+                lease.release()
+                raise
             lease.release()
             for name in [
                 key for key in headers if key.lower() in ("content-length", "content-type")

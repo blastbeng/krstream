@@ -52,7 +52,16 @@ def _methods(answer) -> list[dict]:
 
 
 def _method_label(method: dict) -> str:
-    """A route named the way the service knows it, so it can be reported back as the dead one."""
+    """A route named the way the service knows it, so it can be reported back as the dead one.
+
+    The backend names every way to play with an explicit ``label``: it is the only name that
+    distinguishes one relay route from the next. Recomputing it from the method's shape would turn
+    every proxy into "relay-proxy", so a dead route could never be counted as dead and the same
+    one would be handed back forever (the loop that kept a failed open retrying every ten seconds).
+    """
+    explicit = method.get("label")
+    if isinstance(explicit, str) and explicit:
+        return explicit
     hint = method.get("proxy") if isinstance(method.get("proxy"), dict) else None
     if hint is not None:
         name = hint.get("name")

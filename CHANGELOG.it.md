@@ -7,6 +7,26 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.31.1] - 2026-12-04
+
+Una rotta che fallisce è ora una rotta che il player smette di chiedere. Il clic su dotoritv che diceva
+«impossibile riprodurre» e partiva solo mezzo minuto dopo era l'incontro di due difetti: il player
+riportava ogni rotta relay con lo stesso nome, così il backend non sapeva quale fosse morta, e il primo
+modo consegnato era il nostro egress, che quell'host media rifiuta.
+
+### Corretto
+
+- **Una rotta morta viene nominata per quello che è.** Il player ripeteva «relay-proxy» per ogni rotta
+  proxy invece dell'etichetta generata dal backend: il backend non poteva contarne nessuna come provata
+  e riconsegnava la stessa ogni dieci secondi. Ora l'etichetta torna intatta, la scala avanza e il ciclo
+  di tentativi finisce all'ultimo gradino con il messaggio previsto.
+- **Il nostro relay non viene offerto a un host che ha rifiutato questa rete.** La sonda registra già il
+  rifiuto per host; la risposta di resolve ora lo rispetta invece di spendere la finestra di avvio del
+  player su un 403 garantito prima che la rotta proxy funzionante abbia il suo turno.
+- **I limiti del relay corrispondono a come legge un player HLS.** Totale 6, per client 4, per host a
+  monte 4: un player apre la variante e più segmenti insieme, e il vecchio 2 per client rifiutava le
+  sue letture sane, che il demuxer segnalava come stream morto.
+
 ## [0.31.0] - 2026-12-04
 
 La riproduzione si ferma solo quando la ferma l'utente, e i menu ora si spiegano da soli: ogni riga

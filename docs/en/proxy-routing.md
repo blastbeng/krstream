@@ -71,8 +71,9 @@ blocked segment host and a blocked manifest host are reached the same way.
 
 ## Resource limits
 
-The box is small, so the relay is capped: total concurrent streams (4 by default), per client (2) and
-per upstream host (2). A stream over the cap gets a fast refusal the client turns into "next method",
+The box is small, so the relay is capped: total concurrent streams (6 by default), per client (4) and
+per upstream host (4). The per-client figure is not a queue depth: an HLS player legitimately opens
+the variant and several segment fetches at once, and a cap below that refuses the player's own reads. A stream over the cap gets a fast refusal the client turns into "next method",
 never an unbounded wait. There is no disk buffering, no media cache and no pre-fetching.
 
 ## The proxy pool
