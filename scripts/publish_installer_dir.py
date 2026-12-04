@@ -134,11 +134,11 @@ def listing_page(lang: str, version: str, digest: str) -> str:
         f"<h1>{html.escape(labels['title'])}</h1>\n"
         "<table>\n"
         f"<tr><th>{html.escape(labels['version'])}</th><td>{html.escape(version)}</td></tr>\n"
-        f'<tr><th>{html.escape(labels["file"])}</th><td>'
+        f"<tr><th>{html.escape(labels['file'])}</th><td>"
         f'<a href="{_zip_href(lang)}">{INSTALLER}</a> '
         f'(<a href="{_zip_href(lang)}.sha256">{html.escape(labels["checksum"])}</a>)</td></tr>\n'
-        f'<tr><th>{html.escape(labels["sha256"])}</th><td><code>{digest}</code></td></tr>\n'
-        f'<tr><th>{html.escape(labels["direct"])}</th>'
+        f"<tr><th>{html.escape(labels['sha256'])}</th><td><code>{digest}</code></td></tr>\n"
+        f"<tr><th>{html.escape(labels['direct'])}</th>"
         f'<td><a href="{html.escape(direct)}">{html.escape(direct)}</a></td></tr>\n'
         "</table>\n"
         f"<p>{html.escape(labels['hint'])}</p>\n"

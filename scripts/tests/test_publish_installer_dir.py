@@ -18,7 +18,9 @@ MANIFEST = (
 )
 
 
-def release(tmp_path: Path, *, checksum: str | None = None, manifest: str | None = MANIFEST) -> Path:
+def release(
+    tmp_path: Path, *, checksum: str | None = None, manifest: str | None = MANIFEST
+) -> Path:
     assets = tmp_path / "assets"
     assets.mkdir()
     with zipfile.ZipFile(assets / INSTALLER, "w") as archive:
