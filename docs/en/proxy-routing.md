@@ -84,6 +84,11 @@ blacklists and finally deletes what does not. The pool is worldwide: Korean egre
 among many. Ranking is empirical and per (source host, protocol): a proxy that already served that
 host first, then one whose country/ASN answered it, then latency and load.
 
+The service dials each candidate itself, in the protocol its list publishes — HTTP CONNECT, SOCKS4/4a
+or SOCKS5 — because a free pool largely speaks SOCKS and an address dialled as the wrong protocol
+answers nothing. The player is never asked to run one: a SOCKS route is consumed in-container by the
+relay, and only a plain HTTP proxy can be handed to a player at all.
+
 `KRSTREAM_MEDIA_PROXY_URL` adds one operator-owned proxy as a candidate; it is never a shortcut past
 the ladder, and no per-source routing switch exists. Which lane needs a route is decided by probes.
 

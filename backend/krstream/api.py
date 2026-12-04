@@ -625,7 +625,7 @@ def create_app(
                     stream,
                     source=key[0],
                     item_id=key[1],
-                    route=route.address,
+                    route=route.proxy,
                     via=label,
                     kind="relay-proxy",
                     base_url=base_url,
@@ -883,6 +883,7 @@ def create_app(
         kind: str | None = None,
         sort: str = Query("recent", pattern="^(recent|popular)$"),
         limit: int = Query(200, ge=1, le=500),
+        offset: int = Query(0, ge=0),
     ) -> dict:
         rows = storage.list_series(
             category=category,
@@ -891,11 +892,12 @@ def create_app(
             kind=kind,
             sort=sort,
             limit=limit,
+            offset=offset,
         )
         names = {name: _label(adapter) for name, adapter in adapters.items()}
         _also_on(rows, storage.carriers(), names, title_key="title")
         _metadata(rows)
-        return {"kind": kind, "sort": sort, "series": rows}
+        return {"kind": kind, "sort": sort, "limit": limit, "offset": offset, "series": rows}
 
     @app.get("/v1/series/{series_id}/episodes", dependencies=guard)
     def episodes(
@@ -1140,7 +1142,11 @@ def create_app(
         for a host becomes sticky.
         """
         host = payload.host.strip()
-        address = payload.proxy.strip().removeprefix("http://").removeprefix("https://").rstrip("/")
+        # The pool is keyed by address; the client reports the route it was handed, which may carry
+        # any of the pool's protocols (``http://``, ``socks4://``, ``socks5://``).
+        reported = payload.proxy.strip()
+        address = urlsplit(reported).netloc if "://" in reported else reported
+        address = address.rstrip("/")
         if not host or not address:
             raise HTTPException(status_code=422, detail="host and proxy are required")
         if router is None:

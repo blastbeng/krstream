@@ -159,6 +159,7 @@ def _build_xbmcgui() -> types.ModuleType:
     class ListItem:
         def __init__(self, label="", path=""):
             self.label = label
+            self.label2 = ""
             self.path = path
             self.art = {}
             self.info = {}
@@ -169,6 +170,9 @@ def _build_xbmcgui() -> types.ModuleType:
 
         def getPath(self):
             return self.path
+
+        def setLabel2(self, label):
+            self.label2 = label
 
         def setArt(self, art):
             self.art.update(art)

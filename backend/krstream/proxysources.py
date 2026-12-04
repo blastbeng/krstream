@@ -39,7 +39,15 @@ from krstream.proxypool import ProxyCandidate, ProxyEntry, ProxyPool
 
 # ``ip:port`` anywhere in a body, with or without the scheme in front.
 _ADDRESS = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})(?![\d])")
+# A line that names one proxy and its protocol: ``socks5://1.2.3.4:1080``, ``http://…``.
+_SCHEMED_LINE = re.compile(
+    r"^(?:(socks5h?|socks4a?|https?|http)://)?"
+    r"((?:\d{1,3}\.){3}\d{1,3}):(\d{2,5})(?![\d])",
+    re.IGNORECASE,
+)
 _COUNTRY = re.compile(r"\bloc=([A-Za-z]{2})\b")
+# How each protocol is called in the lists people publish, mapped to the scheme we dial.
+_PROTOCOLS = {"socks5": "socks5", "socks4": "socks4", "http": "http", "https": "http"}
 
 # Never taken from a public list, whatever it says.
 _BLOCKED = tuple(
@@ -117,13 +125,30 @@ def parse_list(body: str, source: str) -> list[ProxyCandidate]:
 
 
 def parse_plain(body: str, source: str) -> list[ProxyCandidate]:
-    """One ``ip:port`` per line, or the same wrapped in a URL or a table."""
+    """One ``ip:port`` per line, or the same wrapped in a URL or a table.
+
+    The scheme in front of an address is part of the candidate: a list that says
+    ``socks5://1.2.3.4:1080`` names a proxy that speaks SOCKS only, and dialling it as an HTTP
+    proxy is a guaranteed failure. A bare address keeps the historical HTTP assumption.
+    """
     found: dict[str, ProxyCandidate] = {}
-    for match in _ADDRESS.finditer(body):
-        address = f"{match.group(1)}:{match.group(2)}"
-        if address in found or not usable_address(address):
+    for line in body.splitlines():
+        match = _SCHEMED_LINE.match(line.strip())
+        if match is not None:
+            scheme = (match.group(1) or "http").lower()
+            address = f"{match.group(2)}:{match.group(3)}"
+            if address not in found and usable_address(address):
+                found[address] = ProxyCandidate(address=address, source=source, scheme=scheme)
+            if len(found) >= MAX_PER_SOURCE:
+                break
             continue
-        found[address] = ProxyCandidate(address=address, source=source)
+        for match in _ADDRESS.finditer(line):
+            address = f"{match.group(1)}:{match.group(2)}"
+            if address in found or not usable_address(address):
+                continue
+            found[address] = ProxyCandidate(address=address, source=source)
+            if len(found) >= MAX_PER_SOURCE:
+                break
         if len(found) >= MAX_PER_SOURCE:
             break
     return list(found.values())
@@ -142,15 +167,22 @@ def parse_json(payload: object, source: str) -> list[ProxyCandidate]:
         if address in found or not usable_address(address):
             continue
         protocols = row.get("protocols")
-        # "https" here means the proxy carries CONNECT for https targets, which is what a media
-        # edge needs; only a row that speaks neither is useless to us.
-        if isinstance(protocols, list) and protocols and not {"http", "https"} & set(protocols):
-            continue
+        # A row's protocols say how it must be dialled: HTTP CONNECT, SOCKS4 or SOCKS5. A row that
+        # names none of the three is not something this service can speak to.
+        scheme = None
+        if isinstance(protocols, list):
+            for protocol in protocols:
+                scheme = _PROTOCOLS.get(str(protocol).lower())
+                if scheme:
+                    break
+            if scheme is None:
+                continue
         country = row.get("country") or row.get("countryCode")
         found[address] = ProxyCandidate(
             address=address,
             source=source,
             country=str(country).upper() if country else None,
+            scheme=scheme or "http",
         )
         if len(found) >= MAX_PER_SOURCE:
             break
@@ -251,7 +283,10 @@ class ProxyDiscovery:
             return 0, 0
         working = 0
         with ThreadPoolExecutor(max_workers=VERIFY_WORKERS) as workers:
-            futures = {workers.submit(self.check, entry.address): entry for entry in batch}
+            futures = {
+                workers.submit(self.check, entry.address, entry.scheme): entry
+                for entry in batch
+            }
             for future in as_completed(futures):
                 entry = futures[future]
                 verification = future.result()
@@ -271,33 +306,37 @@ class ProxyDiscovery:
                     working += 1
         return len(batch), working
 
-    def check(self, address: str) -> Verification:
+    def check(self, address: str, scheme: str = "http") -> Verification:
         """Ask one proxy to fetch the neutral endpoint, then to carry our content. Never raises.
 
         The neutral answer says where the proxy exits; the media answer says whether that exit is
         one our media edge serves. Only the second one makes the candidate usable, and only when a
         source has minted an address to prove against — with an empty catalogue there is nothing to
         carry yet, so the cheap check is all a cycle can do.
+
+        The neutral endpoint is HTTPS, which a CONNECT proxy carries and a SOCKS proxy carries
+        through its own tunnel, but many working exits refuse it while carrying plain HTTP media
+        perfectly well. A probe that only reaches the origin's TLS is therefore a hint about the
+        exit country, never a gate: what decides is whether our content came through.
         """
-        started = time.monotonic()
+        proxy = f"{scheme}://{address}"
+        country = None
+        neutral_ok = False
         try:
-            status, body = self._probe(
-                f"http://{address}", self.probe_url, self.probe_timeout_seconds
-            )
+            status, body = self._probe(proxy, self.probe_url, self.probe_timeout_seconds)
         except Exception:  # noqa: BLE001 - a proxy that fails is a result, not an error
-            return Verification(ok=False)
-        latency_ms = int((time.monotonic() - started) * 1000)
-        if status != 200:
-            return Verification(ok=False, latency_ms=latency_ms)
-        country = parse_country(body)
+            status, body = 0, ""
+        if status == 200:
+            neutral_ok = True
+            country = parse_country(body)
         targets = self._media_targets()
         if not targets:
-            return Verification(ok=True, latency_ms=latency_ms, country=country)
+            return Verification(ok=neutral_ok, country=country)
         for host, url, headers in targets:
             started = time.monotonic()
             try:
                 status, read = self._media_probe(
-                    f"http://{address}", url, headers, self.probe_timeout_seconds
+                    proxy, url, headers, self.probe_timeout_seconds
                 )
             except Exception:  # noqa: BLE001 - a failed media fetch is a verdict, not an error
                 continue
@@ -310,10 +349,13 @@ class ProxyDiscovery:
                 )
         # A proxy that answers a status page and not our media is not a route: reporting it as
         # working is exactly what makes a click wait through eight dead addresses.
-        return Verification(ok=False, latency_ms=latency_ms, country=country)
+        return Verification(ok=False, country=country)
 
     def fresh_candidates(self, limit: int = 240) -> list[str]:
-        """Read the lists right now and return the addresses in them, newest first.
+        """Read the lists right now and return the candidates in them, newest first.
+
+        Each one comes back scheme-qualified (``http://``/``socks5://``): the protocol is half of
+        what a route is, and the router dials it in-container (§9.2b.3).
 
         The router asks this when a click cannot be carried by anything the pool remembers: the
         pool is a cache, and a cache that is empty for a host must not be the end of the question.
@@ -328,7 +370,7 @@ class ProxyDiscovery:
                 continue
             candidates = parse_list(body, _host_of(url))
             self.pool.add_many(candidates)
-            found.extend(candidate.address for candidate in candidates)
+            found.extend(candidate.url for candidate in candidates)
             if len(found) >= limit:
                 break
         return found[:limit]

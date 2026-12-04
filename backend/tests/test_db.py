@@ -171,6 +171,18 @@ def test_series_and_episode_queries(conn, parsed_items) -> None:
     assert episodes(conn, "dotoritv", "missing") == []
 
 
+def test_series_pages_are_stable_and_do_not_repeat(conn, parsed_items) -> None:
+    """One screen at a time: the offset page never shows a row the previous page already had."""
+    upsert_items(conn, parsed_items, now=NOW)
+    first = list_series(conn, limit=3)
+    second = list_series(conn, limit=3, offset=3)
+    assert len(first) == 3 and len(second) == 3
+    first_keys = {(row["source"], row["source_id"]) for row in first}
+    second_keys = {(row["source"], row["source_id"]) for row in second}
+    assert first_keys.isdisjoint(second_keys)
+    assert list_series(conn, limit=3, offset=100_000) == []
+
+
 def test_adapter_registry_state(conn) -> None:
     ensure_adapter(conn, "dotoritv", enabled=True)
     ensure_adapter(conn, "dotoritv", enabled=True)

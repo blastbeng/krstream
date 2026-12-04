@@ -115,8 +115,9 @@ def test_source_rows_list_the_channels_by_their_real_names():
     }
     rows = views.source_rows(payload)
     assert rows[0].label == "dotoritv.com"
+    assert rows[0].label2 == "https://dotoritv.invalid"
     assert rows[0].params == {"action": "types", "source": "dotoritv"}
-    assert "dotoritv.invalid" in rows[0].info["plot"]
+    assert "Open this source" in rows[0].info["plot"]
 
 
 def test_source_status_rows_show_health_details():
@@ -228,11 +229,11 @@ def test_the_aggregate_type_menu_lists_the_views_then_every_provider_with_that_k
     ]
     # The aggregate views carry no source; the provider rows do.
     assert rows[0].params == {"action": "series", "kind": "tvshow", "sort": "recent"}
+    # A provider row opens that provider's own views for the same kind, not a jump into one view.
     assert rows[3].params == {
-        "action": "series",
+        "action": "type_menu",
         "source": "dotoritv",
         "kind": "tvshow",
-        "sort": "recent",
     }
 
 
@@ -395,14 +396,17 @@ def test_a_scoped_series_plot_never_shows_the_internal_slug():
         ]
     }
     row = views.series_rows(payload, chooser=False, kind="movie")[0]
+    # Scoped to a provider there is no provider note, and a single film is not "1 episode".
     assert "dotoritv" not in row.info["plot"]
-    assert "1 episode" in row.info["plot"]
+    assert "1 episode" not in row.info["plot"]
+    assert row.info["mediatype"] == "movie"
 
 
 def test_a_news_row_says_which_source_it_came_from():
     row = views.new_rows({"items": [ITEM]}, names={"dotoritv": "dotoritv.com"})[0]
-    assert row.label == "dotoritv.com · 테이블 17-1화"
-    # The source is a badge on the label; the title handed to the player stays the bare title.
+    # The title stays clean and the source sits on the second line, the way a skin draws it.
+    assert row.label == "테이블 17-1화"
+    assert row.label2 == "dotoritv.com"
     assert row.params["title"] == "테이블 17-1화"
 
 
@@ -595,6 +599,49 @@ def test_a_catalogue_row_never_borrows_a_menu_icon():
     row = views.new_rows({"items": [item]})[0]
     assert row.icon == ""
     assert row.art == {}
+
+
+def test_categories_across_sources_are_grouped_one_row_per_source():
+    rows = views.category_rows(
+        CATEGORIES,
+        group_by_source=True,
+        labels={30112: "%d categories", 30113: "Open this source's categories."},
+    )
+    assert [row.label for row in rows] == ["dotoritv.com", "nooo42.tv"]
+    assert rows[0].label2 == "3 categories"
+    assert rows[0].params == {"action": "categories", "source": "dotoritv"}
+    assert rows[0].info["plot"] == "Open this source's categories."
+
+
+def test_a_grouped_category_row_keeps_the_kind_it_was_opened_under():
+    rows = views.category_rows(CATEGORIES, kind="tvshow", group_by_source=True)
+    assert [row.label for row in rows] == ["dotoritv.com", "nooo42.tv"]
+    assert all(row.params["kind"] == "tvshow" for row in rows)
+
+
+def test_series_rows_put_the_source_and_the_count_on_the_second_line():
+    payload = {
+        "series": [
+            {
+                "source": "dotoritv",
+                "source_id": "a",
+                "title": "테이블",
+                "episodes": 12,
+                "description": "줄거리",
+            }
+        ]
+    }
+    row = views.series_rows(payload, chooser=True, names={"dotoritv": "dotoritv.com"})[0]
+    assert row.label == "테이블"
+    assert row.label2 == "dotoritv.com · 12 episode(s)"
+    assert row.info["plot"] == "줄거리"
+
+
+def test_a_series_year_is_handed_to_kodi_and_left_in_the_title():
+    payload = {"series": [{"source": "nunoo", "source_id": "a", "title": "명탐정 코난 8기 (2004)"}]}
+    row = views.series_rows(payload, chooser=False)[0]
+    assert row.info["year"] == 2004
+    assert row.label.endswith("(2004)")
 
 
 def test_the_chooser_says_what_each_row_will_do():

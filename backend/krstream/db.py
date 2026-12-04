@@ -573,6 +573,7 @@ def list_series(
     kind: str | None = None,
     sort: str = "recent",
     limit: int = 200,
+    offset: int = 0,
 ) -> list[dict]:
     """Series rows, grouped by the source's own category and type, in the requested order.
 
@@ -582,10 +583,12 @@ def list_series(
     """
     if sort not in ("recent", "popular"):
         raise ValueError(f"unknown sort {sort!r}")
+    # ``s.id`` closes the order: two series seen in the same poll still have one stable order, so
+    # an offset page never repeats or skips a row another page already showed.
     order = (
-        "COALESCE(MIN(i.rank), 1000000) ASC, s.last_seen_at DESC"
+        "COALESCE(MIN(i.rank), 1000000) ASC, s.last_seen_at DESC, s.id DESC"
         if sort == "popular"
-        else "s.last_seen_at DESC"
+        else "s.last_seen_at DESC, s.id DESC"
     )
     sql = """
         SELECT s.source, s.source_id, s.title, s.category, s.poster_url, s.description,
@@ -611,8 +614,9 @@ def list_series(
         params.extend((KIND_OTHER, kind))
     if clauses:
         sql += " WHERE " + " AND ".join(clauses)
-    sql += f" GROUP BY s.id ORDER BY {order} LIMIT ?"
-    params.append(limit)
+    # OFFSET is what lets one screen grow a "next page" row instead of returning a whole source.
+    sql += f" GROUP BY s.id ORDER BY {order} LIMIT ? OFFSET ?"
+    params.extend((limit, max(0, offset)))
     return [dict(row) for row in conn.execute(sql, params)]
 
 

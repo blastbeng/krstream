@@ -2,17 +2,21 @@
 
 Language: [English](../en/navigation.md) · [한국어](../ko/navigation.md) · [Italiano](navigation.md)
 
-Apri l'add-on e trovi quattro porte, in questo ordine: **Notizie · Canali · Ricerca · Impostazioni**.
-Sopra non c'è altro, così chi apre per la prima volta non deve indovinare dove si nasconde una funzione.
-Ogni porta ha la propria icona e una riga che dice cosa c'è dietro, e lo stesso vale un livello sotto:
-il menu è disegnato con le immagini dell'add-on, così una lista si legge a colpo d'occhio prima ancora
-di leggere le etichette.
+Apri l'add-on e il contenuto viene per primo, poi le porte, in questo ordine: **Novità · Film ·
+Serie TV · Canali · Cerca · Impostazioni**. Sopra non c'è altro, così chi apre per la prima volta non
+deve indovinare dove si nasconde una funzione. Ogni porta ha la propria icona e una riga che dice cosa
+c'è dietro, e lo stesso vale un livello sotto: il menu è disegnato con le immagini dell'add-on, così
+una lista si legge a colpo d'occhio prima ancora di leggere le etichette.
+
+Una riga che ha bisogno di contesto porta una seconda riga più discreta — la sorgente da cui viene un
+titolo, quante sezioni ha una sorgente — invece di un prefisso incollato al titolo: i titoli restano
+quelli della sorgente e una schermata aggregata resta leggibile.
 
 Tutto ciò che sta sotto le porte arriva dal backend nel momento in cui lo apri. Nessun menu contiene una
 lista scritta dentro l'add-on, e nessun menu contiene una lista inventata dal backend: le sezioni sono
 quelle che ogni sorgente pubblica oggi.
 
-## Notizie
+## Novità
 
 Le aggiunte più recenti di tutte le sorgenti, dalla più nuova, con ogni riga marcata dalla sorgente da
 cui proviene. La pagina è divisa in pagine e la prima riga è un filtro:
@@ -24,6 +28,19 @@ cui proviene. La pagina è divisa in pagine e la prima riga è un filtro:
   intero.
 - Mentre il filtro è attivo la stessa prima riga diventa **Mostra tutto il feed** e riporta all'elenco
   completo: un feed filtrato non è mai una schermata senza via d'uscita.
+
+## Film e Serie TV
+
+Due porte sullo stesso catalogo, divise per ciò che la cosa è: **Film** apre i film pubblicati da tutte
+le sorgenti, **Serie TV** apre le serie e i loro episodi, entrambe dal più recente. Una porta compare
+solo mentre una sorgente abilitata elenca davvero quel tipo, letto dalle sezioni vive delle sorgenti:
+la prima schermata non cresce mai una porta che apre una stanza vuota.
+
+Dentro l'una o l'altra le viste sono le stesse di Canali — Aggiunti di recente · Categorie · Popolari —
+e così la riga per provider che passa alle viste di una sola sorgente per lo stesso tipo. Una lista più
+lunga della pagina finisce con una riga **Pagina successiva**: una sorgente grande si sfoglia una
+schermata alla volta, e l'ordine è stabile, così una pagina non ripete ciò che la precedente ha già
+mostrato.
 
 ## Canali
 
@@ -50,10 +67,11 @@ Dentro un tipo ci sono tre viste:
   finisce con una riga per provider; scegliendo un provider si aprono le sue viste per lo stesso tipo.
 
 **Categorie** è la tassonomia viva della sorgente, esattamente come il backend l'ha letta all'ultimo
-poll. Dentro una sorgente sono le categorie di quella sorgente; da **Tutte le fonti** sono quelle di
-ogni sorgente, ciascuna etichettata con la sorgente a cui appartiene. Quando una sorgente aggiunge,
-rinomina o toglie una sezione, la lista segue al refresh successivo senza aggiornare l'add-on: l'add-on
-mostra ciò che riceve.
+poll. Dentro una sorgente la schermata elenca direttamente le sezioni di quella sorgente. Da **Tutte le
+fonti** è una riga per sorgente — con il numero di sezioni che ha dietro — e scegliere una riga apre la
+lista di quella sorgente: la schermata aggregata raggruppa, non rovescia le sezioni di ogni sorgente in
+un'unica lista piatta. Quando una sorgente aggiunge, rinomina o toglie una sezione, la lista segue al
+refresh successivo senza aggiornare l'add-on: l'add-on mostra ciò che riceve.
 
 L'ultima riga di **Canali** è **Stato delle fonti**: la salute del backend, una riga per adapter, con
 l'ultimo poll, l'ultimo successo, l'ultimo errore e lo stato del circuit breaker. È la stessa immagine
@@ -68,7 +86,7 @@ coreano quando la sorgente ce l'ha.
 
 ## Scegliere la sorgente
 
-Quando un titolo viene scelto da un menu **globale** — Notizie, Ricerca o una delle viste aggregate —
+Quando un titolo viene scelto da un menu **globale** — Novità, Ricerca o una delle viste aggregate —
 l'add-on mostra prima le sorgenti che lo hanno, una riga per sorgente, ciascuna col nome reale. L'utente
 sceglie da dove riprodurlo, e viene risolta solo la rotta di quella sorgente. Un titolo presente in più
 sorgenti compare una sola volta in queste liste: la riga apre questa scelta, non si ripete una volta

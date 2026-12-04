@@ -19,17 +19,14 @@ import base64
 import binascii
 import re
 import secrets
-import ssl
 import threading
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
-from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
 
-from krstream.mediaproxy import MediaResponse
+from krstream.mediaproxy import MediaProxyError, MediaResponse, media_fetch
 
 # A manifest is small; a segment is not. The manifest is the only thing ever held whole, and it is
 # refused rather than streamed unrewritten when it is implausibly large.
@@ -318,30 +315,21 @@ RelayFetch = Callable[[str, dict[str, str], str, bytes | None, int], MediaRespon
 
 
 def _default_fetch(route: str | None, verify_tls: bool) -> RelayFetch:
-    """The production transport: direct, or through one pool address, for a GET/HEAD/POST."""
-    proxy = f"http://{route}" if route else None
-    handlers: list[object] = [
-        ProxyHandler({} if proxy is None else {"http": proxy, "https": proxy})
-    ]
-    if not verify_tls:
-        context = ssl.create_default_context()
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
-        handlers.append(HTTPSHandler(context=context))
-    opener = build_opener(*handlers)
+    """The production transport: direct, or through one proxy URL, for a GET/HEAD/POST.
+
+    ``route`` is the proxy as the pool named it, scheme included (``http://`` or ``socks5://``): a
+    media edge that answers a SOCKS exit is as usable as one behind a CONNECT proxy (§9.2b.3).
+    """
 
     def fetch(
         url: str, headers: dict[str, str], method: str, body: bytes | None, timeout: int
     ) -> MediaResponse:
-        request = Request(url, data=body, headers=headers, method=method)
         try:
-            response = opener.open(request, timeout=timeout)
-        except HTTPError as error:
-            return MediaResponse(error.status, dict(error.headers), error)
-        except OSError as error:
-            reason = getattr(error, "reason", None) or error
-            raise RelayError(f"relay fetch failed: {reason}") from error
-        return MediaResponse(response.status, dict(response.headers), response)
+            return media_fetch(
+                route, verify_tls, url, headers, timeout, method=method, body=body
+            )
+        except MediaProxyError as error:
+            raise RelayError(f"relay fetch failed: {error}") from error
 
     return fetch
 
@@ -555,8 +543,13 @@ class RelayEngine:
     def _note(self, host: str, route: str | None, *, ok: bool) -> None:
         if self._outcome is None:
             return
+        # The pool is keyed by address; the route carries its scheme so the transport knows how to
+        # speak to it, and only the address is the pool's business.
+        address = route
+        if route and "://" in route:
+            address = urlsplit(route).netloc or None
         with suppress(Exception):
-            self._outcome(host, route, ok)
+            self._outcome(host, address, ok)
 
     def read_manifest(
         self, grant: RelayGrant, url: str, response: MediaResponse

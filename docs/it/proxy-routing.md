@@ -88,6 +88,12 @@ coreana è un candidato fra tanti. La classifica è empirica e per (host della s
 prima un proxy che ha già servito quell'host, poi uno il cui paese/ASN ha risposto, poi latenza e
 carico.
 
+Ogni candidato viene contattato dal servizio stesso, nel protocollo che la sua lista pubblica — HTTP
+CONNECT, SOCKS4/4a o SOCKS5 — perché un pool gratuito parla in gran parte SOCKS e un indirizzo
+contattato col protocollo sbagliato non risponde nulla. Al player non viene mai chiesto di eseguirne
+uno: una rotta SOCKS la consuma il relay dentro il container, e al player si può consegnare solo un
+proxy HTTP semplice.
+
 `KRSTREAM_MEDIA_PROXY_URL` aggiunge un proxy dell'operatore come candidato; non è mai una scorciatoia
 che salta la scala, e non esiste alcun interruttore di instradamento per sorgente. Quale sorgente
 richieda una rotta lo decidono le prove.

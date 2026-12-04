@@ -7,6 +7,47 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.31.2] - 2026-12-04
+
+I menu sono ricostruiti intorno a ciò che chi guarda vuole per primo — il contenuto — e ogni schermata
+dice cos'è senza un prefisso incollato al titolo. Dietro, la scala dei media ha imparato la metà
+protocollo di una rotta: gran parte del pool gratuito parla SOCKS, e finora solo un proxy HTTP poteva
+portare un byte.
+
+### Cambiato
+
+- **Un menu che parte dal contenuto.** La prima schermata è Novità, Film e Serie TV, con Canali,
+  Cerca e Impostazioni dopo. Film e Serie TV compaiono solo mentre una sorgente abilitata elenca quel
+  tipo, letto dalle sezioni vive delle sorgenti: nessuna porta apre una stanza vuota.
+- **Una seconda riga più discreta al posto del prefisso.** Una riga che ha bisogno di contesto — la
+  sorgente da cui viene, quante sezioni ha una sorgente, quanti episodi ha una serie — lo porta su una
+  seconda riga. I titoli restano esattamente quelli pubblicati dalla sorgente e una schermata
+  aggregata resta leggibile.
+- **Le categorie fra sorgenti sono raggruppate.** Da un menu aggregato la schermata è una riga per
+  sorgente col numero di sezioni, e sceglierla apre la lista di quella sorgente, invece di tutte le
+  sezioni in un'unica lista piatta. Dentro una sorgente le sezioni sono elencate direttamente: un clic
+  risparmiato.
+- **Le righe provider dentro un tipo tengono il loro menu.** Scegliere un provider sotto Film, Serie TV
+  o una vista aggregata apre ora le sue viste Aggiunti di recente · Categorie · Popolari, invece di
+  saltare subito a un elenco.
+- **Una sorgente grande si sfoglia a pagine.** Gli elenchi di serie e film finiscono con una riga
+  Pagina successiva dopo una pagina piena, e il backend li ordina in modo stabile, così una pagina non
+  ripete ciò che la precedente ha già mostrato.
+- **Un film non è un episodio.** La seconda riga mostra il conteggio degli episodi solo quando sono più
+  di uno, e un anno in coda al titolo della sorgente viene mostrato come anno invece di restare nel nome.
+
+### Corretto
+
+- **`/v1/series` accetta `offset`.** Il contratto dell'API elenca la paginazione; l'endpoint la
+  ignorava, quindi la pagina successiva dell'add-on non poteva essere chiesta. L'ordine ha ora un
+  criterio stabile.
+- **Un proxy SOCKS è una rotta.** I candidati del pool vengono contattati nel protocollo che la loro
+  lista pubblica — SOCKS5, SOCKS4/4a, HTTP CONNECT — da un connettore dentro il container, e il
+  protocollo è memorizzato con l'indirizzo (nuova migrazione) invece di contattare ogni candidato come
+  proxy HTTP e non ricevere nulla. Relay e router portano lo schema da un capo all'altro; una rotta
+  SOCKS la consuma il relay e non viene mai consegnata alle impostazioni proxy del player, che parlano
+  solo HTTP.
+
 ## [0.31.1] - 2026-12-04
 
 Una rotta che fallisce è ora una rotta che il player smette di chiedere. Il clic su dotoritv che diceva

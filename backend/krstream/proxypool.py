@@ -78,15 +78,22 @@ def utcnow() -> datetime:
 
 @dataclass(frozen=True, slots=True)
 class ProxyCandidate:
-    """One address as it was found: the proxy itself, and where it was found."""
+    """One address as it was found: the proxy itself, its protocol, and where it was found.
+
+    ``scheme`` is how the proxy must be dialled — ``http`` for a CONNECT proxy, ``socks5``/``socks4``
+    for one that only speaks SOCKS. It is remembered per address because most of the free pool in
+    the regions a media edge answers for speaks SOCKS, and dialling those as HTTP proxies is what
+    made a large pool look empty.
+    """
 
     address: str
     source: str
     country: str | None = None
+    scheme: str = "http"
 
     @property
     def url(self) -> str:
-        return f"http://{self.address}"
+        return f"{self.scheme}://{self.address}"
 
 
 @dataclass(slots=True)
@@ -108,6 +115,7 @@ class ProxyEntry:
     address: str
     source: str
     country: str | None = None
+    scheme: str = "http"
     first_seen_at: datetime = field(default_factory=utcnow)
     last_seen_at: datetime = field(default_factory=utcnow)
     last_checked_at: datetime | None = None
@@ -122,7 +130,7 @@ class ProxyEntry:
 
     @property
     def url(self) -> str:
-        return f"http://{self.address}"
+        return f"{self.scheme}://{self.address}"
 
     def banned(self, now: datetime) -> bool:
         return self.banned_until is not None and self.banned_until > now
@@ -226,6 +234,10 @@ class ProxyPool:
                     entry.last_seen_at = self._clock()
                     if entry.country is None and candidate.country:
                         entry.country = candidate.country
+                    if candidate.scheme != "http" and entry.scheme == "http":
+                        # The list knows how its own address is dialled; a row admitted before the
+                        # scheme was kept was guessed as HTTP and may be a SOCKS proxy.
+                        entry.scheme = candidate.scheme
                     continue
                 if len(self._entries) >= self.limit and not self._evict_one(disposable_only=True):
                     continue
@@ -234,6 +246,7 @@ class ProxyPool:
                     address=candidate.address,
                     source=candidate.source,
                     country=candidate.country,
+                    scheme=candidate.scheme,
                     first_seen_at=seen,
                     last_seen_at=seen,
                 )
@@ -674,6 +687,7 @@ def _entry_from_row(row: Mapping[str, object]) -> ProxyEntry:
         address=str(row["address"]),
         source=str(row["source"]),
         country=str(row["country"]) if row.get("country") else None,
+        scheme=str(row.get("scheme") or "http"),
         first_seen_at=_parse(row.get("first_seen_at")) or utcnow(),
         last_seen_at=_parse(row.get("last_seen_at")) or utcnow(),
         last_checked_at=_parse(row.get("last_checked_at")),
@@ -693,6 +707,7 @@ def _entry_row(entry: ProxyEntry) -> dict:
         "address": entry.address,
         "source": entry.source,
         "country": entry.country,
+        "scheme": entry.scheme,
         "first_seen_at": _iso(entry.first_seen_at),
         "last_seen_at": _iso(entry.last_seen_at),
         "last_checked_at": _iso(entry.last_checked_at),

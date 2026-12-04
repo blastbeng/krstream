@@ -6,8 +6,12 @@ Pure functions, no Kodi imports: what a menu looks like can be tested without a 
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any
+
+# A trailing "(2024)" in a series title is the year the source prints, not part of the name.
+_YEAR = re.compile(r"\((\d{4})\)\s*$")
 
 
 @dataclass(frozen=True)
@@ -20,6 +24,9 @@ class Row:
     # The name of one bundled navigation icon ("news", "categories"...). Catalogue rows leave it
     # empty: their art is the source's poster URL, and nothing of ours may stand in for it.
     icon: str = ""
+    # A second, quieter line under the title (the source a row came from, an episode count). It is
+    # what keeps an aggregate screen readable without putting a prefix in front of every title.
+    label2: str = ""
 
 
 def _text(value: Any) -> str:
@@ -160,6 +167,7 @@ def _play_row(
     labels: dict[int, str] | None = None,
     kind: str | None = None,
     source_label: str = "",
+    secondary: str = "",
 ) -> Row:
     text = labels or {}
     series_title = _text(item.get("series_title"))
@@ -189,10 +197,12 @@ def _play_row(
         note = text.get(30066, "Also found on %d other source(s)") % len(others)
         info["plot"] = f"{info['plot']} · {note}".strip(" ·")
     params = _play_params(item, label=title, chooser=chooser)
+    # Where the title stays clean, the source and the context live on the second line. An
+    # aggregate screen is then read as "title — source", never as one long concatenated label.
+    quiet = " · ".join(part for part in (source_label, secondary) if part)
     return Row(
-        # The feed lists every source at once, so each row says where it came from; the title
-        # handed to the chooser and the player stays the bare title.
-        label=f"{source_label} · {title}" if source_label else title,
+        label=title,
+        label2=quiet,
         params=params,
         info=info,
         art=_item_art(item),
@@ -244,7 +254,17 @@ def episode_rows(
         # repeated; only a bare episode marker ("17-1화", a date) needs the series in front.
         if series_title and label and not label.startswith(series_title):
             label = f"{series_title} {label}"
-        rows.append(_play_row(item, label=label or None, kind=kind, labels=labels))
+        aired = _text(item.get("published_at"))
+        secondary = _text(item.get("published_hint")) or aired[:10]
+        rows.append(
+            _play_row(
+                item,
+                label=label or None,
+                kind=kind,
+                labels=labels,
+                secondary=secondary,
+            )
+        )
     return rows
 
 
@@ -259,13 +279,14 @@ def source_rows(payload: dict, *, labels: dict[int, str] | None = None) -> list[
         name = _text(entry.get("name"))
         display = _text(entry.get("display_name")) or name
         address = _text(entry.get("address"))
-        # The address the finder proved now; the internal origin slug stays out of the screen.
-        plot = "\n".join(part for part in (address, note) if part)
+        # The address the finder proved now sits on the second line; the internal slug stays out
+        # of the screen. The plot explains what opening the row does.
         rows.append(
             Row(
                 label=display,
+                label2=address,
                 params={"action": "types", "source": name},
-                info={"title": display, "plot": plot},
+                info={"title": display, "plot": note},
                 icon="source",
             )
         )
@@ -308,6 +329,8 @@ def type_rows(
     reads every enabled source at once.
     """
     kinds: list[str] = []
+    counts: dict[str, int] = {}
+    total = 0
     for group in payload.get("sources") or []:
         if not isinstance(group, dict):
             continue
@@ -319,10 +342,17 @@ def type_rows(
         for entry in group.get("categories") or []:
             if not isinstance(entry, dict):
                 continue
+            total += 1
             kind = _text(entry.get("kind"))
-            if kind and kind not in kinds:
-                kinds.append(kind)
+            if kind:
+                counts[kind] = counts.get(kind, 0) + 1
+                if kind not in kinds:
+                    kinds.append(kind)
     names = labels or {}
+
+    def count_note(number: int) -> str:
+        return names.get(30112, "%d categories") % number if number else ""
+
     all_label = names.get(30057, "All")
     all_plot = names.get(
         30090 if source else 30108,
@@ -331,6 +361,7 @@ def type_rows(
     rows = [
         Row(
             label=all_label,
+            label2=count_note(total),
             params={"action": "type_menu", "source": source, "kind": ""},
             info={"title": all_label, "plot": all_plot},
             icon="all",
@@ -348,6 +379,7 @@ def type_rows(
         rows.append(
             Row(
                 label=label,
+                label2=count_note(counts.get(kind, 0)),
                 params={"action": "type_menu", "source": source, "kind": kind},
                 info={"title": label, "plot": names.get(plot_number, default_plot)},
                 icon=icon,
@@ -421,15 +453,12 @@ def menu_rows(
         if kind and kind not in entry.get("kinds", set()):
             continue
         display = entry.get("display") or name
+        # A provider row opens that provider's own three views for the same kind, instead of
+        # jumping into "recently added" and losing the menu the user was standing in.
         rows.append(
             Row(
                 label=display,
-                params={
-                    "action": "series",
-                    "source": name,
-                    "kind": kind,
-                    "sort": "recent",
-                },
+                params={"action": "type_menu", "source": name, "kind": kind},
                 info={"title": display, "plot": provider_note},
                 icon="source",
             )
@@ -443,9 +472,17 @@ def category_rows(
     kind: str | None = None,
     show_source: bool = True,
     allowed: set[str] | None = None,
+    group_by_source: bool = False,
+    labels: dict[int, str] | None = None,
 ) -> list[Row]:
-    """The sections the sources list right now; inside one provider the name is not repeated."""
-    rows = []
+    """The sections the sources list right now.
+
+    Inside one provider the categories are listed as they are, the name not repeated. Across
+    providers the screen groups them by source instead of printing "source · category" thirty
+    times: one readable row per provider, its own list one click away.
+    """
+    text = labels or {}
+    groups: list[tuple[str, str, list[dict]]] = []
     for group in payload.get("sources") or []:
         if not isinstance(group, dict):
             continue
@@ -453,11 +490,35 @@ def category_rows(
         if allowed is not None and source not in allowed:
             continue
         display = _text(group.get("display_name")) or source
-        for entry in group.get("categories") or []:
-            if not isinstance(entry, dict):
-                continue
-            if kind and _text(entry.get("kind")) != kind:
-                continue
+        entries = [
+            entry
+            for entry in group.get("categories") or []
+            if isinstance(entry, dict) and (not kind or _text(entry.get("kind")) == kind)
+        ]
+        if entries:
+            groups.append((source, display, entries))
+    if group_by_source:
+        rows = []
+        for source, display, entries in groups:
+            params = {"action": "categories", "source": source}
+            if kind:
+                params["kind"] = kind
+            rows.append(
+                Row(
+                    label=display,
+                    label2=text.get(30112, "%d categories") % len(entries),
+                    params=params,
+                    info={
+                        "title": display,
+                        "plot": text.get(30113, "Open this source's categories."),
+                    },
+                    icon="categories",
+                )
+            )
+        return rows
+    rows = []
+    for source, display, entries in groups:
+        for entry in entries:
             title = _text(entry.get("title")) or _text(entry.get("key"))
             label = f"{display} · {title}" if show_source else title
             rows.append(
@@ -497,15 +558,28 @@ def series_rows(
         # The provider's real name only matters where more than one provider is on screen.
         if chooser:
             parts.append(display_names.get(source) or source)
-        if count is not None:
+        if count is not None and (entry_kind != "movie" or count > 1):
             parts.append(text.get(30032, "%d episode(s)") % count)
         others = carriers(entry)
         summary = _summary(entry)
-        if others and not summary:
-            parts.append(text.get(30066, "Also found on %d other source(s)") % len(others))
+        carrier_note = (
+            text.get(30066, "Also found on %d other source(s)") % len(others)
+            if others and not summary
+            else ""
+        )
         # The source's synopsis when it publishes one, whole; the menu notes otherwise.
-        plot = summary or " · ".join(part for part in parts if part)
+        plot = summary or " · ".join(part for part in (*parts, carrier_note) if part)
         title = _text(entry.get("title")) or _text(entry.get("source_id"))
+        info: dict[str, Any] = {
+            "title": title,
+            "mediatype": "movie" if entry_kind == "movie" else "tvshow",
+            "plot": plot,
+        }
+        # The year the title already prints is handed to Kodi as the year, so a skin can sort and
+        # label it without parsing the title itself.
+        year = _YEAR.search(title)
+        if year:
+            info["year"] = int(year.group(1))
         if chooser and others:
             identity = _chooser_identity(title, source, others)
             if identity in seen_choices:
@@ -534,12 +608,9 @@ def series_rows(
         rows.append(
             Row(
                 label=title,
+                label2=" · ".join(part for part in parts if part),
                 params=params,
-                info={
-                    "title": title,
-                    "mediatype": "movie" if entry_kind == "movie" else "tvshow",
-                    "plot": plot,
-                },
+                info=info,
                 art=_item_art(entry),
             )
         )
@@ -613,7 +684,9 @@ def search_rows(
     *,
     chooser: bool = True,
     labels: dict[int, str] | None = None,
+    names: dict[str, str] | None = None,
 ) -> list[Row]:
+    display_names = names or {}
     seen: set[tuple[str, str]] = set()
     seen_choices: set[tuple[str, frozenset[str]]] = set()
     rows = []
@@ -628,12 +701,20 @@ def search_rows(
             # The same episode found in two sources is one search hit with a source chooser, not
             # two rows that open the same chooser.
             others = carriers(item)
+            source = _text(item.get("source"))
             if chooser and others:
-                identity = _chooser_identity(_play_title(item), _text(item.get("source")), others)
+                identity = _chooser_identity(_play_title(item), source, others)
                 if identity in seen_choices:
                     continue
                 seen_choices.add(identity)
-            rows.append(_play_row(item, chooser=chooser, labels=labels))
+            rows.append(
+                _play_row(
+                    item,
+                    chooser=chooser,
+                    labels=labels,
+                    source_label=display_names.get(source, ""),
+                )
+            )
     return rows
 
 

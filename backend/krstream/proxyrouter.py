@@ -130,17 +130,30 @@ class Route:
 
     label: str
     address: str | None = None
+    # How the proxy is dialled. Most of the free pool in the regions a media edge answers for speaks
+    # SOCKS and nothing else, so the protocol is part of the route: an address is only usable with
+    # the scheme it was found under (§9.2b.3).
+    scheme: str = "http"
+
+    @property
+    def key(self) -> tuple[str, str | None]:
+        """The identity of a route: the same address under another protocol is another route."""
+        return (self.scheme, self.address)
 
     @property
     def proxy(self) -> str | None:
-        return f"http://{self.address}" if self.address else None
+        return f"{self.scheme}://{self.address}" if self.address else None
 
     def describe(self) -> str:
         return self.label if self.address is None else f"{self.label} {self.address}"
 
     def hint(self) -> dict[str, object] | None:
-        """This route as a client would name it in its own proxy settings, or nothing if it is direct."""
-        if not self.address:
+        """This route as a client would name it in its own proxy settings, or nothing if it cannot.
+
+        A player's own proxy settings speak HTTP only, so a SOCKS route is never handed out: it is
+        consumed in-container by the relay, which is where the pool actually lives (§9.2b.3).
+        """
+        if not self.address or self.scheme != "http":
             return None
         host, _, port = self.address.rpartition(":")
         if not host or not port.isdigit():
@@ -231,23 +244,23 @@ class ProxyRouter:
         """What would be tried for this host, in order, right now."""
         now = self._clock()
         plan: list[Route] = []
-        seen: set[str | None] = set()
+        seen: set[tuple[str, str | None]] = set()
 
         def add(route: Route) -> None:
-            if route.address in seen:
+            if route.key in seen:
                 return
-            seen.add(route.address)
+            seen.add(route.key)
             plan.append(route)
 
         if not self._direct_refused_now(host, now):
             add(Route("direct"))
         if self.static_proxy and not self._static_resting(now):
-            add(Route("static", _address_of(self.static_proxy)))
+            add(_route_of(self.static_proxy, "static"))
         sticky = self.pool.sticky(host, max_age_seconds=HANDOFF_SECONDS)
         if sticky is not None:
-            add(Route("sticky", sticky.address))
+            add(Route("sticky", sticky.address, sticky.scheme))
         for entry in self.pool.candidates(host, limit=self.attempts):
-            add(Route("pool", entry.address))
+            add(Route("pool", entry.address, entry.scheme))
         return plan
 
     def handoff(
@@ -279,7 +292,7 @@ class ProxyRouter:
             proved = self._proved.get(host)
             if proved is not None:
                 route, until = proved
-                if until > now and any(item.address == route.address for item in plan):
+                if until > now and any(item.key == route.key for item in plan):
                     return route
                 if until <= now:
                     del self._proved[host]
@@ -451,20 +464,25 @@ class ProxyRouter:
         here is a strike for the pool, which is what keeps a dead proxy out of the next click. The
         click has one budget for the ladder and the sweep together; ``deadline`` is that budget's end.
         """
-        asked = {route.address for route in self._ladder(host)}
-        addresses: list[str] = [
-            entry.address for entry in self.pool.candidates(host, limit=SWEEP_POOL_CANDIDATES)
+        asked = {route.key for route in self._ladder(host)}
+        found: list[Route] = [
+            Route("pool", entry.address, entry.scheme)
+            for entry in self.pool.candidates(host, limit=SWEEP_POOL_CANDIDATES)
         ]
         if self._fresh is not None:
             with suppress(Exception):  # a list being down is not a failed click
-                addresses.extend(self._fresh())
+                found.extend(
+                    route
+                    for route in (_route_from_url(value) for value in self._fresh())
+                    if route is not None
+                )
         plan: list[Route] = []
         seen = set(asked)
-        for address in addresses:
-            if address in seen:
+        for route in found:
+            if route.key in seen:
                 continue
-            seen.add(address)
-            plan.append(Route("pool", address))
+            seen.add(route.key)
+            plan.append(route)
         if not plan:
             return None
         workers = max(6, SWEEP_WORKERS)
@@ -516,7 +534,8 @@ class ProxyRouter:
         The pool only learns from outcomes it can attribute, so the address has to be one it knows;
         an unknown one is reported as not recorded instead of being added on a client's word.
         """
-        if self.pool.get(address) is None:
+        entry = self.pool.get(address)
+        if entry is None:
             return False
         if ok:
             self.pool.note_success(address, host)
@@ -525,7 +544,7 @@ class ProxyRouter:
                 # The player just proved this route for this host: the next hand-off names it
                 # without spending another probe.
                 self._proved[host] = (
-                    Route("sticky", address),
+                    Route("sticky", address, entry.scheme),
                     self._clock() + timedelta(seconds=PROVEN_SECONDS),
                 )
         else:
@@ -812,7 +831,7 @@ class ProxyRouter:
         if fresh is not None:
             plan.append(fresh)
         for route in self.plan(host)[: self.attempts]:
-            if all(route.address != seen.address for seen in plan):
+            if all(route.key != seen.key for seen in plan):
                 plan.append(route)
         return plan
 
@@ -937,7 +956,7 @@ class ProxyRouter:
             return None
         if (self._clock() - memory.last_ok_at).total_seconds() > STICKY_SECONDS:
             return None
-        return Route("sticky", sticky.address)
+        return Route("sticky", sticky.address, sticky.scheme)
 
     def _direct_refused_now(self, host: str, now: datetime) -> bool:
         with self._lock:
@@ -1016,9 +1035,25 @@ def _is_solo(route: Route) -> bool:
     return route.address is None or route.label in ("sticky", "static")
 
 
-def _address_of(proxy_url: str) -> str:
+def _route_of(proxy_url: str, label: str) -> Route:
+    """A configured proxy URL as a route. The operator's setting speaks HTTP, so the route does."""
     parts = urlsplit(proxy_url)
-    return parts.netloc or proxy_url
+    return Route(label, (parts.netloc or parts.path).rstrip("/"))
+
+
+def _route_from_url(value: str, label: str = "pool") -> Route | None:
+    """A candidate as the lists publish it — ``scheme://address`` or a bare ``address``."""
+    text = value.strip()
+    if not text:
+        return None
+    scheme, separator, rest = text.partition("://")
+    if not separator:
+        scheme, rest = "http", text
+    scheme = scheme.lower()
+    address = rest.strip().rstrip("/")
+    if not address:
+        return None
+    return Route(label, address, "http" if scheme == "https" else scheme)
 
 
 def _iso(moment: datetime) -> str:

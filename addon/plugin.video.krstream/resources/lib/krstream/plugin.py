@@ -196,8 +196,14 @@ class Plugin:
     # -- menus -------------------------------------------------------------
 
     def root(self) -> None:
-        """News, Channels, Search, Settings — the four doors, each with its own icon and a line
-        saying what stands behind it, so the first screen explains itself."""
+        """The content first (Novità, Film, Serie TV), then the doors (Canali, Cerca,
+        Impostazioni), each with its own icon and one line saying what stands behind it.
+
+        Film and Serie TV are shown only while some enabled source lists that kind: the first
+        screen never grows a door that opens an empty room. The kinds are read from the live
+        categories, never from a list written here.
+        """
+        kinds = self._available_kinds()
         doors = (
             (
                 30055,
@@ -205,6 +211,23 @@ class Plugin:
                 "news",
                 30083,
                 "Everything new from every source, newest first. See what appeared since your last visit.",
+                {},
+            ),
+            (
+                30058,
+                "type_menu",
+                "movie",
+                30110,
+                "The films every source published, newest first.",
+                {"kind": "movie"},
+            ),
+            (
+                30059,
+                "type_menu",
+                "tvshow",
+                30111,
+                "Series and episodes from every source, newest first.",
+                {"kind": "tvshow"},
             ),
             (
                 30056,
@@ -212,6 +235,7 @@ class Plugin:
                 "channels",
                 30084,
                 "Browse by source: everything together, or one source at a time.",
+                {},
             ),
             (
                 30003,
@@ -219,16 +243,19 @@ class Plugin:
                 "search",
                 30085,
                 "Search across every source at once. Korean titles work.",
+                {},
             ),
-            (30005, "settings", "settings", 30086, "Connection, sign-in, language and updates."),
+            (30005, "settings", "settings", 30086, "Connection, sign-in, language and updates.", {}),
         )
         rows = []
-        for label_number, action, icon, plot_number, default_plot in doors:
+        for label_number, action, icon, plot_number, default_plot, extra in doors:
+            if extra.get("kind") and kinds is not None and extra["kind"] not in kinds:
+                continue
             label = self._string(label_number)
             rows.append(
                 views.Row(
                     label=label,
-                    params={"action": action},
+                    params={"action": action, **extra},
                     info={"title": label, "plot": self._string(plot_number) or default_plot},
                     icon=icon,
                 )
@@ -449,6 +476,31 @@ class Plugin:
         }
         return names
 
+    def _available_kinds(self) -> set[str] | None:
+        """The kinds some enabled source lists right now, or ``None`` when that cannot be read.
+
+        The first screen uses it to offer Film and Serie TV only where there is something behind
+        them. The kinds come from the live categories, so a source that starts or stops listing a
+        kind moves the door by itself.
+        """
+        try:
+            allowed = self._enabled_sources()
+            payload = self.client.categories()
+        except ApiError as error:
+            self._log(f"kinds not read: {error.kind}", xbmc.LOGWARNING)
+            return None
+        kinds: set[str] = set()
+        for group in payload.get("sources") or []:
+            if not isinstance(group, dict):
+                continue
+            name = group.get("source")
+            if allowed is not None and name not in allowed:
+                continue
+            for entry in group.get("categories") or []:
+                if isinstance(entry, dict) and entry.get("kind"):
+                    kinds.add(str(entry["kind"]))
+        return kinds
+
     def _labels(self) -> dict[int, str]:
         return {
             number: self._string(number)
@@ -481,6 +533,8 @@ class Plugin:
                 30098,
                 30099,
                 30108,
+                30112,
+                30113,
             )
         }
 
@@ -504,35 +558,100 @@ class Plugin:
         return int(raw) if raw.isdigit() else 0
 
     def show_categories(self) -> None:
+        """Inside a provider its own sections, exactly as it lists them now.
+
+        Across providers the screen is grouped: one row per source with its own list behind it,
+        instead of a long flat list of "source · category". When only one source has sections
+        there is nothing to group, so its list is shown directly and the extra click is saved.
+        """
         kind = self.params.get("kind") or None
         source = self.params.get("source") or None
-        allowed = None if source else self._enabled_sources()
-        rows = views.category_rows(
-            self.client.categories(source=source, kind=kind),
-            kind=kind,
-            show_source=source is None,
-            allowed=allowed,
-        )
+        # Inside a source, only that source's sections are its own, whatever the answer also carries.
+        allowed = {source} if source else self._enabled_sources()
+        payload = self.client.categories(source=source, kind=kind)
+        if source is None:
+            groups = [
+                group
+                for group in payload.get("sources") or []
+                if isinstance(group, dict)
+                and (allowed is None or group.get("source") in allowed)
+                and any(
+                    isinstance(entry, dict) and (not kind or entry.get("kind") == kind)
+                    for entry in group.get("categories") or []
+                )
+            ]
+            if len(groups) == 1:
+                rows = views.category_rows(
+                    payload,
+                    kind=kind,
+                    show_source=False,
+                    allowed=allowed,
+                    labels=self._labels(),
+                )
+            else:
+                rows = views.category_rows(
+                    payload,
+                    kind=kind,
+                    allowed=allowed,
+                    group_by_source=True,
+                    labels=self._labels(),
+                )
+        else:
+            rows = views.category_rows(
+                payload,
+                kind=kind,
+                show_source=False,
+                allowed=allowed,
+                labels=self._labels(),
+            )
         if not rows:
             self._empty(30103, 30034, dict(self.params))
             return
         self._end(rows)
 
     def show_series(self) -> None:
+        """A page of series or films, ordered the way the menu asked.
+
+        The page size is the one set on the device, and a full page grows a "Next page" row so a
+        large source is browsable without dumping hundreds of rows into one screen. The second
+        line names the source in an aggregate view and the episode count everywhere.
+        """
         category = self.params.get("category") or None
         source = self.params.get("source") or None
         kind = self.params.get("kind") or None
         sort = self.params.get("sort") or "recent"
+        offset = self._offset()
+        limit = self._page_size()
+        payload = self.client.series(
+            category=category,
+            source=source,
+            kind=kind,
+            sort=sort,
+            limit=limit,
+            offset=offset,
+        )
         rows = views.series_rows(
-            self.client.series(category=category, source=source, kind=kind, sort=sort),
+            payload,
             chooser=source is None,
             kind=kind,
-            names=None if source else self._display_names(),
+            names={} if source else self._display_names(),
             labels=self._labels(),
         )
         if not rows:
             self._empty(30009, 30104, dict(self.params))
             return
+        if len(rows) >= limit:
+            label = self._string(30053)
+            more = dict(self.params)
+            more["offset"] = str(offset + len(rows))
+            rows.append(
+                views.Row(
+                    label=label,
+                    params=more,
+                    info={"title": label, "plot": self._string(30104)},
+                    icon="next",
+                )
+            )
         content = {"movie": "movies", "tvshow": "tvshows"}.get(kind or "", "videos")
         self._end(rows, content=content)
 
@@ -575,7 +694,9 @@ class Plugin:
             self._end([])
             return
         rows = views.search_rows(
-            self.client.search(query, limit=self._page_size()), labels=self._labels()
+            self.client.search(query, limit=self._page_size()),
+            labels=self._labels(),
+            names=self._display_names(),
         )
         if not rows:
             # A query with no hits is a screen, not a popup: the message stays, with the way to
@@ -772,6 +893,11 @@ class Plugin:
         items = []
         for row in rows:
             item = xbmcgui.ListItem(label=row.label)
+            if row.label2:
+                # The quiet line under the title: the source, the episode count, the date. Skins
+                # that do not draw it lose nothing; the label always stands on its own.
+                with suppress(AttributeError):
+                    item.setLabel2(row.label2)
             graphic = dict(row.art)
             # Catalogue art (the source's poster) wins; the bundled icon only fills the navigation
             # rows that carry no poster of their own. Never both, and never our art on an item.
@@ -810,6 +936,7 @@ class Plugin:
             "mediatype": "setMediaType",
             "episode": "setEpisode",
             "aired": "setAired",
+            "year": "setYear",
         }
         try:
             tag = item.getVideoInfoTag()

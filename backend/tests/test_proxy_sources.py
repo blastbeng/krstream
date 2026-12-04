@@ -66,13 +66,14 @@ def test_an_address_is_only_usable_when_it_is_a_routable_ipv4_and_a_real_port() 
         assert not usable_address(address), address
 
 
-def test_the_json_shape_carries_the_country_and_drops_what_we_cannot_speak() -> None:
+def test_the_json_shape_keeps_the_country_and_every_protocol_we_can_speak() -> None:
     found = {candidate.address: candidate for candidate in parse_json(GEONODE, "geonode")}
     assert found["203.0.113.20:3000"].country == "US"
     assert found["203.0.113.21:3128"].country == "FR"
-    assert "203.0.113.22:8080" not in found  # socks only
+    # A socks row is kept with the scheme it must be dialled with, not thrown away as unusable.
+    assert found["203.0.113.22:8080"].scheme == "socks5"
     assert "192.168.1.5:8080" not in found  # secret-check: allow (inside this network)
-    assert len(found) == 2
+    assert len(found) == 3
 
 
 def test_a_body_is_sniffed_so_one_parser_serves_every_list() -> None:

@@ -214,7 +214,7 @@ msgstr "Questa versione non può partire su questo Kodi. Installa la release cor
 
 msgctxt "#30055"
 msgid "News"
-msgstr "Notizie"
+msgstr "Novità"
 
 msgctxt "#30056"
 msgid "Channels"
@@ -431,3 +431,19 @@ msgstr "Tutto ciò che elencano tutte le fonti abilitate."
 msgctxt "#30109"
 msgid "Only what arrived after your last visit on this device."
 msgstr "Solo ciò che è arrivato dopo l'ultima visita su questo dispositivo."
+
+msgctxt "#30110"
+msgid "The films every source published, newest first."
+msgstr "I film pubblicati da tutte le fonti, dal più recente."
+
+msgctxt "#30111"
+msgid "Series and episodes from every source, newest first."
+msgstr "Serie ed episodi da tutte le fonti, dal più recente."
+
+msgctxt "#30112"
+msgid "%d categories"
+msgstr "%d categorie"
+
+msgctxt "#30113"
+msgid "Open this source's categories."
+msgstr "Apri le categorie di questa fonte."

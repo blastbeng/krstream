@@ -327,7 +327,7 @@ def build_relay(
     if router is not None:
 
         def reroute(host: str, current: str | None) -> list[str]:
-            return [route.address for route in router.plan(host) if route.address]
+            return [route.proxy for route in router.plan(host) if route.address]
 
         def outcome(host: str, address: str | None, ok: bool) -> None:
             if address is None:

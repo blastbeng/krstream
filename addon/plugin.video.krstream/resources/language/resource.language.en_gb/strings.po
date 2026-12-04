@@ -431,3 +431,19 @@ msgstr ""
 msgctxt "#30109"
 msgid "Only what arrived after your last visit on this device."
 msgstr ""
+
+msgctxt "#30110"
+msgid "The films every source published, newest first."
+msgstr ""
+
+msgctxt "#30111"
+msgid "Series and episodes from every source, newest first."
+msgstr ""
+
+msgctxt "#30112"
+msgid "%d categories"
+msgstr ""
+
+msgctxt "#30113"
+msgid "Open this source's categories."
+msgstr ""

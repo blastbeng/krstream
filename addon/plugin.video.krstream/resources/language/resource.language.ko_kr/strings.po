@@ -214,7 +214,7 @@ msgstr "이 빌드는 이 Kodi에서 시작할 수 없습니다. krstream 사이
 
 msgctxt "#30055"
 msgid "News"
-msgstr "뉴스"
+msgstr "새 소식"
 
 msgctxt "#30056"
 msgid "Channels"
@@ -431,3 +431,19 @@ msgstr "활성화된 모든 소스가 나열하는 모든 항목."
 msgctxt "#30109"
 msgid "Only what arrived after your last visit on this device."
 msgstr "이 기기에서 지난 방문 이후 도착한 항목만."
+
+msgctxt "#30110"
+msgid "The films every source published, newest first."
+msgstr "모든 소스가 올린 영화를 최신순으로 봅니다."
+
+msgctxt "#30111"
+msgid "Series and episodes from every source, newest first."
+msgstr "모든 소스의 시리즈와 에피소드를 최신순으로 봅니다."
+
+msgctxt "#30112"
+msgid "%d categories"
+msgstr "카테고리 %d개"
+
+msgctxt "#30113"
+msgid "Open this source's categories."
+msgstr "이 소스의 카테고리를 엽니다."

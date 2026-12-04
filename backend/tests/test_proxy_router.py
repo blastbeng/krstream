@@ -20,7 +20,7 @@ from krstream.mediaproxy import MediaProxyError, MediaResponse
 from krstream.models import Category, ContentItem, ResolvedStream
 from krstream.poller import Poller
 from krstream.proxypool import ProxyCandidate, ProxyPool
-from krstream.proxyrouter import ProxyRouter
+from krstream.proxyrouter import ProxyRouter, Route
 from krstream.storage import Storage
 
 TOKEN = "x" * 24
@@ -126,6 +126,28 @@ def test_the_ladder_starts_direct_then_the_static_proxy_then_the_sticky_then_the
     assert plan[2] == f"sticky {PROXY_B}"
     assert f"pool {PROXY_A}" in plan
     assert len(plan) == len(set(plan))
+
+
+def test_a_socks_candidate_is_dialled_in_its_own_scheme_and_never_handed_to_the_player() -> None:
+    """Most free exits speak SOCKS, and a player's proxy settings speak HTTP: the relay dials it."""
+    router, pool, wire, _ = build(parallel=1)
+    pool.add_many([ProxyCandidate(address=PROXY_A, source="list", scheme="socks5")])
+    wire.routes[None] = (403, {}, b"")
+    wire.routes[f"socks5://{PROXY_A}"] = (200, {}, b"playlist")
+
+    response = router.fetch(MEDIA_URL, {})
+
+    assert response.read() == b"playlist"
+    assert wire.calls == [None, f"socks5://{PROXY_A}"]
+    route = next(route for route in router.plan(HOST) if route.address == PROXY_A)
+    assert route.scheme == "socks5"
+    assert route.proxy == f"socks5://{PROXY_A}"
+    assert route.hint() is None  # a player cannot be told to run a SOCKS proxy
+
+
+def test_a_route_identity_includes_its_protocol() -> None:
+    assert Route("pool", PROXY_A, "socks5").key != Route("pool", PROXY_A).key
+    assert Route("pool", PROXY_A).proxy == f"http://{PROXY_A}"
 
 
 def test_a_refused_direct_request_is_skipped_for_that_host_afterwards() -> None:

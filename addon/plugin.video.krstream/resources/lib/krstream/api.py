@@ -197,8 +197,9 @@ class Client:
         kind: str | None = None,
         sort: str = "recent",
         limit: int = 200,
+        offset: int = 0,
     ) -> dict:
-        params: dict[str, Any] = {"limit": limit, "sort": sort}
+        params: dict[str, Any] = {"limit": limit, "sort": sort, "offset": offset}
         if category:
             params["category"] = category
         if source:

@@ -2,11 +2,15 @@
 
 Language: [English](navigation.md) · [한국어](../ko/navigation.md) · [Italiano](../it/navigation.md)
 
-Open the add-on and there are four doors, in this order: **News · Channels · Search · Settings**.
-Nothing else sits at the top, so a first-time user is never asked to guess where a feature hides.
-Each door carries its own icon and a line saying what stands behind it, and the same is true one
-level down: the menu is drawn with the add-on's own pictures, so a list is readable at a glance
-before a single label is.
+Open the add-on and the content comes first, then the doors, in this order: **News · Films · TV
+Shows · Channels · Search · Settings**. Nothing else sits at the top, so a first-time user is never
+asked to guess where a feature hides. Each door carries its own icon and a line saying what stands
+behind it, and the same is true one level down: the menu is drawn with the add-on's own pictures, so
+a list is readable at a glance before a single label is.
+
+A row that needs context carries a second, quieter line — the source a title came from, how many
+sections a source has — instead of a prefix glued to the title. The titles stay the source's, and an
+aggregated screen stays readable.
 
 Everything below the doors comes from the backend at the moment you open it. No menu holds a list
 that was written into the add-on, and no menu holds a list the backend made up: sections are what
@@ -22,6 +26,18 @@ from. The page is paginated, and the first row is a filter:
 - With no saved cursor the filter row is still offered, and choosing it simply shows the full feed.
 - While the filter is on, the same first row reads **Show the whole feed** and returns to the
   complete list: a filtered feed is never a screen without a way back.
+
+## Films and TV Shows
+
+Two doors onto the same catalogue, split by what the thing is: **Films** opens the films every source
+published, **TV Shows** opens series and their episodes, both newest first. A door is shown only
+while an enabled source actually lists that kind, read from the sources' live sections: the first
+screen never grows a door that opens an empty room.
+
+Inside either one the views are the same as in Channels — Recently added · Categories · Popular —
+and so is the provider row that switches to one source's own views for the same kind. A list longer
+than the page size ends with a **Next page** row: a large source is browsed a screen at a time, and
+the order is stable, so a page never repeats what the previous one already showed.
 
 ## Channels
 
@@ -50,9 +66,11 @@ Inside a type there are three views:
   same type.
 
 **Categories** is the source's own live taxonomy, exactly as the backend read it on the last poll.
-Inside one source the categories are that source's; from **All sources** they are every source's,
-each labelled with the source it belongs to. When a source adds, renames or drops a section, the
-list follows on the next refresh with no add-on update: the add-on renders what it is given.
+Inside one source the screen lists that source's sections directly. From **All sources** it is one
+row per source — with the number of sections behind it — and choosing a row opens that source's own
+list: the aggregate screen groups, it does not pour every source's sections into one flat list.
+When a source adds, renames or drops a section, the list follows on the next refresh with no add-on
+update: the add-on renders what it is given.
 
 The last row of **Channels** is **Source status**: the backend's own health, one row per adapter,
 with its last poll, last success, last error and circuit state. It is the same picture `/v1/health`

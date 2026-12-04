@@ -107,6 +107,7 @@ class Storage:
         kind: str | None = None,
         sort: str = "recent",
         limit: int = 200,
+        offset: int = 0,
     ) -> list[dict]:
         with self._lock:
             return db.list_series(
@@ -117,6 +118,7 @@ class Storage:
                 kind=kind,
                 sort=sort,
                 limit=limit,
+                offset=offset,
             )
 
     # -- the categories each source exposes now -----------------------------

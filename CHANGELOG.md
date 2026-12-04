@@ -7,6 +7,41 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.31.2] - 2026-12-04
+
+The menus are rebuilt around what a viewer wants first — the content — and every screen says what it
+is without a prefix glued to a title. Behind them, the media ladder learned the protocol half of a
+route: most of the free pool speaks SOCKS, and until now only an HTTP proxy could carry a byte.
+
+### Changed
+
+- **A content-first menu.** The first screen is News, Films and TV Shows, with Channels, Search and
+  Settings after them. Films and TV Shows are shown only while an enabled source lists that kind,
+  read from the sources' live sections, so no door opens an empty room.
+- **A quieter second line instead of a prefix.** A row that needs context — the source it came from,
+  how many sections a source has, how many episodes a series has — now carries it on a second line.
+  Titles stay exactly what the source published, and an aggregated screen stays readable.
+- **Categories across sources are grouped.** From an aggregate menu the screen is one row per source
+  with its section count, and choosing it opens that source's own list, instead of every source's
+  sections in one flat list. Inside a source the sections are listed directly, saving a click.
+- **Provider rows under a type keep their menu.** Choosing a provider under Films, TV Shows or an
+  aggregate view now opens that provider's own Recently added · Categories · Popular, instead of
+  jumping straight to a list.
+- **A large source is paged.** Series and film lists end with a Next page row after a full page, and
+  the backend orders them stably, so a page never repeats what the previous one showed.
+- **A film is not one episode.** The second line shows an episode count only when there is more than
+  one, and a trailing year in a source's title is shown as the year instead of being kept in the name.
+
+### Fixed
+
+- **`/v1/series` accepts `offset`.** The API contract lists pagination; the endpoint ignored it, so
+  the add-on's next page could not be asked for. The order now has a stable tiebreaker.
+- **A SOCKS proxy is a route.** The pool's candidates are dialled in the protocol their list
+  publishes — SOCKS5, SOCKS4/4a, HTTP CONNECT — by a connector inside the container, and the
+  protocol is stored with the address (new migration) instead of every candidate being dialled as an
+  HTTP proxy and answering nothing. The relay and the router carry the scheme end to end; a SOCKS
+  route is consumed by the relay and never handed to a player's proxy settings, which speak HTTP only.
+
 ## [0.31.1] - 2026-12-04
 
 A route that fails is now a route the player stops asking for. The dotoritv click that said "unable

@@ -71,7 +71,7 @@ def test_plugin_menus_follow_the_language_setting(kodi, kodi_lang, addon):
     addon.setSetting("language", "it")
     make_plugin("", client=FakeClient(), addon=addon).run()
     labels = [item[1].label for item in xbmcplugin.DIRECTORIES[-1][1]]
-    assert labels[:2] == ["Notizie", "Canali"]
+    assert labels[:2] == ["Novità", "Canali"]
 
     # auto with a Kodi language we do not ship: the menus read in English.
     addon.setSetting("language", "auto")
