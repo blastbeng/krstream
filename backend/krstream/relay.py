@@ -325,9 +325,7 @@ def _default_fetch(route: str | None, verify_tls: bool) -> RelayFetch:
         url: str, headers: dict[str, str], method: str, body: bytes | None, timeout: int
     ) -> MediaResponse:
         try:
-            return media_fetch(
-                route, verify_tls, url, headers, timeout, method=method, body=body
-            )
+            return media_fetch(route, verify_tls, url, headers, timeout, method=method, body=body)
         except MediaProxyError as error:
             raise RelayError(f"relay fetch failed: {error}") from error
 

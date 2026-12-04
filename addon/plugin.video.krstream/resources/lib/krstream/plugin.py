@@ -245,7 +245,14 @@ class Plugin:
                 "Search across every source at once. Korean titles work.",
                 {},
             ),
-            (30005, "settings", "settings", 30086, "Connection, sign-in, language and updates.", {}),
+            (
+                30005,
+                "settings",
+                "settings",
+                30086,
+                "Connection, sign-in, language and updates.",
+                {},
+            ),
         )
         rows = []
         for label_number, action, icon, plot_number, default_plot, extra in doors:

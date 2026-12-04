@@ -284,8 +284,7 @@ class ProxyDiscovery:
         working = 0
         with ThreadPoolExecutor(max_workers=VERIFY_WORKERS) as workers:
             futures = {
-                workers.submit(self.check, entry.address, entry.scheme): entry
-                for entry in batch
+                workers.submit(self.check, entry.address, entry.scheme): entry for entry in batch
             }
             for future in as_completed(futures):
                 entry = futures[future]
@@ -335,9 +334,7 @@ class ProxyDiscovery:
         for host, url, headers in targets:
             started = time.monotonic()
             try:
-                status, read = self._media_probe(
-                    proxy, url, headers, self.probe_timeout_seconds
-                )
+                status, read = self._media_probe(proxy, url, headers, self.probe_timeout_seconds)
             except Exception:  # noqa: BLE001 - a failed media fetch is a verdict, not an error
                 continue
             if status < 400 and read:

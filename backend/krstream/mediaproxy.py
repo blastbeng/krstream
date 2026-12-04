@@ -132,9 +132,7 @@ def _socks5_tunnel(
         _recv_exact(sock, _recv_exact(sock, 1)[0] + 2)
 
 
-def _socks4_tunnel(
-    sock: socket.socket, host: str, port: int, *, remote_dns: bool
-) -> None:
+def _socks4_tunnel(sock: socket.socket, host: str, port: int, *, remote_dns: bool) -> None:
     try:
         packed = socket.inet_aton(host)
         tail = b""
@@ -149,9 +147,7 @@ def _socks4_tunnel(
         raise MediaProxyError(f"socks4 proxy refused the target (code {answer[1]})")
 
 
-def socks_tunnel(
-    proxy_url: str, host: str, port: int, timeout: int | None
-) -> socket.socket:
+def socks_tunnel(proxy_url: str, host: str, port: int, timeout: int | None) -> socket.socket:
     """A socket already connected to ``host:port`` through the named proxy, in its own scheme."""
     parts = urlsplit(proxy_url)
     credentials = (parts.username, parts.password) if parts.username else None
@@ -210,8 +206,10 @@ def _socks_fetch(
         secure = parts.scheme == "https"
         factory = _SocksHTTPSConnection if secure else _SocksHTTPConnection
         connection = factory(
-            parts.hostname or "", parts.port or (443 if secure else 80),
-            proxy_url=proxy_url, timeout=timeout,
+            parts.hostname or "",
+            parts.port or (443 if secure else 80),
+            proxy_url=proxy_url,
+            timeout=timeout,
         )
         if secure and not verify_tls:
             connection._context = ssl.create_default_context()
@@ -249,9 +247,7 @@ def media_fetch(
 ) -> MediaResponse:
     """Fetch ``url`` straight out or through any proxy this service understands (§9.2b.3)."""
     if proxy_url and _proxy_url_scheme(proxy_url) in _SOCKS_SCHEMES:
-        return _socks_fetch(
-            proxy_url, verify_tls, url, headers, timeout, method=method, body=body
-        )
+        return _socks_fetch(proxy_url, verify_tls, url, headers, timeout, method=method, body=body)
     opener = _opener(proxy_url, verify_tls)
     request = Request(url, data=body, headers=dict(headers), method=method)
     try:

@@ -278,9 +278,7 @@ def test_a_media_fetch_through_a_socks5_exit_returns_the_segment() -> None:
     exit_ = Socks5Exit()
     try:
         url = f"http://127.0.0.1:{origin.server_address[1]}/segment.ts"
-        response = media_fetch(
-            f"socks5://127.0.0.1:{exit_.port}", True, url, {"Referer": "x"}, 5
-        )
+        response = media_fetch(f"socks5://127.0.0.1:{exit_.port}", True, url, {"Referer": "x"}, 5)
         assert response.status == 200
         assert response.read() == SEGMENT
         response.close()
