@@ -43,6 +43,8 @@ sicurezza: entrambe le regole di accesso sono applicate dal backend.
   box che raggiunge il servizio da quell'ingresso viene rifiutata, di proposito, e l'add-on conserva
   il valore digitato invece di cancellarlo.
 - Una richiesta inoltrata senza client inoltrato è trattata come pubblica, mai come LAN.
+- Ogni rifiuto prodotto dalle due regole è registrato senza segreti: il log nomina il percorso e il
+  motivo, mai un credential, e entrambi i rifiuti compaiono come contatori in `/v1/health`.
 
 ## Il primo amministratore
 

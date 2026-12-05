@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import io
+import logging
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -331,13 +332,25 @@ def test_a_caller_that_came_through_a_proxy_still_needs_credentials() -> None:
     assert forwarded.get("/v1/categories", headers=auth()).status_code == 200
 
 
-def test_a_caller_from_outside_needs_an_api_key_not_a_password() -> None:
+def test_a_caller_from_outside_needs_an_api_key_not_a_password(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """Over the public entry the only credential is an API key (§16.2)."""
     outside = client_from(("8.8.8.8", 51234))
     assert outside.get("/v1/categories").status_code == 401
-    refused = outside.get("/v1/categories", headers=auth())
+    with caplog.at_level(logging.INFO, logger="krstream.api"):
+        refused = outside.get("/v1/categories", headers=auth())
     assert refused.status_code == 403
     assert "X-Api-Key" in refused.json()["detail"]
+    # The refusal is logged, redacted: the route and the reason, never the secret (§16.2).
+    lines = [
+        record.getMessage()
+        for record in caplog.records
+        if "refused a username" in record.getMessage()
+    ]
+    assert len(lines) == 1
+    assert "/v1/categories" in lines[0]
+    assert "admin" not in lines[0]
     key = outside.app.state.auth.create_api_key(1)
     assert outside.get("/v1/categories", headers={"X-Api-Key": key}).status_code == 200
     # The refusal is counted for health, and the account is not locked out by it.
@@ -784,13 +797,23 @@ def test_a_source_the_service_no_longer_feeds_is_not_offered_in_a_menu() -> None
     assert [entry["source"] for entry in stub_hit["sources"]] == [kept.name]
 
 
-def test_the_web_interface_is_hidden_from_the_public_entry() -> None:
+def test_the_web_interface_is_hidden_from_the_public_entry(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """§16.4: `/web` answers 404 through the public entry, and normally on the LAN."""
     outside = client_from(("8.8.8.8", 51234))
-    hidden = outside.get("/web/login")
+    with caplog.at_level(logging.INFO, logger="krstream.api"):
+        hidden = outside.get("/web/login")
     assert hidden.status_code == 404
     assert "Sign in" not in hidden.text
     assert "set-cookie" not in {key.lower() for key in hidden.headers}
+    # The refusal is logged, redacted (§16.4): the route we answered 404 on, nothing else.
+    lines = [
+        record.getMessage()
+        for record in caplog.records
+        if "refused a web-interface" in record.getMessage()
+    ]
+    assert lines == ["public entry: refused a web-interface request for /web/login with 404"]
 
     lan = client_from(("fd00::21", 51234))
     page = lan.get("/web/login")

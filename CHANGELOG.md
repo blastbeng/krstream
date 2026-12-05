@@ -7,6 +7,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.32.1] - 2026-12-05
+
+The two access rules now leave a trace in the log, which is what the design always said they would.
+
+### Fixed
+
+- **A refusal by the public entry is logged, redacted.** Both rules — a `/web` path arriving through
+  the public entry answered `404`, and a username+password arriving there refused before the secret
+  is touched — named the reason in the answer and moved a health counter, but nothing was written to
+  the log, because the API never logged them and access logging is off by default. Each refusal now
+  writes one line naming the route and the reason, never a credential or an account.
+
 ## [0.32.0] - 2026-12-05
 
 The pool remembers the one thing a player actually needs from a proxy — the rate it kept up at — and

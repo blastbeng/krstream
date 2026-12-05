@@ -44,6 +44,8 @@ boundary: both access rules are enforced in the backend.
   box that reaches the service through that entry is refused — by design — and the add-on keeps the
   value you typed instead of blanking it.
 - A proxied request that carries no forwarded client is treated as public, never as LAN.
+- Every refusal the two rules make is recorded redacted: the log names the route and the reason,
+  never a credential, and both refusals are counted in `/v1/health`.
 
 ## The first administrator
 

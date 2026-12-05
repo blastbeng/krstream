@@ -7,6 +7,20 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.32.1] - 2026-12-05
+
+Le due regole di accesso ora lasciano una traccia nel log, che è ciò che il progetto ha sempre detto
+che avrebbero lasciato.
+
+### Corretto
+
+- **Il rifiuto dato dall'ingresso pubblico è registrato, senza segreti.** Regola per entrambi i casi
+  — un percorso `/web` arrivato attraverso l'ingresso pubblico riceve `404`, e un nome utente con
+  password arrivato lì viene rifiutato prima ancora di toccare il segreto — nominava il motivo nella
+  risposta e muoveva un contatore di health, ma nel log non scriveva nulla, perché l'API non li
+  registrava e il log degli accessi è spento per impostazione predefinita. Ora ogni rifiuto scrive
+  una riga che nomina il percorso e il motivo, mai un credential o un account.
+
 ## [0.32.0] - 2026-12-05
 
 Il pool ricorda l'unica cosa che un player chiede davvero a un proxy — la velocità che ha sostenuto —

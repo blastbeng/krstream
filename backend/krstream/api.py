@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import logging
 import threading
 import time
 from collections.abc import Mapping
@@ -41,6 +42,7 @@ from krstream.storage import Storage
 from krstream.web import build_web
 
 DEFAULT_NEW_WINDOW_DAYS = 7
+LOGGER = logging.getLogger("krstream.api")
 
 
 class ResolveRequest(BaseModel):
@@ -499,6 +501,8 @@ def create_app(
         path = request.url.path
         if info.public and (path == "/web" or path.startswith("/web/")):
             app.state.public_web_refusals += 1
+            # Logged redacted like every other log line (§16.4): the route we refused, no caller.
+            LOGGER.info("public entry: refused a web-interface request for %s with 404", path)
             return PlainTextResponse("Not Found", status_code=404)
         return await call_next(request)
 
@@ -745,6 +749,12 @@ def create_app(
             if basic is not None:
                 if info.public:
                     app.state.public_password_refusals += 1
+                    # Refused before the secret is touched, and logged without it (§16.2).
+                    LOGGER.info(
+                        "public entry: refused a username+password attempt on %s before "
+                        "verification: the internet credential is an API key",
+                        request.url.path,
+                    )
                     raise HTTPException(
                         status_code=403,
                         detail=(
