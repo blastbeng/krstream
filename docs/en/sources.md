@@ -13,7 +13,7 @@ Users are responsible for the rights to the content they access.
 | Adapter | Provides | Playback | State |
 | --- | --- | --- | --- |
 | `dotoritv` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Direct refused from our network; the ladder serves it through the relay, a proved pool proxy or the in-container VPN | Live: poll, store, novelty feed, search, resolve through the ladder |
-| `nunoo` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, day-granular stamps from the source's own titles. | Direct with the edge's own referer condition; the ladder covers the rest (corrected 2026-12-03: the earlier "blocked" verdict was a referer allowlist, not geography) | Live: poll, store, novelty feed, search, resolve |
+| `nuunuu` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, day-granular stamps from the source's own titles. | Direct with the edge's own referer condition; the ladder covers the rest (corrected 2026-12-03: the earlier "blocked" verdict was a referer allowlist, not geography) | Live: poll, store, novelty feed, search, resolve |
 | `viki` | Browse, search, new releases via the public API | Refused with a designed message: the lane has no proved route yet and does not pretend | Enabled for browse since 0.29.8: its client identifier is read from the provider's public web client at runtime and proved before use, so no host secret is needed |
 | `dramacool` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours yet: the module refuses (`resolve` answers 501), and the live front's own player returned no source for every episode sampled | Parked at 0.24.0 and re-measured on 2026-12-04: one live front of the family does list the catalogue, but its player answers no source (TLS handshake failure to its own upstream) for three series sampled — so it stays disabled and registers nothing to poll |
 | `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked stub shipped at step 11 |
@@ -41,7 +41,7 @@ the proved pool and the in-container VPN (see [Media routing](proxy-routing.md))
 is quietly serve a stored copy when the source refuses: a play that cannot happen is reported as a
 play that cannot happen.
 
-## nunoo adapter
+## nuunuu adapter
 
 The [spike report for this lane](spike-nunoo.md) documents the whole chain with evidence. The short
 version — and the reason this lane is a first-class source, not a

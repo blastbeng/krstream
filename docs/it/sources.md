@@ -13,7 +13,7 @@ Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 | Adapter | Offre | Riproduzione | Stato |
 | --- | --- | --- | --- |
 | `dotoritv` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, caricamenti dello stesso giorno. | Diretto rifiutato dalla nostra rete; la scala la serve col relay, con un proxy del pool provato o con la VPN nel container | Live: polling, storage, feed novità, ricerca, resolve attraverso la scala |
-| `nunoo` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, date al giorno dalle titolazioni della sorgente stessa. | Diretto con il referer dell'edge; la scala copre il resto (corretto il 2026-12-03: il verdetto "bloccata" era una allowlist sul referer, non la geografia) | Live: polling, storage, feed novità, ricerca, resolve |
+| `nuunuu` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, date al giorno dalle titolazioni della sorgente stessa. | Diretto con il referer dell'edge; la scala copre il resto (corretto il 2026-12-03: il verdetto "bloccata" era una allowlist sul referer, non la geografia) | Live: polling, storage, feed novità, ricerca, resolve |
 | `viki` | Browse, ricerca, novità tramite l'API pubblica | Non ancora consegnata: la corsia elenca e cerca, `resolve` rifiuta con un messaggio previsto | Attiva per impostazione predefinita da 0.29.8: il suo identificativo client è letto a runtime dal client web pubblico del provider e provato prima dell'uso, quindi non serve alcun segreto sul host |
 | `dramacool` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Non ancora nostra: il modulo rifiuta (`resolve` risponde 501), e il player del front live non ha restituito nessuna sorgente per ogni episodio campionato | Parcheggiato in 0.24.0 e rimisurato il 2026-12-04: un front live della famiglia elenca davvero il catalogo, ma il suo player non risponde con una sorgente (fallimento di handshake TLS verso il proprio upstream) per tre serie campionate — quindi resta disabilitato e non registra nulla da interrogare |
 | `kiwidisk` | Nulla per ora: interfaccia più stub disabilitato che legge solo credenziali da env | — | Stub parcheggiato consegnato al passo 11 |
@@ -42,7 +42,7 @@ dalla nostra uscita, poi il pool di proxy provati e la VPN nel container. Quello
 è conservare un byte di media o servire di soppiatto una copia memorizzata quando la sorgente rifiuta: il
 relay trasmette e dimentica, e una riproduzione che non può avvenire viene riportata come tale.
 
-## Adapter nunoo
+## Adapter nuunuu
 
 Il [rapporto di spike di questa corsia](spike-nunoo.md) documenta l'intera catena con le prove. La
 versione breve — e la ragione per cui questa corsia è una sorgente di prima

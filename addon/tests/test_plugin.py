@@ -756,7 +756,7 @@ def test_the_aggregate_type_menu_offers_the_views_and_every_enabled_provider(kod
             },
             {
                 "source": "nunoo",
-                "display_name": "nooo42",
+                "display_name": "nuunuu",
                 "categories": [{"key": "drama", "title": "드라마", "kind": "tvshow"}],
             },
             {
@@ -769,7 +769,7 @@ def test_the_aggregate_type_menu_offers_the_views_and_every_enabled_provider(kod
     client.payloads["sources"] = {
         "sources": [
             {"name": "dotoritv", "display_name": "dotoritv", "enabled": True},
-            {"name": "nunoo", "display_name": "nooo42", "enabled": True},
+            {"name": "nunoo", "display_name": "nuunuu", "enabled": True},
             {"name": "kiwidisk", "display_name": "kiwidisk", "enabled": False},
         ]
     }
@@ -780,7 +780,7 @@ def test_the_aggregate_type_menu_offers_the_views_and_every_enabled_provider(kod
         "Categories",
         "Popular",
         "dotoritv",
-        "nooo42",
+        "nuunuu",
     ]
     urls = [item[0] for item in items]
     assert "kind=tvshow" in urls[0] and "source=" not in urls[0].split("?")[1]
@@ -796,7 +796,7 @@ def test_a_global_row_asks_where_to_play_before_touching_the_player(kodi, addon)
         "title": "테이블 17-1화",
         "series_title": "테이블",
         "series_id": "s1",
-        "also_on": [{"source": "nunoo", "display_name": "nooo42", "series_id": "s2"}],
+        "also_on": [{"source": "nunoo", "display_name": "nuunuu", "series_id": "s2"}],
     }
     client.payloads["news"] = {"items": [item], "total": 1}
     make_plugin("new", client=client, addon=addon).run()
@@ -814,10 +814,10 @@ def test_the_chooser_names_each_source_and_plays_the_own_one_directly(kodi, addo
     client.payloads["sources"] = {
         "sources": [
             {"name": "dotoritv", "display_name": "dotoritv", "enabled": True},
-            {"name": "nunoo", "display_name": "nooo42", "enabled": True},
+            {"name": "nunoo", "display_name": "nuunuu", "enabled": True},
         ]
     }
-    also = '[["nunoo","nooo42","s2"]]'
+    also = '[["nunoo","nuunuu","s2"]]'
     make_plugin(
         "choose",
         client=client,
@@ -829,7 +829,7 @@ def test_the_chooser_names_each_source_and_plays_the_own_one_directly(kodi, addo
         also=also,
     ).run()
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
-    assert [item[1].label for item in items] == ["dotoritv", "nooo42"]
+    assert [item[1].label for item in items] == ["dotoritv", "nuunuu"]
     assert "id=a1" in items[0][0] and "&id=" not in items[1][0]
 
 
@@ -889,7 +889,7 @@ def test_the_aggregate_types_read_every_enabled_source(kodi, addon):
             },
             {
                 "source": "nunoo",
-                "display_name": "nooo42",
+                "display_name": "nuunuu",
                 "categories": [{"key": "drama", "title": "드라마", "kind": "tvshow"}],
             },
         ]
@@ -897,7 +897,7 @@ def test_the_aggregate_types_read_every_enabled_source(kodi, addon):
     client.payloads["sources"] = {
         "sources": [
             {"name": "dotoritv", "display_name": "dotoritv", "enabled": True},
-            {"name": "nunoo", "display_name": "nooo42", "enabled": True},
+            {"name": "nunoo", "display_name": "nuunuu", "enabled": True},
         ]
     }
     make_plugin("types", client=client, addon=addon).run()
@@ -1104,7 +1104,7 @@ def test_categories_across_sources_ask_which_source_first(kodi, addon):
     client.payloads["sources"] = {
         "sources": [
             {"name": "dotoritv", "display_name": "dotoritv", "enabled": True},
-            {"name": "nunoo", "display_name": "nooo42", "enabled": True},
+            {"name": "nunoo", "display_name": "nuunuu", "enabled": True},
         ]
     }
     client.payloads["categories"] = {
@@ -1116,14 +1116,14 @@ def test_categories_across_sources_ask_which_source_first(kodi, addon):
             },
             {
                 "source": "nunoo",
-                "display_name": "nooo42",
+                "display_name": "nuunuu",
                 "categories": [{"key": "drama", "title": "드라마", "kind": "tvshow"}],
             },
         ]
     }
     make_plugin("categories", client=client, addon=addon).run()
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
-    assert [shown(item[1]) for item in items] == ["dotoritv", "nooo42"]
+    assert [shown(item[1]) for item in items] == ["dotoritv", "nuunuu"]
     assert [item[1].label2 for item in items] == ["1 category", "1 category"]
     assert all("action=categories" in url for url, _, _ in items)
 

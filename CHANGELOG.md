@@ -7,6 +7,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.32.2] - 2026-12-05
+
+The two primaries are now called by the names the contract lists, and nothing about them was renamed
+as a side effect: only the labels the client shows.
+
+### Changed
+
+- **The registry names the two primaries `dotoritv` and `nuunuu`.** The display names are the names
+  §9.1 lists; the front each source answers on today keeps travelling in the address field beside
+  the label, so a rotation is still visible without renaming a row. The add-on hardcodes no labels
+  and keeps no provider list, so Channels, News, Search and the cross-provider dialog now read
+  `dotoritv` and `nuunuu` with no client change: they render what `/v1/sources` reports. Internal
+  slugs, the tests' identifiers and the spike-report file names are untouched.
+
 ## [0.32.1] - 2026-12-05
 
 The two access rules now leave a trace in the log, which is what the design always said they would.

@@ -55,7 +55,7 @@ Two processes, one contract:
 The backend can never push anything into Kodi. The add-on lists exactly what `GET /v1/sources`
 reports, so a newly enabled source appears by its real name with no client release.
 
-- **Adapters, one module each.** `dotoritv` and `nooo42` are the two primary sources — the
+- **Adapters, one module each.** `dotoritv` and `nuunuu` are the two primary sources — the
   family names the menus show, with the front address the finder resolves beside them;
   `dramacool`, `viki` and `kiwidisk` complete the five-source set at their own tier. A source's front
   domain rotates, so the **URL finder** discovers it at runtime and records it with provenance and a
@@ -152,7 +152,7 @@ This table is the honest state of the repository, not a promise about a future r
 | --- | --- |
 | Backend, poll loop, `/v1` API, SQLite, migrations | working |
 | `dotoritv` — first primary | live: categories, series, episodes, search, news, description + poster URL, resolve through the ladder |
-| `nooo42` — second primary | live: same surface, front discovered at runtime |
+| `nuunuu` — second primary | live: same surface, front discovered at runtime |
 | Relay, worldwide proxy pool, in-container VPN | in place and unit-tested: `/v1/relay/{token}` with capability tokens and caps, pool ranking and blacklists, WireGuard/OpenVPN rung behind `NET_ADMIN` and `/dev/net/tun`. The next session's test-box pass proves the relay, the pool and the VPN rung end to end |
 | Kodi add-on, installer, self-update | working: menus from `/v1/sources`, metadata rendering, automatic fallback, one CI zip |
 | `viki` | enabled for browse, search and new releases; playback is refused with a designed message while the lane has no proved route |
@@ -160,7 +160,7 @@ This table is the honest state of the repository, not a promise about a future r
 | `kiwidisk` | interface plus disabled stub; the paid tier needs an operator-owned account in the on-host secret |
 
 The [spike report on dotoritv](docs/en/spike-dotoritv.md) and the [spike report on
-nooo42](docs/en/spike-nunoo.md) document each primary's request chain with evidence. The
+nuunuu](docs/en/spike-nunoo.md) document each primary's request chain with evidence. The
 [provider log](docs/en/providers.md) records every candidate checked and its verdict.
 
 ## Repository layout

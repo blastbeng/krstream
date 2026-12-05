@@ -174,7 +174,7 @@ CATEGORIES = {
         },
         {
             "source": "nunoo",
-            "display_name": "nooo42",
+            "display_name": "nuunuu",
             "categories": [{"key": "drama", "title": "드라마", "kind": "tvshow"}],
         },
     ]
@@ -200,7 +200,7 @@ def test_a_source_with_only_drama_gets_only_the_types_it_has():
 def test_a_provider_type_menu_stays_inside_that_provider():
     carriers = {
         "dotoritv": {"display": "dotoritv", "kinds": {"tvshow"}},
-        "nunoo": {"display": "nooo42", "kinds": {"tvshow"}},
+        "nunoo": {"display": "nuunuu", "kinds": {"tvshow"}},
     }
     rows = views.menu_rows("dotoritv", "tvshow", carriers)
     assert [row.label for row in rows] == ["Recently added", "Categories", "Popular"]
@@ -216,7 +216,7 @@ def test_a_provider_type_menu_stays_inside_that_provider():
 def test_the_aggregate_type_menu_lists_the_views_then_every_provider_with_that_kind():
     carriers = {
         "dotoritv": {"display": "dotoritv", "kinds": {"tvshow"}},
-        "nunoo": {"display": "nooo42", "kinds": {"tvshow"}},
+        "nunoo": {"display": "nuunuu", "kinds": {"tvshow"}},
         "dramacool": {"display": "dramacool", "kinds": {"movie"}},
     }
     rows = views.menu_rows("", "tvshow", carriers)
@@ -225,7 +225,7 @@ def test_the_aggregate_type_menu_lists_the_views_then_every_provider_with_that_k
         "Categories",
         "Popular",
         "dotoritv",
-        "nooo42",
+        "nuunuu",
     ]
     # The aggregate views carry no source; the provider rows do.
     assert rows[0].params == {"action": "series", "kind": "tvshow", "sort": "recent"}
@@ -240,12 +240,12 @@ def test_the_aggregate_type_menu_lists_the_views_then_every_provider_with_that_k
 def test_a_row_that_other_sources_carry_asks_which_one_first():
     item = dict(ITEM)
     item["series_id"] = "s1"
-    item["also_on"] = [{"source": "nunoo", "display_name": "nooo42", "series_id": "s2"}]
+    item["also_on"] = [{"source": "nunoo", "display_name": "nuunuu", "series_id": "s2"}]
     row = views.new_rows({"items": [item]})[0]
     assert row.params["action"] == "choose"
     assert row.params["id"] == item["source_id"]
     assert views.decode_carriers(row.params["also"]) == [
-        {"source": "nunoo", "display_name": "nooo42", "series_id": "s2"}
+        {"source": "nunoo", "display_name": "nuunuu", "series_id": "s2"}
     ]
 
 
@@ -261,7 +261,7 @@ def test_a_provider_menu_never_asks_again_where_to_play():
                 "source": "dotoritv",
                 "source_id": "abc",
                 "title": "테이블",
-                "also_on": [{"source": "nunoo", "display_name": "nooo42", "series_id": "x"}],
+                "also_on": [{"source": "nunoo", "display_name": "nuunuu", "series_id": "x"}],
             }
         ]
     }
@@ -276,13 +276,13 @@ def test_the_chooser_puts_the_clicked_source_first_and_names_every_source():
                 dict(
                     ITEM,
                     series_id="s1",
-                    also_on=[{"source": "nunoo", "display_name": "nooo42", "series_id": "s2"}],
+                    also_on=[{"source": "nunoo", "display_name": "nuunuu", "series_id": "s2"}],
                 )
             ]
         }
     )[0]
-    rows = views.chooser_rows(row.params, names={"dotoritv": "dotoritv", "nunoo": "nooo42"})
-    assert [r.label for r in rows] == ["dotoritv", "nooo42"]
+    rows = views.chooser_rows(row.params, names={"dotoritv": "dotoritv", "nunoo": "nuunuu"})
+    assert [r.label for r in rows] == ["dotoritv", "nuunuu"]
     assert [r.params["action"] for r in rows] == ["from", "from"]
     assert rows[0].params["id"] == ITEM["source_id"]
     assert rows[1].params["id"] == ""
@@ -337,7 +337,7 @@ def test_a_row_that_opens_the_source_chooser_is_a_menu_not_a_stream():
     item = dict(
         ITEM,
         series_id="s1",
-        also_on=[{"source": "nunoo", "display_name": "nooo42", "series_id": "s2"}],
+        also_on=[{"source": "nunoo", "display_name": "nuunuu", "series_id": "s2"}],
     )
     row = views.new_rows({"items": [item]})[0]
     assert row.params["action"] == "choose"
@@ -414,7 +414,7 @@ def test_the_chooser_carries_the_series_title_not_the_clicked_episode_title():
     item = dict(
         ITEM,
         series_id="s1",
-        also_on=[{"source": "nunoo", "display_name": "nooo42", "series_id": "s2"}],
+        also_on=[{"source": "nunoo", "display_name": "nuunuu", "series_id": "s2"}],
     )
     row = views.new_rows({"items": [item]})[0]
     assert row.params["series"] == "테이블"
@@ -433,7 +433,7 @@ def test_another_sources_episode_is_not_renamed_with_our_row_title():
 
 
 def test_the_chooser_row_passes_the_series_title_on_to_the_episode_menu():
-    also = views.encode_carriers([{"source": "nunoo", "display_name": "nooo42", "series_id": "s2"}])
+    also = views.encode_carriers([{"source": "nunoo", "display_name": "nuunuu", "series_id": "s2"}])
     rows = views.chooser_rows(
         {
             "source": "dotoritv",
@@ -457,7 +457,7 @@ def test_an_aggregate_list_shows_one_row_for_a_title_two_sources_carry():
                 "source_id": "a",
                 "title": "테이블",
                 "episodes": 12,
-                "also_on": [{"source": "nunoo", "display_name": "nooo42", "series_id": "b"}],
+                "also_on": [{"source": "nunoo", "display_name": "nuunuu", "series_id": "b"}],
             },
             {
                 "source": "nunoo",
@@ -469,7 +469,7 @@ def test_an_aggregate_list_shows_one_row_for_a_title_two_sources_carry():
         ]
     }
     rows = views.series_rows(
-        payload, chooser=True, names={"dotoritv": "dotoritv", "nunoo": "nooo42"}
+        payload, chooser=True, names={"dotoritv": "dotoritv", "nunoo": "nuunuu"}
     )
     assert [row.label for row in rows] == ["테이블"]
     assert rows[0].params["action"] == "choose"
@@ -490,7 +490,7 @@ def test_two_titles_only_one_source_carries_are_both_listed():
 def test_a_search_hit_found_in_two_sources_is_one_row():
     stored = dict(
         ITEM,
-        also_on=[{"source": "nunoo", "display_name": "nooo42", "series_id": "x"}],
+        also_on=[{"source": "nunoo", "display_name": "nuunuu", "series_id": "x"}],
     )
     twin = dict(
         ITEM,
@@ -603,7 +603,7 @@ def test_categories_across_sources_are_grouped_one_row_per_source():
         group_by_source=True,
         labels={30112: "%d categories", 30113: "Open this source's categories."},
     )
-    assert [row.label for row in rows] == ["dotoritv", "nooo42"]
+    assert [row.label for row in rows] == ["dotoritv", "nuunuu"]
     assert rows[0].label2 == "3 categories"
     assert rows[0].params == {"action": "categories", "source": "dotoritv"}
     assert rows[0].info["plot"] == "Open this source's categories."
@@ -611,7 +611,7 @@ def test_categories_across_sources_are_grouped_one_row_per_source():
 
 def test_a_grouped_category_row_keeps_the_kind_it_was_opened_under():
     rows = views.category_rows(CATEGORIES, kind="tvshow", group_by_source=True)
-    assert [row.label for row in rows] == ["dotoritv", "nooo42"]
+    assert [row.label for row in rows] == ["dotoritv", "nuunuu"]
     assert all(row.params["kind"] == "tvshow" for row in rows)
 
 
@@ -647,9 +647,9 @@ def test_the_chooser_says_what_each_row_will_do():
             "id": "a1",
             "series_id": "s1",
             "title": "테이블",
-            "also": '[["nunoo","nooo42","s2"]]',
+            "also": '[["nunoo","nuunuu","s2"]]',
         },
-        names={"dotoritv": "dotoritv", "nunoo": "nooo42"},
+        names={"dotoritv": "dotoritv", "nunoo": "nuunuu"},
     )
     assert rows[0].info["plot"] == "Play this title from dotoritv."
-    assert rows[1].info["plot"] == "Open nooo42's episode list for this title."
+    assert rows[1].info["plot"] == "Open nuunuu's episode list for this title."

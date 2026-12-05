@@ -7,6 +7,21 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.32.2] - 2026-12-05
+
+Le due primarie ora si chiamano con i nomi che il contratto elenca. Non è stato rinominato null'altro:
+solo l'etichetta che il client mostra.
+
+### Modificato
+
+- **Il registro chiama le due primarie `dotoritv` e `nuunuu`.** I nomi mostrati sono quelli elencati
+  dal §9.1; il front su cui ogni sorgente risponde oggi continua a viaggiare nel campo indirizzo
+  accanto all'etichetta, così una rotazione resta visibile senza rinominare la riga. L'add-on non
+  hardcodia etichette e non tiene un elenco di provider, quindi Canali, Novità, Ricerca e la finestra
+  di scelta della fonte leggono `dotoritv` e `nuunuu` senza alcuna modifica lato client: disegnano
+  quello che riporta `/v1/sources`. Slug interni, identificatori dei test e nomi dei file dei report
+  di spike restano invariati.
+
 ## [0.32.1] - 2026-12-05
 
 Le due regole di accesso ora lasciano una traccia nel log, che è ciò che il progetto ha sempre detto
