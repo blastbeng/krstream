@@ -7,6 +7,37 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.32.0] - 2026-12-05
+
+The pool remembers the one thing a player actually needs from a proxy — the rate it kept up at — and
+ranks on it, so the route handed to a stream is one that can feed it.
+
+### Added
+
+- **A candidate's measured throughput is stored.** `proxies.capacity_bps` (migration `0012`) keeps the
+  sustained rate last measured through each address, the dimension the design has always listed for
+  the pool and the schema lacked. The ranking keeps its order — the route proven for this exact host
+  first, then an answering country, then throughput and latency — with throughput now inside its own
+  tier instead of being measured and discarded.
+
+### Changed
+
+- **The click-time proof keeps its own verdict.** A route that delivers a real chunk of the stream
+  must have kept up while it arrived, on the full read as well as on an answer that ends early. The
+  proof already measured that rate and threw the number away, which is how a proxy that answers a
+  probe with a burst and then trickles stayed ranked first and starved the player minutes later.
+  What was measured now decides the proof, and travels to the pool with the success.
+- **The pool's own columns are written down.** `save_proxies` now writes `scheme` (added in `0011`)
+  and `capacity_bps` (this one): a SOCKS-only candidate came back from the database dialled as HTTP,
+  and a restart lost the throughput a proof had measured. Discovered with the address, kept with it.
+
+### Fixed
+
+- **A route that only answers fast is no longer a route.** On the box, dotoritv playback reached a
+  candidate that had never carried more than a burst, and the picture froze inside a minute; the
+  candidates that sustain real time were already in the pool, unremembered. The first method named
+  for a host is now chosen with their measured rate in mind.
+
 ## [0.31.9] - 2026-12-04
 
 The installer directory lists again, in the three languages the project publishes, and the provider

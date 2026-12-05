@@ -5,7 +5,8 @@ minute and some are dead on arrival. What makes a pool useful is not its size bu
 remembers about it:
 
 * **per proxy** — whether it has ever answered, its exit country (which is what decides whether a
-  media edge will serve it), its latency, how many failures in a row it has collected;
+  media edge will serve it), its latency, the sustained rate last measured through it, how many
+  failures in a row it has collected;
 * **per (proxy, host)** — a proxy can be perfectly good for one media edge and refused by another,
   so success and failure are kept per host, and the router prefers the proxy that already worked for
   the host it is about to ask.
@@ -60,6 +61,15 @@ DEAD_STALE_DAYS = 2
 # A retired entry never gains another check (nothing asks it again), so it is deleted once it has
 # been in the pool long enough to have been seen by more than one discovery cycle.
 DEAD_RETIRED_HOURS = 6
+
+# The share of the latency tier given to measured throughput, and the rate that earns all of it. The
+# ranking's order is written down as: the candidate proven for this host, then one in a country the
+# host answers, then fastest and least loaded — so throughput sits below the per-host proof and the
+# country hint and can only ever decide between candidates those two could not separate. A proof
+# window is short, so this is the best rate we have measured through the candidate, not a promise:
+# it earns a place in the ranking, never the ranking itself.
+CAPACITY_CEILING_KBPS = 128.0
+CAPACITY_WEIGHT = 3.0
 
 # The blacklist is not forever either: a dead address gets another chance after this long. Long
 # enough that a 60-minute discovery cycle does not pay for the same corpse every hour, short enough
@@ -127,6 +137,10 @@ class ProxyEntry:
     latency_ms: int | None = None
     banned_until: datetime | None = None
     retired: bool = False
+    # The last sustained rate measured through this candidate, in bytes per second. Latency says how
+    # fast a proxy answers; this says whether it can keep a player fed, and the ranking keeps them in
+    # separate tiers for that reason.
+    capacity_bps: float | None = None
 
     @property
     def url(self) -> str:
@@ -383,6 +397,16 @@ class ProxyPool:
                 score += 2.0
             score += 6.0 * _rate(entry.successes, entry.checks)
             score -= min(entry.consecutive_failures, 5) * 0.5
+            # Measured throughput, in the latency tier: a route that answered a probe fast and then
+            # trickled the media is exactly the route that hands the user a frozen picture a minute
+            # later, so the rate we actually measured through a candidate outranks the time it takes
+            # it to answer, and a candidate that never carried a chunk simply scores nothing here.
+            if entry.capacity_bps is not None:
+                score += (
+                    CAPACITY_WEIGHT
+                    * min(entry.capacity_bps / 1024.0, CAPACITY_CEILING_KBPS)
+                    / CAPACITY_CEILING_KBPS
+                )
             latency = entry.latency_ms if entry.latency_ms is not None else 3000
             score -= min(latency, 8000) / 8000
             return (score, -(entry.latency_ms or 8000))
@@ -495,7 +519,20 @@ class ProxyPool:
 
     # -- outcomes -----------------------------------------------------------
 
-    def note_success(self, address: str, host: str, latency_ms: int | None = None) -> None:
+    def note_success(
+        self,
+        address: str,
+        host: str,
+        latency_ms: int | None = None,
+        capacity_bps: float | None = None,
+    ) -> None:
+        """What one route just did for this host.
+
+        ``capacity_bps`` is the sustained rate the caller measured on the way in — the bytes of real
+        media it read over the seconds they took. It is kept as the last measurement, not the best:
+        a proxy that has begun to trickle has to fall back in the ranking on its own next proof,
+        not be remembered for the run it had last week.
+        """
         now = self._clock()
         with self._lock:
             entry = self._entries.get(address)
@@ -508,6 +545,8 @@ class ProxyPool:
             entry.banned_until = None
             if latency_ms is not None:
                 entry.latency_ms = latency_ms
+            if capacity_bps is not None:
+                entry.capacity_bps = float(capacity_bps)
             memory = self._hosts.setdefault((address, host), HostMemory())
             memory.successes += 1
             memory.consecutive_failures = 0
@@ -699,6 +738,7 @@ def _entry_from_row(row: Mapping[str, object]) -> ProxyEntry:
         latency_ms=int(row["latency_ms"]) if row.get("latency_ms") is not None else None,
         banned_until=_parse(row.get("banned_until")),
         retired=bool(row.get("retired") or 0),
+        capacity_bps=float(row["capacity_bps"]) if row.get("capacity_bps") is not None else None,
     )
 
 
@@ -719,6 +759,7 @@ def _entry_row(entry: ProxyEntry) -> dict:
         "latency_ms": entry.latency_ms,
         "banned_until": _iso(entry.banned_until),
         "retired": 1 if entry.retired else 0,
+        "capacity_bps": entry.capacity_bps,
     }
 
 

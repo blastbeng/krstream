@@ -84,6 +84,34 @@ def test_a_proxy_in_an_answering_region_outranks_a_verified_one_elsewhere() -> N
     assert ordered == ["203.0.113.2:8080", "203.0.113.1:8080"]
 
 
+def test_a_proxy_that_measured_a_real_rate_outranks_a_faster_answer() -> None:
+    """Latency is how fast a proxy answers; throughput is whether it can feed a player.
+
+    Both candidates have answered here, so this is the tier the ranking decides on its own, and the
+    number that decides it is the rate the proof measured through each of them.
+    """
+    instance, _ = pool()
+    seed(instance, "203.0.113.1:8080", "203.0.113.2:8080")
+    instance.note_verification("203.0.113.1:8080", ok=True, latency_ms=90)
+    instance.note_verification("203.0.113.2:8080", ok=True, latency_ms=2_400)
+    instance.note_success(
+        "203.0.113.1:8080", HOST, 95, capacity_bps=18_000.0
+    )  # burst, then trickle
+    instance.note_success("203.0.113.2:8080", HOST, 2_300, capacity_bps=210_000.0)
+    ordered = [entry.address for entry in instance.candidates(HOST, limit=2)]
+    assert ordered == ["203.0.113.2:8080", "203.0.113.1:8080"]
+
+
+def test_a_recorded_rate_is_the_last_one_measured_not_the_best() -> None:
+    """A proxy that has begun to trickle has to fall back on its own next proof."""
+    instance, _ = pool()
+    seed(instance, "203.0.113.1:8080")
+    instance.note_success("203.0.113.1:8080", HOST, 100, capacity_bps=220_000.0)
+    instance.note_success("203.0.113.1:8080", HOST, 110, capacity_bps=40_000.0)
+    entry = instance.get("203.0.113.1:8080")
+    assert entry is not None and entry.capacity_bps == 40_000.0
+
+
 def test_failures_in_a_row_ban_a_proxy_until_the_ban_expires() -> None:
     instance, clock = pool(ban_failures=3, ban_minutes=60)
     seed(instance, "203.0.113.1:8080")
@@ -273,6 +301,45 @@ def test_the_state_round_trips_through_the_store() -> None:
     entry = reloaded.get("203.0.113.1:8080")
     assert entry is not None and entry.country == "US" and entry.successes == 2
     assert reloaded.sticky(HOST) is not None
+
+
+def test_the_rate_a_proof_measured_survives_a_restart() -> None:
+    """The ranking's throughput tier is pool state, so it has to be written down like the rest."""
+    saved: dict[str, dict] = {}
+
+    class Store:
+        def __init__(self) -> None:
+            self.blacklist: dict[str, dict] = {}
+
+        def list_proxies(self):
+            return list(saved.values())
+
+        def list_proxy_hosts(self):
+            return []
+
+        def save_proxies(self, rows):
+            for row in rows:
+                saved[row["address"]] = dict(row)
+
+        def save_proxy_host(self, row):
+            pass
+
+        def delete_proxies(self, addresses):
+            for address in addresses:
+                saved.pop(address, None)
+
+        def list_blacklist(self):
+            return list(self.blacklist.values())
+
+    instance, _ = pool(store=Store())
+    seed(instance, "203.0.113.1:8080")
+    instance.note_success("203.0.113.1:8080", HOST, 120, capacity_bps=205_000.0)
+
+    reloaded, _ = pool(store=Store())
+    assert reloaded.load() == 1
+    entry = reloaded.get("203.0.113.1:8080")
+    assert entry is not None
+    assert entry.capacity_bps == 205_000.0  # the same rate, so the same place in the ranking
 
 
 def test_the_row_written_down_carries_every_column_the_schema_has() -> None:

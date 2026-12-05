@@ -7,6 +7,40 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.32.0] - 2026-12-05
+
+Il pool ricorda l'unica cosa che un player chiede davvero a un proxy — la velocità che ha sostenuto —
+e la usa per ordinare i candidati, così la rotta affidata a uno stream è una che lo può alimentare.
+
+### Aggiunto
+
+- **La velocità misurata di un candidato è memorizzata.** `proxies.capacity_bps` (migrazione `0012`)
+  conserva l'ultima velocità sostenuta misurata attraverso ogni indirizzo: la dimensione che il
+  progetto ha sempre elencato per il pool e che lo schema non aveva. L'ordine resta quello del
+  progetto — prima la rotta provata per quell'host, poi un paese che risponde, poi velocità e latenza
+  — con la velocità ora nel suo rango, invece di essere misurata e scartata.
+
+### Cambiato
+
+- **La prova al momento del clic tiene per sé il suo verdetto.** Una rotta consegna un pezzo reale di
+  stream: deve aver tenuto il passo mentre arrivava, nella lettura completa come in una risposta che
+  finisce prima. La prova misurava già quella velocità e buttava il numero: era così che un proxy che
+  risponde a una sonda con un burst e poi rallentava restava primo in classifica e affamava il player
+  dopo un minuto. Ora ciò che viene misurato decide la prova, e viaggia fino al pool insieme al
+  successo.
+- **Le colonne del pool vengono scritte davvero.** `save_proxies` ora scrive `scheme` (aggiunto in
+  `0011`) e `capacity_bps` (qui): un candidato solo-SOCKS tornava dal database dialato come HTTP, e un
+  riavvio perdeva la velocità che una prova aveva misurato. Scoperto con l'indirizzo, conservato con
+  esso.
+
+### Corretto
+
+- **Una rotta che è solo rapida a rispondere non è una rotta.** Sulla macchina di prova il playback di
+  dotoritv arrivava a un candidato che non aveva mai consegnato più di un burst, e l'immagine si
+  congelava entro un minuto; i candidati che sostengono il tempo reale erano già nel pool, solo non
+  ricordati. Ora il primo metodo nominato per un host è scelto tenendo conto della loro velocità
+  misurata.
+
 ## [0.31.9] - 2026-12-04
 
 La directory dell'installer torna a mostrare l'elenco nelle tre lingue del progetto, e la pagina dei

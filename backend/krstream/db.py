@@ -829,6 +829,11 @@ _PROXY_COLUMNS = (
     "latency_ms",
     "banned_until",
     "retired",
+    # Added by migrations: how a candidate must be dialled (0011) and the sustained rate measured
+    # through it (0012). A column the pool owns has to be written down, or it is a memory that a
+    # restart quietly drops.
+    "scheme",
+    "capacity_bps",
 )
 
 

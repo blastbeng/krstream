@@ -14,10 +14,12 @@ from krstream.db import (
     find_item,
     list_blacklist,
     list_new,
+    list_proxies,
     list_series,
     migrate,
     record_poll,
     save_blacklist,
+    save_proxies,
     series_missing_description,
     set_breaker,
     stats,
@@ -246,6 +248,45 @@ def test_a_blacklist_entry_keeps_its_created_at_and_takes_a_new_expiry(conn) -> 
 
     delete_blacklist(conn, ["203.0.113.9:8080"])
     assert list_blacklist(conn) == []
+
+
+def test_a_proxy_row_keeps_what_the_pool_owns(conn) -> None:
+    """The pool's memory has to survive the process that made it, in every column it wrote.
+
+    Two of these are the ones that a restart used to lose quietly: the protocol a candidate was
+    found speaking (a SOCKS-only address came back dialled as HTTP) and the sustained rate a proof
+    measured through it (the number the ranking needs and a burst-only answer cannot give).
+    """
+    save_proxies(
+        conn,
+        [
+            {
+                "address": "203.0.113.7:8080",
+                "source": "list",
+                "country": "US",
+                "first_seen_at": NOW.isoformat(),
+                "last_seen_at": NOW.isoformat(),
+                "checks": 3,
+                "successes": 2,
+                "failures": 1,
+                "consecutive_failures": 0,
+                "retired": 0,
+                "latency_ms": 240,
+                "scheme": "socks5",
+                "capacity_bps": 180_000.0,
+            }
+        ],
+    )
+    rows = {row["address"]: row for row in list_proxies(conn)}
+    row = rows["203.0.113.7:8080"]
+    assert row["scheme"] == "socks5"
+    assert row["capacity_bps"] == 180_000.0
+
+    # An upsert is the pool writing its own state down: neither value may be dropped on the way.
+    save_proxies(conn, [{**row, "successes": 3, "capacity_bps": 90_000.0}])
+    row = {item["address"]: item for item in list_proxies(conn)}["203.0.113.7:8080"]
+    assert row["scheme"] == "socks5"
+    assert row["capacity_bps"] == 90_000.0
 
 
 def test_the_newest_element_is_described_first(conn) -> None:

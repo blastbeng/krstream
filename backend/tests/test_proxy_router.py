@@ -1041,3 +1041,36 @@ def test_a_route_that_trickles_media_is_not_proved() -> None:
     router, _pool, _wire, _clock = build(PROXY_A)
     route = Route("pool", PROXY_A)
     assert router._enough_media(b"x" * 4096, _Trickle(), time.monotonic(), route, HOST) is False
+
+
+def test_a_route_that_delivered_the_same_bytes_too_slowly_is_not_a_route() -> None:
+    """The bytes the player will ask for, arriving at a rate a player cannot live on.
+
+    This is the box's failure mode: a free proxy answers the probe with the full chunk — enough to
+    satisfy any byte count — and then drips, so the stream freezes a minute in. The proof measured
+    the rate on the way in; it is now the verdict, not a detail of it.
+    """
+    import time
+
+    router, pool, _wire, _clock = build(PROXY_A)
+    route = Route("pool", PROXY_A)
+    body = b"x" * 140_000  # comfortably past the minimum a byte count alone would accept
+    ten_seconds_ago = time.monotonic() - 10.0
+    assert router._enough_media(body, io.BytesIO(body), ten_seconds_ago, route, HOST) is False
+    entry = pool.get(PROXY_A)
+    assert entry is not None
+    assert entry.capacity_bps is None  # nothing proved, so nothing was learned
+
+
+def test_a_route_that_kept_up_while_it_arrived_is_proved_and_remembered_by_its_rate() -> None:
+    """The number the proof measured is what the next click is ranked on."""
+    import time
+
+    router, pool, _wire, _clock = build(PROXY_A)
+    route = Route("pool", PROXY_A)
+    body = b"x" * 140_000
+    half_second_ago = time.monotonic() - 0.5
+    assert router._enough_media(body, io.BytesIO(body), half_second_ago, route, HOST) is True
+    entry = pool.get(PROXY_A)
+    assert entry is not None and entry.capacity_bps is not None
+    assert entry.capacity_bps > 100_000  # what it delivered, not what it promised

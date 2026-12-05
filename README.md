@@ -64,8 +64,9 @@ reports, so a newly enabled source appears by its real name with no client relea
   relay from our own address, then the worldwide proxy pool, then the in-container VPN, then
   alternative transports or the same title on another enabled source.
 - **The proxy pool is worldwide and empirical.** Candidates are discovered from public lists,
-  proved on our own content per host, ranked by what worked for that exact host, blacklisted with a
-  TTL and removed on evidence — never chosen by a guessed geography.
+  proved on our own content per host, ranked by what worked for that exact host and by the sustained
+  throughput measured through them, blacklisted with a TTL and removed on evidence — never chosen by
+  a guessed geography.
 - **The VPN is ours alone.** WireGuard and OpenVPN clients live inside the backend image, the tunnel
   runs in a private policy-routed context, only the relay's upstream sockets use it, and a dropped
   tunnel aborts the stream instead of leaking from our own address. The host's interfaces, routes

@@ -99,7 +99,9 @@ TLS_RELAXED_SECONDS = 6 * 3600
 CONFIRM_BYTES = 256 * 1024
 CONFIRM_MIN_BYTES = 128 * 1024
 CONFIRM_CHUNK = 64 * 1024
-# Below this, a route that ended early was still too slow to play from.
+# Below this a route is too slow to play from, whichever way the answer ended. A route that delivers
+# a burst and then trickles is exactly the failure this floor exists to catch, so the floor applies
+# to the full read as well as to an answer that ended on its own.
 CONFIRM_BYTES_PER_SECOND = 32 * 1024
 # An answer that ends on its own is a segment: a few kilobytes is not a segment, it is a dribble.
 CONFIRM_MIN_TAIL_BYTES = 32 * 1024
@@ -416,7 +418,9 @@ class ProxyRouter:
 
         The player reads this same media next, so the question is the one the player will ask: can
         this route carry a real chunk at a usable rate? A body that ends earlier than the target is
-        accepted only if it arrived fast enough to call the route alive.
+        accepted on the smaller minimum, but the rate is asked of both paths — it is the only part of
+        this measurement that predicts what a two-hour playback does, so it is also the part that may
+        not be thrown away.
         """
         payload = len(body)
         ended = False
@@ -437,17 +441,16 @@ class ProxyRouter:
                 with suppress(Exception):
                     response.close()
         elapsed = max(time.monotonic() - started, 0.001)
-        if payload >= CONFIRM_MIN_BYTES:
-            self._note_ok(route, host, started)
-            return True
-        if (
-            ended
-            and payload >= CONFIRM_MIN_TAIL_BYTES
-            and payload / elapsed >= CONFIRM_BYTES_PER_SECOND
-        ):
-            self._note_ok(route, host, started)
-            return True
-        return False
+        rate = payload / elapsed
+        enough = payload >= CONFIRM_MIN_BYTES or (ended and payload >= CONFIRM_MIN_TAIL_BYTES)
+        if not enough or rate < CONFIRM_BYTES_PER_SECOND:
+            return False
+        # The rate is the verdict, not a detail of it: the box has plenty of routes that answer a
+        # probe with a burst and then trickle, and those are precisely the ones that freeze the
+        # picture a minute later. A route is only proved when it kept up while it arrived, and what
+        # it kept up at is what the pool is told.
+        self._note_ok(route, host, started, rate_bps=rate)
+        return True
 
     def _sweep(
         self,
@@ -909,10 +912,25 @@ class ProxyRouter:
                 self._transports[key] = transport
             return transport
 
-    def _note_ok(self, route: Route, host: str, started: float, *, relaxed: bool = False) -> None:
+    def _note_ok(
+        self,
+        route: Route,
+        host: str,
+        started: float,
+        *,
+        relaxed: bool = False,
+        rate_bps: float | None = None,
+    ) -> None:
+        """A route carried something. The rate it carried it at travels with the success.
+
+        Latency alone cannot tell a fast route from a route that answers quickly and then trickles —
+        that is the difference the pool's capacity dimension exists for (§9.2b.2), and the proof is
+        the only place we ever measure it. A success with no rate is a playlist that was never
+        read as media: it still counts, it just teaches the pool nothing about throughput.
+        """
         latency_ms = int((time.monotonic() - started) * 1000)
         if route.address is not None:
-            self.pool.note_success(route.address, host, latency_ms)
+            self.pool.note_success(route.address, host, latency_ms, capacity_bps=rate_bps)
         if route.label == "static":
             with self._lock:
                 self._static_failures = 0

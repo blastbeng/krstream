@@ -69,7 +69,8 @@ nuova release del client.
   alternativi o lo stesso titolo su un'altra sorgente abilitata.
 - **Il pool di proxy è mondiale ed empirico.** I candidati vengono scoperti da liste pubbliche,
   provati sul nostro contenuto per host, classificati in base a ciò che ha funzionato per
-  quell'esatto host, messi in blacklist con un TTL e rimossi su prova — mai scelti per geografia
+  quell'esatto host e alla velocità sostenuta misurata attraverso di essi, messi in blacklist con un
+  TTL e rimossi su prova — mai scelti per geografia
   presunta.
 - **La VPN è solo nostra.** I client WireGuard e OpenVPN vivono nell'immagine del backend, il tunnel
   gira in un contesto privato con policy routing, solo i socket in uscita del relay lo usano, e un
