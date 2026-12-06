@@ -30,6 +30,7 @@ handshake each time.
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -84,6 +85,12 @@ SWEEP_WORKERS = 12
 # After a probe that proved nothing, how long this host is spared another one. A pool that is empty
 # for a host must not cost every click eight seconds, and the background discovery is what refills it.
 HANDOFF_PROBE_COOLDOWN = 120
+
+# How long the source's own "domain suspended or not configured" page keeps a host out of the
+# ladder. It is an account-level fact, not a route's verdict: every address gets the same page, so
+# walking the pool for it spends a click for nothing. Short enough that a source that switches its
+# media back on is retried by itself a few minutes later.
+OUTAGE_SECONDS = 300
 
 # How long a proof answers the next hand-off without asking again. Short enough that a route that
 # died since is noticed quickly, long enough that browsing a series does not probe on every click.
@@ -223,6 +230,9 @@ class ProxyRouter:
         # the origin (``HTTP 403``) is a different fact from a pool with nothing left, and it is the
         # one the API can state when a click finds nothing to play.
         self._refusal: dict[str, tuple[str, datetime]] = {}
+        # A host whose own edge says the domain is switched off: kept apart from a route refusal so
+        # the ladder can stop instead of trying every proxy against a page no proxy can change.
+        self._outage: dict[str, tuple[str, datetime]] = {}
         self._static_failures = 0
         self._static_rest_until: datetime | None = None
         self._tls_relaxed: dict[str, datetime] = {}
@@ -310,6 +320,10 @@ class ProxyRouter:
                 url, headers, host=host, deadline_seconds=HANDOFF_PROBE_SECONDS
             )
         except MediaProxyError:
+            # The source's own edge said its domain is switched off: a sweep would ask the same page
+            # of every address in the pool and change nothing (§9.2b.9).
+            if self.outage(host) is not None:
+                return None
             # The ladder is short on purpose: it names the routes worth trying first, not every one
             # the pool holds. A click that finds nothing there sweeps the rest of the pool before it
             # gives up, because a free proxy dies within minutes and today's route for this host is
@@ -568,6 +582,22 @@ class ProxyRouter:
         with self._lock:
             self._direct_refused[host] = self._clock() + timedelta(seconds=DIRECT_COOLDOWN_SECONDS)
 
+    def outage(self, host: str, *, seconds: int = OUTAGE_SECONDS) -> str | None:
+        """The source's own statement that its media domain is switched off, while it stands.
+
+        Unlike :meth:`refusal`, this verdict is about the source's account and not about where the
+        request came from, so no route is worth trying while it lasts: a click must fail fast and
+        say why (§9.2b.6, §9.2b.9).
+        """
+        with self._lock:
+            recorded = self._outage.get(host)
+        if recorded is None:
+            return None
+        reason, at = recorded
+        if self._clock() - at > timedelta(seconds=seconds):
+            return None
+        return reason
+
     def refusal(self, host: str, *, seconds: int = 900) -> str | None:
         """What the source itself answered for this host, while that verdict is still recent.
 
@@ -616,6 +646,13 @@ class ProxyRouter:
         """
         host = host or urlsplit(url).netloc
         deadline = self.deadline_seconds if deadline_seconds is None else max(5, deadline_seconds)
+        known_outage = self.outage(host)
+        if known_outage is not None:
+            # Nothing to try: the source's own edge said its domain is off, and every route would
+            # read the same page. A click answers at once with that reason (§9.2b.6).
+            raise MediaProxyError(
+                f"no route carried the stream (the source's own CDN says {known_outage})"
+            )
         plan = self._ladder(host)
         # A route that failed during this request is not asked twice: one request, one verdict. A
         # certificate failure is the exception — it is not this route's verdict, so the route stays
@@ -646,7 +683,25 @@ class ProxyRouter:
                 outcome = None
                 for number in range(rounds):
                     last = number == rounds - 1
-                    outcome = self._run(index, route, url, headers, host, relaxed, note=last)
+                    # The caller's budget bounds this attempt, not only the pass: a host that
+                    # answers nothing must not turn one click into the sum of every route's
+                    # timeout (§9.2b.6).
+                    outcome = self._run(
+                        index,
+                        route,
+                        url,
+                        headers,
+                        host,
+                        relaxed,
+                        note=last,
+                        timeout=_left_for(
+                            started,
+                            deadline,
+                            self.direct_timeout_seconds
+                            if route.address is None
+                            else self.attempt_timeout_seconds,
+                        ),
+                    )
                     if outcome.response is not None or (not last and outcome.refused):
                         break
                 if outcome is not None and outcome.response is not None:
@@ -656,6 +711,10 @@ class ProxyRouter:
                     self._file(plan, verdicts, postponed, outcome, host=host)
                     or certificate_obstacle
                 )
+            if answer is None and self.outage(host) is not None:
+                # The origin just said its domain is switched off: the pool would read the same
+                # page from every address, so the ladder ends here (§9.2b.9).
+                break
             if answer is None:
                 # The pool is raced in windows of ``parallel``: with free proxies a dead route is
                 # common, and a player should not wait for one failure after another — the first
@@ -732,7 +791,17 @@ class ProxyRouter:
                     verdicts[index] = f"{plan[index].describe()}: not tried: deadline reached"
                 break
             window = indices[position : position + self.parallel]
-            outcomes = self._gather(window, plan, url, headers, host, relaxed)
+            outcomes = self._gather(
+                window,
+                plan,
+                url,
+                headers,
+                host,
+                relaxed,
+                timeout=_left_for(
+                    started, deadline, self.attempt_timeout_seconds
+                ),
+            )
             winner = next((outcome for outcome in outcomes if outcome.response is not None), None)
             for outcome in outcomes:
                 if outcome.response is not None:
@@ -745,6 +814,10 @@ class ProxyRouter:
                 )
             if winner is not None:
                 return winner, certificate_obstacle
+            if self.outage(host) is not None:
+                # One route read the origin's "domain suspended" page: every other route would
+                # read it too, so the pool is not asked (§9.2b.9).
+                return None, certificate_obstacle
             position += len(window)
         return None, certificate_obstacle
 
@@ -756,13 +829,20 @@ class ProxyRouter:
         headers: Mapping[str, str],
         host: str,
         relaxed: bool,
+        *,
+        timeout: int | None = None,
     ) -> list[_Outcome]:
         """One window of attempts, in rank order: one at a time, or a few at a time when hedged."""
         if self.parallel <= 1 or len(window) == 1:
-            return [self._run(index, plan[index], url, headers, host, relaxed) for index in window]
+            return [
+                self._run(index, plan[index], url, headers, host, relaxed, timeout=timeout)
+                for index in window
+            ]
         with ThreadPoolExecutor(max_workers=len(window)) as pool:
             futures = [
-                pool.submit(self._run, index, plan[index], url, headers, host, relaxed)
+                pool.submit(
+                    self._run, index, plan[index], url, headers, host, relaxed, timeout=timeout
+                )
                 for index in window
             ]
             return [future.result() for future in futures]
@@ -894,6 +974,10 @@ class ProxyRouter:
             # change it, and the operator must read that instead of "the pool found nothing"
             # (§9.2b.9). The status stays in the detail so the verdict is still the wire's.
             detail += f" the source's own CDN says {outage}"
+            if host:
+                with self._lock:
+                    self._outage[host] = (outage, self._clock())
+                    self._refusal[host] = (f"{route.describe()}: {detail}", self._clock())
         elif body and b"<" not in body[:200]:
             detail += f" {body[:80].decode('utf-8', 'replace')}"
         if note:
@@ -1048,6 +1132,16 @@ class ProxyRouter:
             "direct_refused": direct_refused,
             "pool": self.pool.stats(hosts=hosts),
         }
+
+
+def _left_for(started: float, budget: float, default: int) -> int:
+    """The timeout one attempt may use: its own default, capped by what is left of the budget.
+
+    A caller asks for an answer within ``budget`` seconds; without this, one route's own timeout
+    could outlast the whole request and a click on a dead host would take minutes (§9.2b.6).
+    """
+    left = budget - (time.monotonic() - started)
+    return max(1, math.ceil(min(default, left)))
 
 
 def _origin_outage(body: bytes) -> str | None:

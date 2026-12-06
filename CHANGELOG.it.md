@@ -7,6 +7,22 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.34.4] - 2026-12-06
+
+Un edge media il cui dominio è spento ora fa fallire un clic in circa un secondo invece di percorrere
+il pool per minuti.
+
+### Corretto
+
+- **Un dominio CDN morto non costa più l'intera scala a un clic.** Quando l'edge media della sorgente
+  risponde con la propria pagina "domain suspended or not configured", il verdetto resta memorizzato
+  per quell'host per qualche minuto, il pool non viene setacciato (ogni indirizzo leggerebbe la stessa
+  pagina), non viene inventata alcuna via di riproduzione e `/v1/resolve` rifiuta subito con quel
+  motivo nel dettaglio.
+- **Un tentativo non può più durare più del budget della richiesta.** Il timeout di ogni rotta è
+  limitato a quanto resta della scadenza del chiamante, così un host che non risponde fallisce
+  subito invece di trasformare un clic nella somma dei timeout di tutte le rotte.
+
 ## [0.34.3] - 2026-12-06
 
 Un edge media che ha spento il proprio dominio viene riportato come un fatto della sorgente, non

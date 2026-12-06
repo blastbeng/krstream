@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import io
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -570,6 +571,45 @@ def test_a_cdn_that_says_its_domain_is_suspended_is_named_as_the_sources_own_fac
     assert router.refusal(HOST) == (
         "direct: HTTP 403 the source's own CDN says its domain is suspended or not configured"
     )
+
+
+def test_a_suspended_domain_is_not_swept_through_the_pool() -> None:
+    # The edge answers its own "domain suspended" page to the direct request. Every proxy would read
+    # the same page, so the click must stop there instead of spending the pool on it — and the next
+    # click must not touch the wire at all while the verdict stands (§9.2b.6, §9.2b.9).
+    landing = b"<html><body><h2>Domain suspended or not configured</h2></body></html>"
+    router, _, wire, _ = build(PROXY_A, PROXY_B)
+    wire.routes[None] = (403, {}, landing)
+    with pytest.raises(MediaProxyError):
+        router.fetch(MEDIA_URL, {})
+    assert wire.calls == [None]
+    assert router.outage(HOST) == "its domain is suspended or not configured"
+    wire.calls.clear()
+    with pytest.raises(MediaProxyError):
+        router.fetch(MEDIA_URL, {})
+    assert wire.calls == []
+
+
+def test_a_suspended_domain_is_the_reason_the_click_is_refused() -> None:
+    landing = b"<html><body><h2>Domain suspended or not configured</h2></body></html>"
+    router, _, wire, _ = build(PROXY_A)
+    wire.routes[None] = (403, {}, landing)
+    with pytest.raises(MediaProxyError):
+        router.fetch(MEDIA_URL, {})
+    client = make_client(router)
+    response = client.post("/v1/resolve", json={"source": "dotoritv", "id": "v91"}, headers=auth())
+    assert response.status_code == 503
+    detail = response.json()["detail"]
+    assert "the source's own CDN says its domain is suspended or not configured" in detail
+
+
+def test_an_attempts_timeout_is_capped_by_what_is_left_of_the_budget() -> None:
+    from krstream.proxyrouter import _left_for
+
+    started = time.monotonic() - 9.5
+    assert _left_for(started, 10, 20) == 1  # half a second left: the attempt gets a floor
+    assert _left_for(time.monotonic(), 8, 20) == 8  # the budget is the cap, not the route
+    assert _left_for(time.monotonic(), 8, 3) == 3  # a route's own default still applies
 
 
 def test_a_service_without_a_router_still_answers_with_the_source_address() -> None:

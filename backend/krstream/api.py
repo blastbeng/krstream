@@ -537,6 +537,11 @@ def create_app(
         already reported dead for this item is not offered again.
         """
         host = urlsplit(stream.url).netloc
+        if router is not None and router.outage(host) is not None:
+            # The source's own edge says its domain is switched off. No route, proxy or tunnel can
+            # change that, so the click answers with the reason instead of walking a pool that can
+            # only read the same page (§9.2b.9, §9.2b.6).
+            return []
         avoid = failed_routes.labels(key)
         # The same address under another name is the same failing way: a route that was reported
         # dead for this item is skipped by address, not only by the label it happened to carry.
@@ -1158,8 +1163,12 @@ def create_app(
         methods = [method for method in methods if _label_of(method) not in tried]
         if not methods:
             # A stream the source already answered with somebody else's address has no second
-            # route to swap in, and saying otherwise would only loop the player.
-            return {"exhausted": True, "tried": tried, "methods": [], "reason": "no route left"}
+            # route to swap in, and saying otherwise would only loop the player. The reason names
+            # the source's own answer when it made one, so the client's message can be specific.
+            reason = "no route left"
+            if router is not None:
+                reason = router.refusal(host) or reason
+            return {"exhausted": True, "tried": tried, "methods": [], "reason": reason}
         return {"exhausted": False, "tried": tried, **_resolve_payload(methods)}
 
     @app.post("/v1/proxy_outcome", dependencies=guard)

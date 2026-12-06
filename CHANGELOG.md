@@ -7,6 +7,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.34.4] - 2026-12-06
+
+A media edge whose own domain is switched off now fails a click in about a second instead of
+walking the pool for minutes.
+
+### Fixed
+
+- **A dead CDN domain no longer costs a click the whole ladder.** When the source's media edge
+  answers its own "domain suspended or not configured" page, the verdict is remembered for that host
+  for a few minutes, the pool is not swept for it (every address would read the same page), no way to
+  play is invented, and `/v1/resolve` refuses at once with that reason in the detail.
+- **An attempt can no longer outlast the request budget.** Each route's timeout is capped by what is
+  left of the caller's deadline, so a host that answers nothing fails fast instead of turning one
+  click into the sum of every route's timeout.
+
 ## [0.34.3] - 2026-12-06
 
 A media edge that has switched its own domain off is reported as the source's fact, not as a pool
