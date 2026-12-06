@@ -7,6 +7,19 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.34.3] - 2026-12-06
+
+Un edge media che ha spento il proprio dominio viene riportato come un fatto della sorgente, non
+come un pool che non ha trovato nulla.
+
+### Modificato
+
+- **Un dominio CDN sospeso si legge per quello che è.** Quando l'host media della sorgente risponde
+  con la pagina dell'edge "domain suspended or not configured", il rifiuto del clic riporta quel
+  verdetto. Nessun proxy, relay o tunnel può cambiare una sospensione a livello di account, e
+  l'operatore ora distingue una corsia bloccata da una sorgente il cui account media è spento
+  (§9.2b.9). Ogni altra risposta si comporta come prima.
+
 ## [0.34.2] - 2026-12-06
 
 Il feed delle novità conserva la cronologia di uscita ora che viene letto anche l'archivio profondo:

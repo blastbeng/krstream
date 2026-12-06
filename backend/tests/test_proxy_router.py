@@ -553,6 +553,25 @@ def test_a_refusal_the_source_gave_is_named_in_the_clicks_answer() -> None:
     assert "retry shortly" in detail
 
 
+def test_a_cdn_that_says_its_domain_is_suspended_is_named_as_the_sources_own_fact() -> None:
+    # The media edge answers every route with its own landing page saying the domain is switched
+    # off: no proxy or tunnel can change an account-level suspension, so the verdict says so
+    # instead of reading like a pool that has not found a route yet (§9.2b.9). Hand-written
+    # fragment of that page's wording, not a captured response.
+    landing = (
+        b"<html><head><title>BunnyCDN Node DE1-1080</title></head><body>"
+        b"<h2>Domain suspended or not configured</h2></body></html>"
+    )
+    router, _, wire, _ = build(PROXY_A)
+    wire.routes[None] = (403, {}, landing)
+    wire.routes[f"http://{PROXY_A}"] = (403, {}, landing)
+    with pytest.raises(MediaProxyError):
+        router.fetch(MEDIA_URL, {})
+    assert router.refusal(HOST) == (
+        "direct: HTTP 403 the source's own CDN says its domain is suspended or not configured"
+    )
+
+
 def test_a_service_without_a_router_still_answers_with_the_source_address() -> None:
     client = make_client(None)
     payload = client.post(

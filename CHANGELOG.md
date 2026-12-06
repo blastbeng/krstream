@@ -7,6 +7,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.34.3] - 2026-12-06
+
+A media edge that has switched its own domain off is reported as the source's fact, not as a pool
+that found nothing.
+
+### Changed
+
+- **A suspended CDN domain reads as what it is.** When the source's media host answers with the
+  edge's own "domain suspended or not configured" page, the click's refusal now quotes that verdict.
+  No proxy, relay or tunnel can change an account-level suspension, and the operator now reads the
+  difference between a blocked lane and a source whose media account is off (§9.2b.9). Every other
+  answer behaves exactly as before.
+
 ## [0.34.2] - 2026-12-06
 
 The news feed keeps release chronology now that the deep archive is read too: a row the source dated

@@ -887,7 +887,14 @@ class ProxyRouter:
         with suppress(Exception):
             response.close()
         detail = f"HTTP {response.status}"
-        if body and b"<" not in body[:200]:
+        outage = _origin_outage(body)
+        if outage is not None:
+            # The media edge's own page says its domain is switched off. That is a fact about the
+            # source's account, not about where the request came from: no route, proxy or tunnel can
+            # change it, and the operator must read that instead of "the pool found nothing"
+            # (§9.2b.9). The status stays in the detail so the verdict is still the wire's.
+            detail += f" the source's own CDN says {outage}"
+        elif body and b"<" not in body[:200]:
             detail += f" {body[:80].decode('utf-8', 'replace')}"
         if note:
             self._note_failure(route, host, refused=response.status in (403, 451))
@@ -1041,6 +1048,22 @@ class ProxyRouter:
             "direct_refused": direct_refused,
             "pool": self.pool.stats(hosts=hosts),
         }
+
+
+def _origin_outage(body: bytes) -> str | None:
+    """The media edge's own statement that its domain is switched off, when it makes one.
+
+    A CDN that has suspended its pull zone answers every request — from any address, through any
+    proxy — with a small landing page saying so. Detecting it turns a click's verdict from "no route
+    carried the stream" (which reads like a pool problem) into the source-side fact it is; the
+    marker is the page's own wording, and a body without it changes nothing.
+    """
+    if not body:
+        return None
+    text = body[:4096].decode("utf-8", "replace").lower()
+    if "domain suspended or not configured" in text:
+        return "its domain is suspended or not configured"
+    return None
 
 
 def _is_solo(route: Route) -> bool:
