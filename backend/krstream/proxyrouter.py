@@ -798,9 +798,7 @@ class ProxyRouter:
                 headers,
                 host,
                 relaxed,
-                timeout=_left_for(
-                    started, deadline, self.attempt_timeout_seconds
-                ),
+                timeout=_left_for(started, deadline, self.attempt_timeout_seconds),
             )
             winner = next((outcome for outcome in outcomes if outcome.response is not None), None)
             for outcome in outcomes:
