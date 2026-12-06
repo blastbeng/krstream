@@ -56,6 +56,12 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_VPN_ENABLED` | `true` | Whether the in-container VPN rung exists in the ladder. `false` removes `relay-vpn`; the relay and the pool keep working. |
 | `KRSTREAM_VPN_DIR` | `<secrets>/vpn` | Directory holding operator-owned WireGuard or OpenVPN profiles, mode 600, outside the repository. When it is empty the rung uses only endpoints discovered at runtime. |
 | `KRSTREAM_VPN_INTERFACE` / `KRSTREAM_VPN_MARK` | `krstream-vpn` / `0x6B72` | The tunnel interface name and the fwmark only the relay's upstream sockets carry. Change them only if they collide with something else on the host. |
+| `KRSTREAM_VPN_CATALOGUE_URLS` | one public catalogue of free endpoints | Where free VPN endpoints come from, semicolon-separated, **https only**. One read each per cycle; a row's client profile is the one the publisher ships for a browser, kept as runtime data. Only rows that dial without an account are admitted. |
+| `KRSTREAM_VPN_DISCOVERY_MINUTES` | `60` | Cadence of the cycle that fills the VPN pool. Below `15` is refused; it lives inside the same poll budget as the adapters. |
+| `KRSTREAM_VPN_POOL_MAX` | `24` | How many endpoints the pool keeps. |
+| `KRSTREAM_VPN_VERIFY_BATCH` | `3` | How many endpoints one cycle dials. A tunnel is one resource, so they are dialled one at a time and torn down before the cycle ends. |
+| `KRSTREAM_VPN_CATALOGUE_TIMEOUT_SECONDS` | `45` | Timeout of one catalogue read. |
+| `KRSTREAM_VPN_VERIFY_TIMEOUT_SECONDS` | `15` | Timeout of one proof request through a dialled tunnel. |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Read only by the parked kiwidisk stub, which stays disabled, and read only to report that they are set: nothing is ever sent anywhere with them. Paid tier, not implemented. |
 
 The `viki` lane needs a public client identifier to sign its calls, and this repository carries none:

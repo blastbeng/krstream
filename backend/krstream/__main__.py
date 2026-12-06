@@ -36,7 +36,8 @@ from krstream.proxyrouter import ProxyRouter
 from krstream.proxysources import ProxyDiscovery
 from krstream.relay import RelayEngine
 from krstream.storage import Storage
-from krstream.vpn import VpnEgress
+from krstream.vpn import TunnelProfile, VpnEgress, marked_opener
+from krstream.vpnsources import VpnDiscovery, VpnPool
 
 LOGGER = logging.getLogger("krstream")
 _URL = re.compile(r"(?:https?://|//)\S+")
@@ -296,11 +297,29 @@ def build_media_router(
     return router, discovery
 
 
-def build_vpn(settings: Settings) -> VpnEgress:
-    """The in-container VPN rung: the operator's profiles, from the on-host secret only.
+def build_vpn_pool(settings: Settings, storage: Storage) -> VpnPool:
+    """The pool of discovered endpoints — one pool, read from the runtime database.
 
-    Nothing about an endpoint is configuration. Without a profile the rung reports degraded and the
-    ladder simply has one fewer way (§9.2b.4, §13)."""
+    It is built once and handed to both the egress and the discovery cycle: a pool the cycle filled
+    and the egress could not see until the next boot would be two memories of one thing, and the
+    ladder would dial the older one.
+    """
+    pool = VpnPool(
+        limit=settings.vpn_pool_max,
+        country_hints=settings.proxy_country_hints,
+        store=storage,
+    )
+    LOGGER.info("vpn pool: %s endpoint(s) remembered", pool.load())
+    return pool
+
+
+def build_vpn(settings: Settings, pool: VpnPool | None = None) -> VpnEgress:
+    """The in-container VPN rung: the operator's profiles first, then the pool the service filled.
+
+    Nothing about an endpoint is configuration. Without a profile and without a pool the rung reports
+    degraded and the ladder simply has one fewer way (§9.2b.4, §13); a pool read from the runtime
+    database means a fresh boot dials what the last cycle proved, not what somebody typed.
+    """
     directory = settings.vpn_dir
     if directory is None and settings.secrets_dir:
         directory = os.path.join(settings.secrets_dir, "vpn")
@@ -309,6 +328,79 @@ def build_vpn(settings: Settings) -> VpnEgress:
         enabled=settings.vpn_enabled,
         interface=settings.vpn_interface,
         mark=settings.vpn_mark,
+        pool=pool,
+    )
+
+
+def _marked_media_probe(mark: int, verify_tls: bool = True):
+    """Our content through the tunnel, along the hop a player asks for: status, bytes read.
+
+    The same small range request the proxy cycle uses, so both pools are judged by one yardstick
+    (§9.2b.3), and it goes out over the marked sockets only: the tunnel belongs to this container and
+    carries the proof and nothing else (§9.2b.4).
+    """
+    import urllib.request
+
+    from krstream.proxysources import MEDIA_PROOF_BYTES, MEDIA_PROOF_RANGE
+
+    opener = marked_opener(mark, verify_tls=verify_tls)
+
+    def probe(
+        _profile: object, url: str, headers: Mapping[str, str], timeout: int
+    ) -> tuple[int, int]:
+        request_headers = dict(HONEST_HEADERS, **dict(headers))
+        request_headers["Range"] = MEDIA_PROOF_RANGE
+        response = opener.open(
+            urllib.request.Request(url, headers=request_headers), timeout=timeout
+        )
+        try:
+            if response.status >= 400:
+                return response.status, 0
+            return response.status, len(response.read(MEDIA_PROOF_BYTES))
+        finally:
+            response.close()
+
+    return probe
+
+
+def build_vpn_discovery(
+    settings: Settings,
+    vpn: VpnEgress,
+    pool: VpnPool,
+    storage: Storage,
+    adapters: Mapping[str, SourceAdapter] | None = None,
+    relay: RelayEngine | None = None,
+) -> VpnDiscovery | None:
+    """The cycle that fills the VPN pool, when there is a pool for it to fill.
+
+    The catalogue is one GET per cycle and it is slow on purpose, so the read gets its own timeout;
+    the dial is serial and small, because a tunnel is one resource and the whole loop lives inside the
+    poll budget (§15.5). With the relay in hand the cycle also knows whether a click is using the
+    tunnel: a probe never tears one down from under a player (§9.2b.6).
+    """
+    if not settings.vpn_enabled or not settings.vpn_catalogue_urls:
+        return None
+    # The catalogue is one GET per cycle and it takes its time, so the read gets its own client with
+    # a timeout that fits it; the dials are serial and few, because a tunnel is one resource.
+    catalogues = HttpClient(
+        user_agent=settings.user_agent,
+        timeout_seconds=settings.vpn_catalogue_timeout_seconds,
+    )
+    return VpnDiscovery(
+        pool,
+        catalogues=settings.vpn_catalogue_urls,
+        fetch=lambda url: catalogues.get(url, cache_seconds=0),
+        start=lambda profile: vpn.dial(
+            TunnelProfile(name=profile.address, kind=profile.kind, text=profile.config)
+        ),
+        settle=vpn.settle,
+        probe=_marked_media_probe(settings.vpn_mark, verify_tls=settings.media_tls_verify != "off"),
+        verify_batch=settings.vpn_verify_batch,
+        verify_timeout_seconds=settings.vpn_verify_timeout_seconds,
+        targets=_stream_samples(adapters, storage) if adapters else None,
+        # A relayed stream holds a slot while its body is arriving; a slot in use means a tunnel may
+        # be carrying it, and a probe waits rather than pulling the egress out from under the player.
+        busy=(lambda: relay.stats()["streams"]["active"] > 0) if relay is not None else None,
     )
 
 
@@ -384,6 +476,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="run one proxy discovery cycle, print what it did and exit",
     )
+    parser.add_argument(
+        "--vpn-discover-once",
+        action="store_true",
+        help="run one VPN discovery cycle, print what it did and exit",
+    )
     parser.add_argument("--version", action="version", version=f"krstream {__version__}")
     args = parser.parse_args(argv)
 
@@ -412,8 +509,10 @@ def main(argv: list[str] | None = None) -> int:
         runtime.poller,
     )
     router, discovery = build_media_router(settings, storage, client, runtime.adapters)
-    vpn = build_vpn(settings)
+    vpn_pool = build_vpn_pool(settings, storage)
+    vpn = build_vpn(settings, vpn_pool)
     relay = build_relay(settings, vpn, router)
+    vpn_discovery = build_vpn_discovery(settings, vpn, vpn_pool, storage, runtime.adapters, relay)
     try:
         if args.poll_once:
             return _report(poller.poll_all())
@@ -422,6 +521,12 @@ def main(argv: list[str] | None = None) -> int:
                 print("proxy discovery is not configured for this environment")
                 return 0
             print(json.dumps(discovery.run(), ensure_ascii=False))
+            return 0
+        if args.vpn_discover_once:
+            if vpn_discovery is None:
+                print("vpn discovery is not configured for this environment")
+                return 0
+            print(json.dumps(vpn_discovery.run(), ensure_ascii=False))
             return 0
 
         scheduler = BackgroundScheduler(timezone="UTC")
@@ -433,6 +538,20 @@ def main(argv: list[str] | None = None) -> int:
                 jitter=120,
                 next_run_time=datetime.now(UTC) + timedelta(seconds=45),
                 id="proxy-discovery",
+                max_instances=1,
+                coalesce=True,
+                misfire_grace_time=600,
+            )
+        if vpn_discovery is not None:
+            # One endpoint at a time, inside the same budget as the polls (§15.5), and staggered from
+            # the proxy cycle so the two discovery jobs never ask the network in the same minute.
+            scheduler.add_job(
+                vpn_discovery.run,
+                "interval",
+                minutes=settings.vpn_discovery_minutes,
+                jitter=120,
+                next_run_time=datetime.now(UTC) + timedelta(seconds=105),
+                id="vpn-discovery",
                 max_instances=1,
                 coalesce=True,
                 misfire_grace_time=600,

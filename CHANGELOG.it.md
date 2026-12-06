@@ -7,6 +7,54 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.33.0] - 2026-12-06
+
+Il gradino VPN ora ha un pool proprio: endpoint scoperti a runtime dai cataloghi pubblici, provati sul
+nostro contenuto e ordinati con la stessa regola del pool dei proxy, invece di un gradino che funzionava
+solo quando l'operatore aveva messo un profilo nella directory dei segreti.
+
+### Aggiunto
+
+- **Il pool degli endpoint scoperti.** La migrazione `0013` aggiunge `vpn_endpoints` e `vpn_hosts`. Un
+  endpoint è una riga con il suo protocollo, il paese da cui esce, il profilo client che il suo
+  pubblicatore serve a qualunque browser, la provenienza e l'istante dell'ultima prova: dati di
+  runtime nel database dell'host, come un hostname scoperto, mai un valore nell'albero. Un profilo che
+  chiede un account non viene ammesso: quella credenziale è la corsia dell'operatore.
+- **Un ciclo di scoperta lo riempie.** Legge ogni catalogo configurato (una GET per ciclo), decodifica
+  le righe, ammette ciò che è nuovo e ne prova alcuni **uno alla volta**, chiudendo il tunnel prima di
+  tornare. La prova è la stessa piccola richiesta di intervallo sul nostro contenuto che usa il pool
+  dei proxy, così i due pool sono giudicati con lo stesso metro, e la velocità misurata resta con il
+  successo. Gira su un intervallo proprio dentro il budget dei poll, ha `--vpn-discover-once` per una
+  singola esecuzione, e riporta tramite `/v1/stats` e `/v1/health` solo contatori — dimensione del
+  pool, utilizzabili, paesi, quanti hanno portato il nostro contenuto — mai un endpoint, un profilo o
+  una chiave.
+- **L'ordinamento, per host.** Un endpoint scoperto si sceglie con l'unica regola del pool: prima chi
+  ha già portato questo host dei media, poi un paese in cui l'host risponde, poi il più veloce e meno
+  carico. I profili dell'operatore sono sempre provati prima di uno scoperto, e un profilo scoperto
+  viene scritto in un file privato (mode 600, in una directory 700) solo per la durata del dial e
+  rimosso insieme alla directory subito dopo.
+
+### Modificato
+
+- **Il tunnel di un click si sceglie per l'host di cui si tratta.** `ensure()` ora riceve l'host dei
+  media, così viene provato l'endpoint che ha già portato *quell'* host invece del primo disponibile.
+  Un tunnel già in piedi viene sostituito solo quando il pool ha la prova che un altro endpoint ha
+  portato proprio quell'host; un profilo dell'operatore non viene mai messo in discussione.
+- **Entrambi i cicli di scoperta conservano la velocità misurata dalla prova.** Il ciclo dei proxy
+  misurava la velocità che una rotta teneva e la buttava via; ora viaggia con il successo, come già
+  avviene per l'ordinamento del pool stesso.
+- **Un pool di proxy pieno può di nuovo ammettere un candidato nuovo.** Al limite ora può espellere
+  una voce che ha solo risposto al tracer neutro — nessuna prova per host, nulla di imparato — mentre
+  una voce che ha portato il nostro contenuto non è mai la vittima. Una riga per host scritta solo da
+  fallimenti non prova nulla e non protegge nulla.
+
+### Corretto
+
+- **Una prova di scoperta non strappa mai il tunnel sotto uno stream.** Il ciclo ora vede se una
+  riproduzione in relay occupa uno slot e, in quel caso, lascia stare il tunnel e tiene gli endpoint
+  per il passaggio successivo: un click vale più di una prova, e lo stream non viene interrotto per un
+  controllo in background.
+
 ## [0.32.2] - 2026-12-05
 
 Le due primarie ora si chiamano con i nomi che il contratto elenca. Non è stato rinominato null'altro:

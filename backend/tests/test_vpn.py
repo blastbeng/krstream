@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import socket
+import stat
 import subprocess
 from pathlib import Path
 
@@ -8,10 +9,12 @@ import pytest
 
 from krstream import vpn
 from krstream.vpn import (
+    TunnelProfile,
     VpnEgress,
     marked_create_connection,
     parse_wireguard,
 )
+from krstream.vpnsources import VpnPool, VpnProfile
 
 PROFILE = """[Interface]
 PrivateKey = <redacted-key>
@@ -105,7 +108,7 @@ def test_no_profile_is_a_degraded_rung_not_a_tunnel(tmp_path: Path) -> None:
     egress = engine(tmp_path, Recorder())
     assert egress.ensure() is False
     assert egress.stats()["state"] == "failed"
-    assert egress.stats()["detail"] == "no operator profile"
+    assert egress.stats()["detail"] == "no profile to dial"
 
 
 def test_stopping_removes_exactly_what_was_added(tmp_path: Path) -> None:
@@ -216,3 +219,148 @@ def test_the_engine_can_be_switched_off(tmp_path: Path) -> None:
     assert egress.profiles() == []
     assert egress.ensure() is False
     assert egress.stats()["enabled"] is False
+
+
+# -- the pool the rung dials from ------------------------------------------
+
+OPENVPN_TEXT = """client
+dev tun
+proto tcp
+remote 203.0.113.9 443
+resolv-retry infinite
+<ca>
+<redacted-key>
+</ca>
+"""
+
+POOL_ADDRESS = "203.0.113.9:443"
+POOL_HOST = "e8.source.invalid"
+
+
+def discovered(**kwargs) -> VpnProfile:
+    """One endpoint the pool read from a public catalogue: a name, a kind, a profile."""
+    options = {"kind": "openvpn", "config": OPENVPN_TEXT, "source": "catalogue.example"}
+    options.update(kwargs)
+    return VpnProfile(address=POOL_ADDRESS, **options)
+
+
+def test_the_operator_profiles_are_dialled_before_any_discovered_endpoint(tmp_path: Path) -> None:
+    write_profile(tmp_path, name="home.ovpn")
+    instance = VpnPool()
+    instance.admit([discovered(country="US")])
+    egress = engine(tmp_path, Recorder(), pool=instance)
+    assert [profile.name for profile in egress.choices(POOL_HOST)] == ["home", POOL_ADDRESS]
+    # The pool's ranking is the pool's own rule, and it only ever runs after the operator's file.
+    assert egress.choices(POOL_HOST)[1].text == OPENVPN_TEXT
+
+
+def test_a_pool_alone_still_offers_the_rung_and_an_empty_pool_changes_nothing(
+    tmp_path: Path,
+) -> None:
+    instance = VpnPool()
+    instance.admit([discovered(country="US")])
+    egress = engine(tmp_path, Recorder(), pool=instance)
+    assert [profile.name for profile in egress.choices(POOL_HOST)] == [POOL_ADDRESS]
+    empty = engine(tmp_path, Recorder(), pool=VpnPool())
+    assert empty.ensure(POOL_HOST) is False
+    assert empty.stats()["detail"] == "no profile to dial"
+
+
+def test_a_discovered_profile_is_written_only_for_the_length_of_a_dial(tmp_path: Path) -> None:
+    runner = Recorder()
+    egress = engine(tmp_path, runner)
+    assert egress.dial(TunnelProfile(name=POOL_ADDRESS, kind="openvpn", text=OPENVPN_TEXT)) is True
+    command = [item for item in runner.commands if item[0] == "openvpn"][0]
+    written = Path(command[command.index("--config") + 1])
+    assert written.read_text(encoding="utf-8") == OPENVPN_TEXT
+    assert stat.S_IMODE(written.stat().st_mode) == 0o600
+    assert stat.S_IMODE(written.parent.stat().st_mode) == 0o700
+    egress.settle()
+    # The file the dial needed is gone, and so is the directory that held it: a stopped tunnel
+    # leaves no profile behind, not even a place to look for one (§9.2b.4).
+    assert not written.exists()
+    assert not written.parent.exists()
+
+
+def test_an_operator_profile_is_dialled_where_it_lives_and_is_never_unlinked(
+    tmp_path: Path,
+) -> None:
+    path = write_profile(tmp_path, name="home.ovpn")
+    runner = Recorder()
+    egress = engine(tmp_path, runner)
+    assert egress.dial(TunnelProfile("home", "openvpn", path)) is True
+    command = [item for item in runner.commands if item[0] == "openvpn"][0]
+    assert command[command.index("--config") + 1] == str(path)
+    egress.settle()
+    assert path.exists()
+
+
+def test_stats_names_no_profile_no_key_and_no_endpoint_even_for_the_pool(tmp_path: Path) -> None:
+    instance = VpnPool()
+    instance.admit([discovered(country="US")])
+    egress = engine(tmp_path, Recorder(), pool=instance)
+    stats = egress.stats()
+    assert stats["pool"]["pool"] == 1
+    assert stats["pool"]["countries"] == {"US": 1}
+    rendered = repr(stats)
+    for leak in (POOL_ADDRESS, "catalogue.example", "<redacted-key>", "home"):
+        assert leak not in rendered
+
+
+# -- the exit a click gets ------------------------------------------------
+
+PROVEN_HOST = "e8.source.invalid"
+OTHER_HOST = "media.other.invalid"
+
+
+def endpoint(address: str, country: str = "JP") -> VpnProfile:
+    """One discovered endpoint whose profile dials the address it is named by."""
+    text = f"client\ndev tun\nproto tcp\nremote {address.split(':')[0]} {address.split(':')[1]}\n"
+    return VpnProfile(
+        address=address, kind="openvpn", config=text, source="c.example", country=country
+    )
+
+
+def test_a_tunnel_proved_for_another_host_is_replaced_for_the_one_that_was_proven(
+    tmp_path: Path,
+) -> None:
+    """The exit a click gets is the one the pool proved for *its* host, not whatever is standing.
+
+    A tunnel the pool dialled keeps being reused for every host until the pool knows a better one;
+    when it does, the click that needs that proof gets it, and the next click reuses the tunnel it
+    just dialled instead of dialling again.
+    """
+    runner = Recorder()
+    pool = VpnPool()
+    first, proven = endpoint("203.0.113.10:443"), endpoint("203.0.113.11:443")
+    pool.admit([first, proven])
+    pool.note_success(proven.address, PROVEN_HOST, 90)
+    egress = engine(tmp_path, runner, pool=pool)
+    # A tunnel is standing, dialled by the pool for some other host.
+    assert egress.dial(TunnelProfile(first.address, "openvpn", text=first.config)) is True
+    dials = len([command for command in runner.commands if command[0] == "openvpn"])
+
+    assert egress.ensure(PROVEN_HOST) is True
+    dialled = [command for command in runner.commands if command[0] == "openvpn"][dials:]
+    assert len(dialled) == 1
+    written = Path(dialled[0][dialled[0].index("--config") + 1])
+    assert written.read_text(encoding="utf-8") == proven.config
+
+    # The proof is now the standing tunnel, so the next click for the same host reuses it.
+    assert egress.ensure(PROVEN_HOST) is True
+    assert len([command for command in runner.commands if command[0] == "openvpn"]) == dials + 1
+    egress.settle()
+
+
+def test_a_tunnel_is_kept_when_the_pool_has_no_proof_for_the_new_host(tmp_path: Path) -> None:
+    """A guess is not a reason to tear a working tunnel down: only a per-host proof is."""
+    runner = Recorder()
+    pool = VpnPool()
+    first = endpoint("203.0.113.10:443")
+    pool.admit([first, endpoint("203.0.113.11:443")])
+    egress = engine(tmp_path, runner, pool=pool)
+    assert egress.dial(TunnelProfile(first.address, "openvpn", text=first.config)) is True
+    dials = len([command for command in runner.commands if command[0] == "openvpn"])
+    assert egress.ensure(OTHER_HOST) is True
+    assert len([command for command in runner.commands if command[0] == "openvpn"]) == dials
+    egress.settle()

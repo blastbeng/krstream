@@ -97,6 +97,19 @@ DEFAULT_PROXY_COUNTRY_HINTS = ("US", "CA", "BR", "IN")
 # learn where a proxy sits, never to fetch anything about the viewer.
 DEFAULT_PROXY_PROBE_URL = "https://www.cloudflare.com/cdn-cgi/trace"
 
+# Public catalogues of free VPN endpoints, read by the discovery cycle exactly like the proxy lists
+# above: public, keyless, one GET each per cycle, replaceable wholesale by an operator. What they
+# return — the endpoints and the client profiles they publish for them — is runtime data with a
+# provenance and a TTL, never configuration (§9.2b.4, §13.2b).
+DEFAULT_VPN_CATALOGUES = (
+    # Checked live from our exit before it joined the defaults (twice, a day apart: 95 rows, then
+    # 96): every row carried a complete client profile that asks for no account, spread over eight
+    # countries — which is what makes it a worldwide pool's source and not a regional one.
+    "https://www.vpngate.net/api/iphone/",
+)
+
+MIN_VPN_DISCOVERY_MINUTES = 15
+
 
 class ConfigError(RuntimeError):
     """The environment cannot produce a runnable service."""
@@ -342,6 +355,16 @@ class Settings:
     vpn_dir: str | None = None
     vpn_interface: str = "krstream-vpn"
     vpn_mark: int = 0x6B72
+    # The pool the rung dials from: endpoints discovered from the public catalogues above, ranked by
+    # the same rule as the proxy pool (§9.2b.2) — proven for this host first, then a country the host
+    # answers, then fastest and least loaded. The operator's own profiles stay first (§13). A tunnel
+    # is one resource, so a cycle dials a few and does them one at a time, inside the poll budget.
+    vpn_catalogue_urls: tuple[str, ...] = DEFAULT_VPN_CATALOGUES
+    vpn_discovery_minutes: int = 60
+    vpn_pool_max: int = 24
+    vpn_verify_batch: int = 3
+    vpn_catalogue_timeout_seconds: int = 45
+    vpn_verify_timeout_seconds: int = 15
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -447,4 +470,28 @@ class Settings:
             vpn_dir=_optional_text(source, "KRSTREAM_VPN_DIR") or None,
             vpn_interface=_text(source, "KRSTREAM_VPN_INTERFACE", "krstream-vpn"),
             vpn_mark=int(_text(source, "KRSTREAM_VPN_MARK", "0x6B72"), 16),
+            vpn_catalogue_urls=_https_urls(
+                _text(
+                    source,
+                    "KRSTREAM_VPN_CATALOGUE_URLS",
+                    PROXY_LIST_SEPARATOR.join(DEFAULT_VPN_CATALOGUES),
+                ),
+                "KRSTREAM_VPN_CATALOGUE_URLS",
+            ),
+            vpn_discovery_minutes=_integer(
+                source,
+                "KRSTREAM_VPN_DISCOVERY_MINUTES",
+                60,
+                minimum=MIN_VPN_DISCOVERY_MINUTES,
+            ),
+            vpn_pool_max=_integer(source, "KRSTREAM_VPN_POOL_MAX", 24, minimum=1, maximum=200),
+            vpn_verify_batch=_integer(
+                source, "KRSTREAM_VPN_VERIFY_BATCH", 3, minimum=1, maximum=12
+            ),
+            vpn_catalogue_timeout_seconds=_integer(
+                source, "KRSTREAM_VPN_CATALOGUE_TIMEOUT_SECONDS", 45, minimum=5, maximum=120
+            ),
+            vpn_verify_timeout_seconds=_integer(
+                source, "KRSTREAM_VPN_VERIFY_TIMEOUT_SECONDS", 15, minimum=3, maximum=60
+            ),
         )

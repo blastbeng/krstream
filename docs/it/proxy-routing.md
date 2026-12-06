@@ -109,6 +109,20 @@ dell'operatore, dal segreto sull'host (`<secrets>/vpn`, oppure `KRSTREAM_VPN_DIR
 endpoint, chiave o profilo viene mai committato o registrato. Senza profilo il gradino si dichiara
 degradato e la scala ha semplicemente un modo in meno.
 
+Il pool accanto viene riempito a runtime, esattamente come le liste di proxy qui sopra: un ciclo
+programmato legge i cataloghi pubblici di endpoint gratuiti, decodifica il profilo client che ciascun
+catalogo serve a un browser, e conserva solo le righe che si dialano senza account — una riga che
+chiede un login resta alla corsia dell'operatore. Il profilo scoperto viene scritto nella directory
+del container soltanto per il tempo della dialata, poi rimosso; restano come righe dello stesso
+database l'endpoint, il suo paese e ciò che il servizio ha dimostrato, con TTL, provenienza e ultimo
+controllo. Un endpoint è *funzionante* solo dopo che i nostri contenuti sono passati da lì, e la
+registrazione avviene per host; la classifica è l'unica regola del pool: prima ciò che è stato provato
+per questo host, poi un paese dove l'host risponde, poi il più veloce e meno caricato. I profili
+dell'operatore sono dialati sempre prima di un endpoint scoperto, e il ciclo smonta il tunnel prima di
+terminare. Al momento del click l'uscita si sceglie per l'host di cui si tratta: un tunnel dialato dal
+pool viene sostituito solo quando il pool ha la prova che un altro endpoint ha portato proprio
+quell'host, e un profilo dell'operatore non viene mai messo in discussione.
+
 Il tunnel è isolato per costruzione:
 
 - vive nel namespace di rete del container — nessuna interfaccia, rotta, resolver, regola firewall o

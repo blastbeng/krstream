@@ -57,6 +57,12 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_VPN_ENABLED` | `true` | Se il gradino VPN nel container esiste nella scala. `false` toglie `relay-vpn`; relay e pool continuano a funzionare. |
 | `KRSTREAM_VPN_DIR` | `<secrets>/vpn` | Directory dei profili WireGuard o OpenVPN dell'operatore, permessi 600, fuori dal repository. Se è vuota il gradino usa solo gli endpoint scoperti a runtime. |
 | `KRSTREAM_VPN_INTERFACE` / `KRSTREAM_VPN_MARK` | `krstream-vpn` / `0x6B72` | Nome dell'interfaccia del tunnel e il fwmark che portano solo i socket upstream del relay. Cambiali solo se collidono con qualcos'altro sul host. |
+| `KRSTREAM_VPN_CATALOGUE_URLS` | un catalogo pubblico di endpoint gratuiti | Da dove arrivano gli endpoint VPN gratuiti, separati da punto e virgola, **solo https**. Una lettura per catalogo a ogni ciclo; il profilo client di una riga è quello che il catalogo serve a un browser, e resta un dato runtime. Entrano solo le righe che si dialano senza account. |
+| `KRSTREAM_VPN_DISCOVERY_MINUTES` | `60` | Ogni quanto gira il ciclo che riempie il pool VPN. Sotto `15` è rifiutato; vive nello stesso budget di polling degli adapter. |
+| `KRSTREAM_VPN_POOL_MAX` | `24` | Quanti endpoint il pool conserva. |
+| `KRSTREAM_VPN_VERIFY_BATCH` | `3` | Quanti endpoint un ciclo diala. Un tunnel è una risorsa sola: ne diala pochi, uno alla volta, e lo smonta prima di finire il ciclo. |
+| `KRSTREAM_VPN_CATALOGUE_TIMEOUT_SECONDS` | `45` | Timeout di una lettura del catalogo. |
+| `KRSTREAM_VPN_VERIFY_TIMEOUT_SECONDS` | `15` | Timeout di una richiesta di prova attraverso il tunnel dialato. |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Letti solo dallo stub kiwidisk parcheggiato, che resta disabilitato, e letti solo per dire se sono impostati: nulla parte mai verso l'esterno con loro. Tier a pagamento, non implementato. |
 
 La corsia `viki` ha bisogno di un identificativo client pubblico per firmare le chiamate, e questo

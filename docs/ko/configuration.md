@@ -55,6 +55,12 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_VPN_ENABLED` | `true` | 사다리에 컨테이너 내 VPN 단이 존재하는지. `false`면 `relay-vpn`이 빠지고 릴레이와 풀은 계속 동작합니다. |
 | `KRSTREAM_VPN_DIR` | `<secrets>/vpn` | 운영자 소유 WireGuard 또는 OpenVPN 프로필 디렉터리, 권한 600, 저장소 밖. 비어 있으면 이 단은 런타임에 발견된 엔드포인트만 사용합니다. |
 | `KRSTREAM_VPN_INTERFACE` / `KRSTREAM_VPN_MARK` | `krstream-vpn` / `0x6B72` | 터널 인터페이스 이름과 릴레이의 업스트림 소켓만 싣는 fwmark. 호스트의 다른 것과 충돌할 때만 바꾸세요. |
+| `KRSTREAM_VPN_CATALOGUE_URLS` | 무료 엔드포인트 공개 카탈로그 하나 | 무료 VPN 엔드포인트가 어디서 오는가. 세미콜론 구분, **https만**. 카탈로그마다 주기당 한 번 읽고, 각 행의 클라이언트 프로필은 게시자가 브라우저에 제공하는 그대로 두며 런타임 데이터로만 남긴다. 계정 없이 연결할 수 있는 행만 채택한다. |
+| `KRSTREAM_VPN_DISCOVERY_MINUTES` | `60` | VPN 풀을 채우는 주기. `15` 분 이하는 거부하며 어댑터들과 같은 폴링 예산 안에서 돌아간다. |
+| `KRSTREAM_VPN_POOL_MAX` | `24` | 풀이 유지하는 엔드포인트 수. |
+| `KRSTREAM_VPN_VERIFY_BATCH` | `3` | 한 주기가 연결하는 엔드포인트 수. 터널은 자원 하나이므로 몇 개만 순서대로 연결하고 주기를 마치기 전에 해체한다. |
+| `KRSTREAM_VPN_CATALOGUE_TIMEOUT_SECONDS` | `45` | 카탈로그 읽기 하나의 시간 제한. |
+| `KRSTREAM_VPN_VERIFY_TIMEOUT_SECONDS` | `15` | 연결된 터널을 통과하는 증명 요청 하나의 시간 제한. |
 | `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | 보류된 kiwidisk 스텁만 읽습니다. 설정됐는지 알 때만 읽고, 그 값으로 밖시에 보내는 것은 없습니다. 비활성으로 시작하고 유료 등급이며 구현되어 있지 않습니다. |
 
 `viki` 레인은 호출에 서명하려면 공개 클라이언트 식별자가 필요하고, 이 저장소는 그중 아무것도 담지

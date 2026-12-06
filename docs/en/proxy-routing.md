@@ -103,6 +103,19 @@ are the operator's own, from the on-host secret (`<secrets>/vpn`, or `KRSTREAM_V
 no endpoint, key or profile is ever committed or logged. Without a profile the rung reports degraded
 and the ladder simply has one fewer way.
 
+The pool beside it is filled at runtime, exactly like the proxy lists above: a scheduled cycle reads
+the public catalogues of free endpoints, decodes the client profile each publisher serves to a
+browser, and keeps only the rows that dial without an account — a row that asks for a login is left
+to the operator's lane. A discovered profile is written down only for the length of the dial that
+needs it and removed again afterwards; the endpoint, its country and what the service proved about it
+are rows in the same database, with a TTL, a provenance and a last-verified timestamp. An endpoint is
+*working* only after our own content has gone through it, recorded per host, and the ranking is the
+pool's one rule: proven for this host first, then a country the host answers, then fastest and least
+loaded. The operator's own profiles are always dialled before a discovered endpoint, and the tunnel
+is torn down before a cycle ends. At click time the exit is picked for the host the click is about: a
+tunnel the pool dialled is replaced only when the pool holds a proof that a different endpoint carried
+that exact host, and an operator's own profile is never second-guessed.
+
 The tunnel is isolated by construction:
 
 - it lives in the container's own network namespace — no host interface, route, resolver, firewall

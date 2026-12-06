@@ -6,6 +6,8 @@ real proxy: the parsing rules and the pool's reactions are what is under test, o
 
 from __future__ import annotations
 
+import time
+
 from krstream.proxypool import ProxyPool
 from krstream.proxysources import (
     ProxyDiscovery,
@@ -193,8 +195,12 @@ def test_a_proxy_that_never_answered_once_is_retired_and_deleted() -> None:
 # -- proof of our content ---------------------------------------------------
 
 
-def discovery_with_targets(pool: ProxyPool, *, probes, media):
-    """A cycle whose candidates must also carry a live media address to count as working."""
+def discovery_with_targets(pool: ProxyPool, *, probes, media, timing=time.monotonic):
+    """A cycle whose candidates must also carry a live media address to count as working.
+
+    ``timing`` is the proof's own clock: the bytes it read over the seconds it took, so a test can
+    pin the measured rate instead of racing the wall clock.
+    """
 
     def fetch(url: str) -> str:
         return LIST_A
@@ -220,6 +226,7 @@ def discovery_with_targets(pool: ProxyPool, *, probes, media):
         probe=probe,
         targets=lambda: [("media.example", "https://media.example/a.m3u8", {"Referer": "x"})],
         media_probe=media_probe,
+        timing=timing,
     )
     return instance
 
@@ -253,3 +260,27 @@ def test_a_proxy_that_carries_our_content_is_recorded_for_that_host() -> None:
     assert entry is not None and entry.successes >= 1
     memory = pool.host_memory("203.0.113.7:8080", "media.example")
     assert memory is not None and memory.successes == 1
+
+
+def test_a_discovery_proof_records_the_throughput_it_measured() -> None:
+    """The proof carries the bytes it read over the seconds they took: the entry's capacity is that rate."""
+    pool = ProxyPool(limit=50)
+    started = {"t": 0.0}
+
+    def timing() -> float:
+        started["t"] += 0.1
+        return started["t"]
+
+    instance = discovery_with_targets(
+        pool,
+        probes={"http://203.0.113.7:8080": (200, "loc=US\n")},
+        media={"http://203.0.113.7:8080": (206, 65_536)},
+        timing=timing,
+    )
+    instance.run()
+
+    entry = pool.get("203.0.113.7:8080")
+    assert entry is not None
+    assert entry.capacity_bps == 655_360.0  # 65536 bytes read in 0.1 s
+    memory = pool.host_memory("203.0.113.7:8080", "media.example")
+    assert memory is not None and memory.successes == 1  # the proof is per host

@@ -899,6 +899,91 @@ def delete_proxies(conn: sqlite3.Connection, addresses: Sequence[str]) -> None:
         conn.execute(f"DELETE FROM proxy_hosts WHERE address IN ({marks})", tuple(addresses))
 
 
+_VPN_COLUMNS = (
+    "id",
+    "kind",
+    "endpoint",
+    "country",
+    "public_key",
+    "config",
+    "source",
+    "first_seen_at",
+    "last_seen_at",
+    "last_checked_at",
+    "last_ok_at",
+    "checks",
+    "successes",
+    "failures",
+    "consecutive_failures",
+    "latency_ms",
+    "capacity_bps",
+    "banned_until",
+    "retired",
+)
+
+
+def list_vpn_endpoints(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute("SELECT * FROM vpn_endpoints").fetchall()
+    return [dict(row) for row in rows]
+
+
+def list_vpn_hosts(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute("SELECT * FROM vpn_hosts").fetchall()
+    return [dict(row) for row in rows]
+
+
+def save_vpn_endpoints(conn: sqlite3.Connection, rows: Iterable[Mapping[str, object]]) -> None:
+    """Upsert whole endpoint rows: the pool owns the state, this only writes it down."""
+    payload = [tuple(row.get(column) for column in _VPN_COLUMNS) for row in rows]
+    if not payload:
+        return
+    columns = ", ".join(_VPN_COLUMNS)
+    placeholders = ", ".join("?" for _ in _VPN_COLUMNS)
+    updates = ", ".join(
+        f"{column} = excluded.{column}" for column in _VPN_COLUMNS if column != "id"
+    )
+    with conn:
+        conn.executemany(
+            f"INSERT INTO vpn_endpoints ({columns}) VALUES ({placeholders}) "
+            f"ON CONFLICT (id) DO UPDATE SET {updates}",
+            payload,
+        )
+
+
+def save_vpn_host(conn: sqlite3.Connection, row: Mapping[str, object]) -> None:
+    columns = (
+        "endpoint_id",
+        "host",
+        "successes",
+        "failures",
+        "consecutive_failures",
+        "latency_ms",
+        "last_ok_at",
+        "banned_until",
+    )
+    with conn:
+        conn.execute(
+            f"INSERT INTO vpn_hosts ({', '.join(columns)}) "
+            f"VALUES ({', '.join('?' for _ in columns)}) "
+            "ON CONFLICT (endpoint_id, host) DO UPDATE SET "
+            + ", ".join(
+                f"{column} = excluded.{column}"
+                for column in columns
+                if column not in ("endpoint_id", "host")
+            ),
+            tuple(row.get(column) for column in columns),
+        )
+
+
+def delete_vpn_endpoints(conn: sqlite3.Connection, ids: Sequence[str]) -> None:
+    if not ids:
+        return
+    marks = ", ".join("?" for _ in ids)
+    with conn:
+        conn.execute(f"DELETE FROM vpn_endpoints WHERE id IN ({marks})", tuple(ids))
+        conn.execute(f"DELETE FROM vpn_hosts WHERE endpoint_id IN ({marks})", tuple(ids))
+
+
 def list_blacklist(conn: sqlite3.Connection) -> list[dict]:
     rows = conn.execute("SELECT * FROM proxy_blacklist").fetchall()
     return [dict(row) for row in rows]

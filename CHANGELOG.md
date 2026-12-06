@@ -7,6 +7,52 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.33.0] - 2026-12-06
+
+The VPN rung now has a pool of its own: endpoints discovered from public catalogues at runtime, proved
+on our own content and ranked by the same rule as the proxy pool, instead of a rung that only worked
+when the operator had put a profile in the secrets directory.
+
+### Added
+
+- **The pool of discovered endpoints.** Migration `0013` adds `vpn_endpoints` and `vpn_hosts`. An
+  endpoint is a row with its protocol, the country it exits in, the client profile its publisher
+  serves to any browser, the provenance it came from and the instant it was last proved — runtime
+  data in the on-host database, exactly like a discovered hostname, never a value in the tree. A
+  profile that asks for an account is not admitted: that credential is the operator's own lane.
+- **A discovery cycle fills it.** It reads each configured catalogue (one GET per cycle), decodes the
+  rows, admits what is new and dials a few of them **one at a time**, tearing the tunnel down before
+  it returns. The proof is the same small range request for our content that the proxy pool uses, so
+  both pools are judged by one yardstick, and the rate it measured is kept with the success. It runs
+  on its own interval inside the poll budget, has `--vpn-discover-once` for a single run, and reports
+  through `/v1/stats` and `/v1/health` as counters only — pool size, usable, countries, how many
+  carried our content — never an endpoint, a profile or a key.
+- **The ranking, per host.** A discovered endpoint is chosen by the pool's one rule: what already
+  carried this media host first, then a country the host answers, then fastest and least loaded. The
+  operator's own profiles are always dialled before a discovered one, and a discovered profile is
+  written to a private file (mode 600, in a 700 directory) only for the length of the dial and
+  removed with that directory afterwards.
+
+### Changed
+
+- **A click's tunnel is picked for the host it is about.** `ensure()` now takes the media host, so
+  the endpoint that last carried *that* host is dialled instead of whichever came first. A tunnel
+  already standing is replaced only when the pool holds a proof that a different endpoint carried
+  this exact host; an operator's own profile is never second-guessed.
+- **Both discovery cycles keep the throughput their proof measured.** The proxy cycle measured the
+  rate a route kept up at and threw it away; it now travels with the success, as it already does for
+  the proxy pool's own ranking.
+- **A full proxy pool can admit a fresh candidate again.** At its cap it may now evict an entry that
+  only ever answered the neutral tracer — no per-host proof, nothing learned — while an entry that
+  carried our content is never the victim. A host row written only by failures proves nothing and
+  protects nothing.
+
+### Fixed
+
+- **A discovery probe never pulls the tunnel out from under a stream.** The cycle now sees whether a
+  relayed playback holds a slot and, if one does, leaves the tunnel alone and keeps the endpoints for
+  the next pass: a click outranks a probe, and the stream is not aborted for a background check.
+
 ## [0.32.2] - 2026-12-05
 
 The two primaries are now called by the names the contract lists, and nothing about them was renamed

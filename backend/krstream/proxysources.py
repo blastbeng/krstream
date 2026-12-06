@@ -85,13 +85,17 @@ MEDIA_PROOF_RANGE = f"bytes=0-{MEDIA_PROOF_BYTES - 1}"
 
 @dataclass(frozen=True, slots=True)
 class Verification:
-    """What one check of a proxy taught: did it answer, how fast, from where, and for which host."""
+    """What one check of a proxy taught: did it answer, how fast, from where, for which host, and
+    at what rate it carried our content."""
 
     ok: bool
     latency_ms: int | None = None
     country: str | None = None
     # The media host this proxy actually carried, when the check proved our content through it.
     host: str | None = None
+    # The sustained rate the proof measured through this proxy, in bytes per second: the throughput
+    # of that real range request, or nothing when the check never carried our content.
+    rate_bps: float | None = None
 
 
 def usable_address(address: str) -> bool:
@@ -215,6 +219,7 @@ class ProxyDiscovery:
         clock: Callable[[], object] | None = None,
         targets: Callable[[], Sequence[tuple[str, str, Mapping[str, str]]]] | None = None,
         media_probe: Callable[[str, str, Mapping[str, str], int], tuple[int, int]] | None = None,
+        timing: Callable[[], float] = time.monotonic,
     ) -> None:
         self.pool = pool
         self.lists = tuple(lists)
@@ -228,6 +233,9 @@ class ProxyDiscovery:
         # What a candidate has to carry to count as working: one live address per enabled source.
         self._targets = targets
         self._media_probe = media_probe
+        # The moment a media proof started and ended, in monotonic seconds, not the UTC clock:
+        # throughput is bytes over wall time, and a test pins it here so the measured rate is exact.
+        self._timing = timing
         self._turn = itertools.count()
 
     def run(self) -> dict:
@@ -297,9 +305,13 @@ class ProxyDiscovery:
                 )
                 if verification.ok and verification.host:
                     # The proof is per host: the pool remembers which media edge this address
-                    # actually carried, so the next click starts there.
+                    # actually carried, so the next click starts there — and the rate it carried
+                    # our content at travels with it, so the ranking keeps the last honest number.
                     self.pool.note_success(
-                        entry.address, verification.host, verification.latency_ms
+                        entry.address,
+                        verification.host,
+                        verification.latency_ms,
+                        capacity_bps=verification.rate_bps,
                     )
                 if verification.ok:
                     working += 1
@@ -332,17 +344,22 @@ class ProxyDiscovery:
         if not targets:
             return Verification(ok=neutral_ok, country=country)
         for host, url, headers in targets:
-            started = time.monotonic()
+            started = self._timing()
             try:
                 status, read = self._media_probe(proxy, url, headers, self.probe_timeout_seconds)
             except Exception:  # noqa: BLE001 - a failed media fetch is a verdict, not an error
                 continue
             if status < 400 and read:
+                # The proof read `read` bytes over `elapsed` seconds: its sustained rate is what the
+                # pool keeps for the ranking, so the measured throughput is not thrown away.
+                elapsed = self._timing() - started
+                rate_bps = read / max(elapsed, 0.001)
                 return Verification(
                     ok=True,
-                    latency_ms=int((time.monotonic() - started) * 1000),
+                    latency_ms=int(elapsed * 1000),
                     country=country,
                     host=host,
+                    rate_bps=rate_bps,
                 )
         # A proxy that answers a status page and not our media is not a route: reporting it as
         # working is exactly what makes a click wait through eight dead addresses.

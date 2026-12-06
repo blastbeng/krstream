@@ -252,11 +252,13 @@ def _expiry(stream: ResolvedStream, grant: RelayGrant) -> str:
     return _iso(moment)
 
 
-def _ensure_tunnel(vpn: object) -> bool:
+def _ensure_tunnel(vpn: object, host: str | None = None) -> bool:
     """The VPN rung is offered only while a tunnel can actually carry it.
 
     Bringing a tunnel up is bounded and idempotent; a profile that cannot come up is a rung that is
-    absent for this click, never an exception the user has to read (§9.2b.4).
+    absent for this click, never an exception the user has to read (§9.2b.4). The host is handed to
+    the selection so the tunnel that already carried *this* media host is the one dialled, and a
+    tunnel that merely answers is the fallback, not the first try (§9.2b.2).
     """
     if getattr(vpn, "up", False):
         return True
@@ -264,7 +266,7 @@ def _ensure_tunnel(vpn: object) -> bool:
     if ensure is None:
         return False
     try:
-        return bool(ensure())
+        return bool(ensure(host)) if host else bool(ensure())
     except Exception:  # noqa: BLE001 - a rung that cannot start is a missing rung
         return False
 
@@ -645,7 +647,7 @@ def create_app(
             vpn is not None
             and getattr(vpn, "enabled", False)
             and "relay-vpn" not in avoid
-            and _ensure_tunnel(vpn)
+            and _ensure_tunnel(vpn, urlsplit(stream.url).netloc)
         ):
             add(
                 _relay_method(

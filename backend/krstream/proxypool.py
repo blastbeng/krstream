@@ -274,16 +274,27 @@ class ProxyPool:
     def _evict_one(self, *, disposable_only: bool = False) -> bool:
         """Make room for a new candidate by dropping the least useful entry.
 
-        ``disposable_only`` restricts the victim to an entry that has already been judged and
-        carries nothing. A candidate nobody has asked yet is not disposable: dropping it before its
-        first check is how a working route gets thrown away unseen, which is exactly what a pool fed
-        by lists much larger than itself did on every cycle. When nothing has been judged yet the
-        new candidate waits for a later cycle instead.
+        ``disposable_only`` restricts the victim to an entry that has been judged and carries
+        nothing of our own: one that answered the neutral tracer but never carried OUR content for
+        any host, so it has no proof in the host memory and a pool at its cap can drop it for a
+        fresh candidate instead of deadlocking. An entry that has carried OUR content is not
+        disposable — its per-host proof is the route the pool learned, and throwing it away for
+        a rumour is exactly what made the full pool useless. A host row written only by failures
+        proves nothing, so it does not protect its entry either: the pool retires what never
+        carried us, and a full pool of them must still be able to admit a candidate. When nothing
+        has been judged yet the new candidate waits for a later cycle instead.
         """
+        # Addresses that have carried OUR content for at least one host: a host row with a success
+        # is proof a proxy served our media, and those are the routes worth keeping.
+        carried = (
+            {address for (address, _host), memory in self._hosts.items() if memory.successes > 0}
+            if disposable_only
+            else set()
+        )
         pool = [
             entry
             for entry in self._entries.values()
-            if not disposable_only or (entry.checks > 0 and entry.successes == 0)
+            if not disposable_only or (entry.checks > 0 and entry.address not in carried)
         ]
         if not pool:
             return False

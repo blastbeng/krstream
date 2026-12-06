@@ -391,3 +391,45 @@ def test_the_cap_holds_across_batches_and_a_reload() -> None:
     reloaded, _ = pool(limit=20, store=Store())
     assert reloaded.load() == 20
     assert reloaded.stats()["pool"] == 20
+
+
+def test_admission_evicts_a_tracer_only_entry_at_the_cap_but_keeps_one_that_carried_our_content() -> (
+    None
+):
+    """A proxy that only ever answered the neutral tracer has no per-host proof, so at the cap its
+    slot is the one a fresh candidate takes; a proxy that carried OUR content keeps its route.
+
+    The pool's smallest cap is 20, so it is filled to the cap with one route that carried our content
+    and one that only answered the tracer: the tracer-only row is the only thing admission can drop,
+    and it is the one it drops.
+    """
+    instance, _ = pool(limit=20)
+    seed(instance, *[f"203.0.113.{n}:8080" for n in range(1, 21)])
+    # 203.0.113.2 carried our content for a host: it has a per-host proof, so it is not disposable.
+    instance.note_success("203.0.113.2:8080", HOST, 100)
+    # 203.0.113.1 only ever answered the neutral tracer: no per-host proof, so it is disposable.
+    instance.note_verification("203.0.113.1:8080", ok=True, latency_ms=90, country="US")
+    # The pool is full of one route that works and one that only answered a tracer; a new address
+    # must be admitted, which means the tracer-only row is the one that goes.
+    assert instance.add_many([ProxyCandidate("203.0.113.21:8080", "list")]) == 1
+    assert instance.get("203.0.113.21:8080") is not None  # the fresh candidate is in
+    assert instance.get("203.0.113.2:8080") is not None  # the one that carried our content stays
+    assert instance.get("203.0.113.1:8080") is None  # the tracer-only row was the one dropped
+
+
+def test_a_host_row_written_only_by_failures_does_not_protect_its_entry_from_eviction() -> None:
+    """A proxy that has a per-host record but never carried OUR content is still a tracer-only row.
+
+    The pool's own retirement rule is that what never carried us goes; a full pool of such entries
+    has to be able to admit a fresh candidate, or a pool fed by lists much larger than itself is
+    frozen by the very memory it wrote. The entry that actually carried our content keeps its slot.
+    """
+    instance, _ = pool(limit=20)
+    seed(instance, *[f"203.0.113.{n}:8080" for n in range(1, 21)])
+    instance.note_success("203.0.113.2:8080", HOST, 100)  # proof: it carried our content
+    instance.note_failure("203.0.113.1:8080", HOST)  # a host row, and a failure is not a proof
+    assert instance.host_memory("203.0.113.1:8080", HOST) is not None
+    assert instance.add_many([ProxyCandidate("203.0.113.21:8080", "list")]) == 1
+    assert instance.get("203.0.113.21:8080") is not None  # the fresh candidate is in
+    assert instance.get("203.0.113.2:8080") is not None  # the one that carried our content stays
+    assert instance.get("203.0.113.1:8080") is None  # the never-carried row was the one dropped

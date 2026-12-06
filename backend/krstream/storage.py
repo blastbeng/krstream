@@ -262,6 +262,28 @@ class Storage:
         with self._lock:
             return db.discovery(self._conn)
 
+    # -- the VPN pool -------------------------------------------------------
+
+    def list_vpn_endpoints(self) -> list[dict]:
+        with self._lock:
+            return db.list_vpn_endpoints(self._conn)
+
+    def list_vpn_hosts(self) -> list[dict]:
+        with self._lock:
+            return db.list_vpn_hosts(self._conn)
+
+    def save_vpn_endpoints(self, rows) -> None:
+        with self._lock:
+            db.save_vpn_endpoints(self._conn, rows)
+
+    def save_vpn_host(self, row) -> None:
+        with self._lock:
+            db.save_vpn_host(self._conn, row)
+
+    def delete_vpn_endpoints(self, ids) -> None:
+        with self._lock:
+            db.delete_vpn_endpoints(self._conn, list(ids))
+
     # -- where the sources answer -------------------------------------------
 
     def source_host(self, name: str) -> tuple[str, datetime, datetime | None] | None:

@@ -39,6 +39,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from krstream.mediaproxy import MediaProxyError, MediaResponse
+from krstream.vpnsources import VpnPool
 
 # The packet mark that separates tunnelled fetches from everything else in this namespace.
 DEFAULT_MARK = 0x6B72
@@ -47,6 +48,11 @@ DEFAULT_INTERFACE = "krstream-vpn"
 # A tunnel start is a bounded operation: a profile that cannot come up in this window is a profile
 # that will not carry a click, and the ladder moves on.
 START_TIMEOUT_SECONDS = 25
+
+# How many discovered endpoints a start is allowed to consider, after the operator's own profiles.
+# A tunnel start is bounded work and a click is waiting for it: the ladder tries a handful, best
+# first, and the rest of the pool is for the next cycle's proof, not for this click.
+POOL_CHOICES = 3
 
 _SAFE_INTERFACE = re.compile(r"^[a-z][a-z0-9-]{0,14}$")
 
@@ -57,11 +63,17 @@ class VpnError(RuntimeError):
 
 @dataclass(frozen=True, slots=True)
 class TunnelProfile:
-    """One operator-owned profile found in the secrets directory. Its name is never logged."""
+    """One profile the ladder may dial, and where its text comes from. Its name is never logged.
+
+    An operator's own profile is a file in the secrets directory (§13). A profile the pool discovered
+    is the text its publisher serves to any browser, which lives in the runtime database: it is
+    written to a private file only for the length of the dial, because the client needs a path (§9.2b.4).
+    """
 
     name: str
     kind: str
-    path: Path
+    path: Path | None = None
+    text: str | None = None
 
 
 @dataclass(slots=True)
@@ -208,6 +220,7 @@ class VpnEgress:
         mark: int = DEFAULT_MARK,
         table: int = DEFAULT_TABLE,
         runner: Runner = _run,
+        pool: VpnPool | None = None,
     ) -> None:
         self.directory = Path(directory) if directory else None
         self.enabled = enabled
@@ -215,8 +228,18 @@ class VpnEgress:
         self.mark = mark
         self.table = table
         self._runner = runner
+        # The pool of endpoints discovered at runtime (§9.2b.2). The operator's own profiles are
+        # dialled first and the pool after them, ranked by the pool's rule: an endpoint nobody proved
+        # is never preferred over a profile the operator put in the secrets directory (§13).
+        self._pool = pool
         self._state = TunnelState()
         self._pidfile: Path | None = None
+        self._private: Path | None = None
+        self._written: list[Path] = []
+        # The pool address the tunnel is currently dialled from, when it was a discovered endpoint;
+        # None for an operator's own profile and for no tunnel. It is what lets a click for one host
+        # notice that the tunnel standing is one the pool proved for a different host (§9.2b.2).
+        self._current: str | None = None
         self._lock = threading.RLock()
 
     # -- discovery ----------------------------------------------------------
@@ -241,6 +264,26 @@ class VpnEgress:
                 found.append(TunnelProfile(path.stem, "openvpn", path))
         return found
 
+    def choices(self, host: str | None = None) -> list[TunnelProfile]:
+        """What may be dialled, in the order the design fixes: the operator's own first (§13).
+
+        The pool's endpoints come after them, ranked by the pool's one rule — proven for this host
+        first, then a country the host answers, then fastest and least loaded (§9.2b.2). A pool with
+        nothing in it adds nothing, so a rung that has only the operator's profiles behaves exactly as
+        it did before the pool existed.
+        """
+        found = self.profiles()
+        if self._pool is not None and self.enabled:
+            for profile in self._pool.candidates(host, limit=POOL_CHOICES):
+                found.append(
+                    TunnelProfile(
+                        name=profile.address,
+                        kind=profile.kind,
+                        text=profile.config,
+                    )
+                )
+        return found
+
     @property
     def up(self) -> bool:
         with self._lock:
@@ -248,16 +291,25 @@ class VpnEgress:
 
     # -- lifecycle ----------------------------------------------------------
 
-    def ensure(self) -> bool:
-        """Bring a profile up if none is; return whether a tunnel is usable now."""
+    def ensure(self, host: str | None = None) -> bool:
+        """Bring a profile up if none is; return whether a tunnel is usable now.
+
+        With a host, the pool ranks its endpoints for that host, so the one that already carried this
+        media host is dialled before one that merely answers (§9.2b.2).
+        """
         with self._lock:
             if self._state.state == "up":
-                return True
+                if not self._wrong_exit(host):
+                    return True
+                # The tunnel standing was proved for a different media host, and the pool knows one
+                # that carried this one: keeping it is a click that fails, so it is replaced.
+                self._teardown()
+                self._state.state = "down"
             if not self.enabled:
                 return False
-            profiles = self.profiles()
+            profiles = self.choices(host)
             if not profiles:
-                self._fail("no operator profile")
+                self._fail("no profile to dial")
                 return False
             for profile in profiles:
                 self._state.attempts += 1
@@ -272,8 +324,22 @@ class VpnEgress:
                 self._state.since = datetime.now(UTC)
                 self._state.detail = ""
                 self._state.successes += 1
+                self._current = profile.name if profile.text is not None else None
                 return True
             return False
+
+    def _wrong_exit(self, host: str | None) -> bool:
+        """Whether the standing tunnel is a discovered one the pool proved for some other host.
+
+        An operator's profile is never second-guessed: it is the operator's own choice and comes
+        first by design (§13). A tunnel the pool dialled is replaced only when the pool holds a
+        proof that a *different* endpoint carried this exact media host — a guess is not worth
+        tearing a working tunnel down for, a proof is (§9.2b.2).
+        """
+        if host is None or self._pool is None or self._current is None:
+            return False
+        proven = self._pool.sticky(host)
+        return proven is not None and proven.address != self._current
 
     def stop(self) -> None:
         with self._lock:
@@ -282,6 +348,34 @@ class VpnEgress:
             self._state.kind = None
             self._state.since = None
             self._state.detail = ""
+
+    def dial(self, profile: TunnelProfile) -> bool:
+        """Bring up exactly this profile, for the discovery cycle's proof. Never leaks a key.
+
+        The cycle asks for one endpoint at a time and calls :meth:`settle` when it has read the proof:
+        a cycle that left a tunnel up would be an egress the operator never asked for (§9.2b.4).
+        """
+        with self._lock:
+            if not self.enabled:
+                return False
+            self._state.attempts += 1
+            try:
+                self._start(profile)
+            except (VpnError, OSError, subprocess.SubprocessError) as error:
+                self._teardown()
+                self._fail(_safe_detail(error))
+                return False
+            self._state.state = "up"
+            self._state.kind = profile.kind
+            self._state.since = datetime.now(UTC)
+            self._state.detail = ""
+            self._state.successes += 1
+            self._current = profile.name if profile.text is not None else None
+            return True
+
+    def settle(self) -> None:
+        """Tear the dialled tunnel down: on stop, crash or restart, the host is as before."""
+        self.stop()
 
     def stats(self) -> dict:
         """What health may say: state and counters, never a profile name, key or endpoint."""
@@ -295,6 +389,10 @@ class VpnEgress:
                 "successes": self._state.successes,
                 "detail": self._state.detail,
                 "profiles": len(self.profiles()) if self.enabled else 0,
+                # Counters only, as health may say them (§9.2b.8): how many endpoints the pool holds,
+                # how many are usable, how many have carried our content, and the countries they are in
+                # — never an endpoint, never a profile, never a key.
+                "pool": self._pool.stats() if self._pool is not None else None,
             }
 
     # -- transport ----------------------------------------------------------
@@ -335,8 +433,36 @@ class VpnEgress:
             return
         raise VpnError("unsupported profile")
 
+    def _text_of(self, profile: TunnelProfile) -> str:
+        """The profile's text: the operator's file, or the text the pool read from the catalogue."""
+        if profile.text is not None:
+            return profile.text
+        if profile.path is None:
+            raise VpnError("incomplete profile")
+        return profile.path.read_text(encoding="utf-8")
+
+    def _path_of(self, profile: TunnelProfile) -> Path:
+        """A path the client can be handed. A discovered profile is written down only to be dialled.
+
+        The file is written in this container's own private directory, mode 600, and removed again by
+        the next teardown: a profile the service read from a public catalogue never becomes a file the
+        operator has to find, and never a secret left lying around (§13).
+        """
+        if profile.path is not None:
+            return profile.path
+        if profile.text is None:
+            raise VpnError("incomplete profile")
+        if self._private is None:
+            self._private = Path(tempfile.mkdtemp())
+            os.chmod(self._private, 0o700)
+        path = self._private / f"{len(self._written) + 1}.conf"
+        path.write_text(profile.text, encoding="utf-8")
+        os.chmod(path, 0o600)
+        self._written.append(path)
+        return path
+
     def _start_wireguard(self, profile: TunnelProfile) -> None:
-        text = profile.path.read_text(encoding="utf-8")
+        text = self._text_of(profile)
         interface, peers = parse_wireguard(text)
         if not interface.get("PrivateKey") or not peers:
             raise VpnError("incomplete profile")
@@ -367,7 +493,7 @@ class VpnEgress:
             [
                 "openvpn",
                 "--config",
-                str(profile.path),
+                str(self._path_of(profile)),
                 "--dev",
                 self.interface,
                 "--route-nopull",
@@ -391,6 +517,7 @@ class VpnEgress:
         self._pidfile = pid
 
     def _teardown(self) -> None:
+        self._current = None
         pid = getattr(self, "_pidfile", None)
         if pid is not None and pid.exists():
             with suppress(OSError, ValueError):
@@ -401,6 +528,18 @@ class VpnEgress:
         self._ignore(["ip", "rule", "del", "fwmark", hex(self.mark), "table", str(self.table)])
         self._ignore(["ip", "route", "flush", "table", str(self.table)])
         self._ignore(["ip", "link", "del", "dev", self.interface])
+        # A profile written for a dial is not kept: the pool's row is the record, the file was only
+        # ever a path to hand the client. The directory is this container's own, created by us.
+        for written in self._written:
+            with suppress(OSError):
+                written.unlink()
+        self._written = []
+        # The directory existed only to hold those files, so it goes with them: a stopped tunnel
+        # leaves nothing of its profile behind, not even an empty place to look for one (§9.2b.4).
+        if self._private is not None:
+            with suppress(OSError):
+                self._private.rmdir()
+            self._private = None
 
     def _checked(self, command: list[str]) -> None:
         result = self._runner(command, None)
