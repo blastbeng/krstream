@@ -103,8 +103,13 @@ def test_a_failed_fetch_forgets_the_front() -> None:
     assert hosts.forgotten and hosts.forgotten[0][0] == "dotoritv"
 
 
-def test_a_listing_that_answers_without_the_lane_forgets_the_front() -> None:
-    """The shell front answers every path; what it never does is serve the lane's own cards."""
+def test_a_shell_front_is_counted_by_the_poll_not_retired_by_one_listing() -> None:
+    """The shell front answers every path; what it never does is serve the lane's own cards.
+
+    One empty listing is not a verdict on the address — a section the source publishes empty
+    answers the same way — so the front is forgotten by the poll that finds every lane empty,
+    never by a single page.
+    """
     shell = pages.dramacool_lane_name_only()
     hosts = StubHosts({"dramacool": "https://shell.invalid"})
     adapter = build_adapters(enabled=["dramacool"], fetch=lambda url: shell, hosts=hosts)[
@@ -112,7 +117,7 @@ def test_a_listing_that_answers_without_the_lane_forgets_the_front() -> None:
     ]
     with pytest.raises(AdapterError, match="no series cards"):
         adapter.fetch_listing(adapter.lanes()[0])
-    assert hosts.forgotten and hosts.forgotten[0][0] == "dramacool"
+    assert hosts.forgotten == []
 
 
 def test_a_listing_that_serves_the_lane_keeps_the_front() -> None:

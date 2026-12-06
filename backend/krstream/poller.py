@@ -100,11 +100,20 @@ class Poller:
         universal_lane = getattr(adapter, "universal_category", "")
         pages_per_poll = int(getattr(adapter, "pages_per_poll", 0) or 0)
         served = []
+        empty = 0
         for category in categories:
             universal = bool(universal_lane) and category.key == universal_lane
             try:
                 items = adapter.fetch_listing(category)
                 summary = self.storage.upsert_items(items, now=moment, universal=universal)
+            except SourceGone as error:
+                # The page answered but carried no cards. On its own that is an empty section, not
+                # a moved front, so it is only counted: a poll where every lane came back this way
+                # is what retires the address (see below).
+                empty += 1
+                result.categories_failed += 1
+                result.errors.append(f"{category.key}: {redact(str(error))}")
+                continue
             except AdapterError as error:
                 result.categories_failed += 1
                 result.errors.append(f"{category.key}: {redact(str(error))}")
@@ -126,6 +135,13 @@ class Poller:
             self._rank_offset[key] = len(items)
             if items:
                 self._first_card[key] = items[0].source_id
+
+        if categories and not served and empty == len(categories):
+            # Every lane answered and every lane was empty: that is a front serving a shell, not a
+            # source with nothing to publish. Retire it so the next request discovers where the
+            # catalogue went — one retirement per poll, never one per empty section.
+            adapter.forget_host(f"all {len(categories)} lanes answered without cards")
+            result.errors.append("every lane answered without cards; the front will be re-proved")
 
         if getattr(adapter, "paginates", False) and pages_per_poll > 0:
             self._walk_pages(adapter, served, pages_per_poll, moment, result)

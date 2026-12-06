@@ -7,6 +7,22 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.34.1] - 2026-12-06
+
+Una sezione vuota non sembra più un front trasferito, quindi una sorgente che pubblica corsie vuote
+smette di rimandare il finder sul web a ogni polling.
+
+### Corretto
+
+- **Una sola corsia vuota ritirava l'indirizzo.** La navigazione di dotoritv elenca sezioni che al
+  momento non portano schede (`auto`, `education`, `kids`, `etc`), e una pagina che risponde senza
+  schede veniva presa come prova che il front si era spostato: quattro nuove scoperte per polling,
+  ognuna una ricerca web, in competizione con il budget del polling. Ora un singolo elenco vuoto
+  viene registrato come fallimento di quella corsia; l'indirizzo viene ritirato solo da un polling in
+  cui **tutte** le corsie sono tornate senza schede mentre le pagine rispondevano ancora — che è
+  l'aspetto reale di un front che serve una shell. Un fetch fallito ritira il front subito, come
+  prima.
+
 ## [0.34.0] - 2026-12-06
 
 Le griglie di navigazione vengono lette oltre la prima pagina, così entrambe le sorgenti primarie

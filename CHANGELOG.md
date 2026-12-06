@@ -7,6 +7,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.34.1] - 2026-12-06
+
+An empty section no longer looks like a moved front, so a source with lanes it publishes empty stops
+sending the finder back to the web on every poll.
+
+### Fixed
+
+- **One empty lane retired the address.** dotoritv's own navigation lists sections that currently
+  carry no cards (`auto`, `education`, `kids`, `etc`), and a page that answers without cards was
+  taken as proof that the front had moved: four fresh discoveries per poll, each a web search,
+  competing with the poll budget. A single empty listing is now recorded as that lane's own failure;
+  the address is retired only by a poll in which **every** lane came back without cards while the
+  pages still answered — which is what a front serving a shell actually looks like. A failed fetch
+  still retires the front immediately, as before.
+
 ## [0.34.0] - 2026-12-06
 
 The browse grids are read past their first page, so both primaries land their whole catalogue instead

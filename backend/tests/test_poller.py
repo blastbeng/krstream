@@ -366,3 +366,72 @@ def test_the_page_budget_bounds_one_poll_and_the_next_one_continues() -> None:
     poller.poll("paged")
     poller.poll("paged")
     assert storage.stats()["items"] == 12
+
+
+class LaneAdapter(SourceAdapter):
+    """A source whose lanes answer with a grid or, as the live one does, with nothing."""
+
+    name = "lanes"
+    display_name = "lanes"
+
+    def __init__(self, answers: dict[str, str]) -> None:
+        self._answers = answers
+        self.retired: list[str] = []
+        super().__init__("https://source.invalid", self._answered)
+
+    def _answered(self, url: str) -> str:
+        return self._answers.get(url.rsplit("/", 1)[-1], "")
+
+    def fetch_categories(self):
+        return [Category(key, key, f"/{key}") for key in self._answers]
+
+    def parse_listing(self, html: str, category: str, *, now=None):
+        if not html:
+            raise SourceGone(f"{self.name}: no cards on the {category} listing")
+        return [
+            ContentItem(
+                source=self.name,
+                source_id=f"{category}-1",
+                title=f"{category} one",
+                series_title=f"{category} one",
+                category=category,
+                page_path=f"/p/{category}/1",
+            )
+        ]
+
+    def play_path(self, item) -> str:
+        return item.page_path
+
+    def parse_play_page(self, html: str, item=None):
+        raise AssertionError("not used")
+
+    def forget_host(self, reason: str = "") -> None:
+        self.retired.append(reason)
+
+
+def test_an_empty_section_does_not_retire_the_front() -> None:
+    storage = Storage(":memory:")
+    adapter = LaneAdapter({"drama": "grid", "auto": ""})
+    storage.ensure_adapter(adapter.name)
+    poller = Poller(storage, {adapter.name: adapter}, HttpClient(user_agent="krstream/test"))
+
+    result = poller.poll("lanes")
+
+    assert result.ok is True
+    assert result.categories_ok == 1
+    assert result.categories_failed == 1
+    # The empty section is recorded as this poll's own failure, not as a moved front.
+    assert adapter.retired == []
+
+
+def test_a_front_whose_every_lane_is_empty_is_retired_once_per_poll() -> None:
+    storage = Storage(":memory:")
+    adapter = LaneAdapter({"auto": "", "kids": "", "etc": ""})
+    storage.ensure_adapter(adapter.name)
+    poller = Poller(storage, {adapter.name: adapter}, HttpClient(user_agent="krstream/test"))
+
+    result = poller.poll("lanes")
+
+    assert result.ok is False
+    assert result.categories_failed == 3
+    assert adapter.retired == ["all 3 lanes answered without cards"]
