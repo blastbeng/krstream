@@ -181,7 +181,9 @@ sono idempotenti, quindi rileggere una pagina non può duplicare una riga.
 Ogni elenco è ordinato per cronologia di uscita, dal più recente: `/v1/news`, `/v1/new`, `/v1/search`,
 una lista episodi e `/v1/series` ordinano tutti sull'ora di pubblicazione dell'elemento — ricadendo
 sull'istante in cui è stato visto per la prima volta solo dove la sorgente non pubblica un'ora — e
-sciolgono i pari sull'id di riga crescente. Un polling scrive un solo istante per tutto ciò che ha
+sciolgono i pari sull'id di riga crescente. In `/v1/news` una riga datata viene sempre prima di una non
+datata: l'archivio profondo viene letto molto dopo la pubblicazione e un istante di scoperta non è una
+data di uscita; le righe non datate seguono, ordinate per scoperta. Un polling scrive un solo istante per tutto ciò che ha
 trovato, quindi gli elementi scoperti insieme condividono `first_seen_at` e l'ordine degli id — l'ordine
 che la sorgente stessa ha stampato — decide tra loro: il più recente viene prima, e una pagina non
 ripete mai ciò che la pagina precedente ha già mostrato. Le serie sono ordinate per l'ora di uscita del

@@ -13,6 +13,7 @@ from krstream.db import (
     episodes,
     find_item,
     list_blacklist,
+    list_latest,
     list_new,
     list_proxies,
     list_series,
@@ -390,3 +391,15 @@ def test_series_found_by_one_walk_keep_the_sources_own_order(conn) -> None:
     )
     rows = list_series(conn, source="dotoritv", sort="recent")
     assert [row["title"] for row in rows] == ["첫 카드", "둘째 카드", "셋째 카드"]
+
+
+def test_news_places_an_undated_row_after_every_dated_one(conn) -> None:
+    """An archive read today is not today's release: a dated row always outranks an undated one."""
+    upsert_items(
+        conn,
+        [_episode("dated", "오래된 드라마", published_at=NOW - timedelta(days=90))],
+        now=NOW,
+    )
+    upsert_items(conn, [_episode("undated", "날짜 없는 프로그램")], now=NOW + timedelta(hours=1))
+    rows = list_latest(conn)
+    assert [row["source_id"] for row in rows] == ["dated", "undated"]

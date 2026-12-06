@@ -7,6 +7,21 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.34.2] - 2026-12-06
+
+Il feed delle novità conserva la cronologia di uscita ora che viene letto anche l'archivio profondo:
+una riga che la sorgente ha datato non finisce mai sotto una che non lo è.
+
+### Corretto
+
+- **Un archivio letto oggi sembrava l'uscita di oggi.** `/v1/news` ordinava per ora di pubblicazione
+  e ripiegava sull'istante di scoperta quando la sorgente non ne pubblicava una. Era innocuo finché
+  si interrogava solo la pagina 1; dopo la camminata paginata, una sorgente la cui griglia non porta
+  date (nuunuu) ha portato nel feed migliaia di vecchi programmi, tutti timbrati con il momento in cui
+  la camminata li ha raggiunti. Ora una riga datata supera sempre una non datata, le righe non datate
+  seguono ordinate per scoperta, e la prima pagina mostra di nuovo l'uscita più recente. Nulla viene
+  nascosto: le righe non datate restano raggiungibili paginando.
+
 ## [0.34.1] - 2026-12-06
 
 Una sezione vuota non sembra più un front trasferito, quindi una sorgente che pubblica corsie vuote

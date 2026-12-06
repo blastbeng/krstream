@@ -7,6 +7,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.34.2] - 2026-12-06
+
+The news feed keeps release chronology now that the deep archive is read too: a row the source dated
+is never placed below one it did not.
+
+### Fixed
+
+- **An archive read today looked like today's release.** `/v1/news` ordered by publish time and fell
+  back to the discovery instant when the source published none. That was harmless while only page 1
+  was polled; after the paginated walk a source whose grid carries no dates (nuunuu) landed thousands
+  of old programmes in the feed, all stamped with the moment the walk reached them. A dated row now
+  always outranks an undated one and undated rows follow, ordered by discovery; the newest release is
+  again what the first page shows. Nothing is hidden: undated rows stay reachable by pagination.
+
 ## [0.34.1] - 2026-12-06
 
 An empty section no longer looks like a moved front, so a source with lanes it publishes empty stops

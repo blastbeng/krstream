@@ -470,8 +470,9 @@ def list_latest(
 
     The novelty feed (:func:`list_new`) answers "what appeared since my last visit" and is
     windowed by the source's own publish time. This one answers "what is newest", paginated, so
-    the client can walk the whole catalogue when it asks for more; an item with no publish time
-    is placed by the moment the poll first saw it, never hidden.
+    the client can walk the whole catalogue when it asks for more; an item the source published
+    no date for is never hidden, but it is placed after every dated row, ordered by the moment
+    the poll first saw it — an archive read today is not today's release.
     """
     sql = LATEST_SQL
     params: list[object] = []
@@ -483,10 +484,15 @@ def list_latest(
         clauses.append(_in_clause("i.source", sources, params))
     if clauses:
         sql += " WHERE " + " AND ".join(clauses)
-    # Chronological, newest release first. Two rows found by the same poll share their discovery
-    # instant, so the insertion order (the source's own order, page one first) breaks the tie; a row
-    # found by a later poll is a newer upload and sorts above them.
-    sql += " ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC, i.id ASC LIMIT ? OFFSET ?"
+    # Chronological, newest release first. A row the source dated always outranks one it did not:
+    # the walk of a deep archive discovers undated rows long after they were published, and a
+    # discovery instant is not a release date. Within each group two rows found by the same poll
+    # share their instant, so the insertion order (the source's own order, page one first) breaks
+    # the tie.
+    sql += (
+        " ORDER BY (i.published_at IS NULL) ASC, i.published_at DESC,"
+        " i.first_seen_at DESC, i.id ASC LIMIT ? OFFSET ?"
+    )
     params.extend((limit, offset))
     return [dict(row) for row in conn.execute(sql, params)]
 

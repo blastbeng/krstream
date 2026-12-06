@@ -175,7 +175,10 @@ restart simply walks again — the upserts are idempotent, so re-reading a page 
 
 Every listing is ordered by release chronology, newest first. `/v1/news`, `/v1/new`, `/v1/search`, an
 episode list and `/v1/series` all sort on the element's publish time — falling back to the moment it
-was first seen only where the source published no time — and break a tie on the row id ascending. One poll
+was first seen only where the source published no time — and break a tie on the row id ascending. In
+`/v1/news` a dated row always comes before an undated one, because the deep archive is read long after
+it was published and a discovery instant is not a release date; undated rows follow, ordered by
+discovery. One poll
 writes a single timestamp for everything it found, so elements discovered together share
 `first_seen_at` and the id order — the order the source itself printed — decides between them: the
 newest released comes first, and a page never repeats what the previous page already showed. Series
