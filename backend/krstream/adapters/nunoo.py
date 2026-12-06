@@ -325,6 +325,14 @@ class NunooAdapter(SourceAdapter):
     enabled = True
     fetches_categories = True
     categories_page = CATEGORIES_PATH
+    # Every browse grid is paginated (measured 2026-12-06: the all-content lane prints 288 pages of
+    # 30 programmes, each section more than a hundred pages). Page one of a section was the whole
+    # catalogue the poll ever saw; the rest is walked over successive polls, newest pages first.
+    paginates = True
+    pages_per_poll = 40
+    # "전체보기" is a view of everything, not a genre: reading it must not relabel what a section
+    # already classified.
+    universal_category = "all"
 
     def parse_categories(self, body: str) -> list[Category]:
         """The sections this source links on its own front page, in the order it prints them.

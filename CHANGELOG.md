@@ -7,6 +7,35 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.34.0] - 2026-12-06
+
+The browse grids are read past their first page, so both primaries land their whole catalogue instead
+of only the newest slice, and every listing is ordered by release chronology, newest first.
+
+### Fixed
+
+- **Discovery stopped at page 1 of every lane.** dotoritv's categories are grids of 180 cards that
+  continue over `?page=N`, and nuunuu's lists page 30 programmes at a time, but the poller fetched only
+  the first page — which is why the add-on showed fewer items and series than the sources hold. An
+  adapter now declares that it paginates and how many extra pages one poll may ask for. Page 1 of
+  every lane is still read on every poll, and the deeper pages are walked across polls, round-robin
+  across the categories and resuming where the previous poll stopped. A walk ends on an empty page, on
+  a repeated first card (the source clamped the request) or after two consecutive failures, then
+  restarts from page 2 a few hours later — page 1 keeps freshness exact in the meantime. The cursor
+  lives in memory and the upserts are idempotent, so a restart simply
+  walks again without duplicating a row; a failed deeper page is never charged to the lane that
+  answered page 1.
+- **Listings were ordered by discovery, not by release.** `/v1/news`, `/v1/new`, `/v1/search`, an
+  episode list and `/v1/series` now sort newest release first, with the row id as the tie-break; one
+  poll writes one timestamp, so elements found together keep the source's own order. A series is
+  dated by its newest episode, never by the last poll that touched it.
+
+### Changed
+
+- **The universal `all` lane cannot relabel a classified series.** A series already placed under a
+  section by that section's lane keeps its category when the all-lane sees it again in another block,
+  so polling order cannot move the same show between categories.
+
 ## [0.33.0] - 2026-12-06
 
 The VPN rung now has a pool of its own: endpoints discovered from public catalogues at runtime, proved

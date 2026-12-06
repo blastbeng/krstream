@@ -121,6 +121,11 @@ class DotoritvAdapter(SourceAdapter):
     enabled = True
     fetches_categories = True
     categories_page = CATEGORIES_PATH
+    # The gallery grids are paginated (measured 2026-12-06: drama, variety and news each carry
+    # three pages of 180 cards, the older sections one). Page one was all the poll ever read, so
+    # more than half of this source's catalogue never reached SQLite.
+    paginates = True
+    pages_per_poll = 8
 
     def __init__(self, base_url: str, fetch=None, *, probe=None) -> None:
         super().__init__(base_url, fetch, probe=probe)

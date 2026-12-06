@@ -25,6 +25,10 @@ version:
 
 - Category pages are server-rendered and list same-day uploads; the resolver is a single `GET` on
   the player page, which renders the media URL itself. There is no source XHR and no login step.
+- A category is a grid of 180 cards that continues over `?page=N`. Page 1 of every lane is read on
+  each poll and the deeper pages are walked across polls inside the adapter's page budget, so the
+  catalogue the add-on browses is not the first page alone (see
+  [paginated discovery](architecture.md#paginated-discovery-and-the-order-of-a-listing)).
 - The media URL carries no signature, no query string and no expiry, so nothing needs to be kept
   alive on the backend for it.
 - A text query has no browser-free request — the search form posts to a homepage shell that renders
@@ -54,6 +58,9 @@ catalogue extra: it answers a running service end to end, browser-free, from one
 - browse lanes, program pages and search are all server-rendered HTML; the media address is printed
   in the body of the platform's own embed page, so the resolver is two page fetches and no browser;
 - no login, anywhere; free, because there is nothing to sign up for;
+- its listing routes paginate (30 programmes a page); page 1 of every lane is read on each poll and
+  the deeper pages are walked across polls inside the adapter's page budget, so the catalogue is not
+  cut at the first page;
 - unlike the dotoritv source, this lane answers a text query itself — its own search route
   answers Korean natively — so `/v1/search` can answer for it live;
 - dates are the source's own absolute days (the grid carries a badge, not a date), read as midnight

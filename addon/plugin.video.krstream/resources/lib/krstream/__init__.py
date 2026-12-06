@@ -1,3 +1,3 @@
 """krstream Kodi add-on: a thin client over the backend /v1 API."""
 
-__version__ = "0.33.0"
+__version__ = "0.34.0"

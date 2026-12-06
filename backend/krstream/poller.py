@@ -10,11 +10,11 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
-from krstream.adapters.base import AdapterError, SourceAdapter
+from krstream.adapters.base import AdapterError, SourceAdapter, SourceGone
 from krstream.httpclient import HttpClient, redact
 from krstream.models import ContentItem
 from krstream.storage import Storage
@@ -50,6 +50,10 @@ class Poller:
         # extra reads inside the poll budget (§15.5); a browse grid that prints no synopsis fills
         # its catalogue over the first few cycles and then asks nothing on a normal poll.
         metadata_budget: int = 120,
+        # Once a grid has been walked to its end, its deeper pages are left alone for this long:
+        # page one is read on every poll anyway, and re-reading an entire archive each cycle would
+        # spend the poll budget without learning anything new.
+        sweep_interval: float = 6 * 3600.0,
     ) -> None:
         self.storage = storage
         self.adapters = adapters
@@ -57,8 +61,21 @@ class Poller:
         self._clock = clock
         self._timer = timer
         self._metadata_budget = metadata_budget
+        self._sweep_interval = sweep_interval
         self._locks = {name: threading.Lock() for name in adapters}
         self.last_results: dict[str, PollResult] = {}
+        # Where the walk of a paginated grid stopped, per (adapter, category): the next page to
+        # read, the last page the source actually has once measured, and the rank offset that keeps
+        # "popular" meaningful across pages. A restart simply begins the walk again: every page is
+        # upserted by its own id, so re-reading one changes nothing but last_seen_at.
+        self._cursor: dict[tuple[str, str], int] = {}
+        self._last_page: dict[tuple[str, str], int] = {}
+        self._rank_offset: dict[tuple[str, str], int] = {}
+        self._page_failures: dict[tuple[str, str], int] = {}
+        self._first_card: dict[tuple[str, str], str] = {}
+        self._turn: dict[str, int] = {}
+        # When a measured grid may be swept from page two again (monotonic seconds).
+        self._sweep_at: dict[tuple[str, str], float] = {}
 
     def poll(self, name: str) -> PollResult:
         adapter = self.adapters[name]
@@ -75,11 +92,19 @@ class Poller:
     def _poll(self, adapter: SourceAdapter) -> PollResult:
         started = self._timer()
         result = PollResult(adapter=adapter.name)
+        # One instant for the whole walk: every page of this poll stamps its rows with it, so when
+        # two rows share a date the source's own order (page one first) is the tie-break, not the
+        # few seconds that separate two HTTP answers.
+        moment = self._clock()
         categories = self._categories(adapter, result)
+        universal_lane = getattr(adapter, "universal_category", "")
+        pages_per_poll = int(getattr(adapter, "pages_per_poll", 0) or 0)
+        served = []
         for category in categories:
+            universal = bool(universal_lane) and category.key == universal_lane
             try:
                 items = adapter.fetch_listing(category)
-                summary = self.storage.upsert_items(items)
+                summary = self.storage.upsert_items(items, now=moment, universal=universal)
             except AdapterError as error:
                 result.categories_failed += 1
                 result.errors.append(f"{category.key}: {redact(str(error))}")
@@ -94,6 +119,16 @@ class Poller:
             result.seen += summary.seen
             result.new += summary.new
             result.updated += summary.updated
+            served.append(category)
+            key = (adapter.name, category.key)
+            # Page two's rank follows page one's cards, so "popular" keeps meaning "the source
+            # lists it higher" across the whole lane instead of restarting on every page.
+            self._rank_offset[key] = len(items)
+            if items:
+                self._first_card[key] = items[0].source_id
+
+        if getattr(adapter, "paginates", False) and pages_per_poll > 0:
+            self._walk_pages(adapter, served, pages_per_poll, moment, result)
 
         result.ok = result.categories_ok > 0
         self._backfill_descriptions(adapter, result)
@@ -111,6 +146,117 @@ class Poller:
         self.storage.set_breaker(adapter.name, self.breaker_state(adapter))
         self.last_results[adapter.name] = result
         return result
+
+    def _walk_pages(
+        self,
+        adapter: SourceAdapter,
+        categories,
+        budget: int,
+        moment: datetime,
+        result: PollResult,
+    ) -> None:
+        """Read the deeper pages of each paginated grid, a bounded number per poll (§15.5).
+
+        Page one is already read and upserted by the normal walk; here the poll continues from the
+        page it stopped at last time, one page per lane per round, until the adapter's page budget
+        is spent. A grid ends at a page that carries no cards, or at one the source clamps to its
+        last page (the same first card as the page before): the lane is then measured, and later
+        polls keep its archive fresh by sweeping from page two again. A lane whose deeper page fails
+        twice is taken as ended at the page before it, so a source that answers 404 past its last
+        page is probed once more, not forever. A failure on a deeper page never counts against the
+        lane: page one already proved it serves.
+        """
+        remaining = budget
+        # Lanes take turns: the poll starts where the previous one stopped, so a page budget smaller
+        # than the number of lanes still advances every one of them over the next few cycles instead
+        # of starving the lanes behind the first.
+        start = self._turn.get(adapter.name, 0) % max(1, len(categories))
+        ordered = list(categories[start:]) + list(categories[:start])
+        walked = 0
+
+        def finish(key: tuple[str, str], last: int) -> None:
+            self._last_page[key] = max(1, last)
+            self._cursor[key] = 2
+            self._page_failures[key] = 0
+            # The archive was just walked; leave it alone until the interval has passed.
+            self._sweep_at[key] = self._timer() + self._sweep_interval
+
+        # Lanes whose archive was completed during this poll; they wait for the next sweep.
+        swept: set[tuple[str, str]] = set()
+        while remaining > 0:
+            advanced = False
+            for category in ordered:
+                if remaining <= 0:
+                    break
+                key = (adapter.name, category.key)
+                last = self._last_page.get(key)
+                page = self._cursor.get(key, 2)
+                if last is not None and page > last:
+                    if last < 2 or key in swept:
+                        # A one-page lane has nothing deeper, and a sweep just finished.
+                        continue
+                    if self._timer() < self._sweep_at.get(key, 0.0):
+                        # Its archive was walked recently; page one is already refreshed.
+                        continue
+                    page = 2
+                    self._cursor[key] = page
+                remaining -= 1
+                advanced = True
+                walked += 1
+                try:
+                    body = adapter.get(adapter.page_path(category, page))
+                    items = adapter.parse_listing(body, category.key, now=moment)
+                except SourceGone:
+                    finish(key, page - 1)
+                    self._first_card.pop(key, None)
+                    continue
+                except AdapterError as error:
+                    failures = self._page_failures.get(key, 0) + 1
+                    self._page_failures[key] = failures
+                    if failures >= 2:
+                        finish(key, page - 1)
+                    else:
+                        result.errors.append(
+                            f"{category.key} page {page}: "
+                            f"{type(error).__name__}: {redact(str(error))}"
+                        )
+                    continue
+                self._page_failures[key] = 0
+                if not items:
+                    finish(key, page - 1)
+                    continue
+                first = items[0].source_id
+                if self._first_card.get(key) == first:
+                    # The source answered a request past its last page by repeating that page:
+                    # the grid ends here.
+                    finish(key, page - 1)
+                    self._first_card[key] = first
+                    continue
+                offset = self._rank_offset.get(key, 0)
+                if offset:
+                    items = [
+                        replace(item, rank=(item.rank or 0) + offset)
+                        if item.rank is not None
+                        else item
+                        for item in items
+                    ]
+                universal_lane = getattr(adapter, "universal_category", "")
+                universal = bool(universal_lane) and category.key == universal_lane
+                summary = self.storage.upsert_items(items, now=moment, universal=universal)
+                result.seen += summary.seen
+                result.new += summary.new
+                result.updated += summary.updated
+                self._rank_offset[key] = offset + len(items)
+                self._first_card[key] = first
+                self._cursor[key] = page + 1
+                if last is not None and page >= last:
+                    # This page was the measured end, so the sweep is complete.
+                    self._sweep_at[key] = self._timer() + self._sweep_interval
+                    swept.add(key)
+            if not advanced:
+                break
+        if categories:
+            self._turn[adapter.name] = (start + walked) % len(categories)
 
     def _categories(self, adapter: SourceAdapter, result: PollResult):
         """The source's own category list, read live; the last stored one is the fallback.

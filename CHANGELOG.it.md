@@ -7,6 +7,38 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.34.0] - 2026-12-06
+
+Le griglie di navigazione vengono lette oltre la prima pagina, così entrambe le sorgenti primarie
+portano l'intero catalogo invece della sola fetta più recente, e ogni elenco è ordinato per cronologia
+di uscita, dal più recente.
+
+### Corretto
+
+- **La scoperta si fermava alla pagina 1 di ogni corsia.** Le categorie di dotoritv sono griglie di
+  180 schede che continuano su `?page=N`, e gli elenchi di nuunuu impaginano 30 programmi alla volta,
+  ma il poller scaricava solo la prima pagina: è per questo che l'add-on mostrava meno elementi e serie
+  di quante le sorgenti ne contengano. Ora un adapter dichiara se le sue griglie sono paginate e
+  quante pagine in più un polling può chiedere. La pagina 1 di ogni corsia viene letta comunque a ogni
+  polling, e le pagine più profonde vengono percorse attraverso i polling, a rotazione tra le categorie
+  e riprendendo da dove si era fermato il polling precedente. La camminata finisce su una pagina vuota,
+  su una prima scheda ripetuta (la sorgente ha troncato la richiesta) o dopo due fallimenti
+  consecutivi, poi riparte dalla pagina 2 qualche ora dopo: nel frattempo la pagina 1 tiene esatta la
+  freschezza. Il cursore vive in memoria e gli upsert sono idempotenti,
+  quindi un riavvio ricomincia semplicemente a camminare senza duplicare righe; una pagina profonda
+  fallita non viene mai addebitata alla corsia che ha risposto alla pagina 1.
+- **Gli elenchi erano ordinati per scoperta, non per uscita.** `/v1/news`, `/v1/new`, `/v1/search`,
+  una lista episodi e `/v1/series` ordinano ora dal più recente, con l'id di riga come spareggio; un
+  polling scrive un solo istante, quindi gli elementi trovati insieme conservano l'ordine della
+  sorgente. Una serie è datata dal suo episodio più recente, mai dall'ultimo polling che l'ha toccata.
+
+### Cambiato
+
+- **La corsia universale `all` non può rietichettare una serie già classificata.** Una serie che una
+  corsia di sezione ha già collocato in una sezione mantiene la categoria anche quando la corsia
+  universale la rivede in un altro blocco, così l'ordine dei polling non sposta lo stesso programma da
+  una categoria all'altra.
+
 ## [0.33.0] - 2026-12-06
 
 Il gradino VPN ora ha un pool proprio: endpoint scoperti a runtime dai cataloghi pubblici, provati sul

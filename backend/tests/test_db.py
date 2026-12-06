@@ -314,3 +314,79 @@ def test_the_newest_element_is_described_first(conn) -> None:
         "새 프로그램",
         "오래된 프로그램",
     ]
+
+
+def _episode(source_id: str, series: str, *, category: str = "drama", published_at=None):
+    return ContentItem(
+        source="dotoritv",
+        source_id=source_id,
+        title=series,
+        series_title=series,
+        category=category,
+        page_path=f"/video/{source_id}",
+        published_at=published_at,
+    )
+
+
+def test_a_universal_lane_never_relabels_a_series_a_section_classified(conn) -> None:
+    """§9.2: "everything" is a view; the sections are the genre a series belongs to."""
+    upsert_items(conn, [_episode("e1", "테이블", category="drama")], now=NOW)
+    upsert_items(conn, [_episode("e1", "테이블", category="all")], now=NOW, universal=True)
+    assert list_series(conn, source="dotoritv")[0]["category"] == "drama"
+    # A specific section still updates it.
+    upsert_items(conn, [_episode("e1", "테이블", category="kr_movie")], now=NOW)
+    assert list_series(conn, source="dotoritv")[0]["category"] == "kr_movie"
+
+
+def test_episodes_are_listed_newest_release_first(conn) -> None:
+    """Chronology, not the number the source happened to print."""
+    upsert_items(
+        conn,
+        [
+            _episode("old", "테이블", published_at=NOW - timedelta(days=30)),
+            _episode("new", "테이블", published_at=NOW),
+            _episode("middle", "테이블", published_at=NOW - timedelta(days=7)),
+        ],
+        now=NOW,
+    )
+    series = list_series(conn, source="dotoritv")[0]
+    assert [row["source_id"] for row in episodes(conn, "dotoritv", series["source_id"])] == [
+        "new",
+        "middle",
+        "old",
+    ]
+
+
+def test_series_recent_is_the_release_chronology_not_the_last_poll(conn) -> None:
+    """A series seen again by a later poll does not jump above a newer release."""
+    upsert_items(
+        conn,
+        [
+            _episode("a1", "오래된 드라마", published_at=NOW - timedelta(days=90)),
+            _episode("b1", "새 드라마", published_at=NOW),
+        ],
+        now=NOW,
+    )
+    # The older series is still being polled; that changes last_seen_at, not its release date.
+    upsert_items(
+        conn,
+        [_episode("a1", "오래된 드라마", published_at=NOW - timedelta(days=90))],
+        now=NOW + timedelta(hours=2),
+    )
+    rows = list_series(conn, source="dotoritv", sort="recent")
+    assert [row["title"] for row in rows] == ["새 드라마", "오래된 드라마"]
+
+
+def test_series_found_by_one_walk_keep_the_sources_own_order(conn) -> None:
+    """Undated lanes (nuunuu's grid) fall back to the order the source printed."""
+    upsert_items(
+        conn,
+        [
+            _episode("z1", "첫 카드"),
+            _episode("z2", "둘째 카드"),
+            _episode("z3", "셋째 카드"),
+        ],
+        now=NOW,
+    )
+    rows = list_series(conn, source="dotoritv", sort="recent")
+    assert [row["title"] for row in rows] == ["첫 카드", "둘째 카드", "셋째 카드"]

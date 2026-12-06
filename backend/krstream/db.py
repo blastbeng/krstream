@@ -155,8 +155,14 @@ def upsert_items(
     items: Iterable[ContentItem],
     *,
     now: datetime | None = None,
+    universal: bool = False,
 ) -> UpsertSummary:
-    """Store one parsed page. A repeat of the same page changes nothing but ``last_seen_at``."""
+    """Store one parsed page. A repeat of the same page changes nothing but ``last_seen_at``.
+
+    ``universal`` says the page was read on a lane that means "everything this source has": such a
+    row may create a series, but it never relabels one that a specific section already classified,
+    because the catch-all lane is a view and the sections are the genre.
+    """
     moment = iso(now or utcnow())
     seen = new = updated = 0
     with conn:
@@ -196,7 +202,11 @@ def upsert_items(
                     """
                     UPDATE series SET
                         title = ?,
-                        category = ?,
+                        category = CASE
+                            WHEN ? THEN category
+                            WHEN ? = '' THEN category
+                            ELSE ?
+                        END,
                         poster_url = COALESCE(?, poster_url),
                         description = CASE WHEN ? <> '' THEN ? ELSE description END,
                         last_seen_at = ?
@@ -204,6 +214,8 @@ def upsert_items(
                     """,
                     (
                         item.series_title,
+                        universal,
+                        item.category,
                         item.category,
                         item.thumb_url,
                         item.description,
@@ -431,7 +443,7 @@ def list_new(
         params.append(source)
     if sources is not None:
         sql += " AND " + _in_clause("i.source", sources, params)
-    sql += " ORDER BY i.published_at DESC, i.id DESC LIMIT ?"
+    sql += " ORDER BY i.published_at DESC, i.id ASC LIMIT ?"
     params.append(limit)
     return [dict(row) for row in conn.execute(sql, params)]
 
@@ -471,7 +483,10 @@ def list_latest(
         clauses.append(_in_clause("i.source", sources, params))
     if clauses:
         sql += " WHERE " + " AND ".join(clauses)
-    sql += " ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC, i.id DESC LIMIT ? OFFSET ?"
+    # Chronological, newest release first. Two rows found by the same poll share their discovery
+    # instant, so the insertion order (the source's own order, page one first) breaks the tie; a row
+    # found by a later poll is a newer upload and sorts above them.
+    sql += " ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC, i.id ASC LIMIT ? OFFSET ?"
     params.extend((limit, offset))
     return [dict(row) for row in conn.execute(sql, params)]
 
@@ -530,7 +545,7 @@ def newest_item(conn: sqlite3.Connection, source: str) -> dict | None:
         FROM items AS i
         JOIN series AS s ON s.id = i.series_id
         WHERE i.source = ?
-        ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC, i.id DESC
+        ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC, i.id ASC
         LIMIT 1
         """,
         (source,),
@@ -585,10 +600,15 @@ def list_series(
         raise ValueError(f"unknown sort {sort!r}")
     # ``s.id`` closes the order: two series seen in the same poll still have one stable order, so
     # an offset page never repeats or skips a row another page already showed.
+    # "recent" is the release chronology, not the last time a poll looked: the newest element the
+    # source published wins. A series whose rows the source dated sorts by that date; one whose grid
+    # carries no date (nuunuu) sorts by the moment its lane first saw it, and, when several were
+    # found by the same walk, by the source's own order — the first card read is the newest.
     order = (
-        "COALESCE(MIN(i.rank), 1000000) ASC, s.last_seen_at DESC, s.id DESC"
+        "COALESCE(MIN(i.rank), 1000000) ASC, s.first_seen_at DESC, MIN(i.id) ASC"
         if sort == "popular"
-        else "s.last_seen_at DESC, s.id DESC"
+        else "MAX(COALESCE(i.published_at, i.first_seen_at)) DESC, "
+        "s.first_seen_at DESC, MIN(i.id) ASC"
     )
     sql = """
         SELECT s.source, s.source_id, s.title, s.category, s.poster_url, s.description,
@@ -712,7 +732,7 @@ def search_items(
         params.append(source)
     if sources is not None:
         sql += " AND " + _in_clause("i.source", sources, params)
-    sql += " ORDER BY i.first_seen_at DESC, i.id DESC LIMIT ?"
+    sql += " ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC, i.id ASC LIMIT ?"
     params.append(limit)
     return [dict(row) for row in conn.execute(sql, params)]
 
@@ -730,7 +750,7 @@ def episodes(conn: sqlite3.Connection, source: str, series_source_id: str) -> li
                i.published_hint, i.first_seen_at, i.thumb_url, i.description, i.page_path
         FROM items AS i
         WHERE i.series_id = ?
-        ORDER BY COALESCE(i.episode_no, 0) DESC, i.first_seen_at DESC
+        ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC, i.id ASC
         """,
         (series_row["id"],),
     ).fetchall()

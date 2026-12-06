@@ -69,7 +69,7 @@ sequenceDiagram
 | `krstream/relay.py` | The only media surface: capability tokens bound to one item, method and client; Range passthrough; HLS/DASH manifest, key, init-map and subtitle rewriting so every segment comes through us; license passthrough when that host is blocked; bounded in-memory buffers, abort on disconnect, hard concurrency caps, zero bytes on disk. |
 | `krstream/vpn.py` | The in-container VPN rung: discovers public WireGuard/OpenVPN profiles or reads the operator's own from the secrets directory, runs one tunnel inside a private policy-routed context, marks only the relay's upstream sockets, refuses instead of leaking when the tunnel is down, and tears everything down on stop. |
 | `krstream/proxypool.py`, `proxysources.py`, `proxyrouter.py` | The proxy pool and its router: public proxies discovered from keyless lists on a schedule, verified through a neutral endpoint that reveals their exit country, ranked per host (what a candidate has already done for that host, then its country, then the sustained throughput measured through it and its latency), and removed by ban, TTL blacklist and evidence-based deletion. The router proves which address can carry a host and feeds every outcome back; the ladder itself lives in `api.py` and the bytes travel through `relay.py`. |
-| `krstream/poller.py` | One job per adapter: the source's own category list is read live first and stored (a failed read falls back to the last stored list and is reported), then every category is fetched, parsed and upserted. A failed category is recorded and the good pages are kept; an adapter with no successful category is not marked successful. |
+| `krstream/poller.py` | One job per adapter: the source's own category list is read live first and stored (a failed read falls back to the last stored list and is reported), then every category is fetched, parsed and upserted. A failed category is recorded and the good pages are kept; an adapter with no successful category is not marked successful. Page 1 of every lane is read each poll; deeper pages of a paginated grid are walked across polls inside a per-adapter page budget. |
 | `krstream/storage.py` | One SQLite connection behind a lock: the scheduler thread writes, API workers read, migrations run at start-up. |
 | `krstream/api.py` | The `/v1` routes, the credential dependency (API key or HTTP Basic), the short resolve cache and the health report. |
 | `krstream/auth.py` | Password derivations, API-key digests, sessions, registration and approval rules. |
@@ -155,6 +155,31 @@ sit on a category's top row is not news. The source publishes relative times ("4
 stored next to the absolute value we derived from them, so a parsing change is visible instead of
 silent. An item whose publish time cannot be read is kept in the database and stays out of the feed:
 the feed would rather say nothing than guess.
+
+## Paginated discovery and the order of a listing
+
+A browse grid is rarely one page, and a poll that reads only the first page shows only the newest slice
+of a catalogue — which is exactly what an add-on would then be missing. Every adapter therefore
+declares whether its grids paginate and how many extra pages one poll may ask for. On each poll the
+poller reads page 1 of every category, the lane that keeps novelty and freshness exact, and then spends
+that adapter's page budget on deeper pages, round-robin across the categories and starting where the
+previous poll stopped, so no lane is starved and no poll hammers one host. A walk of a category ends
+when the source answers an empty page, when the first card of a deeper page repeats the one already
+seen (the source clamped the request), or after two consecutive failures; the cursor then resets and
+the walk starts again from page 2 — but only after a sweep interval of a few hours, because page 1 is
+already read on every poll and re-reading a whole archive each cycle would spend the budget learning
+nothing. Deeper pages carry no freshness of their own, so their items keep
+the source's own order through a rank offset, and a failed deeper page is never counted against the
+lane that answered page 1. Nothing about the walk is written to a file: it lives in memory, and a
+restart simply walks again — the upserts are idempotent, so re-reading a page cannot duplicate a row.
+
+Every listing is ordered by release chronology, newest first. `/v1/news`, `/v1/new`, `/v1/search`, an
+episode list and `/v1/series` all sort on the element's publish time — falling back to the moment it
+was first seen only where the source published no time — and break a tie on the row id ascending. One poll
+writes a single timestamp for everything it found, so elements discovered together share
+`first_seen_at` and the id order — the order the source itself printed — decides between them: the
+newest released comes first, and a page never repeats what the previous page already showed. Series
+are ordered by the release time of their newest episode, never by the poll that last touched them.
 
 ## Item metadata: the source's text and the source's image address
 

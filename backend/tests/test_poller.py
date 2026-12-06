@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import threading
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import pages
 
-from krstream.adapters.base import SourceAdapter
+from krstream.adapters.base import SourceAdapter, SourceGone
 from krstream.adapters.dotoritv import DotoritvAdapter
 from krstream.discovery import DiscoveryError
 from krstream.httpclient import FetchError, HttpClient
@@ -29,10 +29,13 @@ class Probe:
     def __call__(self, url: str) -> str:
         with self.lock:
             self.calls += 1
-        path = urlsplit(url).path or "/"
+        parts = urlsplit(url)
+        path = parts.path or "/"
         if path == "/":
             return pages.dotoritv_nav()
-        if self.body is None or path != "/cat/drama":
+        # The one lane that answers is a single page here: a deeper page is a 404, as the source
+        # answers past the end of an archive section that never grew a second one.
+        if self.body is None or path != "/cat/drama" or parts.query:
             raise FetchError("HTTP 404")
         return self.body
 
@@ -54,13 +57,16 @@ def test_one_page_fills_the_catalogue_and_a_second_poll_changes_nothing() -> Non
     assert first.categories_ok == 1
     assert first.categories_failed == 4
     assert first.new == first.seen > 0
-    assert probe.calls == 6  # the navigation page plus the five lanes it prints
+    # The navigation page, the five lanes it prints, and two attempts at a second page: a lone
+    # page that answers 404 there is measured as a one-page lane instead of being retried forever.
+    assert probe.calls == 8
     assert storage.stats()["items"] == first.new
 
     second = poller.poll("dotoritv")
     assert second.new == 0
     assert second.updated == 0
-    assert probe.calls == 12
+    # The measured lane is one page long, so the second poll asks nothing deeper.
+    assert probe.calls == 14
     assert storage.stats()["items"] == first.new
 
 
@@ -236,3 +242,127 @@ def test_the_poll_fills_a_missing_description_from_the_source_once() -> None:
     second = poller.poll("meta")
     assert second.ok is True
     assert not [url for url in calls if url.endswith("/p/9")]
+
+
+# -- paginated grids --------------------------------------------------------
+
+
+class PagedAdapter(SourceAdapter):
+    """A source whose browse grid is three pages long and says so past the end."""
+
+    name = "paged"
+    display_name = "paged"
+    paginates = True
+    pages_per_poll = 10
+
+    def __init__(self) -> None:
+        self.requested: list[str] = []
+        super().__init__("https://source.invalid", self._answered)
+
+    def _answered(self, url: str) -> str:
+        self.requested.append(url)
+        query = parse_qs(urlsplit(url).query)
+        section = query.get("section", ["drama"])[0]
+        page = int(query.get("page", ["1"])[0])
+        if page > 3:
+            return ""
+        return f"{section}:{page}"
+
+    def fetch_categories(self):
+        return [
+            Category("drama", "드라마", "/list"),
+            Category("all", "전체보기", "/list?section=all"),
+        ]
+
+    def parse_listing(self, html: str, category: str, *, now=None):
+        if not html:
+            raise SourceGone(f"{self.name}: no cards")
+        section, page = html.split(":")
+        return [
+            ContentItem(
+                source=self.name,
+                source_id=f"{section}-{page}-{index}",
+                title=f"{section} show {page}-{index}",
+                series_title=f"{section} show {page}-{index}",
+                category=category,
+                page_path=f"/p/{section}/{page}/{index}",
+                rank=index,
+            )
+            for index in range(2)
+        ]
+
+    def play_path(self, item) -> str:
+        return item.page_path
+
+    def parse_play_page(self, html: str, item=None):
+        raise AssertionError("not used")
+
+
+def test_a_paginated_grid_is_walked_across_polls_and_ends_when_the_source_says_so() -> None:
+    storage = Storage(":memory:")
+    adapter = PagedAdapter()
+    storage.ensure_adapter(adapter.name)
+    poller = Poller(storage, {adapter.name: adapter}, HttpClient(user_agent="krstream/test"))
+
+    first = poller.poll("paged")
+    assert first.ok is True
+    assert first.new == 12  # two lanes, three pages of two cards each
+    assert storage.stats()["items"] == 12
+    # Each grid was measured: the page past its end was asked exactly once.
+    assert sorted(url for url in adapter.requested if "page=4" in url) == [
+        "https://source.invalid/list?page=4",
+        "https://source.invalid/list?section=all&page=4",
+    ]
+    assert poller._last_page[("paged", "drama")] == 3
+
+    adapter.requested.clear()
+    second = poller.poll("paged")
+    assert second.new == 0
+    assert second.updated == 0
+    assert storage.stats()["items"] == 12
+    # A measured grid is not walked again inside the sweep interval, and its end is never
+    # probed twice.
+    assert not [url for url in adapter.requested if "page=" in url]
+
+
+def test_a_measured_grid_is_swept_again_only_after_the_interval() -> None:
+    storage = Storage(":memory:")
+    adapter = PagedAdapter()
+    storage.ensure_adapter(adapter.name)
+    now = [1000.0]
+    poller = Poller(
+        storage,
+        {adapter.name: adapter},
+        HttpClient(user_agent="krstream/test"),
+        timer=lambda: now[0],
+    )
+
+    poller.poll("paged")
+    adapter.requested.clear()
+    poller.poll("paged")
+    assert not [url for url in adapter.requested if "page=2" in url]
+
+    # Past the sweep interval the archive is walked again from page two, page one always apart.
+    now[0] += 7 * 3600
+    adapter.requested.clear()
+    poller.poll("paged")
+    assert sorted(url for url in adapter.requested if "page=2" in url) == [
+        "https://source.invalid/list?page=2",
+        "https://source.invalid/list?section=all&page=2",
+    ]
+    assert storage.stats()["items"] == 12
+
+
+def test_the_page_budget_bounds_one_poll_and_the_next_one_continues() -> None:
+    storage = Storage(":memory:")
+    adapter = PagedAdapter()
+    adapter.pages_per_poll = 1  # one deeper page per poll, across both lanes
+    storage.ensure_adapter(adapter.name)
+    poller = Poller(storage, {adapter.name: adapter}, HttpClient(user_agent="krstream/test"))
+
+    first = poller.poll("paged")
+    assert first.new == 6  # two page ones plus one deeper page
+    poller.poll("paged")
+    poller.poll("paged")
+    poller.poll("paged")
+    assert storage.stats()["items"] == 12

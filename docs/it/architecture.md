@@ -69,7 +69,7 @@ sequenceDiagram
 | `krstream/relay.py` | L'unica superficie media: token di capacità legati a un elemento, un metodo e un client; passthrough Range; riscrittura di manifest HLS/DASH, chiavi, init-map e sottotitoli perché ogni segmento passi da noi; passthrough della licenza quando quell'host è bloccato; buffer in memoria limitati, abort alla disconnessione, tetti di concorrenza rigidi, zero byte su disco. |
 | `krstream/vpn.py` | Il gradino VPN nel container: scopre profili WireGuard/OpenVPN pubblici o legge quello dell'operatore dalla cartella dei segreti, esegue un tunnel in un contesto privato con policy routing, marca solo i socket in uscita del relay, rifiuta invece di perdere quando il tunnel è giù, e smonta tutto allo stop. |
 | `krstream/proxypool.py`, `proxysources.py`, `proxyrouter.py` | Il pool di proxy e il suo router: proxy pubblici scoperti da liste senza chiave a intervalli, verificati tramite un endpoint neutro che rivela il paese d'uscita, ordinati per host (cosa che un candidato ha già fatto per quell'host, poi il paese, poi la velocità sostenuta misurata attraverso di esso e la sua latenza) e rimossi con ban, blacklist a TTL e cancellazione basata sull'evidenza. Il router dimostra quale indirizzo può portare un host e rimanda indietro ogni esito; la scala vive in `api.py` e i byte passano da `relay.py`. |
-| `krstream/poller.py` | Un job per adapter: prima legge dal vivo la lista di categorie della sorgente e la salva (una lettura fallita ripiega sull'ultima lista salvata e viene riportata), poi scarica, interpreta e upserta ogni categoria. Una categoria fallita viene registrata e le pagine buone restano; un adapter senza categorie riuscite non viene segnato come riuscito. |
+| `krstream/poller.py` | Un job per adapter: prima legge dal vivo la lista di categorie della sorgente e la salva (una lettura fallita ripiega sull'ultima lista salvata e viene riportata), poi scarica, interpreta e upserta ogni categoria. Una categoria fallita viene registrata e le pagine buone restano; un adapter senza categorie riuscite non viene segnato come riuscito. Ogni polling legge la pagina 1 di ogni corsia; le pagine più profonde di una griglia paginata vengono percorse attraverso i polling dentro un budget di pagine per adapter. |
 | `krstream/storage.py` | Una connessione SQLite dietro un lock: il thread dello scheduler scrive, i worker dell'API leggono, le migrazioni partono all'avvio. |
 | `krstream/api.py` | Le rotte `/v1`, la dipendenza dalle credenziali (chiave API o HTTP Basic), la cache breve di resolve e il report di health. |
 | `krstream/auth.py` | Derivazione delle password, digest delle chiavi API, sessioni, registrazione e regole di approvazione. |
@@ -158,6 +158,34 @@ relativi ("4 시간 전"): li salviamo accanto al valore assoluto che ne ricavia
 parsing si vede invece di passare in silenzio. Un elemento della cui ora di pubblicazione non si può
 leggere nulla resta nel database e resta fuori dal feed: il feed preferisce tacere piuttosto che
 indovinare.
+
+## Scoperta paginata e ordine di un elenco
+
+Una griglia di navigazione raramente è una pagina sola, e un polling che legge solo la prima mostra solo
+la fetta più recente di un catalogo — cioè esattamente ciò che all'add-on mancherebbe. Ogni adapter
+dichiara perciò se le sue griglie sono paginate e quante pagine in più un polling può chiedere. A ogni
+polling il poller legge la pagina 1 di ogni categoria, la corsia che tiene esatta la freschezza e il
+feed novità, e poi spende il budget di pagine di quell'adapter sulle pagine più profonde, a rotazione
+tra le categorie e partendo da dove si era fermato il polling precedente, così nessuna corsia resta a
+secco e nessun polling martella un solo host. La camminata di una categoria finisce quando la sorgente
+risponde con una pagina vuota, quando la prima scheda di una pagina più profonda ripete quella già
+vista (la sorgente ha troncato la richiesta), o dopo due fallimenti consecutivi; allora il cursore si
+azzera e la camminata riparte dalla pagina 2, ma solo dopo un intervallo di qualche ora: la pagina 1
+viene già letta a ogni polling, e rileggere un intero archivio a ogni ciclo spenderebbe il budget senza
+imparare nulla. Le pagine profonde non hanno freschezza propria, quindi i
+loro elementi conservano l'ordine della sorgente tramite uno scostamento di rango, e una pagina profonda
+fallita non viene mai addebitata alla corsia che ha risposto alla pagina 1. Nulla della camminata
+finisce in un file: vive in memoria, e un riavvio ricomincia semplicemente a camminare — gli upsert
+sono idempotenti, quindi rileggere una pagina non può duplicare una riga.
+
+Ogni elenco è ordinato per cronologia di uscita, dal più recente: `/v1/news`, `/v1/new`, `/v1/search`,
+una lista episodi e `/v1/series` ordinano tutti sull'ora di pubblicazione dell'elemento — ricadendo
+sull'istante in cui è stato visto per la prima volta solo dove la sorgente non pubblica un'ora — e
+sciolgono i pari sull'id di riga crescente. Un polling scrive un solo istante per tutto ciò che ha
+trovato, quindi gli elementi scoperti insieme condividono `first_seen_at` e l'ordine degli id — l'ordine
+che la sorgente stessa ha stampato — decide tra loro: il più recente viene prima, e una pagina non
+ripete mai ciò che la pagina precedente ha già mostrato. Le serie sono ordinate per l'ora di uscita del
+loro episodio più recente, mai per il polling che le ha toccate per ultimo.
 
 ## Metadati degli elementi: il testo della sorgente e l'indirizzo della sua immagine
 

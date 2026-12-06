@@ -64,9 +64,15 @@ class Storage:
 
     # -- content ------------------------------------------------------------
 
-    def upsert_items(self, items: Iterable[ContentItem]) -> db.UpsertSummary:
+    def upsert_items(
+        self,
+        items: Iterable[ContentItem],
+        *,
+        now: datetime | None = None,
+        universal: bool = False,
+    ) -> db.UpsertSummary:
         with self._lock:
-            return db.upsert_items(self._conn, items)
+            return db.upsert_items(self._conn, items, now=now, universal=universal)
 
     def list_new(
         self,

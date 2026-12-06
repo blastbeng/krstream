@@ -76,6 +76,16 @@ class SourceAdapter(ABC):
     # for an official API endpoint, and no environment variable names it either.
     platform_url: str = ""
 
+    # A source whose browse grids are paginated says so here. Page 1 is the newest and is read on
+    # every poll; the poll then walks a bounded number of deeper pages per cycle and remembers where
+    # it stopped, so the archive is filled over successive polls instead of in one burst (§15.5).
+    paginates: bool = False
+    # Pages beyond page 1 this lane may walk in one poll.
+    pages_per_poll: int = 0
+    # The lane that means "everything this source has". A row read there must never relabel a series
+    # that one of the source's own sections already classified.
+    universal_category: str = ""
+
     @property
     def label(self) -> str:
         """The human-visible name: the real one when declared, the identifier otherwise."""
@@ -135,6 +145,17 @@ class SourceAdapter(ABC):
         if not category.path:
             raise AdapterError(f"{self.name}: category {category.key!r} carries no path")
         return category.path
+
+    def page_path(self, category: Category, page: int) -> str:
+        """Address of one page of a browse grid, in the shape the platform itself uses.
+
+        Both paginated lanes address pages with a ``page`` query parameter on the same path the
+        source links; the separator is the only difference between them, so it is derived and never
+        configured per source.
+        """
+        path = self.listing_path(category)
+        separator = "&" if "?" in path else "?"
+        return f"{path}{separator}page={page}"
 
     # -- pure parsing (source-side shapes) ----------------------------------
 

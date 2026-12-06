@@ -26,6 +26,10 @@ breve:
 - Le pagine di categoria sono renderizzate dal server e mostrano caricamenti dello stesso giorno; il
   resolver è un singolo `GET` sulla pagina del player, che rende l'URL del media da sola. Non c'è una
   XHR delle sorgenti e non c'è un passo di login.
+- Una categoria è una griglia di 180 schede che continua su `?page=N`. La pagina 1 di ogni corsia
+  viene letta a ogni polling e le pagine più profonde vengono percorse attraverso i polling dentro il
+  budget di pagine dell'adapter, così il catalogo che l'add-on naviga non è la sola prima pagina (vedi
+  [scoperta paginata](architecture.md#scoperta-paginata-e-ordine-di-un-elenco)).
 - L'URL del media non porta firma, query string né scadenza, quindi sul backend non c'è nulla da tenere
   in vita.
 - Una query di testo non ha alcuna richiesta senza browser: il modulo di ricerca posta a una homepage
@@ -56,6 +60,9 @@ browser, da un unico client anonimo.
   l'indirizzo media è stampato nel corpo della pagina embed della piattaforma stessa, quindi il
   resolver sono due fetch di pagine e nessun browser;
 - nessun login, in nessun punto; gratuito, perché non c'è nulla a cui registrarsi;
+- le rotte di elenco sono paginate (30 programmi a pagina); la pagina 1 di ogni corsia viene letta a
+  ogni polling e le pagine più profonde vengono percorse attraverso i polling dentro il budget di
+  pagine dell'adapter, così il catalogo non si ferma alla prima pagina;
 - a differenza della sorgente dotoritv, questa corsia risponde da sé a una query di testo —
   la sua rotta di ricerca risponde al coreano in modo nativo — quindi `/v1/search` può rispondere
   per lei in live;
