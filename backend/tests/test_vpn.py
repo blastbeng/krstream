@@ -405,6 +405,40 @@ def test_an_endpoint_that_does_not_answer_a_socket_is_not_dialled(tmp_path: Path
     assert egress.stats()["detail"] == "endpoint unreachable"
 
 
+def test_a_candidate_that_does_not_come_up_leaves_the_window_to_the_next(tmp_path: Path) -> None:
+    first = VpnProfile(
+        address="203.0.113.20:443",
+        kind="openvpn",
+        config=OPENVPN_TEXT,
+        source="catalogue.example",
+        country="KR",
+    )
+    second = VpnProfile(
+        address="203.0.113.21:443",
+        kind="openvpn",
+        config=OPENVPN_TEXT,
+        source="catalogue.example",
+        country="JP",
+    )
+    instance = VpnPool()
+    instance.admit([first, second])
+
+    class FirstDialFails(Recorder):
+        def __call__(self, command, stdin=None, *, timeout=None):  # type: ignore[no-untyped-def]
+            self.commands.append(command)
+            dials = len([item for item in self.commands if item[0] == "openvpn"])
+            code = 1 if command[0] == "openvpn" and dials == 1 else 0
+            return subprocess.CompletedProcess(command, code, "", "")
+
+    runner = FirstDialFails()
+    egress = engine(tmp_path, runner, pool=instance)
+    assert egress.ensure("media.invalid") is True
+    # The candidate that did not come up was passed over inside the same window, and the pool kept
+    # the fact so the ranking sinks it (§9.2b.2).
+    assert len([item for item in runner.commands if item[0] == "openvpn"]) == 2
+    assert egress.stats()["state"] == "up"
+
+
 def test_an_endpoint_is_judged_by_the_remote_line_it_publishes() -> None:
     from krstream.vpn import _endpoint_reachable
 

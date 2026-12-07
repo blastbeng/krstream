@@ -53,7 +53,7 @@ OPEN_BUDGET_SECONDS = 16
 # A tunnel the click promised may have dropped between the resolve and the first segment: the relay
 # brings it back inside the player's own window, not the discovery cycle's, so a rung that was named
 # still plays instead of stalling the start (§9.2b.4).
-VPN_START_SECONDS = 10
+VPN_START_SECONDS = 20
 
 # Headers a relay forwards from the client to the source. Everything else is dropped: the token is
 # the credential, and hop-by-hop or service-only headers have no business upstream.
@@ -487,7 +487,6 @@ class RelayEngine:
             if value:
                 headers[name] = value
         headers.setdefault("Accept-Encoding", "identity")
-        deadline = time.monotonic() + min(self.timeout_seconds, OPEN_BUDGET_SECONDS)
         if grant.vpn:
             # The marked transport is the kill-switch: a tunnel that is not up refuses the fetch
             # instead of quietly leaving from our own address (§9.2b.4). No failover either — a
@@ -496,6 +495,9 @@ class RelayEngine:
                 raise RelayError("vpn egress is down")
             if not getattr(self._vpn, "up", False) and not self._dial_tunnel(target):
                 raise RelayError("vpn egress is down")
+            # The handshake is not the upstream's time: the fetch window starts once the tunnel
+            # carries, or a slow start would leave the first segment three seconds to arrive.
+            deadline = time.monotonic() + min(self.timeout_seconds, OPEN_BUDGET_SECONDS)
             return self._fetch_checked(
                 self._vpn.fetch,
                 target,
@@ -504,6 +506,7 @@ class RelayEngine:
                 body,
                 timeout=self._attempt_timeout(deadline),
             )
+        deadline = time.monotonic() + min(self.timeout_seconds, OPEN_BUDGET_SECONDS)
         host = urlsplit(target).netloc
         route = grant.route
         attempted: list[str | None] = []

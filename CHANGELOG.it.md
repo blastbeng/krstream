@@ -7,6 +7,23 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.8] - 2026-12-07
+
+Un candidato che non riesce a salire non consuma più l'intera finestra, e la stretta di mano non
+prende più il tempo dello stream.
+
+### Corretto
+
+- **Un candidato morto lascia il resto della finestra al successivo.** L'avvio del tunnel era limitato
+  dall'intero budget del click, così il primo candidato in classifica — raggiungibile via socket ma
+  mai capace di completare la stretta di mano — consumava ogni secondo e rispondeva "nessun tunnel"
+  anche quando il successivo sarebbe salito in cinque. Ora ogni candidato ha la propria porzione, la
+  scala salta quello che non ce la fa, e ciò che un click ha imparato su un endpoint lo fa scendere
+  nella classifica del pool per il click successivo.
+- **Il primo segmento non paga la stretta di mano.** La finestra upstream del relay iniziava prima che
+  il tunnel fosse composto, lasciando al fetch dei media solo il tempo che la stretta non aveva
+  consumato. Ora inizia quando il tunnel trasporta.
+
 ## [0.36.7] - 2026-12-07
 
 Un endpoint che non c'è non consuma più la finestra destinata a uno che c'è.

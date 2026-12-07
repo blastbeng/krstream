@@ -49,6 +49,10 @@ DEFAULT_INTERFACE = "krstream-vpn"
 # that will not carry a click, and the ladder moves on.
 START_TIMEOUT_SECONDS = 25
 
+# One candidate of a click's dial may not spend the whole window: a handshake that has not come up
+# inside this slice is passed over while the answer still has time for the next candidate (§9.2b.2).
+ATTEMPT_WINDOW_SECONDS = 8.0
+
 # How many discovered endpoints a start is allowed to consider, after the operator's own profiles.
 # A tunnel start is bounded work and a click is waiting for it: the ladder tries a handful, best
 # first, and the rest of the pool is for the next cycle's proof, not for this click.
@@ -388,12 +392,24 @@ class VpnEgress:
                     # The click's window closed: the rung is absent from this answer, and the
                     # standing state (or its absence) is left exactly as it was.
                     return False
+                # A candidate that has not come up inside its slice is passed over: one dead
+                # endpoint must not be the whole answer while another could still carry it.
+                self._deadline = (
+                    None
+                    if deadline is None
+                    else min(deadline, time.monotonic() + ATTEMPT_WINDOW_SECONDS)
+                )
                 self._count(attempt=True)
                 try:
                     self._start(profile)
                 except (VpnError, OSError, subprocess.SubprocessError) as error:
                     self._teardown()
                     self._fail(_safe_detail(error))
+                    # What a click learned about the endpoint is the pool's to keep: a candidate
+                    # that did not come up for this host sinks in the ranking (§9.2b.2).
+                    if self._pool is not None and profile.text is not None:
+                        # A discovered profile's name is the pool's address for it.
+                        self._pool.note_failure(profile.name, host)
                     continue
                 self._set_state("up", kind=profile.kind, since=datetime.now(UTC), detail="")
                 self._count(success=True)

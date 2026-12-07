@@ -7,6 +7,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.8] - 2026-12-07
+
+A candidate that cannot come up no longer takes the whole window, and the handshake no longer
+takes the stream's time.
+
+### Fixed
+
+- **One dead candidate leaves the rest of the window to the next one.** A tunnel start was bounded
+  by the click's whole budget, so the first ranked candidate — reachable at the socket, never
+  finishing its handshake — consumed every second and answered "no tunnel" although the next
+  candidate would have come up in five. Each candidate now gets its own slice, the ladder passes
+  over the one that does not make it, and what a click learned about an endpoint sinks it in the
+  pool's ranking for the next one.
+- **The first segment is not charged for the handshake.** The relay's upstream window used to start
+  before the tunnel was dialled, leaving the media fetch whatever the handshake had not eaten. It
+  now starts once the tunnel carries.
+
 ## [0.36.7] - 2026-12-07
 
 An endpoint that is not there no longer eats the window meant for one that is.
