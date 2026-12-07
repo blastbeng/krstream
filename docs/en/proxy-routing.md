@@ -36,7 +36,10 @@ first and asks for the next one when it fails. The ladder escalates:
 3. **relay** — the player fetches `/v1/relay/<token>` and the backend fetches the source from its own
    egress;
 4. **relay through a third-party proxy** — the backend fetches through an address the pool proved;
-5. **relay through the in-container VPN** — the backend fetches through a tunnel it runs itself;
+5. **relay through the in-container VPN** — the backend fetches through a tunnel it runs itself.
+   A tunnel exit answers in some regions and is refused in others, so the rung is not one
+   endpoint: every ranked endpoint the pool holds is its own way to play, carrying the country
+   it leaves from, and the player walks them in the pool's order;
 6. **chained and alternative routes** — VPN plus proxy, another manifest flavour, another rendition,
    another host the source publishes, IPv6, a different TLS name;
 7. **another source** — the same title on another enabled source. When a source's own rungs are
@@ -58,7 +61,8 @@ reported dead is skipped by address, not only by the label it carried.
     {"kind": "direct", "url": "https://media.example.invalid/playlist.m3u8", "headers": {"Referer": "https://source.example.invalid/"}, "via": "direct"},
     {"kind": "relay", "url": "https://krstream.example.org/v1/relay/TOKEN", "relay_token": "TOKEN", "relay_base": "https://krstream.example.org/v1/relay/TOKEN", "via": "relay"},
     {"kind": "relay-proxy", "url": "https://krstream.example.org/v1/relay/TOKEN2", "relay_token": "TOKEN2", "via": "relay-proxy:pool 203.0.113.7:8080"},
-    {"kind": "relay-vpn", "url": "https://krstream.example.org/v1/relay/TOKEN3", "relay_token": "TOKEN3", "via": "relay-vpn"}
+    {"kind": "relay-vpn", "url": "https://krstream.example.org/v1/relay/TOKEN3", "relay_token": "TOKEN3", "via": "relay-vpn:US:1a2b3c4d", "egress": {"country": "US", "asn": null}},
+    {"kind": "relay-vpn", "url": "https://krstream.example.org/v1/relay/TOKEN4", "relay_token": "TOKEN4", "via": "relay-vpn:JP:5e6f7a8b", "egress": {"country": "JP", "asn": null}}
   ],
   "subtitles": []
 }
@@ -116,9 +120,16 @@ are rows in the same database, with a TTL, a provenance and a last-verified time
 *working* only after our own content has gone through it, recorded per host, and the ranking is the
 pool's one rule: proven for this host first, then a country the host answers, then fastest and least
 loaded. The operator's own profiles are always dialled before a discovered endpoint, and the tunnel
-is torn down before a cycle ends. At click time the exit is picked for the host the click is about: a
-tunnel the pool dialled is replaced only when the pool holds a proof that a different endpoint carried
-that exact host, and an operator's own profile is never second-guessed.
+is torn down before a cycle ends. At click time the exit is picked for the host the click is about, and each ranked endpoint
+is named as its own way to play — the answer carries the country it leaves from as data, never
+the address, and the label is the country plus a digest, which is what the player echoes back
+when a way does not play. The relay dials exactly the endpoint its capability named: a tunnel
+from another country would silently change the route the client was told about. What each
+tunnelled fetch taught is kept per (endpoint, host) — the bytes that arrived prove the endpoint
+for that host, and a refusal is the same lesson as a dead handshake, so the next answer ranks
+another country first. A tunnel standing from a previous click is replaced only when the pool
+holds a proof that a different endpoint carried that exact host, and an operator's own profile
+is never second-guessed.
 
 The tunnel is isolated by construction:
 

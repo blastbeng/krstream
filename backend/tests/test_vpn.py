@@ -544,3 +544,62 @@ def test_a_tunnel_is_kept_when_the_pool_has_no_proof_for_the_new_host(tmp_path: 
     assert egress.ensure(OTHER_HOST) is True
     assert len([command for command in runner.commands if command[0] == "openvpn"]) == dials
     egress.settle()
+
+
+# -- what the ladder may name ---------------------------------------------
+
+
+def test_the_pool_is_named_as_ways_to_play_with_a_country_and_never_a_profile(
+    tmp_path: Path,
+) -> None:
+    """The answer carries an address the relay dials and the country it leaves from (§9.3).
+
+    The profile text is a credential's class: it stays in the pool and in the private file the dial
+    writes, and no proposal ever contains it.
+    """
+    pool = VpnPool()
+    pool.admit([endpoint("203.0.113.10:443", country="US"), endpoint("203.0.113.11:443", country="JP")])
+    egress = engine(tmp_path, Recorder(), pool=pool)
+    proposals = egress.proposals(POOL_HOST)
+    assert {item["country"] for item in proposals} == {"US", "JP"}
+    assert all(item["endpoint"] for item in proposals)
+    assert all(set(item) == {"endpoint", "country"} for item in proposals)
+
+
+def test_a_grant_named_endpoint_is_the_one_dialled_even_when_another_tunnel_stands(
+    tmp_path: Path,
+) -> None:
+    """The egress an answer promised is the egress that carries it — not whichever was up (§9.2b.4)."""
+    runner = Recorder()
+    pool = VpnPool()
+    first = endpoint("203.0.113.10:443", country="JP")
+    second = endpoint("203.0.113.11:443", country="US")
+    pool.admit([first, second])
+    egress = engine(tmp_path, runner, pool=pool)
+    assert egress.dial_address(first.address) is True
+    dials = len([command for command in runner.commands if command[0] == "openvpn"])
+
+    assert egress.dial_address(second.address) is True
+    dialled = [command for command in runner.commands if command[0] == "openvpn"][dials:]
+    assert len(dialled) == 1
+    written = Path(dialled[0][dialled[0].index("--config") + 1])
+    assert written.read_text(encoding="utf-8") == second.config
+
+    # The same endpoint again is the standing tunnel: nothing is torn down for nothing.
+    assert egress.dial_address(second.address) is True
+    assert len([command for command in runner.commands if command[0] == "openvpn"]) == dials + 1
+    egress.settle()
+
+
+def test_a_tunnelled_fetch_teaches_the_pool_per_host(tmp_path: Path) -> None:
+    """A refusal from a media host is a fact about (endpoint, host), and the next answer ranks it."""
+    pool = VpnPool()
+    refused = endpoint("203.0.113.10:443", country="JP")
+    carried = endpoint("203.0.113.11:443", country="US")
+    pool.admit([refused, carried])
+    egress = engine(tmp_path, Recorder(), pool=pool)
+    egress.note_outcome(refused.address, POOL_HOST, ok=False)
+    egress.note_outcome(carried.address, POOL_HOST, ok=True)
+    assert egress.proposals(POOL_HOST)[0]["endpoint"] == carried.address
+    # A host nothing was learned about keeps the pool's general order.
+    assert len(egress.proposals(OTHER_HOST)) == 2

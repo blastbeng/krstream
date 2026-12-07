@@ -7,6 +7,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.9] - 2026-12-07
+
+The tunnel rung is a pool of exits, not one tunnel, and what a refused exit taught ranks the next one.
+
+### Fixed
+
+- **Every ranked endpoint is its own way to play.** A media host answers a tunnel exit in some regions
+  and refuses it in others, so one `relay-vpn` way was a coin toss: the first exit stood for the whole
+  rung and the player had nothing left when it was refused. Each candidate the pool ranked for the
+  clicked host is now a way of its own, in the pool's order, carrying the country it leaves from as
+  `egress` data — the address stays in the capability, and the label is the country plus a digest.
+- **The grant dials the endpoint it promised.** The relay no longer takes whatever tunnel happened to
+  stand: it dials exactly the endpoint its own capability named, so the egress the answer reported is
+  the egress that carries the bytes.
+- **A refused exit teaches the pool per host.** A 403 from the media host through a tunnel is the same
+  lesson as a dead handshake: it is recorded against that (endpoint, host), the source's own answer is
+  returned rather than an invented error, and the next answer ranks a country the host answers first.
+
 ## [0.36.8] - 2026-12-07
 
 A candidate that cannot come up no longer takes the whole window, and the handshake no longer

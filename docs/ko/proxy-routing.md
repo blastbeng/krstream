@@ -34,7 +34,10 @@ Language: [English](../en/proxy-routing.md) · [한국어](proxy-routing.md) · 
 2. **메타데이터를 실은 직접** — 스트림이 요구하는 Referer, 유저 에이전트, 쿠키, 토큰;
 3. **릴레이** — 플레이어가 `/v1/relay/<token>`을 요청하고 백엔드가 자기 출구로 소스를 가져옵니다;
 4. **제3자 프록시를 통한 릴레이** — 백엔드가 풀이 증명한 주소를 통해 가져옵니다;
-5. **컨테이너 내 VPN을 통한 릴레이** — 백엔드가 직접 띄운 터널을 통해 가져옵니다;
+5. **컨테이너 내 VPN을 통한 릴레이** — 백엔드가 직접 띄운 터널을 통해 가져옵니다.
+   VPN 출구는 어떤 지역에서는 응답하고 다른 지역에서는 거부되므로, 이 단계는 엔드포인트 하나가
+   아닙니다: 풀이 순위를 매긴 엔드포인트가 각각 하나의 재생 방법이 되고, 출구 국가를 함께 싣으며,
+   플레이어는 풀의 순서대로 그것들을 차례로 시도합니다;
 6. **연쇄 및 대체 경로** — VPN과 프록시, 다른 매니페스트 형식, 다른 화질, 소스가 공개한 다른
    호스트, IPv6, 다른 TLS 이름;
 7. **다른 소스** — 활성화된 다른 소스의 같은 제목. 어떤 소스의 자체 단계가 모두 소진되면 서비스는
@@ -56,7 +59,8 @@ Language: [English](../en/proxy-routing.md) · [한국어](proxy-routing.md) · 
     {"kind": "direct", "url": "https://media.example.invalid/playlist.m3u8", "headers": {"Referer": "https://source.example.invalid/"}, "via": "direct"},
     {"kind": "relay", "url": "https://krstream.example.org/v1/relay/TOKEN", "relay_token": "TOKEN", "relay_base": "https://krstream.example.org/v1/relay/TOKEN", "via": "relay"},
     {"kind": "relay-proxy", "url": "https://krstream.example.org/v1/relay/TOKEN2", "relay_token": "TOKEN2", "via": "relay-proxy:pool 203.0.113.7:8080"},
-    {"kind": "relay-vpn", "url": "https://krstream.example.org/v1/relay/TOKEN3", "relay_token": "TOKEN3", "via": "relay-vpn"}
+    {"kind": "relay-vpn", "url": "https://krstream.example.org/v1/relay/TOKEN3", "relay_token": "TOKEN3", "via": "relay-vpn:US:1a2b3c4d", "egress": {"country": "US", "asn": null}},
+    {"kind": "relay-vpn", "url": "https://krstream.example.org/v1/relay/TOKEN4", "relay_token": "TOKEN4", "via": "relay-vpn:JP:5e6f7a8b", "egress": {"country": "JP", "asn": null}}
   ],
   "subtitles": []
 }
@@ -114,9 +118,15 @@ SOCKS5. 무료 풀은 대부분 SOCKS를 쓰고, 잘못된 프로토콜로 연�
 엔드포인트는 우리 콘텐츠가 그 터널을 통과해 증명된 뒤에야 *동작*하며, 기록은 호스트별로
 이루어집니다. 순위는 프록시 풀과 동일한 규칙입니다: 이 호스트에서 증명한 것, 그다음 호스트가
 응답하는 나라, 그다음 가장 빠르고 가장 덜 부하된 것. 운영자 소유 프로필은 발견된 엔드포인트보다
-항상 먼저 연결되고, 주기는 끝나기 전에 터널을 해체합니다. 클릭 시점에는 그 클릭이 다루는 호스트를
-기준으로 출구를 고릅니다: 풀이 연결한 터널은, 다른 엔드포인트가 바로 그 호스트를 실어 왔다는 증명을
-풀이 가지고 있을 때만 교체되며, 운영자 소유 프로필은 다시 따지지 않습니다.
+항상 먼저 연결되고, 주기는 끝나기 전에 터널을 해체합니다. 클릭 시점에는 그 클릭이 다루는 호스트를 기준으로 출구를 고르고, 순위가 매겨진 엔드포인트가
+각각 하나의 재생 방법으로 이름을 얻습니다: 응답은 출구 국가를 데이터로 싣고 주소는 싣지 않으며,
+레이블은 국가와 다이제스트라서, 어떤 방법이 재생되지 않을 때 플레이어가 그대로 되돌려 주는
+값입니다. 릴레이는 capability가 이름으로 밝힌 바로 그 엔드포인트로 연결합니다: 다른 나라의
+터널은 클라이언트에게 약속한 경로를 조용히 바꾸는 것이기 때문입니다. 터널을 통한 각 fetch가
+가르친 것은 (엔드포인트, 호스트)별로 남습니다: 도착한 바이트는 그 호스트에 대해 그 엔드포인트를
+증명하고, 거부는 죽은 연결과 같은 교훈이라 다음 응답은 다른 나라를 먼저 순위에 올립니다. 이전
+클릭에서 남은 터널은, 다른 엔드포인트가 바로 그 호스트를 실어 왔다는 증명을 풀이 가지고 있을
+때만 교체되며, 운영자 소유 프로필은 다시 따지지 않습니다.
 
 터널은 구조적으로 격리됩니다:
 

@@ -37,7 +37,10 @@ riproduce il primo e chiede il successivo quando fallisce. La scala sale:
 3. **relay** — il player chiede `/v1/relay/<token>` e il backend raggiunge la sorgente dalla propria
    uscita;
 4. **relay attraverso un proxy di terze parti** — il backend passa da un indirizzo provato dal pool;
-5. **relay attraverso la VPN nel container** — il backend passa da un tunnel che avvia lui stesso;
+5. **relay attraverso la VPN nel container** — il backend passa da un tunnel che avvia lui stesso.
+   Un'uscita VPN risponde in certi paesi ed è rifiutata in altri, quindi il gradino non è un solo
+   endpoint: ogni endpoint classificato dal pool è un modo di riproduzione a sé, con il paese da
+   cui esce, e il player li percorre nell'ordine del pool;
 6. **rotte concatenate e alternative** — VPN più proxy, un altro flavour di manifest, un'altra
    qualità, un altro host pubblicato dalla sorgente, IPv6, un nome TLS diverso;
 7. **un'altra sorgente** — lo stesso titolo su un'altra sorgente abilitata. Quando i gradini di una
@@ -60,7 +63,8 @@ il player ha dichiarato morto viene saltato per indirizzo, non solo per l'etiche
     {"kind": "direct", "url": "https://media.example.invalid/playlist.m3u8", "headers": {"Referer": "https://source.example.invalid/"}, "via": "direct"},
     {"kind": "relay", "url": "https://krstream.example.org/v1/relay/TOKEN", "relay_token": "TOKEN", "relay_base": "https://krstream.example.org/v1/relay/TOKEN", "via": "relay"},
     {"kind": "relay-proxy", "url": "https://krstream.example.org/v1/relay/TOKEN2", "relay_token": "TOKEN2", "via": "relay-proxy:pool 203.0.113.7:8080"},
-    {"kind": "relay-vpn", "url": "https://krstream.example.org/v1/relay/TOKEN3", "relay_token": "TOKEN3", "via": "relay-vpn"}
+    {"kind": "relay-vpn", "url": "https://krstream.example.org/v1/relay/TOKEN3", "relay_token": "TOKEN3", "via": "relay-vpn:US:1a2b3c4d", "egress": {"country": "US", "asn": null}},
+    {"kind": "relay-vpn", "url": "https://krstream.example.org/v1/relay/TOKEN4", "relay_token": "TOKEN4", "via": "relay-vpn:JP:5e6f7a8b", "egress": {"country": "JP", "asn": null}}
   ],
   "subtitles": []
 }
@@ -123,9 +127,16 @@ controllo. Un endpoint è *funzionante* solo dopo che i nostri contenuti sono pa
 registrazione avviene per host; la classifica è l'unica regola del pool: prima ciò che è stato provato
 per questo host, poi un paese dove l'host risponde, poi il più veloce e meno caricato. I profili
 dell'operatore sono dialati sempre prima di un endpoint scoperto, e il ciclo smonta il tunnel prima di
-terminare. Al momento del click l'uscita si sceglie per l'host di cui si tratta: un tunnel dialato dal
-pool viene sostituito solo quando il pool ha la prova che un altro endpoint ha portato proprio
-quell'host, e un profilo dell'operatore non viene mai messo in discussione.
+terminare. Al momento del click l'uscita si sceglie per l'host di cui si tratta, e ogni endpoint classificato
+è nominato come un modo di riproduzione a sé: la risposta porta come dato il paese da cui esce,
+mai l'indirizzo, e l'etichetta è il paese più un digest, che è ciò che il player rimanda quando
+un modo non riproduce. Il relay diala esattamente l'endpoint che la sua capability ha nominato:
+un tunnel di un altro paese cambierebbe in silenzio la rotta promessa al client. Ciò che ogni
+fetch nel tunnel ha insegnato resta per (endpoint, host): i byte arrivati provano l'endpoint per
+quell'host, e un rifiuto è la stessa lezione di una dialata morta, quindi la risposta successiva
+classifica prima un altro paese. Un tunnel rimasto da un click precedente viene sostituito solo
+quando il pool ha la prova che un altro endpoint ha portato proprio quell'host, e un profilo
+dell'operatore non viene mai messo in discussione.
 
 Il tunnel è isolato per costruzione:
 

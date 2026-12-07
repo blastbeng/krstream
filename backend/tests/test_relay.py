@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
@@ -466,8 +467,9 @@ class FakeVpn:
     enabled = True
     up = True
 
-    def __init__(self) -> None:
+    def __init__(self, proposals: list[dict] | None = None) -> None:
         self.ensured = 0
+        self._proposals = proposals or []
 
     def ensure(
         self,
@@ -478,6 +480,9 @@ class FakeVpn:
     ) -> bool:
         self.ensured += 1
         return True
+
+    def proposals(self, host: str | None = None) -> list[dict]:
+        return list(self._proposals)
 
     def stats(self) -> dict:
         return {"enabled": True, "state": "up", "kind": "wireguard", "profiles": 1}
@@ -506,6 +511,9 @@ def test_the_vpn_rung_is_named_without_dialling_it_during_the_answer() -> None:
         def can_dial(self, host: str | None = None) -> bool:
             return True
 
+        def profiles(self) -> list[object]:
+            return [object()]
+
     vpn = Ready()
     client = make_client(RelayEngine(fetch_for=fetch_wire([])), vpn=vpn)
     answer = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth())
@@ -516,6 +524,32 @@ def test_the_vpn_rung_is_named_without_dialling_it_during_the_answer() -> None:
     assert methods[-1]["kind"] == "relay-vpn"
     assert methods[-1]["relay_token"]
     assert vpn.ensured == 0
+
+
+def test_every_ranked_endpoint_is_its_own_tunnel_way_with_its_country_and_no_address() -> None:
+    """A tunnel exit answers in some regions and is refused in others (§9.2b.2).
+
+    So the rung is not one endpoint: the pool's ranked candidates each name a way to play, in the
+    pool's order, carrying the country it leaves from as data. The address never appears in the
+    answer — it is the grant's business, and it is a credential's class (§9.2b.8, §13).
+    """
+    vpn = FakeVpn(
+        proposals=[
+            {"endpoint": "198.51.100.10:443", "country": "US"},
+            {"endpoint": "198.51.100.11:443", "country": "JP"},
+        ]
+    )
+    client = make_client(RelayEngine(fetch_for=fetch_wire([])), vpn=vpn)
+    methods = client.post(
+        "/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()
+    ).json()["methods"]
+    tunnels = [method for method in methods if method["kind"] == "relay-vpn"]
+    assert [method["egress"]["country"] for method in tunnels] == ["US", "JP"]
+    assert all(method["relay_token"] for method in tunnels)
+    assert len({method["label"] for method in tunnels}) == len(tunnels)
+    body = json.dumps(methods)
+    assert "198.51.100" not in body
+    assert all(method["label"].startswith("relay-vpn:") for method in tunnels)
 
 
 def test_a_degraded_vpn_is_absent_not_a_broken_click() -> None:
@@ -634,3 +668,93 @@ def test_a_stalled_route_is_refused_before_the_player_gives_up() -> None:
     assert len(seen) == 2, "the stalled route must fall through to the next one"
     assert max(timeouts) <= ATTEMPT_TIMEOUT_SECONDS
     assert ATTEMPT_TIMEOUT_SECONDS < 20 and OPEN_BUDGET_SECONDS < 20
+
+
+class PinnedVpn(FakeVpn):
+    """A rung whose answer named an endpoint: the dial is that endpoint, and the outcome is kept."""
+
+    def __init__(self, status: int = 200) -> None:
+        super().__init__()
+        self.up = False
+        self.status = status
+        self.pinned: list[str] = []
+        self.outcomes: list[tuple[str | None, str | None, bool]] = []
+
+    def dial_address(
+        self,
+        address: str,
+        *,
+        budget_seconds: float | None = None,
+        wait_seconds: float | None = None,
+    ) -> bool:
+        self.pinned.append(address)
+        self.up = True
+        return True
+
+    def note_outcome(self, address: str | None, host: str | None, *, ok: bool) -> None:
+        self.outcomes.append((address, host, ok))
+
+    def fetch(self, url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+        return MediaResponse(self.status, {"Content-Type": "video/mp2t"}, io.BytesIO(SEGMENT))
+
+
+def test_the_grant_dials_the_endpoint_it_promised_and_keeps_the_proof() -> None:
+    """A relay-vpn answer promises an egress; the relay dials that one and records the result (§9.2b.2)."""
+    vpn = PinnedVpn()
+    relay = RelayEngine(fetch_for=fetch_wire([]), vpn=vpn)
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay-vpn",
+        url="https://media.invalid/a/seg1.ts",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+        vpn=True,
+        endpoint="198.51.100.10:443",
+    )
+
+    response = relay.open(grant, "https://media.invalid/a/seg1.ts", request_headers={})
+
+    assert response.status == 200
+    assert vpn.pinned == ["198.51.100.10:443"]
+    assert vpn.outcomes == [("198.51.100.10:443", "media.invalid", True)]
+
+
+def test_a_refused_tunnel_fetch_is_the_hosts_own_answer_and_teaches_the_pool() -> None:
+    """The host refusing this exit is a ladder input, not an invented error, and not another route.
+
+    The grant promised a tunnel: the relay returns the source's own 403 so the player moves to the
+    next way, and the pool learns that this endpoint does not carry this host — while nothing is
+    fetched from an address the grant never promised (§9.2b.1, §9.2b.4, §9.2b.9).
+    """
+    vpn = PinnedVpn(status=403)
+    seen: list[str | None] = []
+
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+            seen.append(route)
+            return MediaResponse(200, {"Content-Type": "video/mp2t"}, io.BytesIO(SEGMENT))
+
+        return fetch
+
+    relay = RelayEngine(fetch_for=fetch_for, vpn=vpn)
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay-vpn",
+        url="https://media.invalid/a/seg1.ts",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+        vpn=True,
+        endpoint="198.51.100.11:443",
+    )
+
+    response = relay.open(grant, "https://media.invalid/a/seg1.ts", request_headers={})
+
+    assert response.status == 403
+    assert seen == [], "a refused tunnel must not fall back to a route it never promised"
+    assert vpn.outcomes == [("198.51.100.11:443", "media.invalid", False)]

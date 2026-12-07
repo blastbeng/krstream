@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import logging
 import threading
 import time
@@ -292,6 +293,42 @@ def _tunnel_available(vpn: object, host: str | None = None) -> bool:
         return False
 
 
+def _operator_profile(vpn: object) -> bool:
+    """Whether the operator put a profile of their own in the secrets directory (§13)."""
+    profiles = getattr(vpn, "profiles", None)
+    if profiles is None:
+        return False
+    try:
+        return bool(profiles())
+    except Exception:  # noqa: BLE001 - an unreadable directory is no profile
+        return False
+
+
+def _vpn_proposals(vpn: object, host: str | None) -> list[dict]:
+    """The pool's ranked endpoints as ways to play, in the order the pool fixed (§9.2b.2)."""
+    proposals = getattr(vpn, "proposals", None)
+    if proposals is None:
+        return []
+    try:
+        found = proposals(host)
+    except Exception:  # noqa: BLE001 - a rung that cannot rank is a rung with nothing to name
+        return []
+    return [item for item in found if isinstance(item, Mapping) and item.get("endpoint")]
+
+
+def _vpn_label(proposal: Mapping[str, object]) -> str:
+    """A tunnel way's stable name: the country it leaves from and a digest of the endpoint.
+
+    The label is what the client echoes back when a way does not play, so it must tell two tunnels
+    of the same country apart — and it must not carry the address, which is a credential's class
+    and never part of an answer (§9.2b.8, §13).
+    """
+    country = str(proposal.get("country") or "").strip().upper() or "??"
+    endpoint = str(proposal.get("endpoint") or "")
+    digest = hashlib.sha256(endpoint.encode("utf-8")).hexdigest()[:8]
+    return f"relay-vpn:{country}:{digest}"
+
+
 def _relay_method(
     engine: RelayEngine,
     stream: ResolvedStream,
@@ -305,12 +342,17 @@ def _relay_method(
     client: str,
     relaxed_tls: bool,
     vpn: bool = False,
+    endpoint: str | None = None,
+    egress: dict | None = None,
 ) -> dict:
     """One relay way to play: a capability URL the client fetches, fed by our own egress.
 
     The token is minted here, bound to this item, this method and this client. A manifest is
     rewritten by the relay so every segment, key and subtitle comes back through us; a DRM licence
     address is rewritten the same way, so a blocked licence host is reached through the relay too.
+
+    A tunnel way may name the discovered endpoint it promises: the egress country travels as data
+    (§9.3), the address stays in the grant and is never written into the answer.
     """
     license_url = ""
     if stream.drm and isinstance(stream.drm.get("license_url"), str):
@@ -333,6 +375,7 @@ def _relay_method(
         client=client,
         extra_urls=tuple([license_url, *subtitle_urls]),
         vpn=vpn,
+        endpoint=endpoint,
     )
     base = f"{base_url}/v1/relay/{grant.token}"
     drm = None
@@ -357,6 +400,7 @@ def _relay_method(
         "is_direct": False,
         "via": via,
         "proxy": None,
+        "egress": dict(egress) if egress else None,
         "tls": {"verify": False} if relaxed_tls else None,
         "drm": drm,
         "subtitles": subtitles,
@@ -675,27 +719,61 @@ def create_app(
         # (f) relay through the in-container VPN: the last rung that can still manufacture a route,
         # used when the pool has nothing that answers this host. The tunnel is started on demand and
         # reports degraded rather than leaking when it cannot come up (§9.2b.4).
-        if (
-            vpn is not None
-            and getattr(vpn, "enabled", False)
-            and "relay-vpn" not in avoid
-            and _tunnel_available(vpn, urlsplit(stream.url).netloc)
-        ):
-            add(
-                _relay_method(
-                    relay,
-                    stream,
-                    source=key[0],
-                    item_id=key[1],
-                    route=None,
-                    via="relay-vpn",
-                    kind="relay-vpn",
-                    base_url=base_url,
-                    client=client,
-                    relaxed_tls=relaxed,
-                    vpn=True,
+        #
+        # The rung is not one endpoint. A tunnel exit answers *somewhere* and is refused elsewhere —
+        # the media host decides by the region the request leaves from — so each ranked endpoint the
+        # pool holds is its own way to play, in the pool's order (proved for this host first, then a
+        # country the host answers, then the fastest), and the player walks them exactly as it walks
+        # the proxy pool (§9.2b.1, §9.2b.2). A tunnel that came up for a different country is no
+        # answer at all.
+        if vpn is not None and getattr(vpn, "enabled", False):
+            host = urlsplit(stream.url).netloc
+            proposals = _vpn_proposals(vpn, host)
+            # An operator's own profile has no country to rank and no endpoint to name, and it comes
+            # first by design (§13); a standing tunnel the pool no longer ranks is the last way to
+            # reach bytes when nothing can be named at all.
+            operator = _operator_profile(vpn)
+            if (
+                "relay-vpn" not in avoid
+                and (operator or (not proposals and getattr(vpn, "up", False)))
+                and _tunnel_available(vpn, host)
+            ):
+                add(
+                    _relay_method(
+                        relay,
+                        stream,
+                        source=key[0],
+                        item_id=key[1],
+                        route=None,
+                        via="relay-vpn",
+                        kind="relay-vpn",
+                        base_url=base_url,
+                        client=client,
+                        relaxed_tls=relaxed,
+                        vpn=True,
+                    )
                 )
-            )
+            for proposal in proposals:
+                label = _vpn_label(proposal)
+                if label in avoid:
+                    continue
+                add(
+                    _relay_method(
+                        relay,
+                        stream,
+                        source=key[0],
+                        item_id=key[1],
+                        route=None,
+                        via=label,
+                        kind="relay-vpn",
+                        base_url=base_url,
+                        client=client,
+                        relaxed_tls=relaxed,
+                        vpn=True,
+                        endpoint=proposal["endpoint"],
+                        egress={"country": proposal.get("country"), "asn": None},
+                    )
+                )
         return methods
 
     def last_resort(

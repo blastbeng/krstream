@@ -165,6 +165,11 @@ class RelayGrant:
     client: str
     expires_at: datetime
     vpn: bool = False
+    # The discovered endpoint this grant promised, when the rung named one. The relay dials exactly
+    # this egress and no other: a tunnel from another country would change the route the client was
+    # told about, and the ladder's next candidate exists precisely because this one is a guess
+    # (§9.2b.4). Never part of an answer, never logged.
+    endpoint: str | None = None
     allowed_hosts: set[str] = field(default_factory=set)
 
     @property
@@ -199,6 +204,7 @@ class RelayTokens:
         client: str,
         extra_urls: tuple[str, ...] = (),
         vpn: bool = False,
+        endpoint: str | None = None,
     ) -> RelayGrant:
         grant = RelayGrant(
             secrets.token_urlsafe(32),
@@ -211,6 +217,7 @@ class RelayTokens:
             verify_tls=verify_tls,
             client=client,
             vpn=vpn,
+            endpoint=endpoint,
             expires_at=datetime.now(UTC) + timedelta(seconds=self.ttl_seconds),
         )
         grant.allow(url)
@@ -493,12 +500,15 @@ class RelayEngine:
             # different route here would leave from an address the grant never promised.
             if self._vpn is None:
                 raise RelayError("vpn egress is down")
-            if not getattr(self._vpn, "up", False) and not self._dial_tunnel(target):
+            host = urlsplit(target).netloc
+            if not getattr(self._vpn, "up", False) and not self._dial_tunnel(
+                target, grant.endpoint
+            ):
                 raise RelayError("vpn egress is down")
             # The handshake is not the upstream's time: the fetch window starts once the tunnel
             # carries, or a slow start would leave the first segment three seconds to arrive.
             deadline = time.monotonic() + min(self.timeout_seconds, OPEN_BUDGET_SECONDS)
-            return self._fetch_checked(
+            response = self._fetch_checked(
                 self._vpn.fetch,
                 target,
                 headers,
@@ -506,6 +516,11 @@ class RelayEngine:
                 body,
                 timeout=self._attempt_timeout(deadline),
             )
+            # What this fetch taught is the pool's to keep: an endpoint that carried our bytes for
+            # this host is preferred for it next time, and one this host refused sinks — that is how
+            # the next click's relay-vpn ways are ranked by evidence, not by guess (§9.2b.2).
+            self._note_vpn(grant.endpoint, host, ok=response.status not in RETRY_STATUSES)
+            return response
         deadline = time.monotonic() + min(self.timeout_seconds, OPEN_BUDGET_SECONDS)
         host = urlsplit(target).netloc
         route = grant.route
@@ -548,27 +563,50 @@ class RelayEngine:
             raise failure
         raise RelayError("relay fetch failed: no route")
 
-    def _dial_tunnel(self, target: str) -> bool:
+    def _dial_tunnel(self, target: str, endpoint: str | None = None) -> bool:
         """Bring back a tunnel the click promised, inside the player's own start window.
 
         A tunnel that stood at resolve can drop before the first segment; the rung was named, so it
         is re-dialled once, bounded, for this media host. A tunnel that cannot come back is a route
         that is missing, and the player is handed the next method instead of a stream that never
         starts (§9.2b.1, §9.2b.4).
+
+        When the grant named an endpoint, that endpoint is dialled and no other: the egress the answer
+        promised is the egress that carries the bytes.
         """
-        ensure = getattr(self._vpn, "ensure", None)
-        if ensure is None:
-            return False
+        host = urlsplit(target).netloc
         try:
+            if endpoint:
+                pin = getattr(self._vpn, "dial_address", None)
+                if pin is None:
+                    return False
+                return bool(
+                    pin(
+                        endpoint,
+                        budget_seconds=VPN_START_SECONDS,
+                        wait_seconds=VPN_START_SECONDS,
+                    )
+                )
+            ensure = getattr(self._vpn, "ensure", None)
+            if ensure is None:
+                return False
             return bool(
                 ensure(
-                    urlsplit(target).netloc,
+                    host,
                     budget_seconds=VPN_START_SECONDS,
                     wait_seconds=VPN_START_SECONDS,
                 )
             )
         except Exception:  # noqa: BLE001 - a tunnel that cannot start is a missing route
             return False
+
+    def _note_vpn(self, endpoint: str | None, host: str, *, ok: bool) -> None:
+        """Hand the tunnelled fetch's outcome to the engine, which keeps it per (endpoint, host)."""
+        note = getattr(self._vpn, "note_outcome", None)
+        if note is None:
+            return
+        with suppress(Exception):
+            note(endpoint, host, ok=ok)
 
     @staticmethod
     def _attempt_timeout(deadline: float) -> int:

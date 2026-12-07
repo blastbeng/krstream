@@ -339,6 +339,91 @@ class VpnEgress:
                 )
         return found
 
+    def proposals(self, host: str | None = None, *, limit: int = POOL_CHOICES) -> list[dict]:
+        """What the ladder may name as a relay-vpn way: one ranked candidate per entry (§9.2b.2).
+
+        An address and a country, nothing else: the profile text is a credential's class and never
+        part of an answer, and a country the host is known to answer decides before latency does. A
+        rung with one tunnel but several candidates is still one rung — each proposal is a route the
+        player may take after the one before it failed, exactly like another proxy in the pool.
+        """
+        if not self.enabled or self._pool is None:
+            return []
+        found: list[dict] = []
+        for profile in self._pool.candidates(host, limit=max(1, limit)):
+            found.append(
+                {
+                    "endpoint": profile.address,
+                    "country": (profile.country or "").strip().upper() or None,
+                }
+            )
+        return found
+
+    def dial_address(
+        self,
+        address: str,
+        *,
+        budget_seconds: float | None = None,
+        wait_seconds: float | None = None,
+    ) -> bool:
+        """Bring up exactly this discovered endpoint, for a grant that named it (§9.2b.4).
+
+        A grant is minted with the egress it promised, so the relay dials that egress and no other:
+        keeping a tunnel from a different country would silently change the route the client was
+        told about. A standing tunnel of another endpoint is replaced, and that is the honest
+        consequence of one tunnel being one resource.
+        """
+        if not self.enabled or self._pool is None:
+            return False
+        profile = self._pool.get(address)
+        if profile is None or profile.retired or not profile.config:
+            return False
+        if not self._lifecycle.acquire(
+            timeout=-1 if wait_seconds is None else max(0.0, wait_seconds)
+        ):
+            return False
+        try:
+            self._deadline = (
+                None
+                if budget_seconds is None
+                else time.monotonic() + max(0.0, budget_seconds)
+            )
+            if self.up and self._current == address:
+                return True
+            if self.up:
+                # The promise is this endpoint: a tunnel from somewhere else is not this route.
+                self._teardown()
+                self._set_state("down")
+            self._count(attempt=True)
+            try:
+                self._start(TunnelProfile(name=profile.address, kind=profile.kind, text=profile.config))
+            except (VpnError, OSError, subprocess.SubprocessError) as error:
+                self._teardown()
+                self._fail(_safe_detail(error))
+                self._pool.note_failure(profile.address)
+                return False
+            self._set_state("up", kind=profile.kind, since=datetime.now(UTC), detail="")
+            self._count(success=True)
+            self._current = profile.address
+            return True
+        finally:
+            self._deadline = None
+            self._lifecycle.release()
+
+    def note_outcome(self, address: str | None, host: str | None, *, ok: bool) -> None:
+        """What a tunnelled fetch taught about (endpoint, host): the pool's ranking, kept (§9.2b.2).
+
+        A refusal from the media host is the same lesson as a dead handshake for the *next* answer:
+        that endpoint does not carry this host, while another country's might.
+        """
+        if not address or not host or self._pool is None:
+            return
+        with suppress(Exception):
+            if ok:
+                self._pool.note_success(address, host)
+            else:
+                self._pool.note_failure(address, host)
+
     @property
     def up(self) -> bool:
         """Whether a tunnel is standing, answered from the snapshot and never from the dial's lock."""

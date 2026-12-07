@@ -7,6 +7,27 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.9] - 2026-12-07
+
+Il gradino del tunnel è un pool di uscite, non un tunnel solo, e ciò che un'uscita rifiutata ha
+insegnato classifica la successiva.
+
+### Corretto
+
+- **Ogni endpoint classificato è un modo di riproduzione a sé.** Un host multimediale risponde a
+  un'uscita del tunnel in certi paesi e la rifiuta in altri, quindi un solo modo `relay-vpn` era un
+  tiro di dado: la prima uscita rappresentava tutto il gradino e, quando veniva rifiutata, al player
+  non restava nulla. Ora ogni candidato che il pool ha classificato per l'host cliccato è un modo
+  proprio, nell'ordine del pool, con il paese da cui esce come dato `egress` — l'indirizzo resta nella
+  capability e l'etichetta è il paese più un digest.
+- **La concessione diala l'endpoint che ha promesso.** Il relay non prende più il tunnel che capita di
+  essere in piedi: diala esattamente l'endpoint che la sua capability ha nominato, così l'uscita
+  riportata nella risposta è l'uscita che porta i byte.
+- **Un'uscita rifiutata insegna al pool, per host.** Un 403 dell'host multimediale attraverso un tunnel
+  è la stessa lezione di una dialata morta: viene registrato su quella coppia (endpoint, host), viene
+  restituita la risposta della sorgente invece di un errore inventato, e la risposta successiva
+  classifica prima un paese dove l'host risponde.
+
 ## [0.36.8] - 2026-12-07
 
 Un candidato che non riesce a salire non consuma più l'intera finestra, e la stretta di mano non
