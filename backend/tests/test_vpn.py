@@ -393,6 +393,20 @@ def test_a_discovered_profile_is_written_only_for_the_length_of_a_dial(tmp_path:
     assert not written.parent.exists()
 
 
+def test_an_openvpn_dial_names_the_device_type_because_the_interface_is_ours(
+    tmp_path: Path,
+) -> None:
+    runner = Recorder()
+    egress = engine(tmp_path, runner)
+    assert egress.dial(TunnelProfile(name=POOL_ADDRESS, kind="openvpn", text=OPENVPN_TEXT)) is True
+    command = [item for item in runner.commands if item[0] == "openvpn"][0]
+    # The service names its own interface, so the client cannot infer the device type from the
+    # name: without --dev-type it refuses to open the device and no dial ever comes up.
+    assert command[command.index("--dev-type") + 1] == "tun"
+    assert command[command.index("--dev") + 1] == egress.interface
+    assert command.index("--dev-type") == command.index("--dev") + 2
+
+
 def test_an_operator_profile_is_dialled_where_it_lives_and_is_never_unlinked(
     tmp_path: Path,
 ) -> None:

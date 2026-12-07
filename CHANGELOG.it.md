@@ -7,6 +7,21 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.5] - 2026-12-07
+
+L'ultima via attorno a un rifiuto regionale ora si apre invece di scadere.
+
+### Corretto
+
+- **Il tunnel che la scala avvia è uno che il client accetta di aprire.** Il servizio sceglie il nome
+  della propria interfaccia di rete, e il client VPN deduce il tipo di dispositivo solo da un nome che
+  inizia con ``tun`` o ``tap``. ``krstream-vpn`` non inizia con nessuno dei due, quindi il client
+  rifiutava di aprirla e ogni tentativo consumava tutta la finestra di avvio prima di dichiarare
+  nessun tunnel: il gradino che sa costruire una rotta quando nessun proxy risponde non veniva mai
+  offerto, e il pool non riusciva a dimostrare un solo endpoint. Ora il tentativo dichiara
+  esplicitamente il tipo di dispositivo, l'interfaccia si apre con l'indirizzo che il suo endpoint
+  assegna, e solo le richieste di relay marcate la usano.
+
 ## [0.36.4] - 2026-12-07
 
 Un programma è una serie sola, comunque la sorgente spazi il titolo.

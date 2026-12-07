@@ -7,6 +7,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.5] - 2026-12-07
+
+The last way around a regional refusal now comes up instead of timing out.
+
+### Fixed
+
+- **The tunnel the ladder starts is one the client will open.** The service names its own network
+  interface, and the VPN client infers the device type from a name that begins with ``tun`` or
+  ``tap``. ``krstream-vpn`` begins with neither, so the client refused to open it and every dial
+  spent its whole start window before reporting no tunnel — the rung that can manufacture a route
+  when no proxy answers was never offered, and the pool could not prove a single endpoint. The
+  dial now names the device type explicitly, the interface comes up with the address its endpoint
+  pushes, and only marked relay fetches use it.
+
 ## [0.36.4] - 2026-12-07
 
 One programme is one series, however the source spaces its title.

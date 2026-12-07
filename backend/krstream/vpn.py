@@ -567,6 +567,11 @@ class VpnEgress:
                 str(self._path_of(profile)),
                 "--dev",
                 self.interface,
+                # The interface is ours, so its name does not start with "tun": without this the
+                # client refuses to open it ("I don't recognize device ... as a tun or tap device")
+                # and every dial ends after the start window with no tunnel at all (§9.2b.4).
+                "--dev-type",
+                "tun",
                 "--route-nopull",
                 "--persist-tun",
                 "--daemon",
