@@ -40,8 +40,12 @@ riproduce il primo e chiede il successivo quando fallisce. La scala sale:
 5. **relay attraverso la VPN nel container** — il backend passa da un tunnel che avvia lui stesso;
 6. **rotte concatenate e alternative** — VPN più proxy, un altro flavour di manifest, un'altra
    qualità, un altro host pubblicato dalla sorgente, IPv6, un nome TLS diverso;
-7. **un'altra sorgente** — lo stesso titolo su un'altra sorgente abilitata, offerto come «riproduci
-   da …».
+7. **un'altra sorgente** — lo stesso titolo su un'altra sorgente abilitata. Quando i gradini di una
+   sorgente sono esauriti, il servizio risponde allo stesso clic con l'episodio corrispondente di una
+   sorgente che porta la serie (stesso numero di episodio, altrimenti lo stesso giorno di uscita,
+   altrimenti il più recente di quella serie), riprodotto dalla scala di quella sorgente. La risposta
+   nomina la sorgente che riproduce, l'add-on dice «riproduzione da …», e un clic già salvato non
+   torna mai alla sorgente che ha fallito.
 
 Un host che ha rifiutato una richiesta diretta non riceve più il diretto per un po'; un indirizzo che
 il player ha dichiarato morto viene saltato per indirizzo, non solo per l'etichetta che portava.

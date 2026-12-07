@@ -623,6 +623,57 @@ def test_an_answer_without_a_list_is_still_played_once(kodi, addon):
     assert xbmcgui.NOTIFICATIONS == []
 
 
+def test_a_spent_ladder_continues_on_the_source_the_service_names(kodi, addon, monkeypatch):
+    """Rung (i): a click rescued by another source plays there, from that source's own ladder."""
+    _xbmc, xbmcgui, xbmcplugin = kodi
+    monkeypatch.setattr(
+        Plugin,
+        "_route_answers",
+        staticmethod(lambda method, timeout=None: "live" in method["url"]),
+    )
+    client = FakeClient()
+    client.payloads["resolve"] = {
+        "source": "nunoo",
+        "id": "b2",
+        "methods": [
+            {
+                "kind": "relay-proxy",
+                "url": "https://relay.invalid/v1/relay/dead",
+                "label": "relay-proxy:pool 203.0.113.4:8080",
+                "headers": {},
+                "subtitles": [],
+            }
+        ],
+    }
+    client.payloads["playback_failed"] = {
+        "exhausted": False,
+        "tried": ["relay-proxy:pool 203.0.113.4:8080"],
+        "source": "dotoritv",
+        "id": "a498373",
+        "source_name": "dotoritv",
+        "methods": [
+            {
+                "kind": "direct",
+                "url": "https://e8.source.invalid/A/20261206/live.m3u8",
+                "headers": {},
+                "drm": None,
+                "via": "direct",
+                "subtitles": [],
+            }
+        ],
+    }
+    make_plugin(
+        "play", client=client, addon=addon, source="nunoo", id="b2", title="신의 구슬"
+    ).run()
+
+    _, succeeded, resolved = xbmcplugin.RESOLVED[-1]
+    assert succeeded is True
+    assert resolved.path.startswith("https://e8.source.invalid/A/20261206/live.m3u8")
+    asked = [call for call in client.calls if call[0] == "playback_failed"]
+    assert asked[0][1]["origin_source"] == "nunoo"
+    assert xbmcgui.NOTIFICATIONS[-1][1] == "Playing from dotoritv"
+
+
 def test_a_route_the_source_refuses_never_reaches_the_player(kodi, addon, monkeypatch):
     """The refusal is learned before playback, so no dialog is shown for it."""
     xbmc, xbmcgui, xbmcplugin = kodi

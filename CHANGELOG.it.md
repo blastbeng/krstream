@@ -7,6 +7,22 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.0] - 2026-12-07
+
+Un clic che la sua sorgente non riesce a riprodurre riceve ora lo stesso titolo da un'altra sorgente
+abilitata, invece di un messaggio.
+
+### Aggiunto
+
+- **L'ultimo gradino della scala esiste davvero.** Quando i modi di riprodurre di una sorgente sono
+  esauriti — una CDN con il dominio spento non si ripara con nessun proxy o tunnel — il servizio
+  cerca la stessa serie su un'altra sorgente abilitata e risponde allo stesso clic con l'episodio
+  corrispondente: lo stesso numero di episodio quando entrambe lo numerano, altrimenti quello uscito
+  lo stesso giorno, altrimenti il più recente di quella serie. La risposta nomina la sorgente che
+  riproduce, l'add-on dice «riproduzione da …» e continua dalla prima rotta di quella sorgente. Un
+  clic già salvato una volta non torna mai alla sorgente che ha fallito, così due corsie morte non
+  possono rimbalzarsi.
+
 ## [0.35.3] - 2026-12-07
 
 La finestra del tunnel di un click ora limita ogni comando del dial, non solo le pause tra un

@@ -471,3 +471,7 @@ msgstr "API 키는 LAN, VPN, 공개 HTTPS 진입점에서 동작합니다. 사�
 msgctxt "#30119"
 msgid "Also on %s"
 msgstr "%s 소스에도 있습니다"
+
+msgctxt "#30120"
+msgid "Playing from %s"
+msgstr "%s에서 재생합니다"

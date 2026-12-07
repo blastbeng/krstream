@@ -471,3 +471,7 @@ msgstr "La chiave API funziona sulla LAN, su una VPN e attraverso l'ingresso HTT
 msgctxt "#30119"
 msgid "Also on %s"
 msgstr "Anche su %s"
+
+msgctxt "#30120"
+msgid "Playing from %s"
+msgstr "Riproduzione da %s"

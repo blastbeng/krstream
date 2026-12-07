@@ -7,6 +7,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.0] - 2026-12-07
+
+A click whose source cannot play it is now answered with the same title from another enabled
+source, instead of a message.
+
+### Added
+
+- **The last rung of the ladder is real.** When a source's own ways to play are spent — a CDN whose
+  domain is switched off cannot be repaired by any proxy or tunnel — the service looks for the same
+  series on another enabled source and answers the same click with the counterpart episode there:
+  the same episode number when both number it, else the one released the same day, else that
+  series' newest. The answer names the source that plays, the add-on says "playing from …" and
+  continues from that source's own first route. A click already rescued once is never handed back to
+  the source that failed, so two dead lanes cannot ping-pong.
+
 ## [0.35.3] - 2026-12-07
 
 A click's tunnel window now bounds every command of the dial, not just the gaps between endpoints.

@@ -430,6 +430,7 @@ class PlaybackService:
                         method_tried=label,
                         tried=tried,
                         error=reason,
+                        origin_source=str(record.get("origin") or ""),
                     )
                 except ApiError as error:
                     self._log(f"next route not asked: {error.kind}", xbmc.LOGWARNING)
@@ -438,6 +439,25 @@ class PlaybackService:
                 if answer.get("exhausted"):
                     self._give_up(answer.get("tried") or tried)
                     return None
+                # Rung (i): the service may answer for another source carrying the same title.
+                # The rest of this playback continues on that source, named, from its own first
+                # route — the failed source is not asked again (§9.2b.1).
+                other = answer.get("source")
+                new_id = answer.get("id")
+                if (
+                    isinstance(other, str)
+                    and other
+                    and other != source
+                    and isinstance(new_id, str)
+                    and new_id
+                ):
+                    record.setdefault("origin", source)
+                    source, item_id = other, new_id
+                    record["source"], record["id"] = source, item_id
+                    tried.clear()
+                    seen.clear()
+                    self._log(f"last resort: playing {item_id} from {source}", xbmc.LOGINFO)
+                    self.plugin._notify(30120, answer.get("source_name") or source)
             methods = _methods(answer)
             answer = None
             if not methods:

@@ -651,6 +651,102 @@ def test_an_exhausted_click_asks_the_source_for_another_player_once() -> None:
     assert any("live.invalid" in url for url in seen)
 
 
+class SwitchedOffAdapter(StubAdapter):
+    """A source whose own media account is off: every address it names reads the same refusal."""
+
+    def resolve(self, item: ContentItem) -> ResolvedStream:
+        return ResolvedStream(
+            url="https://dead.invalid/a/b/playlist.m3u8",
+            headers={"Referer": "https://source.invalid/"},
+            is_direct=True,
+        )
+
+
+class CarryingAdapter(StubAdapter):
+    """Another enabled source carrying the same shows, on a media host that answers."""
+
+    name = "twin"
+
+    def fetch_listing(self, category: Category) -> list[ContentItem]:
+        return [
+            replace(item, source=self.name, source_id="t" + item.source_id)
+            for item in super().fetch_listing(category)
+        ]
+
+    def resolve(self, item: ContentItem) -> ResolvedStream:
+        return ResolvedStream(
+            url="https://live.invalid/t/playlist.m3u8",
+            headers={},
+            is_direct=True,
+        )
+
+
+def switched_off_client() -> TestClient:
+    storage = Storage(":memory:")
+    adapters = {"stub": SwitchedOffAdapter(), "twin": CarryingAdapter()}
+    for adapter in adapters.values():
+        storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, adapters, http)
+    for name in adapters:
+        poller.poll(name)
+
+    def transport_for(proxy: str | None, verify_tls: bool):
+        def transport(url: str, headers: dict, timeout: int) -> MediaResponse:
+            if "live.invalid" in url:
+                body = b"#EXTM3U\n#EXT-X-VERSION:3\n"
+                return MediaResponse(
+                    200, {"Content-Type": "application/vnd.apple.mpegurl"}, io.BytesIO(body)
+                )
+            return MediaResponse(403, {}, io.BytesIO(b"no"))
+
+        return transport
+
+    router = ProxyRouter(ProxyPool(limit=10), attempts=2, transport_for=transport_for)
+    settings = Settings(adapters=tuple(adapters))
+    app = create_app(settings, storage, adapters, http, poller, router=router)
+    return TestClient(app)
+
+
+def test_the_last_rung_plays_the_same_title_from_another_source() -> None:
+    """Rung (i): a source whose own lanes are spent is answered with the same title elsewhere.
+
+    The counterpart episode is picked by number (both catalogues number it), the carrier's own
+    ladder answers the click, and the answer names the source that plays so the client can say so.
+    """
+    client = switched_off_client()
+    answer = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth())
+    assert answer.status_code == 200
+    body = answer.json()
+    assert body["source"] == "twin"
+    assert body["id"] == "tv1"
+    assert body["source_name"] == "twin"
+    assert [method["kind"] for method in body["methods"]] == ["direct"]
+    assert body["methods"][0]["url"].startswith("https://live.invalid/")
+
+
+def test_a_rescued_click_is_never_handed_back_to_the_source_that_failed() -> None:
+    """Two dead lanes cannot ping-pong: the origin named by the client is refused as a carrier."""
+    client = switched_off_client()
+    rescued = client.post(
+        "/v1/playback/failed",
+        json={"source": "stub", "id": "v1", "method_tried": "direct"},
+        headers=auth(),
+    ).json()
+    assert rescued["source"] == "twin"
+    again = client.post(
+        "/v1/playback/failed",
+        json={
+            "source": "twin",
+            "id": "tv1",
+            "method_tried": "direct",
+            "origin_source": "stub",
+        },
+        headers=auth(),
+    ).json()
+    assert again["exhausted"] is True
+
+
 def test_resolve_unknown_item_is_a_404(client: TestClient) -> None:
     response = client.post("/v1/resolve", json={"source": "stub", "id": "missing"}, headers=auth())
     assert response.status_code == 404

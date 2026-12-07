@@ -69,6 +69,26 @@ class PlaybackFailedRequest(BaseModel):
     method_tried: str = ""
     tried: list[str] = Field(default_factory=list)
     error: str | None = None
+    # The source the user actually clicked, when this click is already being rescued by another
+    # one: the ladder never hands a failed click back to a source it was rescued from.
+    origin_source: str = ""
+
+
+def _counterpart_episode(episodes: list[dict], episode_no: object, released: str) -> dict | None:
+    """Which episode of another source's series answers for the one whose source cannot play.
+
+    The same episode number when both sources number it, else the one released on the same day,
+    else that series' newest: the same title, as close to the same episode as the two catalogues
+    allow. ``episodes`` arrives newest first.
+    """
+    for row in episodes:
+        if episode_no is not None and row.get("episode_no") == episode_no:
+            return row
+    if released:
+        for row in episodes:
+            if str(row.get("published_at") or "")[:10] == released:
+                return row
+    return episodes[0] if episodes else None
 
 
 def _iso(moment: datetime) -> str:
@@ -676,6 +696,67 @@ def create_app(
             )
         return methods
 
+    def last_resort(
+        item: Mapping[str, object],
+        key: tuple[str, str],
+        *,
+        base_url: str,
+        client: str,
+        avoid: set[str],
+    ) -> dict | None:
+        """The same title on another enabled source: rung (i) of the ladder (§9.2b.1).
+
+        A source whose whole media account is switched off cannot be repaired by a route, and the
+        ladder says so only after its own rungs are spent. What remains is the same title elsewhere:
+        another enabled source that carries the series is asked for the counterpart episode — the
+        same episode number when both number it, else the one released the same day, else its newest
+        — and that source's own ladder answers the click. What plays stays attributed to the source
+        that plays it, and the answer names it so the client can say so.
+        """
+        title_key = match_key(str(item.get("series_title") or item.get("title") or ""))
+        if not title_key:
+            return None
+        carriers = storage.carriers().get(title_key, [])
+        episode_no = item.get("episode_no")
+        released = str(item.get("published_at") or "")[:10]
+        for carrier in carriers:
+            other = str(carrier.get("source") or "")
+            adapter = adapters.get(other)
+            # A source the service does not feed cannot play, and one this click was already
+            # rescued from is not offered back to it.
+            if not other or other in avoid or adapter is None:
+                continue
+            if not getattr(adapter, "enabled", False):
+                continue
+            episodes = storage.episodes(other, str(carrier.get("series_id") or ""))
+            chosen = _counterpart_episode(episodes, episode_no, released)
+            if chosen is None:
+                continue
+            row = storage.find_item(other, str(chosen.get("source_id") or ""))
+            if row is None:
+                continue
+            try:
+                stream = adapter.resolve(_content_item(row))
+            except Exception as error:  # noqa: BLE001 - a carrier that cannot answer is skipped
+                LOGGER.info("last resort: %s did not answer (%s)", other, redact(str(error)))
+                continue
+            other_key = (other, str(row.get("source_id") or ""))
+            resolve_cache.put(other_key, stream)
+            methods = ways_to_play(stream, other_key, base_url=base_url, client=client)
+            if not methods:
+                continue
+            LOGGER.info(
+                "last resort: %s (%s) answers for %s (%s)", other, other_key[1], key[0], key[1]
+            )
+            return {
+                "source": other,
+                "id": other_key[1],
+                "source_name": _label(adapter),
+                "reason": "this source's own ladder is spent",
+                **_resolve_payload(methods),
+            }
+        return None
+
     def answer(
         stream: ResolvedStream,
         key: tuple[str, str],
@@ -715,12 +796,17 @@ def create_app(
             detail = "no route can carry this item right now"
             if reason:
                 detail = f"{detail} ({redact(reason)})"
+            item = storage.find_item(*key)
+            if item is not None:
+                rescued = last_resort(item, key, base_url=base_url, client=client, avoid={key[0]})
+                if rescued is not None:
+                    return rescued
             raise HTTPException(
                 status_code=503,
                 detail=f"{detail}; retry shortly",
                 headers={"Retry-After": "60"},
             )
-        return _resolve_payload(methods)
+        return {"source": key[0], "id": key[1], **_resolve_payload(methods)}
 
     def _basic_credentials(request: Request) -> tuple[str, str] | None:
         scheme, _, presented = request.headers.get("Authorization", "").partition(" ")
@@ -1173,6 +1259,12 @@ def create_app(
             reason = "no route left"
             if router is not None:
                 reason = router.refusal(host) or reason
+            # Rung (i): the same title on another enabled source. A click rescued once is not
+            # handed back to the source it was rescued from, so two dead lanes cannot ping-pong.
+            avoid = {payload.source, payload.origin_source.strip()} - {""}
+            rescued = last_resort(item, key, base_url=base_url, client=client_id, avoid=avoid)
+            if rescued is not None:
+                return {"exhausted": False, "tried": tried, **rescued}
             return {"exhausted": True, "tried": tried, "methods": [], "reason": reason}
         return {"exhausted": False, "tried": tried, **_resolve_payload(methods)}
 

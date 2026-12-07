@@ -263,11 +263,14 @@ class Client:
         method_tried: str = "",
         tried: list[str] | None = None,
         error: str | None = None,
+        origin_source: str = "",
     ) -> dict:
         """Ask for the next way to play the same item, naming the route that did not play.
 
         The service answers with another resolve payload (``exhausted`` being false) or says that
         every route it had has been used. Nothing here decides what to try next: only it knows.
+        ``origin_source`` is the source the user actually clicked, so a click already rescued by
+        another source is never handed back to the one it was rescued from (§9.2b.1).
         """
         payload: dict[str, Any] = {"source": source, "id": item_id}
         if method_tried:
@@ -276,6 +279,8 @@ class Client:
             payload["tried"] = list(tried)
         if error:
             payload["error"] = error
+        if origin_source:
+            payload["origin_source"] = origin_source
         return self._request("POST", "/v1/playback/failed", payload=payload)
 
     def proxy_outcome(

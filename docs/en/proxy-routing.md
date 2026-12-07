@@ -39,7 +39,11 @@ first and asks for the next one when it fails. The ladder escalates:
 5. **relay through the in-container VPN** — the backend fetches through a tunnel it runs itself;
 6. **chained and alternative routes** — VPN plus proxy, another manifest flavour, another rendition,
    another host the source publishes, IPv6, a different TLS name;
-7. **another source** — the same title on another enabled source, offered as "play from …".
+7. **another source** — the same title on another enabled source. When a source's own rungs are
+   spent, the service answers the same click with the counterpart episode from a source that carries
+   the series (same episode number, else the same release day, else that series' newest), played
+   through that source's own ladder. The answer names the source that plays, the add-on says
+   "playing from …", and a click rescued once is never handed back to the source that failed.
 
 A host that refused a direct request is not offered direct again for a while; an address the player
 reported dead is skipped by address, not only by the label it carried.

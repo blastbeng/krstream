@@ -787,15 +787,44 @@ class Plugin:
         """
         source = self.params.get("source", "")
         item_id = self.params.get("id", "")
+        origin = source
+        tried: list[str] = []
+        seen: set[tuple[str, str, str]] = set()
+
+        def follow(answer) -> bool:
+            """Take the other source the service named, when this click was rescued by it.
+
+            Rung (i) of the ladder: a source whose own lanes are spent is answered with the same
+            title from another enabled source, and the answer says which. The click continues on
+            that source, its routes are tried from the beginning, and the user is told where the
+            stream now comes from — the source that plays stays named, not the one that failed
+            (§9.2b.1, §9.1).
+            """
+            nonlocal source, item_id
+            other = answer.get("source") if isinstance(answer, dict) else None
+            new_id = answer.get("id") if isinstance(answer, dict) else None
+            if not isinstance(other, str) or not other or other == source:
+                return False
+            if not isinstance(new_id, str) or not new_id:
+                return False
+            source, item_id = other, new_id
+            self.params["source"], self.params["id"] = source, item_id
+            self.params["origin"] = origin
+            tried.clear()
+            seen.clear()
+            self._log(f"last resort: playing {item_id} from {source}", xbmc.LOGINFO)
+            self._notify(30120, answer.get("source_name") or source)
+            return True
+
         try:
             answer = self.client.resolve(source, item_id)
         except ApiError as error:
             self._api_error(error)
             self._fail()
             return
-        tried: list[str] = []
-        seen: set[tuple[str, str, str]] = set()
         pending = _methods(answer)
+        if follow(answer):
+            pending = _methods(answer)
         deadline = time.monotonic() + PROBE_BUDGET_SECONDS
         while pending:
             method = pending.pop(0)
@@ -833,6 +862,7 @@ class Plugin:
                     method_tried=label,
                     tried=tried,
                     error="route did not answer",
+                    origin_source=origin,
                 )
             except ApiError as error:
                 self._log(f"next route not asked: {error.kind}", xbmc.LOGWARNING)
@@ -841,6 +871,9 @@ class Plugin:
             if answer.get("exhausted"):
                 self._give_up(source, item_id, answer.get("tried") or tried)
                 return
+            if follow(answer):
+                pending = _methods(answer)
+                continue
             pending = _methods(answer)
         if tried:
             self._give_up(source, item_id, tried)
