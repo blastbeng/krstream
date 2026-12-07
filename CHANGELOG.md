@@ -7,6 +7,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.7] - 2026-12-07
+
+An endpoint that is not there no longer eats the window meant for one that is.
+
+### Fixed
+
+- **A dead VPN endpoint is skipped before a handshake, not after the window.** The pool ranks
+  candidates by what it has proved, and an unproved one is a guess; a candidate whose address does
+  not answer a socket spent the player's whole start window on a client that could never come up,
+  so the tunnel rung failed even when the next candidate would have worked. Each discovered profile
+  now has its published address and port tried first, cheaply, and one that refuses is passed over
+  inside the same window; a profile whose remote line cannot be read is still dialled, because the
+  client may know a shape the parser does not.
+
 ## [0.36.6] - 2026-12-07
 
 The tunnel is brought up when the player asks for the stream, not while the answer is written.

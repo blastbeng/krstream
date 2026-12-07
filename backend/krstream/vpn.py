@@ -39,7 +39,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from krstream.mediaproxy import MediaProxyError, MediaResponse
-from krstream.vpnsources import VpnPool
+from krstream.vpnsources import REMOTE_LINE, VpnPool
 
 # The packet mark that separates tunnelled fetches from everything else in this namespace.
 DEFAULT_MARK = 0x6B72
@@ -87,6 +87,27 @@ class TunnelState:
 
 
 Runner = Callable[..., subprocess.CompletedProcess]
+
+
+def _endpoint_reachable(text: str, timeout: float = 2.0) -> bool:
+    """Whether the endpoint a profile names answers a socket at all.
+
+    A handshake is seconds of work and a click cannot pay it for a host that is not there: the
+    address and port the profile names are tried first, and one that refuses or never answers is
+    skipped for the next candidate inside the same window (§9.2b.2, §9.2b.3). A profile whose remote
+    line cannot be read is not judged here — it is dialled, not dropped, because the client may know
+    a shape this parser does not.
+    """
+    match = REMOTE_LINE.search(text)
+    if match is None:
+        return True
+    try:
+        with socket.create_connection(
+            (match.group("host"), int(match.group("port"))), timeout=timeout
+        ):
+            return True
+    except OSError:
+        return False
 
 
 def _run(
@@ -224,6 +245,7 @@ class VpnEgress:
         table: int = DEFAULT_TABLE,
         runner: Runner = _run,
         pool: VpnPool | None = None,
+        reachability: Callable[[str], bool] = _endpoint_reachable,
     ) -> None:
         self.directory = Path(directory) if directory else None
         self.enabled = enabled
@@ -231,6 +253,8 @@ class VpnEgress:
         self.mark = mark
         self.table = table
         self._runner = runner
+        # Whether a discovered profile's endpoint answers at all, before a handshake is spent on it.
+        self._reachability = reachability
         # The pool of endpoints discovered at runtime (§9.2b.2). The operator's own profiles are
         # dialled first and the pool after them, ranked by the pool's rule: an endpoint nobody proved
         # is never preferred over a profile the operator put in the secrets directory (§13).
@@ -503,6 +527,10 @@ class VpnEgress:
     # -- internals ----------------------------------------------------------
 
     def _start(self, profile: TunnelProfile) -> None:
+        if profile.text is not None and not self._reachability(profile.text):
+            # The endpoint is not there: a handshake spent on it would spend the click's whole
+            # window and prove nothing, so the ladder moves to the next candidate (§9.2b.2).
+            raise VpnError("endpoint unreachable")
         if profile.kind == "wireguard":
             self._start_wireguard(profile)
             return

@@ -7,6 +7,20 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.7] - 2026-12-07
+
+Un endpoint che non c'è non consuma più la finestra destinata a uno che c'è.
+
+### Corretto
+
+- **Un endpoint VPN morto viene saltato prima della stretta di mano, non dopo la finestra.** Il pool
+  ordina i candidati secondo ciò che ha dimostrato, e un candidato non dimostrato è un'ipotesi: uno il
+  cui indirizzo non risponde a un socket spendeva l'intera finestra di avvio del player su un client
+  che non poteva salire, e il gradino del tunnel falliva anche quando il candidato successivo avrebbe
+  funzionato. Ora ogni profilo scoperto fa provare prima, a poco costo, l'indirizzo e la porta che
+  pubblica, e chi rifiuta viene saltato dentro la stessa finestra; un profilo di cui non si legge la
+  riga remote viene comunque tentato, perché il client può conoscere una forma che il parser no.
+
 ## [0.36.6] - 2026-12-07
 
 Il tunnel si apre quando il player chiede lo stream, non mentre si scrive la risposta.

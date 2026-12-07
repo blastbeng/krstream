@@ -53,6 +53,9 @@ def write_profile(directory: Path, *, name: str = "home.conf", mode: int = 0o600
 
 
 def engine(directory: Path | None, runner: Recorder, **kwargs) -> VpnEgress:
+    # A test profile names an address the test network does not have: reachability is the one thing
+    # a unit test replaces, because it is the one thing that would otherwise need the internet.
+    kwargs.setdefault("reachability", lambda text: True)
     return VpnEgress(directory, runner=runner, **kwargs)
 
 
@@ -391,6 +394,24 @@ def test_a_discovered_profile_is_written_only_for_the_length_of_a_dial(tmp_path:
     # leaves no profile behind, not even a place to look for one (§9.2b.4).
     assert not written.exists()
     assert not written.parent.exists()
+
+
+def test_an_endpoint_that_does_not_answer_a_socket_is_not_dialled(tmp_path: Path) -> None:
+    runner = Recorder()
+    egress = engine(tmp_path, runner, reachability=lambda text: False)
+    assert egress.dial(TunnelProfile(name=POOL_ADDRESS, kind="openvpn", text=OPENVPN_TEXT)) is False
+    # No client was started for an endpoint that is not there, and the reason is the endpoint itself.
+    assert [command for command in runner.commands if command[0] == "openvpn"] == []
+    assert egress.stats()["detail"] == "endpoint unreachable"
+
+
+def test_an_endpoint_is_judged_by_the_remote_line_it_publishes() -> None:
+    from krstream.vpn import _endpoint_reachable
+
+    # A refused port on the loopback is the one address a unit test can be sure about.
+    assert _endpoint_reachable("client\nremote 127.0.0.1 9\n", timeout=0.5) is False
+    # A profile whose remote line cannot be read is dialled, not dropped.
+    assert _endpoint_reachable("client\nproto udp\n", timeout=0.5) is True
 
 
 def test_an_openvpn_dial_names_the_device_type_because_the_interface_is_ours(
