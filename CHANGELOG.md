@@ -7,6 +7,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.6] - 2026-12-07
+
+The tunnel is brought up when the player asks for the stream, not while the answer is written.
+
+### Fixed
+
+- **The VPN rung no longer spends the click's answer on a handshake.** Even with a device the client
+  will open, a public endpoint takes around five seconds to come up — the whole window a click may
+  spend before naming its first method. Dialling during the answer therefore never fit, so the last
+  rung was always absent. The resolve answer now names the rung from the profiles the service holds
+  and the relay brings the tunnel up for the first segment, inside the player's own start window and
+  behind the kill-switch; a rung with no profile to dial stays absent instead of appearing as an
+  error.
+
 ## [0.36.5] - 2026-12-07
 
 The last way around a regional refusal now comes up instead of timing out.

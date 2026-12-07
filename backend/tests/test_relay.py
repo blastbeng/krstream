@@ -497,6 +497,27 @@ def test_the_vpn_is_the_last_rung_and_carries_a_token() -> None:
     assert last["relay_token"]
 
 
+def test_the_vpn_rung_is_named_without_dialling_it_during_the_answer() -> None:
+    class Ready(FakeVpn):
+        """A rung with a profile to dial: the tunnel is not up yet, and the click may not wait."""
+
+        up = False
+
+        def can_dial(self, host: str | None = None) -> bool:
+            return True
+
+    vpn = Ready()
+    client = make_client(RelayEngine(fetch_for=fetch_wire([])), vpn=vpn)
+    answer = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth())
+    assert answer.status_code == 200
+    methods = answer.json()["methods"]
+    # The rung is last and carries its token, and the handshake is left to the first segment: a
+    # click that spent seconds here would hand the player nothing to start with (§9.2b.1).
+    assert methods[-1]["kind"] == "relay-vpn"
+    assert methods[-1]["relay_token"]
+    assert vpn.ensured == 0
+
+
 def test_a_degraded_vpn_is_absent_not_a_broken_click() -> None:
     class Down(FakeVpn):
         up = False

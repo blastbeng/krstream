@@ -7,6 +7,20 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.6] - 2026-12-07
+
+Il tunnel si apre quando il player chiede lo stream, non mentre si scrive la risposta.
+
+### Corretto
+
+- **Il gradino VPN non spende più la risposta del click in una stretta di mano.** Anche con un
+  dispositivo che il client accetta di aprire, un endpoint pubblico impiega circa cinque secondi a
+  salire: l'intera finestra che un click può spendere prima di indicare il primo metodo. Un tentativo
+  durante la risposta non entrava quindi mai nel tempo, e l'ultimo gradino restava sempre assente. Ora
+  la risposta nomina il gradino in base ai profili che il servizio possiede, e il relay apre il tunnel
+  per il primo segmento, dentro la finestra di avvio del player e dietro il kill-switch; un gradino
+  senza alcun profilo da comporre resta assente invece di comparire come errore.
+
 ## [0.36.5] - 2026-12-07
 
 L'ultima via attorno a un rifiuto regionale ora si apre invece di scadere.

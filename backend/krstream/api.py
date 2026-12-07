@@ -39,7 +39,6 @@ from krstream.proxyrouter import ProxyRouter, Route
 from krstream.relay import RelayEngine, RelayError, RelayGrant, encode_target
 from krstream.requestinfo import Caller, caller, networks
 from krstream.storage import Storage
-from krstream.vpn import CLICK_DIAL_SECONDS
 from krstream.web import build_web
 
 DEFAULT_NEW_WINDOW_DAYS = 7
@@ -273,26 +272,23 @@ def _expiry(stream: ResolvedStream, grant: RelayGrant) -> str:
     return _iso(moment)
 
 
-def _ensure_tunnel(vpn: object, host: str | None = None) -> bool:
-    """The VPN rung is offered while a tunnel can carry it, inside the click's own budget.
+def _tunnel_available(vpn: object, host: str | None = None) -> bool:
+    """Whether the VPN rung can be offered, without dialling it during the answer.
 
-    The dial is bounded twice: by how long this click may queue behind a tunnel the discovery cycle
-    is already dialling, and by how much of the answer the dial itself may spend. A tunnel that does
-    not fit that window is a rung absent from this answer — never an exception the user has to read,
-    and never a resolve held open for minutes behind a background proof (§9.2b.1, §9.2b.4). The host
-    is handed to the selection so the tunnel that already carried *this* media host is the one
-    dialled, and a tunnel that merely answers is the fallback, not the first try (§9.2b.2).
+    A handshake is seconds of work, and the click may not spend them before its first method: the
+    rung is named last and the relay brings the tunnel up for the first segment, inside the player's
+    own start window (§9.2b.1, §9.2b.4). A rung with no profile at all is absent, never an error the
+    user has to read. The host is handed to the selection so the tunnel that already carried *this*
+    media host is the one dialled first (§9.2b.2).
     """
     if getattr(vpn, "up", False):
         return True
-    ensure = getattr(vpn, "ensure", None)
-    if ensure is None:
+    can_dial = getattr(vpn, "can_dial", None)
+    if can_dial is None:
         return False
     try:
-        return bool(
-            ensure(host, budget_seconds=CLICK_DIAL_SECONDS, wait_seconds=CLICK_DIAL_SECONDS)
-        )
-    except Exception:  # noqa: BLE001 - a rung that cannot start is a missing rung
+        return bool(can_dial(host))
+    except Exception:  # noqa: BLE001 - a rung that cannot be judged is a missing rung
         return False
 
 
@@ -683,7 +679,7 @@ def create_app(
             vpn is not None
             and getattr(vpn, "enabled", False)
             and "relay-vpn" not in avoid
-            and _ensure_tunnel(vpn, urlsplit(stream.url).netloc)
+            and _tunnel_available(vpn, urlsplit(stream.url).netloc)
         ):
             add(
                 _relay_method(

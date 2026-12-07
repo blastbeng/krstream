@@ -54,12 +54,6 @@ START_TIMEOUT_SECONDS = 25
 # first, and the rest of the pool is for the next cycle's proof, not for this click.
 POOL_CHOICES = 3
 
-# A click is answered like a click: bringing a tunnel up for it may spend this much of the answer
-# and no more. A tunnel that comes up inside the window is offered as a rung; one that does not is
-# a rung absent from this answer, never an error, and the background cycle proves an endpoint for
-# the next click (§9.2b.1, §9.2b.4).
-CLICK_DIAL_SECONDS = 5
-
 _SAFE_INTERFACE = re.compile(r"^[a-z][a-z0-9-]{0,14}$")
 
 
@@ -283,6 +277,19 @@ class VpnEgress:
             elif path.suffix in {".ovpn", ".openvpn"}:
                 found.append(TunnelProfile(path.stem, "openvpn", path))
         return found
+
+    def can_dial(self, host: str | None = None) -> bool:
+        """Whether the rung has a tunnel to offer, without spending the click's answer on a dial.
+
+        A handshake is seconds of work and a click must answer before it: the rung is named last and
+        the tunnel is brought up when the player asks for the first segment, inside the player's own
+        start window (§9.2b.1, §9.2b.4). A rung with no profile at all is absent from the answer.
+        """
+        if not self.enabled:
+            return False
+        if self.up:
+            return True
+        return bool(self.choices(host))
 
     def choices(self, host: str | None = None) -> list[TunnelProfile]:
         """What may be dialled, in the order the design fixes: the operator's own first (§13).
