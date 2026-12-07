@@ -7,6 +7,20 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.35.3] - 2026-12-07
+
+La finestra del tunnel di un click ora limita ogni comando del dial, non solo le pause tra un
+endpoint e l'altro.
+
+### Corretto
+
+- **L'intera sequenza di avvio sta nella finestra del click.** Il budget era controllato solo prima
+  di ogni endpoint, così un avvio poteva comunque eseguire più comandi al timeout pieno e un click a
+  cui erano stati dati pochi secondi attendeva minuti per una risposta che non avrebbe mai dovuto
+  attendere. Ogni comando di avvio riceve ora ciò che resta della finestra, e una finestra esaurita
+  ferma il dial dov'è; il teardown mantiene un breve limite fisso così ciò che era a metà viene
+  comunque rimosso.
+
 ## [0.35.2] - 2026-12-07
 
 Una prova del tunnel in background non blocca più il servizio mentre gira.

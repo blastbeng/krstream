@@ -7,6 +7,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.35.3] - 2026-12-07
+
+A click's tunnel window now bounds every command of the dial, not just the gaps between endpoints.
+
+### Fixed
+
+- **The whole start sequence fits the click's window.** The budget was checked only before each
+  endpoint, so one start could still run several commands at the full start timeout and a click that
+  had been given a few seconds waited minutes for an answer it should never have waited for. Every
+  start command is now handed what is left of the window, and a spent window stops the dial where it
+  stands; teardown keeps a short fixed floor so whatever was half-built is still removed.
+
 ## [0.35.2] - 2026-12-07
 
 A background tunnel proof no longer freezes the service while it runs.

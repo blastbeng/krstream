@@ -37,7 +37,9 @@ class Recorder:
         self.commands: list[list[str]] = []
         self.fail = fail or set()
 
-    def __call__(self, command: list[str], stdin: str | None = None) -> subprocess.CompletedProcess:
+    def __call__(
+        self, command: list[str], stdin: str | None = None, *, timeout: float | None = None
+    ) -> subprocess.CompletedProcess:
         self.commands.append(command)
         code = 1 if command[1] in self.fail else 0
         return subprocess.CompletedProcess(command, code, "", "")
@@ -148,7 +150,9 @@ class Slow:
         self.release = threading.Event()
         self.commands: list[list[str]] = []
 
-    def __call__(self, command: list[str], stdin: str | None = None) -> subprocess.CompletedProcess:
+    def __call__(
+        self, command: list[str], stdin: str | None = None, *, timeout: float | None = None
+    ) -> subprocess.CompletedProcess:
         self.commands.append(command)
         self.started.set()
         self.release.wait(10)
@@ -193,6 +197,46 @@ def test_a_click_takes_an_absent_rung_instead_of_waiting_out_the_proof(tmp_path:
     finally:
         runner.release.set()
         dial.join(10)
+
+
+class Metered:
+    """A runner that costs a little time per command and records the window it was given."""
+
+    def __init__(self, cost: float = 0.05) -> None:
+        self.cost = cost
+        self.calls: list[tuple[list[str], float | None]] = []
+
+    def __call__(
+        self, command: list[str], stdin: str | None = None, *, timeout: float | None = None
+    ) -> subprocess.CompletedProcess:
+        self.calls.append((command, timeout))
+        time.sleep(min(self.cost, timeout) if timeout is not None else self.cost)
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+
+def _is_cleanup(command: list[str]) -> bool:
+    return "del" in command or "flush" in command
+
+
+def test_the_click_window_reaches_every_command_of_a_dial(tmp_path: Path) -> None:
+    """A five-second rung is five seconds: each start command is bounded by what is left, not 25 s.
+
+    The budget used to be checked only between endpoints, so one start could run several commands
+    at the full start timeout and a click waited minutes for an answer it should never have waited
+    for (§9.2b.1, §9.2b.4). Cleanup is exempt on purpose: a teardown keeps a one-second floor so
+    that what was half-built is actually removed instead of being left standing.
+    """
+    write_profile(tmp_path)
+    runner = Metered()
+    egress = engine(tmp_path, runner)
+    started = time.monotonic()
+    assert egress.ensure(budget_seconds=0.2) is False
+    assert time.monotonic() - started < 1.5
+    start_windows = [window for command, window in runner.calls if not _is_cleanup(command)]
+    assert start_windows, "the window must be handed to the start commands"
+    assert all(window is not None for window in start_windows)
+    assert max(window for window in start_windows) <= 0.2 + 1e-6
+    assert egress.stats()["detail"] == "dial budget spent"
 
 
 def test_a_spent_budget_leaves_the_snapshot_as_it_was(tmp_path: Path) -> None:

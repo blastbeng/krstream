@@ -92,16 +92,19 @@ class TunnelState:
     successes: int = 0
 
 
-Runner = Callable[[list[str], str | None], subprocess.CompletedProcess]
+Runner = Callable[..., subprocess.CompletedProcess]
 
 
-def _run(command: list[str], stdin: str | None = None) -> subprocess.CompletedProcess:
+def _run(
+    command: list[str], stdin: str | None = None, *, timeout: float | None = None
+) -> subprocess.CompletedProcess:
+    """One fixed command, never through a shell, bounded by the caller's window when it has one."""
     return subprocess.run(  # noqa: S603 - fixed argv, no shell
         command,
         input=stdin,
         capture_output=True,
         text=True,
-        timeout=START_TIMEOUT_SECONDS,
+        timeout=START_TIMEOUT_SECONDS if timeout is None else max(1.0, timeout),
         check=False,
     )
 
@@ -253,6 +256,11 @@ class VpnEgress:
         # walk: a background dial must not freeze a health answer or a click (§9.2b.8, §9.2b.1).
         self._lifecycle = threading.RLock()
         self._state_guard = threading.Lock()
+        # The end of the window a click gave this dial, in monotonic seconds, or None for a dial that
+        # has no window (an operator's own start, the discovery proof). Every command is bounded by
+        # what is left of it, so a budget of five seconds is five seconds and not "five, plus one
+        # start timeout per command behind it" (§9.2b.1).
+        self._deadline: float | None = None
 
     # -- discovery ----------------------------------------------------------
 
@@ -330,6 +338,7 @@ class VpnEgress:
             deadline = (
                 None if budget_seconds is None else time.monotonic() + max(0.0, budget_seconds)
             )
+            self._deadline = deadline
             if self.up:
                 if not self._wrong_exit(host):
                     return True
@@ -361,6 +370,7 @@ class VpnEgress:
                 return True
             return False
         finally:
+            self._deadline = None
             self._lifecycle.release()
 
     def _wrong_exit(self, host: str | None) -> bool:
@@ -564,13 +574,19 @@ class VpnEgress:
                 str(pid),
             ]
         )
-        deadline = time.monotonic() + START_TIMEOUT_SECONDS
-        while time.monotonic() < deadline:
-            if self._runner(["ip", "link", "show", self.interface], None).returncode == 0:
+        limit = time.monotonic() + START_TIMEOUT_SECONDS
+        left = self._left()
+        if left is not None:
+            limit = min(limit, time.monotonic() + max(0.0, left))
+        while True:
+            if time.monotonic() >= limit:
+                raise VpnError("tunnel did not come up")
+            if (
+                self._runner(["ip", "link", "show", self.interface], None, timeout=2.0).returncode
+                == 0
+            ):
                 break
             time.sleep(0.5)
-        else:
-            raise VpnError("tunnel did not come up")
         self._checked(
             ["ip", "route", "add", "default", "dev", self.interface, "table", str(self.table)]
         )
@@ -602,14 +618,26 @@ class VpnEgress:
                 self._private.rmdir()
             self._private = None
 
+    def _left(self) -> float | None:
+        """What is left of the click's window, or None when this dial was given no window."""
+        return None if self._deadline is None else self._deadline - time.monotonic()
+
     def _checked(self, command: list[str]) -> None:
-        result = self._runner(command, None)
+        left = self._left()
+        if left is not None and left <= 0:
+            # The click's window closed between two commands: stop here, and let the caller tear
+            # down what was half-built. A command started now would finish after the answer.
+            raise VpnError("dial budget spent")
+        result = self._runner(command, None, timeout=left)
         if result.returncode != 0:
             raise VpnError(f"{command[1] if len(command) > 1 else command[0]} failed")
 
     def _ignore(self, command: list[str]) -> None:
+        # Teardown runs even after a spent window — what was half-built must not be left standing —
+        # but each cleanup command stays short so the answer is not delayed by it.
+        left = self._left()
         try:
-            self._runner(command, None)
+            self._runner(command, None, timeout=None if left is None else min(2.0, max(1.0, left)))
         except (OSError, subprocess.SubprocessError):
             return
 
