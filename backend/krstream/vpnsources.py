@@ -294,7 +294,15 @@ class VpnPool:
                     if len(self._profiles) >= self.limit and not self._evict_one(
                         disposable_only=True
                     ):
-                        continue  # a candidate nobody has judged yet is not disposable
+                        # A full pool is not a closed pool: when it holds only the countries the
+                        # catalogue listed first, a host that refuses those countries has no rung
+                        # at all. One endpoint per country comes before a second one, so a new
+                        # candidate from an absent country displaces the worst of the most
+                        # represented one (§9.2b.2).
+                        victim = self._diversity_victim(profile.country)
+                        if victim is None:
+                            continue  # a candidate nobody has judged yet is not disposable
+                        self._forget(victim.address)
                     profile.last_seen_at = seen
                     self._profiles[profile.address] = profile
                     added.append(profile)
@@ -360,6 +368,61 @@ class VpnPool:
                 fresh.append(address)
         return fresh
 
+    def _diversity_victim(self, country: str | None) -> VpnProfile | None:
+        """Make room for a country the pool does not carry yet (§9.2b.2).
+
+        A pool capped by distance becomes a pool of the nearest countries — Japan and Korea for a
+        European exit — and a media host that refuses those regions then has no tunnel to offer at
+        all, although the catalogue listed exits in the regions it does serve. Ranking by country is
+        only possible if the pool holds more than one, so when the pool is full and the newcomer's
+        country is under-represented, the worst endpoint of the most represented country goes.
+
+        Never the victim: an endpoint the pool proved for one of our hosts, a retired row, or one
+        already banned. Caller holds the lock.
+        """
+        if not country:
+            return None
+        counts: dict[str, int] = {}
+        for profile in self._profiles.values():
+            key = profile.country or "??"
+            counts[key] = counts.get(key, 0) + 1
+        known = [key for key in counts if key != "??"]
+        if not known:
+            return None
+        richest = max(known, key=lambda key: counts[key])
+        if counts[richest] <= counts.get(country, 0) + 1:
+            return None
+        carried = {
+            address for (address, _host), memory in self._hosts.items() if memory.successes > 0
+        }
+        now = self._clock()
+        pool = [
+            profile
+            for profile in self._profiles.values()
+            if (profile.country or "??") == richest
+            and not profile.retired
+            and not profile.banned(now)
+            and profile.address not in carried
+        ]
+        if not pool:
+            return None
+
+        def worth(profile: VpnProfile) -> float:
+            score = 10.0 * _rate(profile.successes, profile.checks)
+            if profile.last_ok_at is not None:
+                score += 1.0
+            return score
+
+        return min(pool, key=worth)
+
+    def _forget(self, address: str) -> None:
+        """Drop an endpoint and everything the pool remembered about it. Caller holds the lock."""
+        self._profiles.pop(address, None)
+        for key in [key for key in self._hosts if key[0] == address]:
+            del self._hosts[key]
+        if self._store is not None:
+            self._store.delete_vpn_endpoints([address])
+
     def _evict_one(self, *, disposable_only: bool = False) -> bool:
         """Make room for a new candidate by dropping the least useful endpoint.
 
@@ -388,11 +451,7 @@ class VpnPool:
             return score
 
         victim = min(pool, key=worth)
-        del self._profiles[victim.address]
-        for key in [key for key in self._hosts if key[0] == victim.address]:
-            del self._hosts[key]
-        if self._store is not None:
-            self._store.delete_vpn_endpoints([victim.address])
+        self._forget(victim.address)
         return True
 
     def _drop(self, address: str) -> None:

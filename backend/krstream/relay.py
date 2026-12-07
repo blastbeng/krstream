@@ -501,7 +501,12 @@ class RelayEngine:
             if self._vpn is None:
                 raise RelayError("vpn egress is down")
             host = urlsplit(target).netloc
-            if not getattr(self._vpn, "up", False) and not self._dial_tunnel(
+            # The grant promised an egress, so that egress is what carries the bytes — a tunnel
+            # standing from another endpoint is not this route. Dialling the one already in place
+            # is a fast no-op, so this is paid once per stream and never per segment. A grant that
+            # named no endpoint is the operator's profile or a standing tunnel, and it only needs
+            # one to exist.
+            if (grant.endpoint or not getattr(self._vpn, "up", False)) and not self._dial_tunnel(
                 target, grant.endpoint
             ):
                 raise RelayError("vpn egress is down")

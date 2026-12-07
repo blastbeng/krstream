@@ -248,6 +248,50 @@ def test_what_carried_this_host_is_tried_before_what_merely_answers_and_a_countr
     ]
 
 
+def test_a_full_pool_makes_room_for_a_country_it_does_not_carry() -> None:
+    """A pool capped by distance is a pool of the nearest countries, and no rung for the rest."""
+    store = Store()
+    instance, _ = pool(limit=3, store=store)
+    instance.admit(
+        [
+            profile("203.0.113.1:443", country="JP"),
+            profile("203.0.113.2:443", country="JP"),
+            profile("203.0.113.3:443", country="JP"),
+        ]
+    )
+    landed = instance.admit([profile("203.0.113.9:443", country="IN")])
+    assert [entry.address for entry in landed] == ["203.0.113.9:443"]
+    countries = sorted(entry.country or "??" for entry in instance.candidates(None, limit=10))
+    assert countries == ["IN", "JP", "JP"]
+    assert "203.0.113.9:443" in store.endpoints
+
+
+def test_a_country_already_two_ahead_does_not_displace_a_third_of_the_richest() -> None:
+    instance, _ = pool(limit=4)
+    instance.admit(
+        [
+            profile("203.0.113.1:443", country="JP"),
+            profile("203.0.113.2:443", country="JP"),
+            profile("203.0.113.3:443", country="US"),
+            profile("203.0.113.4:443", country="US"),
+        ]
+    )
+    assert instance.admit([profile("203.0.113.9:443", country="JP")]) == []
+    assert len(instance.candidates(None, limit=10)) == 4
+
+
+def test_an_endpoint_that_carried_a_host_is_never_the_diversity_victim() -> None:
+    instance, _ = pool(limit=2)
+    instance.admit(
+        [profile("203.0.113.1:443", country="JP"), profile("203.0.113.2:443", country="JP")]
+    )
+    instance.note_success("203.0.113.1:443", HOST, 400)
+    landed = instance.admit([profile("203.0.113.9:443", country="IN")])
+    assert [entry.address for entry in landed] == ["203.0.113.9:443"]
+    kept = {entry.address for entry in instance.candidates(None, limit=10)}
+    assert kept == {"203.0.113.1:443", "203.0.113.9:443"}
+
+
 # -- the cycle --------------------------------------------------------------
 
 

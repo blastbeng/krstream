@@ -722,6 +722,29 @@ def test_the_grant_dials_the_endpoint_it_promised_and_keeps_the_proof() -> None:
     assert vpn.outcomes == [("198.51.100.10:443", "media.invalid", True)]
 
 
+def test_a_tunnel_standing_from_another_exit_is_replaced_by_the_one_the_grant_named() -> None:
+    """A standing tunnel is not the promised egress: the grant's endpoint is dialled anyway (§9.2b.4)."""
+    vpn = PinnedVpn()
+    vpn.up = True  # a tunnel from some other endpoint is already carrying
+    relay = RelayEngine(fetch_for=fetch_wire([]), vpn=vpn)
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay-vpn",
+        url="https://media.invalid/a/seg1.ts",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+        vpn=True,
+        endpoint="198.51.100.11:443",
+    )
+
+    relay.open(grant, "https://media.invalid/a/seg1.ts", request_headers={})
+
+    assert vpn.pinned == ["198.51.100.11:443"]
+
+
 def test_a_refused_tunnel_fetch_is_the_hosts_own_answer_and_teaches_the_pool() -> None:
     """The host refusing this exit is a ladder input, not an invented error, and not another route.
 

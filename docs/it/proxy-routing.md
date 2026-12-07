@@ -134,9 +134,16 @@ un modo non riproduce. Il relay diala esattamente l'endpoint che la sua capabili
 un tunnel di un altro paese cambierebbe in silenzio la rotta promessa al client. Ciò che ogni
 fetch nel tunnel ha insegnato resta per (endpoint, host): i byte arrivati provano l'endpoint per
 quell'host, e un rifiuto è la stessa lezione di una dialata morta, quindi la risposta successiva
-classifica prima un altro paese. Un tunnel rimasto da un click precedente viene sostituito solo
-quando il pool ha la prova che un altro endpoint ha portato proprio quell'host, e un profilo
-dell'operatore non viene mai messo in discussione.
+classifica prima un altro paese. Un tunnel rimasto da un click precedente non vale mai come l'uscita
+nominata da una grant: il relay diala l'endpoint che la sua risposta ha promesso, e solo una grant
+che non ne ha nominato nessuno (un profilo dell'operatore, o un tunnel già in piedi quando nulla
+poteva essere classificato) usa quello che c'è. Un profilo dell'operatore non viene mai messo in
+discussione.
+
+Il pool conserva i paesi, non solo i più vicini: quando è pieno, un endpoint di un paese che non ha
+ancora sostituisce il peggiore del paese più rappresentato — un pool limitato dalla distanza sarebbe
+un pool di una sola regione, e un host che rifiuta quella regione non avrebbe alcun gradino. Solo un
+endpoint già provato per uno dei nostri host non viene mai sostituito.
 
 Il tunnel è isolato per costruzione:
 

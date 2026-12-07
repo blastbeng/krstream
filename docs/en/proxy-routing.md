@@ -127,9 +127,15 @@ when a way does not play. The relay dials exactly the endpoint its capability na
 from another country would silently change the route the client was told about. What each
 tunnelled fetch taught is kept per (endpoint, host) — the bytes that arrived prove the endpoint
 for that host, and a refusal is the same lesson as a dead handshake, so the next answer ranks
-another country first. A tunnel standing from a previous click is replaced only when the pool
-holds a proof that a different endpoint carried that exact host, and an operator's own profile
-is never second-guessed.
+another country first. A tunnel standing from a previous click never stands in for the exit a
+grant named: the relay dials the endpoint its answer promised, and only a grant that named none
+(an operator's profile, or a tunnel already standing when nothing could be ranked) uses what is
+there. An operator's own profile is never second-guessed.
+
+The pool keeps countries, not just the nearest ones: when it is full, an endpoint from a country it
+does not carry yet displaces the worst of the most represented country — a pool capped by distance
+would be a pool of one region, and a host that refuses that region would have no rung at all. Only
+an endpoint already proved for one of our hosts is never the one displaced.
 
 The tunnel is isolated by construction:
 

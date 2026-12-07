@@ -7,6 +7,23 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.10] - 2026-12-07
+
+Il pool dei tunnel conserva le regioni, e l'uscita di una concessione è l'uscita che il relay diala.
+
+### Corretto
+
+- **Un pool pieno smette di essere il pool di una sola regione.** Il limite teneva gli endpoint che
+  rispondevano prima — Giappone e Corea per la nostra uscita — così un host multimediale che rifiuta
+  quelle regioni non aveva alcun tunnel, benché il catalogo elencasse uscite nelle regioni che serve.
+  Ora, a pool pieno, un endpoint di un paese non ancora presente sostituisce il peggiore del paese più
+  rappresentato; un endpoint già provato per uno dei nostri host non viene mai sostituito.
+- **Un tunnel rimasto da un click precedente non vale più come uscita promessa.** Una concessione che
+  nomina un endpoint viene dialata dal relay anche quando un altro tunnel è in piedi, così l'uscita
+  riportata nella risposta è quella che porta i byte; una concessione che non ne nomina nessuno (un
+  profilo dell'operatore, o un tunnel già in piedi quando nulla poteva essere classificato) usa quello
+  che c'è.
+
 ## [0.36.9] - 2026-12-07
 
 Il gradino del tunnel è un pool di uscite, non un tunnel solo, e ciò che un'uscita rifiutata ha

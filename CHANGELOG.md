@@ -7,6 +7,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.10] - 2026-12-07
+
+The tunnel pool keeps regions, and a grant's exit is the exit the relay dials.
+
+### Fixed
+
+- **A full pool stops being a pool of one region.** The cap kept whichever endpoints answered
+  soonest — Japan and Korea for our exit — so a media host that refuses those regions had no tunnel
+  to offer although the catalogue listed exits in the regions it serves. When the pool is full, an
+  endpoint from a country it does not carry yet now displaces the worst of the most represented
+  country; an endpoint already proved for one of our hosts is never the one displaced.
+- **A tunnel standing from a previous click no longer stands in for the promised exit.** A grant
+  that names an endpoint is dialled by the relay even when another tunnel is up, so the egress the
+  answer reported is the egress that carries the bytes; a grant that named none (an operator's
+  profile, or a tunnel already standing when nothing could be ranked) still uses what is there.
+
 ## [0.36.9] - 2026-12-07
 
 The tunnel rung is a pool of exits, not one tunnel, and what a refused exit taught ranks the next one.
