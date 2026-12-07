@@ -7,6 +7,24 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.1] - 2026-12-07
+
+L'ultimo gradino ora trova la sorgente che riesce davvero a riprodurre un titolo, non il suo guscio
+vuoto.
+
+### Corretto
+
+- **Un vettore è una serie con qualcosa da riprodurre.** Quando una sorgente rinomina un programma,
+  i suoi episodi passano alla nuova riga di serie e quella vecchia resta vuota. L'elenco
+  inter-sorgente e l'ultimo gradino della scala leggevano prima quella riga vuota, quindi «dove
+  altro è questo titolo?» offriva una serie che non apre niente, e un clic la cui sorgente non
+  riusciva a riprodurlo veniva rifiutato anche se un'altra sorgente abilitata portava proprio quel
+  programma con i suoi episodi. Ora si offre solo una serie con episodi, e quando una sorgente
+  tiene un titolo con due grafie viene nominata la riga che porta i media.
+- **Il guscio vuoto viene rimosso.** Quando l'ultimo episodio di una serie passa alla riga sotto cui
+  la sorgente lo archivia ora, la riga di serie abbandonata viene cancellata invece di accumularsi;
+  torna, con contenuto, se la sorgente rinomina di nuovo il programma.
+
 ## [0.36.0] - 2026-12-07
 
 Un clic che la sua sorgente non riesce a riprodurre riceve ora lo stesso titolo da un'altra sorgente

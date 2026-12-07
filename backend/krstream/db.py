@@ -218,6 +218,7 @@ def upsert_items(
     """
     moment = iso(now or utcnow())
     seen = new = updated = 0
+    vacated: set[int] = set()
     with conn:
         for item in items:
             seen += 1
@@ -283,7 +284,7 @@ def upsert_items(
             description = item.description or series_description
 
             existing_item = conn.execute(
-                "SELECT payload_hash FROM items WHERE source = ? AND source_id = ?",
+                "SELECT payload_hash, series_id FROM items WHERE source = ? AND source_id = ?",
                 (item.source, item.source_id),
             ).fetchone()
             digest = payload_hash(item)
@@ -362,6 +363,18 @@ def upsert_items(
                         item.source_id,
                     ),
                 )
+                if existing_item["series_id"] != series_id:
+                    vacated.add(int(existing_item["series_id"]))
+        # A series whose last episode moved to the row the source now files it under has nothing
+        # left to open: the catalogue already hides it, and the carrier index must not hand it to a
+        # click either, so the empty shell goes instead of accumulating. It returns with content if
+        # the source relabels the programme again, under the same deterministic key.
+        for stale in vacated:
+            conn.execute(
+                "DELETE FROM series WHERE id = ? AND NOT EXISTS "
+                "(SELECT 1 FROM items WHERE series_id = ?)",
+                (stale, stale),
+            )
     return UpsertSummary(seen=seen, new=new, updated=updated)
 
 
@@ -727,12 +740,19 @@ def carrier_index(conn: sqlite3.Connection, *, limit: int = 40000) -> dict[str, 
     at?" — so the whole answer is built in one pass instead of a query per row. Titles are grouped
     the same way series keys are, so the same show listed under a slightly different spelling in
     two sources still counts as the same show.
+
+    Only a series with something to play is a carrier. A row whose episodes all moved to another
+    series — the source relabelled the programme and the click followed it — carries nothing, and
+    offering it would send a click, and the ladder's last rung, to an empty episode list. When one
+    source holds a title twice, the richer row is the one offered: it is the one with the media.
     """
     rows = conn.execute(
         """
-        SELECT source, source_id, title, category
-        FROM series
-        ORDER BY source
+        SELECT s.source, s.source_id, s.title, s.category, COUNT(i.id) AS episodes
+        FROM series AS s
+        JOIN items AS i ON i.series_id = s.id
+        GROUP BY s.id
+        ORDER BY COUNT(i.id) DESC, s.last_seen_at DESC, s.id ASC
         LIMIT ?
         """,
         (limit,),

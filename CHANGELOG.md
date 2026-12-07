@@ -7,6 +7,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.1] - 2026-12-07
+
+The last rung now finds the source that can actually play a title, instead of an empty shell of it.
+
+### Fixed
+
+- **A carrier is a series with something to play.** When a source relabels a programme, its
+  episodes move to the new series row and the old one is left empty. The cross-provider list and
+  the ladder's last rung read that empty row first, so "where else is this title?" offered a series
+  that opens on nothing, and a click whose own source could not play it was refused even though
+  another enabled source carried the very same programme with episodes. Only a series with
+  episodes is offered now, and when one source holds a title under two spellings the row that
+  carries the media is the one named.
+- **The empty shell is removed.** When the last episode of a series moves to the row the source
+  now files it under, the vacated series row is deleted instead of accumulating; it returns with
+  content if the source relabels the programme again.
+
 ## [0.36.0] - 2026-12-07
 
 A click whose source cannot play it is now answered with the same title from another enabled

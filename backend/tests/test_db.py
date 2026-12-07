@@ -7,6 +7,7 @@ import pytest
 
 from krstream.adapters.dotoritv import DotoritvAdapter
 from krstream.db import (
+    carrier_index,
     connect,
     delete_blacklist,
     ensure_adapter,
@@ -26,7 +27,7 @@ from krstream.db import (
     stats,
     upsert_items,
 )
-from krstream.models import ContentItem
+from krstream.models import ContentItem, match_key, series_key
 
 BASE_URL = "https://source.invalid"
 NOW = datetime(2026, 11, 29, 18, 0, tzinfo=UTC)
@@ -466,6 +467,28 @@ def test_a_series_left_without_rows_is_not_listed(conn) -> None:
     upsert_items(conn, [replace(_episode("e1", "새 이름"))], now=NOW)
     titles = [row["title"] for row in list_series(conn, source="dotoritv")]
     assert titles == ["새 이름"]
+    # The shell the click left behind is gone, not merely hidden: nothing points at it any more,
+    # and the carrier index would otherwise offer it as a place the title lives.
+    assert conn.execute("SELECT COUNT(*) FROM series").fetchone()[0] == 1
+
+
+def test_a_carrier_is_a_series_with_something_to_play(conn) -> None:
+    """The last rung asks where else a title lives; a series it cannot open is not an answer."""
+    upsert_items(conn, [_episode("e1", "옛 이름")], now=NOW)
+    upsert_items(conn, [_episode("e1", "새 이름"), _episode("e2", "새 이름")], now=NOW)
+    entries = carrier_index(conn)[match_key("새 이름")]
+    live = [row for row in entries if row["source"] == "dotoritv"]
+    assert [row["series_id"] for row in live] == [series_key("dotoritv", "새 이름")]
+
+
+def test_the_carrier_offered_is_the_one_that_carries_the_media(conn) -> None:
+    """One source, one title, two spellings: the row with the episodes is the place to play from."""
+    upsert_items(conn, [_episode("a1", "테이블 (2026)")], now=NOW)
+    upsert_items(conn, [_episode("b1", "테이블"), _episode("b2", "테이블")], now=NOW)
+    assert conn.execute("SELECT COUNT(*) FROM series").fetchone()[0] == 2
+    entries = carrier_index(conn)[match_key("테이블")]
+    live = [row for row in entries if row["source"] == "dotoritv"]
+    assert [row["series_id"] for row in live] == [series_key("dotoritv", "테이블")]
 
 
 def test_walk_state_is_persisted_and_updated_in_place(conn) -> None:
