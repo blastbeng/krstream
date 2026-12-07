@@ -490,6 +490,92 @@ class MethodMemory:
             return {name for name, until in labels.items() if until > now}
 
 
+class LadderDiagnostics:
+    """A distilled record of the clicks whose ladder ran out (§9.2b.9).
+
+    A refusal is the most informative moment in the whole engine — something answered, and what it
+    answered is the difference between a geo-block, a 403, an origin whose own CDN is switched off
+    and a pool that simply found nothing. Until now that answer lived only in the refusal body the
+    player received; an operator reading the logs of a spent click saw nothing at all.
+
+    What an entry may carry is bounded by §9.2b.8: the source and item, the host the media lived on,
+    how many ways were tried, the *rung* each belonged to and the egress country — never a proxy
+    address, never a VPN endpoint, never a token, never a relay capability. A rung's class is the
+    most a diagnostic is allowed to say about a route, and the country is the only egress detail
+    §9.2b.9 asks for.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._count = 0
+        self._last: dict[str, object] | None = None
+        self._rungs: dict[str, int] = {}
+
+    def record(
+        self,
+        *,
+        source: str,
+        item: str,
+        host: str,
+        tried: list[str] | set[str],
+        reason: str | None,
+    ) -> dict[str, object]:
+        """Note one exhausted ladder and return the entry, so the caller can log the same facts."""
+        rungs: dict[str, int] = {}
+        for label in tried:
+            rung = _rung_of(str(label))
+            rungs[rung] = rungs.get(rung, 0) + 1
+        entry: dict[str, object] = {
+            "at": datetime.now(UTC).replace(microsecond=0).isoformat(),
+            "source": source,
+            "item": item,
+            "host": host,
+            "tried": len(tried),
+            "rungs": rungs,
+            "reason": redact(reason) if reason else None,
+        }
+        with self._lock:
+            self._count += 1
+            self._last = entry
+            for rung, times in rungs.items():
+                self._rungs[rung] = self._rungs.get(rung, 0) + times
+            # Nothing per click is kept beyond the last entry: the counters answer "how often", the
+            # last entry answers "what did the source say", and neither grows with traffic.
+        return entry
+
+    def stats(self) -> dict[str, object]:
+        """The counters, and the last exhausted click, as data an operator can read (§9.2b.8)."""
+        with self._lock:
+            return {
+                "count": self._count,
+                "rungs": dict(self._rungs),
+                "last": dict(self._last) if self._last is not None else None,
+            }
+
+
+def _rung_of(label: str) -> str:
+    """Which rung a method label belongs to, with no address and no token in it (§9.2b.8).
+
+    Labels are the client's own names for a way to play — ``relay-proxy:pool 203.0.113.9:8080``,
+    ``relay-vpn:KR:1a2b3c``, ``direct``. The address after the kind is runtime data (§13.3), so a
+    diagnostic reduces it to the kind; the country of a VPN rung is what §9.2b.9 asks to keep.
+    """
+    head, _, rest = str(label).partition(":")
+    head = head.strip().lower()
+    if head == "relay-proxy":
+        # ``relay-proxy:pool 203.0.113.9:8080`` — the word before the address says what kind of
+        # route it was (pool, sticky, static). Only a word is kept: an address must never survive
+        # as if it were the kind, so anything that is not a plain name is dropped.
+        kind = rest.strip().split(" ", 1)[0].split(":", 1)[0].strip().lower()
+        if kind.isalpha():
+            return f"relay-proxy:{kind}"
+        return "relay-proxy"
+    if head == "relay-vpn":
+        country = rest.strip().split(":", 1)[0].strip().upper()
+        return f"relay-vpn:{country}" if country else "relay-vpn"
+    return head or "?"
+
+
 class ResolveCache:
     """Short-lived, bounded cache so pressing play twice in a row costs one request."""
 
@@ -578,6 +664,7 @@ def create_app(
     resolve_cache = ResolveCache(settings.resolve_cache_seconds)
 
     failed_routes = MethodMemory(settings.resolve_cache_seconds or 900)
+    ladders = LadderDiagnostics()
 
     def routes_for(host: str, avoid: set[str] | None = None) -> list[Route]:
         """The ladder worth offering for this host, in order, without the routes already dead."""
@@ -865,6 +952,24 @@ def create_app(
             detail = "no route can carry this item right now"
             if reason:
                 detail = f"{detail} ({redact(reason)})"
+            # §9.2b.9: a spent ladder is diagnosed, not hidden. The entry keeps the host, the rungs
+            # that were tried and the source's own answer, never an address (§9.2b.8).
+            entry = ladders.record(
+                source=key[0],
+                item=key[1],
+                host=urlsplit(stream.url).netloc,
+                tried=failed_routes.labels(key),
+                reason=reason,
+            )
+            LOGGER.info(
+                "ladder spent for %s/%s on %s: %s (tried %s: %s)",
+                key[0],
+                key[1],
+                entry["host"],
+                entry["reason"] or "no route",
+                entry["tried"],
+                ",".join(sorted(entry["rungs"])) or "none",
+            )
             item = storage.find_item(*key)
             if item is not None:
                 rescued = last_resort(item, key, base_url=base_url, client=client, avoid={key[0]})
@@ -1334,6 +1439,20 @@ def create_app(
             rescued = last_resort(item, key, base_url=base_url, client=client_id, avoid=avoid)
             if rescued is not None:
                 return {"exhausted": False, "tried": tried, **rescued}
+            # §9.2b.9: the exhausted click leaves a distilled diagnostic behind, not just a body the
+            # player throws away. Host, rungs and the source's own answer; no address, no token.
+            entry = ladders.record(
+                source=key[0], item=key[1], host=host, tried=tried, reason=reason
+            )
+            LOGGER.info(
+                "ladder spent for %s/%s on %s: %s (tried %s: %s)",
+                key[0],
+                key[1],
+                entry["host"],
+                entry["reason"] or "no route",
+                entry["tried"],
+                ",".join(sorted(entry["rungs"])) or "none",
+            )
             return {"exhausted": True, "tried": tried, "methods": [], "reason": reason}
         return {"exhausted": False, "tried": tried, **_resolve_payload(methods)}
 
@@ -1484,6 +1603,9 @@ def create_app(
         for row in report.get("sources", []):
             row["enabled"] = row.get("source") in live
         report["db_bytes"] = storage.size_bytes()
+        # §9.2b.9: a spent ladder is diagnosed where an operator looks. Counters plus the last
+        # refusal, never an address, a token or a profile (§9.2b.8).
+        report["exhausted"] = ladders.stats()
         if router is not None:
             hosts = tuple(sorted(router.pool.known_hosts()))[:20]
             report["media_router"] = router.stats(hosts=hosts)

@@ -101,8 +101,10 @@ relay, and only a plain HTTP proxy can be handed to a player at all.
 the ladder, and no per-source routing switch exists. Which lane needs a route is decided by probes.
 
 Every outcome is remembered. A success makes a proxy the sticky route for that host and improves its
-score; a failure counts against it, per host and globally. Nothing answers → the resolve request says
-so, with the trace of what was tried, instead of serving a stored page.
+score; a failure counts against it, per host and globally, and takes the sticky slot away until the
+proxy succeeds for that host again — a proof our own fetch has just disproven is not a proof to hand
+back first. Nothing answers → the resolve request says so, with the trace of what was tried, instead
+of serving a stored page.
 
 ## The in-container VPN
 
@@ -166,3 +168,10 @@ without an end is the user's own decision: nothing is restarted and no dialog ap
 bytes passed, the pool size by country, bans and blacklist, the tunnel state (up/down and which client
 kind), and per-host route memory. They never report a token, a proxy address, a VPN endpoint or a
 profile.
+
+When a click finds nothing left, the spent ladder leaves a diagnosis instead of vanishing: `/v1/stats`
+carries an `exhausted` block with how many clicks ran out, a counter for each rung that was tried, and
+the last one — source, item, media host, how many ways were tried, the rungs they belonged to, and the
+source's own answer (a 403, a timeout, a suspended origin). The backend log writes the same line once
+per spent click. A rung is a class (`direct`, `relay`, `relay-proxy:pool`, `relay-vpn:KR`), never an
+address, and a token never appears in it.

@@ -450,6 +450,11 @@ class ProxyPool:
         ``max_age_seconds`` bounds how old that memory may be: a free proxy can die without ever
         failing here, so a proof from long ago is a guess, and the caller that hands an address to a
         client asks only for a recent one (:data:`krstream.proxyrouter.HANDOFF_SECONDS`).
+
+        A route whose *latest* outcome for this host was a failure is not sticky: the proof has been
+        disproven by our own fetch, which is the one verdict that costs nothing to trust. It stays a
+        candidate — the pool still ranks it in — it simply is not handed back first, so a proxy that
+        died mid-stream does not cost the next click its opening seconds (§9.2b.2).
         """
         now = self._clock()
         if max_age_seconds is not None:
@@ -464,6 +469,10 @@ class ProxyPool:
                 if memory_host != host or memory.last_ok_at is None or memory.successes == 0:
                     continue
                 if oldest is not None and memory.last_ok_at < oldest:
+                    continue
+                if memory.consecutive_failures:
+                    # The last thing this route did for this host was fail, and it was our own
+                    # fetch that said so: the proof is disproven until a success replaces it.
                     continue
                 if memory.banned_until is not None and memory.banned_until > now:
                     continue

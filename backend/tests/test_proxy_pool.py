@@ -176,6 +176,27 @@ def test_a_sticky_proxy_that_is_banned_is_no_longer_sticky() -> None:
     assert instance.sticky(HOST) is None
 
 
+def test_a_route_that_failed_last_is_a_candidate_but_not_the_sticky_one() -> None:
+    """§9.2b.2: proven for this host means proven *and not since disproven*.
+
+    A proxy that carried a stream and then answered 502 mid-stream is still a candidate the pool
+    may rank in — it is not handed back first, because the one verdict that costs nothing to trust
+    is our own failed fetch. One success puts it back in the sticky slot.
+    """
+    instance, _ = pool()
+    seed(instance, "203.0.113.1:8080", "203.0.113.2:8080")
+    instance.note_success("203.0.113.1:8080", HOST, 100)
+    assert instance.sticky(HOST) is not None
+
+    instance.note_failure("203.0.113.1:8080", HOST)
+    assert instance.sticky(HOST) is None
+    assert "203.0.113.1:8080" in [e.address for e in instance.candidates(HOST, limit=5)]
+
+    instance.note_success("203.0.113.1:8080", HOST, 100)
+    sticky = instance.sticky(HOST)
+    assert sticky is not None and sticky.address == "203.0.113.1:8080"
+
+
 def test_the_batch_of_checks_starts_with_what_was_never_checked() -> None:
     instance, clock = pool()
     seed(instance, "203.0.113.1:8080", "203.0.113.2:8080", "203.0.113.3:8080")

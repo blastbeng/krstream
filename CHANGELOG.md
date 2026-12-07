@@ -7,6 +7,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.13] - 2026-12-07
+
+A spent ladder is diagnosed, and a route that just failed is not handed back first.
+
+### Fixed
+
+- **An exhausted click leaves evidence (§9.2b.9).** A click whose ladder ran out used to leave
+  nothing behind but a refusal body the player throws away: the operator's log said nothing, and the
+  only trace of *why* the last rung failed — a 403, a timeout, an origin whose CDN is switched off —
+  was lost with the response. `/v1/stats` now carries an `exhausted` block: how many clicks ran out,
+  a counter for each rung that was tried, and the last one with the source, the item, the media host,
+  how many ways were tried, the rungs they belonged to and the source's own answer. The log writes
+  the same line once per spent click. A rung is a class, never an address, and no token appears
+  (§9.2b.8): `direct`, `relay`, `relay-proxy:pool`, `relay-vpn:KR`.
+- **A proxy our own fetch has just seen fail loses the sticky slot (§9.2b.2).** "Proven for this
+  host" now means proven *and not since disproven*. A proxy that carried a stream and then answered
+  `502` mid-stream stayed the route handed back first, so the next click paid its opening seconds on
+  a route the backend had already seen fail. It stays a candidate the pool ranks in — it simply is
+  not sticky until a success replaces the failure, which one good fetch does.
+
 ## [0.36.12] - 2026-12-07
 
 A CDN page is named, never treated as the end of the ladder.

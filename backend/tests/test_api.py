@@ -820,6 +820,56 @@ def test_a_rescued_click_is_never_handed_back_to_the_source_that_failed() -> Non
     assert again["exhausted"] is True
 
 
+def test_a_spent_ladder_leaves_a_diagnostic_without_an_address(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """§9.2b.9: the exhausted click is diagnosed — host, rungs, the source's answer — and §9.2b.8
+    keeps the route addresses out of it, in the counters as well as in the log line."""
+    storage = Storage(":memory:")
+    adapters = {"stub": StubAdapter()}
+    for adapter in adapters.values():
+        storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, adapters, http)
+    poller.poll("stub")
+
+    def transport_for(proxy: str | None, verify_tls: bool):
+        def transport(url: str, headers: dict, timeout: int) -> MediaResponse:
+            return MediaResponse(403, {}, io.BytesIO(b"no"))
+
+        return transport
+
+    pool = ProxyPool(limit=20)
+    pool.admit([ProxyCandidate("203.0.113.9:8080", "test"), ProxyCandidate("198.51.100.4:1080", "test")])
+    router = ProxyRouter(pool, attempts=2, transport_for=transport_for)
+    settings = Settings(adapters=tuple(adapters))
+    app = create_app(settings, storage, adapters, http, poller, router=router)
+    client = TestClient(app)
+
+    # The click's own methods are reported dead, one of them a pool route with its address in it.
+    tried = ["direct", "relay", "relay-proxy:pool 203.0.113.9:8080"]
+    with caplog.at_level(logging.INFO, logger="krstream.api"):
+        answer = client.post(
+            "/v1/playback/failed",
+            json={"source": "stub", "id": "v1", "tried": tried},
+            headers=auth(),
+        ).json()
+    assert answer["exhausted"] is True
+
+    stats = client.get("/v1/stats", headers=auth()).json()
+    report = stats["exhausted"]
+    assert report["count"] == 1
+    assert report["last"]["host"] == "media.invalid"
+    assert report["last"]["tried"] == 3
+    assert set(report["last"]["rungs"]) == {"direct", "relay", "relay-proxy:pool"}
+    assert "203.0.113.9" not in str(stats)
+    assert "198.51.100.4" not in str(stats)
+    spent = [record.getMessage() for record in caplog.records if "ladder spent" in record.getMessage()]
+    assert spent, "an exhausted ladder must say so in the log"
+    assert "media.invalid" in spent[-1]
+    assert "203.0.113.9" not in spent[-1]
+
+
 def test_resolve_unknown_item_is_a_404(client: TestClient) -> None:
     response = client.post("/v1/resolve", json={"source": "stub", "id": "missing"}, headers=auth())
     assert response.status_code == 404

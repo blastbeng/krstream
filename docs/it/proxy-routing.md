@@ -107,8 +107,10 @@ che salta la scala, e non esiste alcun interruttore di instradamento per sorgent
 richieda una rotta lo decidono le prove.
 
 Ogni esito viene ricordato. Un successo rende quel proxy la rotta fissa per quell'host e migliora il
-punteggio; un fallimento pesa contro, per host e globalmente. Nessuno risponde → la richiesta di
-resolve lo dice, con la traccia di ciò che è stato provato, invece di servire una pagina memorizzata.
+punteggio; un fallimento pesa contro, per host e globalmente, e toglie il posto di rotta fissa finché
+quel proxy non riesce di nuovo per quell'host — una prova che il nostro stesso fetch ha appena smentito
+non è una prova da consegnare per prima. Nessuno risponde → la richiesta di resolve lo dice, con la
+traccia di ciò che è stato provato, invece di servire una pagina memorizzata.
 
 ## La VPN nel container
 
@@ -175,3 +177,10 @@ arrivato senza fine è una decisione dell'utente: non si riavvia nulla e non app
 sono passati, la dimensione del pool per paese, bandi e blacklist, lo stato del tunnel (su/giù e il
 tipo di client) e la memoria delle rotte per host. Non riportano mai un token, un indirizzo proxy, un
 endpoint VPN o un profilo.
+
+Quando un click non trova più nulla, la scala esaurita lascia una diagnosi invece di sparire: `/v1/stats`
+espone un blocco `exhausted` con quanti click si sono esauriti, un contatore per ogni gradino provato e
+l'ultimo — sorgente, elemento, host del media, quanti modi sono stati provati, i gradini a cui
+appartenevano e la risposta della sorgente stessa (un 403, un timeout, un'origine sospesa). Il log del
+backend scrive la stessa riga una volta per ogni click esaurito. Un gradino è una classe (`direct`,
+`relay`, `relay-proxy:pool`, `relay-vpn:KR`), mai un indirizzo, e un token non compare mai.

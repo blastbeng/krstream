@@ -7,6 +7,28 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.13] - 2026-12-07
+
+Una scala esaurita lascia una diagnosi, e una rotta appena fallita non torna per prima.
+
+### Corretto
+
+- **Un click esaurito lascia una prova (§9.2b.9).** Un click la cui scala si esauriva non lasciava
+  altro che un corpo di rifiuto che il player butta via: il log dell'operatore non diceva nulla, e
+  l'unica traccia del *perché* l'ultimo gradino avesse fallito — un 403, un timeout, un'origine con il
+  CDN spento — spariva con la risposta. Ora `/v1/stats` espone un blocco `exhausted`: quanti click si
+  sono esauriti, un contatore per ogni gradino provato e l'ultimo con sorgente, elemento, host del
+  media, quanti modi sono stati provati, i gradini a cui appartenevano e la risposta della sorgente
+  stessa. Il log scrive la stessa riga una volta per ogni click esaurito. Un gradino è una classe, mai
+  un indirizzo, e nessun token compare (§9.2b.8): `direct`, `relay`, `relay-proxy:pool`,
+  `relay-vpn:KR`.
+- **Un proxy che il nostro stesso fetch ha appena visto fallire perde il posto di rotta fissa
+  (§9.2b.2).** "Provato per questo host" ora significa provato *e non smentito da allora*. Un proxy
+  che aveva portato uno stream e poi risposto `502` a metà restava la rotta consegnata per prima, così
+  il click successivo pagava i suoi secondi di apertura su una rotta che il backend aveva già visto
+  fallire. Resta un candidato che il pool ordina — semplicemente non è più la rotta fissa finché un
+  successo non sostituisce il fallimento, e un buon fetch basta.
+
 ## [0.36.12] - 2026-12-07
 
 Una pagina del CDN viene nominata, mai trattata come la fine della scala.
