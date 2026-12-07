@@ -7,6 +7,23 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.4] - 2026-12-07
+
+Un programma è una serie sola, comunque la sorgente spazi il titolo.
+
+### Corretto
+
+- **La spaziatura non spezza più un titolo in due.** I nomi dei programmi coreani arrivano al servizio
+  sia con sia senza lo spazio che l'emittente stampa, quindi ``아는 형님`` e ``아는형님`` venivano
+  indicizzati come due serie con gli episodi divisi fra loro: lo stesso programma compariva due volte
+  in Notizie, Canali e Ricerca, e ogni copia teneva una parte della serie. Ora una serie si identifica
+  senza gli spazi (il titolo mostrato resta il testo della sorgente, intatto) e il clic che risolve un
+  titolo confronta allo stesso modo, così la scelta fra sorgenti non offre più un doppione della
+  sorgente in cui l'utente si trova già. Le righe esistenti vengono riconciliate una volta all'avvio:
+  le righe che rispondono alla stessa identità confluiscono nella più vecchia, i metadati che una riga
+  portava restano e i suoi episodi passano alla riga conservata. Il passaggio è idempotente — rieseguirlo
+  non cambia nulla.
+
 ## [0.36.3] - 2026-12-07
 
 Il requisito di streaming del deployment è scritto dove un operatore lo cerca.

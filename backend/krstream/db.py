@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from krstream.models import KIND_OTHER, Category, ContentItem, match_key
+from krstream.models import KIND_OTHER, Category, ContentItem, match_key, series_key
 
 MIGRATIONS_DIR = Path(__file__).with_name("migrations")
 
@@ -92,6 +92,61 @@ def migrate(conn: sqlite3.Connection, migrations_dir: Path = MIGRATIONS_DIR) -> 
             )
         ran.append(version)
     return ran
+
+
+def reconcile_series_keys(conn: sqlite3.Connection) -> int:
+    """Fold a series the source spells with and without spaces into the one row it is.
+
+    Korean titles are printed both ways ("아는 형님" / "아는형님"); treating the gap as identity
+    split one show into two rows with half its episodes each. The identity is now spacing-blind,
+    so an existing file is reconciled once on start: the episodes move to the surviving row and
+    the duplicate series is removed. Idempotent — a file already in step is only read.
+    """
+    rows = conn.execute(
+        "SELECT id, source, source_id, title, description, poster_url, metadata_at, "
+        "first_seen_at FROM series"
+    ).fetchall()
+    grouped: dict[tuple[str, str], list[sqlite3.Row]] = {}
+    for row in rows:
+        grouped.setdefault((row["source"], series_key(row["source"], row["title"])), []).append(row)
+    merged = 0
+    with conn:
+        for (_source, target), members in grouped.items():
+            current = next((row for row in members if row["source_id"] == target), None)
+            survivor = current or min(members, key=lambda row: (row["first_seen_at"], row["id"]))
+            losers = [row for row in members if row["id"] != survivor["id"]]
+            if not losers and survivor["source_id"] == target:
+                continue
+            for loser in losers:
+                # A spelling split off half the metadata with it; never lose what one row knew.
+                conn.execute(
+                    "UPDATE series SET "
+                    "description = CASE WHEN description = '' THEN ? ELSE description END, "
+                    "poster_url = COALESCE(poster_url, ?), "
+                    "metadata_at = COALESCE(metadata_at, ?) "
+                    "WHERE id = ?",
+                    (
+                        loser["description"],
+                        loser["poster_url"],
+                        loser["metadata_at"],
+                        survivor["id"],
+                    ),
+                )
+            if losers:
+                placeholders = ", ".join("?" for _ in losers)
+                ids = [row["id"] for row in losers]
+                conn.execute(
+                    f"UPDATE items SET series_id = ? WHERE series_id IN ({placeholders})",
+                    [survivor["id"], *ids],
+                )
+                conn.execute(f"DELETE FROM series WHERE id IN ({placeholders})", ids)
+                merged += len(losers)
+            if survivor["source_id"] != target:
+                conn.execute(
+                    "UPDATE series SET source_id = ? WHERE id = ?",
+                    (target, survivor["id"]),
+                )
+    return merged
 
 
 def ensure_adapter(conn: sqlite3.Connection, name: str, *, enabled: bool = True) -> None:

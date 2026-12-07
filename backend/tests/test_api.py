@@ -917,6 +917,9 @@ def test_match_key_folds_case_spacing_and_a_trailing_year() -> None:
     assert match_key("파이널 테이블 (2026)") == match_key("파이널 테이블")
     assert match_key("Dark Moon [2024]") == match_key("  dark   moon ")
     assert match_key("파이널 테이블 2026") == match_key("파이널 테이블")
+    # Korean spacing is optional: the two spellings name one show, and so does one series row.
+    assert match_key("아는 형님") == match_key("아는형님")
+    assert series_key("dotoritv", "아는 형님") == series_key("dotoritv", "아는형님")
     # A year that is the whole name stays; a different season is a different show.
     assert match_key("1987") == "1987"
     assert match_key("아케인 시즌 2") != match_key("아케인 시즌 3")

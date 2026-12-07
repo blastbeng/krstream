@@ -22,6 +22,7 @@ class Storage:
         self._lock = threading.RLock()
         self._conn: sqlite3.Connection = db.connect(self.path)
         db.migrate(self._conn)
+        db.reconcile_series_keys(self._conn)
 
     # -- lifecycle ----------------------------------------------------------
 

@@ -7,6 +7,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.4] - 2026-12-07
+
+One programme is one series, however the source spaces its title.
+
+### Fixed
+
+- **Spacing no longer splits a title in two.** Korean programme names reach the service both with and
+  without the gap the broadcaster prints, so ``아는 형님`` and ``아는형님`` were indexed as two series
+  with their episodes split between them: the same show appeared twice in News, Channels and Search,
+  each copy holding part of the run. A series is now identified without the spaces (the display title
+  keeps the source's own text untouched), and the click that resolves a title matches the same way, so
+  the cross-source choice no longer offers a duplicate of the source the user is already in. Existing
+  rows are reconciled once at start-up: members that answer to the same identity are merged into the
+  oldest row, the metadata a member carried is kept, and its episodes move to the survivor. The pass is
+  idempotent — running it again changes nothing.
+
 ## [0.36.3] - 2026-12-07
 
 The deployment's streaming requirement is written down where an operator looks for it.

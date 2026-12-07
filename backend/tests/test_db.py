@@ -19,6 +19,7 @@ from krstream.db import (
     list_proxies,
     list_series,
     migrate,
+    reconcile_series_keys,
     record_poll,
     save_blacklist,
     save_proxies,
@@ -489,6 +490,55 @@ def test_the_carrier_offered_is_the_one_that_carries_the_media(conn) -> None:
     entries = carrier_index(conn)[match_key("테이블")]
     live = [row for row in entries if row["source"] == "dotoritv"]
     assert [row["series_id"] for row in live] == [series_key("dotoritv", "테이블")]
+
+
+def test_a_series_spelled_with_and_without_spaces_is_one_row(conn) -> None:
+    """The same show printed two ways must not split its episodes (Korean spacing is optional)."""
+    spaced = conn.execute(
+        "INSERT INTO series (source, source_id, title, first_seen_at, last_seen_at) "
+        "VALUES (?, ?, ?, ?, ?)",
+        ("dotoritv", "old-spaced", "아는 형님", "2026-11-01T00:00:00+00:00", NOW.isoformat()),
+    ).lastrowid
+    compact = conn.execute(
+        "INSERT INTO series (source, source_id, title, description, first_seen_at, last_seen_at) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (
+            "dotoritv",
+            "old-compact",
+            "아는형님",
+            "설명",
+            "2026-11-02T00:00:00+00:00",
+            NOW.isoformat(),
+        ),
+    ).lastrowid
+    for index, series in enumerate((spaced, compact), start=1):
+        conn.execute(
+            "INSERT INTO items "
+            "(source, source_id, series_id, title, payload_hash, first_seen_at, last_seen_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                "dotoritv",
+                f"e{index}",
+                series,
+                "아는형님",
+                f"h{index}",
+                NOW.isoformat(),
+                NOW.isoformat(),
+            ),
+        )
+    conn.commit()
+
+    assert reconcile_series_keys(conn) == 1
+    rows = conn.execute("SELECT id, source_id, description FROM series").fetchall()
+    assert len(rows) == 1
+    assert rows[0]["source_id"] == series_key("dotoritv", "아는형님")
+    # The metadata a different spelling carried is kept, not dropped with the duplicate.
+    assert rows[0]["description"] == "설명"
+    assert {row["series_id"] for row in conn.execute("SELECT series_id FROM items")} == {
+        rows[0]["id"]
+    }
+    # Running it again on a file already in step changes nothing.
+    assert reconcile_series_keys(conn) == 0
 
 
 def test_walk_state_is_persisted_and_updated_in_place(conn) -> None:

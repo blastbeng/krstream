@@ -24,6 +24,11 @@ def normalize_title(title: str) -> str:
     return _WHITESPACE.sub(" ", title).strip()
 
 
+def _compact(text: str) -> str:
+    """Drop every gap: Korean titles are printed with or without spaces for the same show."""
+    return _WHITESPACE.sub("", text)
+
+
 def match_key(title: str) -> str:
     """The key two sources' spellings of one title share, for answering "where else is this?".
 
@@ -39,12 +44,12 @@ def match_key(title: str) -> str:
     without_bare = _BARE_YEAR.sub("", text).strip()
     if without_bare:
         text = without_bare
-    return normalize_title(text).casefold()
+    return _compact(text).casefold()
 
 
 def series_key(source: str, series_title: str) -> str:
     """Stable, source-local identifier for a series, derived from its normalized title."""
-    digest = hashlib.sha1(f"{source}\x00{normalize_title(series_title)}".encode()).hexdigest()
+    digest = hashlib.sha1(f"{source}\x00{_compact(series_title)}".encode()).hexdigest()
     return digest[:16]
 
 
