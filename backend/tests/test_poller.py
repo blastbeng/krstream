@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import threading
+from dataclasses import replace
+from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
 
 import pages
@@ -435,3 +437,86 @@ def test_a_front_whose_every_lane_is_empty_is_retired_once_per_poll() -> None:
     assert result.ok is False
     assert result.categories_failed == 3
     assert adapter.retired == ["all 3 lanes answered without cards"]
+
+
+def test_one_lane_keeps_the_budget_until_its_share_ends() -> None:
+    """Lanes are drained in turn: the budget is spent on a lane, not sprinkled a page each.
+
+    Measured live on 2026-12-06: nuunuu's archive is 288 pages deep in one lane and its budget is
+    40 pages per poll. Spreading the budget across every lane advanced that lane by less than one
+    page per poll, so the deeper catalogue was never reached; draining it reaches the archive.
+    """
+    storage = Storage(":memory:")
+    adapter = PagedAdapter()
+    adapter.pages_per_poll = 2
+    storage.ensure_adapter(adapter.name)
+    poller = Poller(storage, {adapter.name: adapter}, HttpClient(user_agent="krstream/test"))
+
+    first = poller.poll("paged")
+
+    assert first.new == 8  # two page ones plus two deeper pages of one lane
+    assert sorted(url for url in adapter.requested if "page=" in url) == [
+        "https://source.invalid/list?page=2",
+        "https://source.invalid/list?page=3",
+    ]
+
+
+def test_a_new_process_resumes_each_grid_where_the_previous_one_stopped() -> None:
+    """The walk position is runtime data beside the catalogue: a deploy resumes, never restarts."""
+    storage = Storage(":memory:")
+    adapter = PagedAdapter()
+    adapter.pages_per_poll = 1
+    storage.ensure_adapter(adapter.name)
+    first_poller = Poller(storage, {adapter.name: adapter}, HttpClient(user_agent="krstream/test"))
+
+    first_poller.poll("paged")
+    assert [url for url in adapter.requested if "page=" in url] == [
+        "https://source.invalid/list?page=2"
+    ]
+    # Only the lane that was walked has a position; a lane never deepened starts at page two.
+    assert {row["category"]: row["page"] for row in storage.walk_state("paged")} == {"drama": 3}
+
+    # A restarted service builds a fresh poller: it reads the position back and continues.
+    adapter.requested.clear()
+    second_poller = Poller(storage, {adapter.name: adapter}, HttpClient(user_agent="krstream/test"))
+    second_poller.poll("paged")
+    assert "https://source.invalid/list?page=3" in adapter.requested
+    assert "https://source.invalid/list?page=2" not in adapter.requested
+
+
+class RichAdapter(MetaAdapter):
+    """A lane whose page carries both the synopsis and the run's own episodes."""
+
+    name = "rich"
+
+    def enrich(self, item):
+        entry = replace(
+            item,
+            source_id="9-1",
+            title="테이블 제1회",
+            series_title="",
+            episode_no=1,
+            episode_label="1회",
+            published_at=datetime(2026, 11, 30, tzinfo=UTC),
+        )
+        return "테이블 위의 마지막 승부.", [entry]
+
+
+def test_the_metadata_pass_stores_the_episodes_its_page_carried() -> None:
+    """One read of the programme page fills the synopsis and the episode list (§9.2a, §15.5)."""
+    storage = Storage(":memory:")
+    adapter = RichAdapter("https://source.invalid", fetch=lambda url: "<html></html>")
+    storage.ensure_adapter(adapter.name)
+    poller = Poller(storage, {adapter.name: adapter}, HttpClient(user_agent="krstream/test"))
+
+    result = poller.poll("rich")
+
+    assert result.ok is True
+    series = storage.list_series(source="rich")[0]
+    assert series["title"] == "테이블"
+    rows = storage.episodes("rich", series["source_id"])
+    # The episode is filed under the card's series, whatever title the entry printed for itself —
+    # and its own date puts it first, because the card printed none.
+    assert [row["source_id"] for row in rows] == ["9-1", "9"]
+    assert rows[0]["episode_no"] == 1
+    assert result.new == 2

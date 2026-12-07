@@ -59,13 +59,18 @@ catalogue extra: it answers a running service end to end, browser-free, from one
   in the body of the platform's own embed page, so the resolver is two page fetches and no browser;
 - no login, anywhere; free, because there is nothing to sign up for;
 - its listing routes paginate (30 programmes a page); page 1 of every lane is read on each poll and
-  the deeper pages are walked across polls inside the adapter's page budget, so the catalogue is not
-  cut at the first page;
+  the deeper pages are drained one lane at a time inside the adapter's page budget, with each lane's
+  position stored beside the catalogue so a restart resumes rather than starting page 2 again — the
+  catalogue is not cut at the first page and a deep archive is actually reached;
 - unlike the dotoritv source, this lane answers a text query itself — its own search route
   answers Korean natively — so `/v1/search` can answer for it live;
-- dates are the source's own absolute days (the grid carries a badge, not a date), read as midnight
-  UTC; a bounded number of program-page lookups per poll stamps the cards on the lane the source
-  itself marks as new, and a row the lookup did not reach stays undated;
+- dates are the source's own absolute days, read as midnight UTC; the grid itself carries a badge,
+  not a date, but the cover path it serves names the month the platform filed the programme
+  (`/uploads/movie/YYMM/`), stored as chronology so the shelf follows the release rather than the
+  walk. A bounded number of program-page lookups per poll stamps the cards on the lane the source
+  itself marks as new — and that same page also carries the run's episode list, whose entries print
+  either an absolute date or the episode number (`제14회`); both are kept and neither is invented;
+  a row the lookup did not reach stays undated;
 - playback is direct when the request carries the edge's own referer, which the resolver hands over
   as metadata, and the ladder takes over when it refuses. **Corrected 2026-12-03:** the earlier
   "blocked" verdict was the edge's referer allowlist, not geography — the same edge serves the file

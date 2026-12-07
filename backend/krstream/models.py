@@ -125,6 +125,11 @@ class ContentItem:
     date_label: str | None = None
     published_hint: str | None = None
     published_at: datetime | None = None
+    # The moment the source itself filed the element, when it prints one that is not a release
+    # date — the month bucket its own cover path carries. It orders a catalogue whose grid carries
+    # no date and stays out of the novelty feed: a new date column would make an archive read today
+    # look like today's release.
+    posted_at: datetime | None = None
     uploader: str | None = None
     # Where the source itself put this row on the page it was read from, zero-based. It is the only
     # popularity signal a listing gives us, so "popular" means "the sources list it high", never a

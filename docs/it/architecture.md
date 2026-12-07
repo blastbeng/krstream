@@ -165,23 +165,31 @@ Una griglia di navigazione raramente è una pagina sola, e un polling che legge 
 la fetta più recente di un catalogo — cioè esattamente ciò che all'add-on mancherebbe. Ogni adapter
 dichiara perciò se le sue griglie sono paginate e quante pagine in più un polling può chiedere. A ogni
 polling il poller legge la pagina 1 di ogni categoria, la corsia che tiene esatta la freschezza e il
-feed novità, e poi spende il budget di pagine di quell'adapter sulle pagine più profonde, a rotazione
-tra le categorie e partendo da dove si era fermato il polling precedente, così nessuna corsia resta a
-secco e nessun polling martella un solo host. La camminata di una categoria finisce quando la sorgente
+feed novità, e poi spende il budget di pagine di quell'adapter sulle pagine più profonde una corsia
+alla volta: una corsia tiene il budget finché non arriva alla propria fine o finché le pagine del
+polling non finiscono, e la corsia da cui parte il polling successivo ruota, così nessuna corsia resta
+a secco e nessun polling martella un solo host. Svuotare una corsia invece di spargere una pagina su
+tutte è ciò che raggiunge davvero un archivio profondo — una corsia profonda centinaia di pagine
+avanzava meno di una pagina per polling quando il budget era condiviso, e il suo catalogo più profondo
+non veniva mai letto. La camminata di una categoria finisce quando la sorgente
 risponde con una pagina vuota, quando la prima scheda di una pagina più profonda ripete quella già
 vista (la sorgente ha troncato la richiesta), o dopo due fallimenti consecutivi; allora il cursore si
 azzera e la camminata riparte dalla pagina 2, ma solo dopo un intervallo di qualche ora: la pagina 1
 viene già letta a ogni polling, e rileggere un intero archivio a ogni ciclo spenderebbe il budget senza
 imparare nulla. Le pagine profonde non hanno freschezza propria, quindi i
 loro elementi conservano l'ordine della sorgente tramite uno scostamento di rango, e una pagina profonda
-fallita non viene mai addebitata alla corsia che ha risposto alla pagina 1. Nulla della camminata
-finisce in un file: vive in memoria, e un riavvio ricomincia semplicemente a camminare — gli upsert
-sono idempotenti, quindi rileggere una pagina non può duplicare una riga.
+fallita non viene mai addebitata alla corsia che ha risposto alla pagina 1. La posizione di ogni
+corsia — cursore, ultima pagina misurata, scostamento di rango, fallimenti e il momento in cui il suo
+sweep scade — è salvata nel database accanto al catalogo, così un riavvio, un deploy o un crash
+riprende la camminata da dove si era fermata invece di ripartire dalla pagina 2 di ogni corsia; gli
+upsert restano comunque idempotenti, quindi rileggere una pagina non può duplicare una riga.
 
 Ogni elenco è ordinato per cronologia di uscita, dal più recente: `/v1/news`, `/v1/new`, `/v1/search`,
-una lista episodi e `/v1/series` ordinano tutti sull'ora di pubblicazione dell'elemento — ricadendo
-sull'istante in cui è stato visto per la prima volta solo dove la sorgente non pubblica un'ora — e
-sciolgono i pari sull'id di riga crescente. In `/v1/news` una riga datata viene sempre prima di una non
+una lista episodi e `/v1/series` ordinano tutti sull'ora di pubblicazione dell'elemento. Dove la
+sorgente non stampa un'ora di uscita ma la sua stessa pagina nomina il mese in cui l'ha archiviato —
+il bucket della copertina che la piattaforma stampa nel percorso dell'immagine — quel mese è la
+cronologia, e solo un elemento che non ha né l'una né l'altro ricade sull'istante in cui è stato visto
+per la prima volta. I pari si sciolgono sull'id di riga crescente. In `/v1/news` una riga datata viene sempre prima di una non
 datata: l'archivio profondo viene letto molto dopo la pubblicazione e un istante di scoperta non è una
 data di uscita; le righe non datate seguono, ordinate per scoperta. Un polling scrive un solo istante per tutto ciò che ha
 trovato, quindi gli elementi scoperti insieme condividono `first_seen_at` e l'ordine degli id — l'ordine

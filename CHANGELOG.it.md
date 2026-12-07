@@ -7,6 +7,35 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.35.0] - 2026-12-07
+
+I cataloghi di entrambe le primarie vengono camminati fino al loro archivio, e una corsia la cui
+griglia non stampa una data di uscita viene ordinata con la cronologia che la sua stessa pagina porta.
+
+### Corretto
+
+- **Un archivio profondo ora viene raggiunto.** Il budget di pagine di un polling si spende su una
+  sola corsia finché quella corsia non finisce, invece di una pagina su ogni corsia, e la posizione di
+  ogni corsia — cursore, ultima pagina misurata, scostamento di rango, scadenza dello sweep — è
+  salvata accanto al catalogo, così un riavvio o un deploy riprende la camminata invece di ricominciare
+  dalla pagina 2. Una corsia profonda centinaia di pagine avanzava meno di una pagina per polling e il
+  suo catalogo più profondo non veniva mai letto.
+- **L'intera serie di un programma è in elenco.** La pagina programma viene letta una volta per la
+  sinossi e per gli episodi, e una voce il cui titolo non porta una data (`제14회`) resta col numero
+  che la sorgente stessa le dà invece di essere scartata — un programma di quattordici episodi non
+  appare più come una voce sola.
+- **Serie ed episodi sono ordinati per uscita, dal più recente.** Dove la griglia non stampa una data,
+  il mese che il percorso della copertina della sorgente nomina (`/uploads/movie/YYMM/`) vale come
+  cronologia; solo un elemento che non ha né l'una né l'altro ricade sull'istante in cui è stato visto
+  per la prima volta. Gli episodi nello stesso mese si ordinano per il numero stampato.
+
+### Cambiato
+
+- La passata dei metadati e la camminata profonda condividono una lettura per pagina programma, quindi
+  il catalogo si riempie con richieste che il polling faceva già.
+- Una serie rimasta senza righe dopo che la sua lista episodi è stata raggruppata sotto la card non è
+  più in elenco.
+
 ## [0.34.4] - 2026-12-06
 
 Un edge media il cui dominio è spento ora fa fallire un clic in circa un secondo invece di percorrere

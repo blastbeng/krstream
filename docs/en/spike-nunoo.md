@@ -24,8 +24,8 @@ the repository carries only placeholders.
 
 | Step | Request | Anonymous result |
 | --- | --- | --- |
-| 1 | `GET <front>/all/program_list.php` (the source's own browse route; its front redirects here) | 200, server-rendered: cards linking `program_view.php?id=<n>`, posters on the platform's backend host, recent cards carrying the source's own *new* badge; the grid itself carries no date |
-| 2 | `GET <front>/all/program_view.php?id=<n>` | 200, server-rendered: Korean title and synopsis, the episode list as list items linking with `epi_id=<n>`, each entry's title stamped by the source with an absolute date (`YYYY-MM-DD`), and one `iframe` — the embed of the platform's player |
+| 1 | `GET <front>/all/program_list.php` (the source's own browse route; its front redirects here) | 200, server-rendered: cards linking `program_view.php?id=<n>`, posters on the platform's backend host, recent cards carrying the source's own *new* badge; the grid prints no date, but every cover sits under `/uploads/movie/YYMM/` — the month the platform filed it (measured 2026-12-06) |
+| 2 | `GET <front>/all/program_view.php?id=<n>` | 200, server-rendered: Korean title and synopsis, the episode list as list items linking with `epi_id=<n>`, each entry's title stamped by the source with an absolute date (`YYYY-MM-DD`) or with the episode number (`제14회`) — both measured live on 2026-12-06 — and one `iframe` — the embed of the platform's player |
 | 3 | `GET https://<backend-host>/stream/getPlayer/<id>` (the iframe's own address) | 200, and **this page prints the media address in its body** (`var hls_url = "https://<cdn>/<yyyymmdd>/<sha>.mp4"`; some entries answer `.m3u8` instead) |
 | 4 | `GET <media address>` direct, as the player asks it | **200 `video/mp4`** when the request's `Referer` is the media edge's own origin; **403** with no referer or with the player page as referer — the edge's condition is a referer allowlist, not geography: see (b), corrected 2026-12-03 |
 
@@ -109,7 +109,8 @@ per-request id on the CDN's 403 is CDN bookkeeping, not a token.
   address at click time — the metadata resolve hands to the player and to the router's probe;
 - a poll budget of one request per browse lane, plus a bounded number of program-page lookups on
   the lane the source marks as new — the grid carries only the badge, and only the program page
-  carries a date; a row the lookup did not reach stays undated;
+  carries a date; the same page is read once for the synopsis and the run's episode list, and a row
+  the lookup did not reach stays undated (the month in its cover path still orders it);
 - search is the source's own route, asked with a GET, because it answers Korean natively — this
   lane answers search live, unlike the dotoritv source;
 - dates are taken only as the source prints them: absolute days, read as midnight UTC, never
@@ -149,3 +150,21 @@ The gate measured two things the section above states too narrowly:
 
 Playback is therefore direct from this network — 30 s of real-time `ffmpeg` in the gate — and the
 media address is read at click time, unchanged.
+
+## Measured 2026-12-06: the grid's cover bucket is its chronology, and an undated episode is an episode
+
+Two facts the first pass read too narrowly, both measured live on this date:
+
+- **The cover path carries the month the platform filed the programme.** Every grid poster sits under
+  `/uploads/movie/YYMM/`, and the program page's own "registered date" agrees with that bucket
+  (observed `2609` against `2026-09`). The grid prints no date, so this month is the only chronology a
+  card carries; the adapter stores it as `posted_at`, which orders the shelf without pretending the
+  element was released today (the novelty feed still ignores it). Series now follow the release
+  month rather than the order in which this service happened to walk the archive.
+- **An episode whose title carries no date is still an episode.** Most runs print `제14회` and no
+  date: the first parser required an absolute date and therefore dropped them, so a programme with
+  fourteen episodes appeared as one. Both forms are the source's own words; the number is kept as
+  the episode number and only the printed date, when there is one, becomes a publish time.
+
+No capture is stored: the shapes are reproduced in `backend/tests/pages.py`, and the run is recorded
+in the project memory.

@@ -206,6 +206,15 @@ class SourceAdapter(ABC):
         """
         return ""
 
+    def enrich(self, item: ContentItem) -> tuple[str, list[ContentItem]]:
+        """Everything one page of this element carries, read live once (§9.2a, §15.5).
+
+        A lane whose programme page prints both the synopsis and the episode list fills the
+        catalogue with the read the metadata pass already spends, instead of a second request per
+        programme. Lanes without such a page keep the default: the synopsis only, episodes none.
+        """
+        return self.describe(item), []
+
     def media_answers(self, stream: ResolvedStream, timeout: int = 4) -> bool:
         """Whether the address the source just named answers at all, asked directly and briefly.
 

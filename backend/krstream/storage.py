@@ -62,6 +62,16 @@ class Storage:
         with self._lock:
             db.set_breaker(self._conn, name, state)
 
+    # -- where each paginated grid was left ---------------------------------
+
+    def walk_state(self, source: str) -> list[dict]:
+        with self._lock:
+            return db.walk_state(self._conn, source)
+
+    def save_walk_state(self, source: str, rows, *, now: datetime | None = None) -> None:
+        with self._lock:
+            db.save_walk_state(self._conn, source, rows, now=now)
+
     # -- content ------------------------------------------------------------
 
     def upsert_items(

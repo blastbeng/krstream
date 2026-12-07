@@ -403,3 +403,110 @@ def test_news_places_an_undated_row_after_every_dated_one(conn) -> None:
     upsert_items(conn, [_episode("undated", "날짜 없는 프로그램")], now=NOW + timedelta(hours=1))
     rows = list_latest(conn)
     assert [row["source_id"] for row in rows] == ["dated", "undated"]
+
+
+def test_a_cover_month_orders_a_catalogue_the_grid_left_undated(conn) -> None:
+    """The month in nuunuu's own cover path is chronology (posted_at), not a discovery instant.
+
+    Measured live on 2026-12-06: the browse grid prints no date and lists its archive out of
+    chronological order (2015, 2024, 2022, …); the cover bucket ``/uploads/movie/YYMM/`` names the
+    month the platform filed the programme. Without it every series fell back to the moment this
+    service first saw it, so the shelf followed the walk instead of the release.
+    """
+    upsert_items(
+        conn,
+        [
+            replace(_episode("a", "여름 드라마"), posted_at=datetime(2026, 7, 1, tzinfo=UTC)),
+            replace(_episode("b", "겨울 드라마"), posted_at=datetime(2026, 12, 1, tzinfo=UTC)),
+            replace(_episode("c", "가을 드라마"), posted_at=datetime(2026, 9, 1, tzinfo=UTC)),
+        ],
+        now=NOW,
+    )
+    rows = list_series(conn, source="dotoritv", sort="recent")
+    assert [row["title"] for row in rows] == ["겨울 드라마", "가을 드라마", "여름 드라마"]
+
+
+def test_an_undated_lane_sorts_episodes_by_month_then_number(conn) -> None:
+    """Inside the month the source prints only the episode number, so the number is the order."""
+    series = "낮에 뜨는 달"
+    upsert_items(
+        conn,
+        [
+            replace(
+                _episode("e1", series),
+                posted_at=datetime(2026, 11, 1, tzinfo=UTC),
+                episode_no=1,
+            ),
+            replace(
+                _episode("e3", series),
+                posted_at=datetime(2026, 11, 1, tzinfo=UTC),
+                episode_no=3,
+            ),
+            replace(
+                _episode("e2", series),
+                posted_at=datetime(2026, 11, 1, tzinfo=UTC),
+                episode_no=2,
+            ),
+            replace(
+                _episode("e0", series),
+                posted_at=datetime(2026, 10, 1, tzinfo=UTC),
+                episode_no=0,
+            ),
+        ],
+        now=NOW,
+    )
+    series_row = list_series(conn, source="dotoritv")[0]
+    rows = episodes(conn, "dotoritv", series_row["source_id"])
+    assert [row["source_id"] for row in rows] == ["e3", "e2", "e1", "e0"]
+
+
+def test_a_series_left_without_rows_is_not_listed(conn) -> None:
+    """A regrouped episode list leaves an empty series behind; a row that cannot open is noise."""
+    upsert_items(conn, [_episode("e1", "옛 이름")], now=NOW)
+    upsert_items(conn, [replace(_episode("e1", "새 이름"))], now=NOW)
+    titles = [row["title"] for row in list_series(conn, source="dotoritv")]
+    assert titles == ["새 이름"]
+
+
+def test_walk_state_is_persisted_and_updated_in_place(conn) -> None:
+    from krstream.db import save_walk_state, walk_state
+
+    save_walk_state(
+        conn,
+        "nunoo",
+        [
+            {
+                "category": "all",
+                "page": 7,
+                "last_page": None,
+                "rank_offset": 60,
+                "failures": 0,
+                "first_card": "2752",
+                "sweep_after": None,
+            }
+        ],
+        now=NOW,
+    )
+    [row] = walk_state(conn, "nunoo")
+    assert (row["page"], row["rank_offset"], row["first_card"]) == (7, 60, "2752")
+
+    deadline = (NOW + timedelta(hours=6)).isoformat()
+    save_walk_state(
+        conn,
+        "nunoo",
+        [
+            {
+                "category": "all",
+                "page": 2,
+                "last_page": 288,
+                "rank_offset": 0,
+                "failures": 1,
+                "first_card": None,
+                "sweep_after": deadline,
+            }
+        ],
+        now=NOW,
+    )
+    [row] = walk_state(conn, "nunoo")
+    assert (row["page"], row["last_page"], row["failures"]) == (2, 288, 1)
+    assert row["sweep_after"] == deadline

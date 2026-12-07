@@ -25,8 +25,8 @@ esattamente per questo che il repository contiene solo segnaposto.
 
 | Passo | Richiesta | Risultato anonimo |
 | --- | --- | --- |
-| 1 | `GET <front>/all/program_list.php` (la rotta di navigazione della sorgente; il suo frontend redirige qui) | 200, renderizzato dal server: card con link `program_view.php?id=<n>`, manifestazioni sul backend della piattaforma, le card recenti portano il badge *nuovo* della sorgente; la griglia di per sé non porta date |
-| 2 | `GET <front>/all/program_view.php?id=<n>` | 200, renderizzato dal server: titolo e sinossi in coreano, la lista episodi come voci con link `epi_id=<n>`, ogni titolo timbrato dalla sorgente con una data assoluta (`YYYY-MM-DD`), e un `iframe` — l'embed del player della piattaforma |
+| 1 | `GET <front>/all/program_list.php` (la rotta di navigazione della sorgente; il suo frontend redirige qui) | 200, renderizzato dal server: card con link `program_view.php?id=<n>`, manifestazioni sul backend della piattaforma, le card recenti portano il badge *nuovo* della sorgente; la griglia non stampa date, ma ogni copertina sta sotto `/uploads/movie/YYMM/`, il mese in cui la piattaforma l'ha archiviata (misurato il 2026-12-06) |
+| 2 | `GET <front>/all/program_view.php?id=<n>` | 200, renderizzato dal server: titolo e sinossi in coreano, la lista episodi come voci con link `epi_id=<n>`, ogni titolo timbrato dalla sorgente con una data assoluta (`YYYY-MM-DD`) o col numero dell'episodio (`제14회`) — entrambi misurati live il 2026-12-06 — e un `iframe` — l'embed del player della piattaforma |
 | 3 | `GET https://<backend-host>/stream/getPlayer/<id>` (l'indirizzo dell'iframe) | 200, e **questa pagina stampa l'indirizzo media nel corpo** (`var hls_url = "https://<cdn>/<yyyymmdd>/<sha>.mp4`; alcune voci rispondono `.m3u8`) |
 | 4 | `GET <indirizzo media>` diretto, come lo chiede il player | **200 `video/mp4`** quando il `Referer` della richiesta è l'origine dell'edge media stesso; **403** senza referer o con la pagina del player come referer — la condizione dell'edge è una lista di referer ammessi, non la geografia: vedi (b), corretto il 2026-12-03 |
 
@@ -117,8 +117,9 @@ CDN, non un token.
   sonda del router;
 - un budget di polling di una richiesta per corsia di navigazione, più un numero limitato di
   consultazioni della pagina programma sulla corsia che la sorgente segna come nuova — la griglia
-  porta solo il badge, e solo la pagina programma porta una data; una riga che la consultazione non
-  ha raggiunto resta senza data;
+  porta solo il badge, e solo la pagina programma porta una data; la stessa pagina viene letta una
+  volta per la sinossi e per la lista episodi della serie, e una riga che la consultazione non ha
+  raggiunto resta senza data (il mese nel percorso della copertina la ordina comunque);
 - la ricerca è la rotta della sorgente stessa, chiesta con un GET, perché risponde al coreano in
   modo nativo — questa corsia risponde alla ricerca in live, a differenza della sorgente
   dotoritv;
@@ -160,3 +161,22 @@ Il gate ha misurato due cose che la sezione qui sopra enuncia in modo troppo str
 
 La riproduzione è quindi diretta da questa rete — 30 s di `ffmpeg` in tempo reale nel gate — e
 l'indirizzo media si legge al momento del click, invariato.
+
+## Misurato il 2026-12-06: il bucket della copertina è la cronologia, e un episodio senza data è un episodio
+
+Due fatti che la prima passata leggeva in modo troppo stretto, entrambi misurati live in questa data:
+
+- **Il percorso della copertina porta il mese in cui la piattaforma ha archiviato il programma.** Ogni
+  poster della griglia sta sotto `/uploads/movie/YYMM/`, e la "data registrata" della pagina programma
+  concorda con quel bucket (osservato `2609` contro `2026-09`). La griglia non stampa date, quindi quel
+  mese è l'unica cronologia che una card porta; l'adapter lo salva come `posted_at`, che ordina lo
+  scaffale senza far finta che l'elemento sia uscito oggi (il feed novità lo ignora ancora). Ora le
+  serie seguono il mese di uscita, non l'ordine in cui questo servizio ha camminato l'archivio.
+- **Un episodio il cui titolo non porta una data è comunque un episodio.** La maggior parte delle serie
+  stampa `제14회` e nessuna data: il primo parser pretendeva una data assoluta e quindi li scartava, e
+  un programma con quattordici episodi appariva come uno solo. Entrambe le forme sono parole della
+  sorgente; il numero resta come numero dell'episodio e solo la data stampata, quando c'è, diventa un
+  orario di uscita.
+
+Nessuna cattura viene salvata: le forme sono riprodotte in `backend/tests/pages.py` e l'esecuzione è
+registrata nella memoria del progetto.

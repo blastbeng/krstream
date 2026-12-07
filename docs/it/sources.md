@@ -61,14 +61,20 @@ browser, da un unico client anonimo.
   resolver sono due fetch di pagine e nessun browser;
 - nessun login, in nessun punto; gratuito, perché non c'è nulla a cui registrarsi;
 - le rotte di elenco sono paginate (30 programmi a pagina); la pagina 1 di ogni corsia viene letta a
-  ogni polling e le pagine più profonde vengono percorse attraverso i polling dentro il budget di
-  pagine dell'adapter, così il catalogo non si ferma alla prima pagina;
+  ogni polling e le pagine più profonde vengono svuotate una corsia alla volta dentro il budget di
+  pagine dell'adapter, con la posizione di ogni corsia salvata accanto al catalogo: un riavvio
+  riprende invece di ripartire dalla pagina 2, così il catalogo non si ferma alla prima pagina e un
+  archivio profondo viene davvero raggiunto;
 - a differenza della sorgente dotoritv, questa corsia risponde da sé a una query di testo —
   la sua rotta di ricerca risponde al coreano in modo nativo — quindi `/v1/search` può rispondere
   per lei in live;
-- le date sono i giorni assoluti della sorgente (la griglia porta un badge, non una data), letti
-  come mezzanotte UTC; un numero limitato di consultazioni della pagina programma per polling
-  timbra le card sulla corsia che la sorgente stessa segna come nuova, e una riga che la
+- le date sono i giorni assoluti della sorgente, letti come mezzanotte UTC; la griglia porta un badge,
+  non una data, ma il percorso della copertina che serve nomina il mese in cui la piattaforma ha
+  archiviato il programma (`/uploads/movie/YYMM/`), salvato come cronologia perché lo scaffale segua
+  l'uscita e non la camminata. Un numero limitato di consultazioni della pagina programma per
+  polling timbra le card sulla corsia che la sorgente stessa segna come nuova — e quella stessa
+  pagina porta anche la lista episodi della serie, le cui voci stampano o una data assoluta o il
+  numero dell'episodio (`제14회`): entrambi sono conservati e nessuno è inventato; una riga che la
   consultazione non ha raggiunto resta senza data;
 - la riproduzione è diretta quando la richiesta porta il referer dell'edge, che il resolver consegna
   con lo stream; corretto il 2026-12-03: il verdetto "bloccata" di una misura precedente era la allowlist

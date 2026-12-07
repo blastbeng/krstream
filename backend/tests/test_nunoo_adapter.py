@@ -415,6 +415,85 @@ def test_a_page_without_an_embed_says_so(adapter: NunooAdapter) -> None:
         adapter.resolve(_item(adapter))
 
 
+# -- chronology the grid does not print but the source does ----------------
+
+
+def test_an_undated_episode_keeps_its_own_number(adapter: NunooAdapter) -> None:
+    """Most of a programme's run prints ``제14회`` and no date; dropping it hid the run.
+
+    Observed live on 2026-12-06: the program page listed ``낮에 뜨는 달 제14회`` with no date, and
+    the old parser kept only dated entries, so a programme with 14 episodes appeared single.
+    """
+    page = (
+        '<html><body><ul class="episode-list">'
+        '<li data-filter="낮에 뜨는 달 제14회">'
+        '<a href="/all/program_view.php?id=2752&amp;epi_id=70001">'
+        "<h2>"
+        '<a href="/all/program_view.php?id=2752&amp;epi_id=70001">'
+        '<img src="/data/thumb/70001.jpg">낮에 뜨는 달 제14회'
+        "</a></h2></a></li>"
+        "</ul></body></html>"
+    )
+    items = adapter.parse_episodes(page)
+    assert len(items) == 1
+    entry = items[0]
+    assert entry.source_id == "70001"
+    assert entry.episode_no == 14
+    assert entry.episode_label == "14회"
+    assert entry.series_title == "낮에 뜨는 달"
+    assert entry.published_at is None
+    assert entry.date_label is None
+
+
+def test_the_cover_bucket_names_the_month_the_source_filed_it() -> None:
+    from krstream.adapters.nunoo import posted_from_cover
+
+    assert posted_from_cover("https://backend.invalid/uploads/movie/2609/abc.jpg") == datetime(
+        2026, 9, 1, tzinfo=UTC
+    )
+    # Not a month: an upload folder that merely looks numeric is not a date.
+    assert posted_from_cover("https://backend.invalid/uploads/movie/2613/abc.jpg") is None
+    assert posted_from_cover("https://backend.invalid/uploads/movie/x/abc.jpg") is None
+    assert posted_from_cover("") is None
+
+
+def test_the_grid_carries_the_cover_month_as_chronology(adapter: NunooAdapter) -> None:
+    grid = (
+        '<ul class="movie-list"><li>'
+        '<a href="/all/program_view.php?id=42">'
+        '<img src="/uploads/movie/2609/42.jpg"><strong>가을 드라마</strong></a></li></ul>'
+    )
+    item = adapter.parse_listing(grid, "latest")[0]
+    assert item.published_at is None  # the grid printed no date
+    assert item.posted_at == datetime(2026, 9, 1, tzinfo=UTC)  # its own bucket said the month
+
+
+def test_the_program_page_fills_synopsis_and_episodes_from_one_read(
+    adapter: NunooAdapter, nunoo_program_page: str
+) -> None:
+    """The metadata pass already reads the page; the episodes come out of the same answer."""
+    body = (
+        '<html><head><meta property="og:description" content="두 남자의 마지막 승부."></head>'
+        '<body><ul class="episode-list">'
+        '<li data-filter="낮에 뜨는 달 제14회">'
+        '<a href="/all/program_view.php?id=2752&amp;epi_id=70001">'
+        "<h2>"
+        '<a href="/all/program_view.php?id=2752&amp;epi_id=70001">낮에 뜨는 달 제14회</a>'
+        "</h2></a></li>"
+        "</ul></body></html>"
+    )
+    calls, fetch = _fetcher({"id=2752": body})
+    adapter._fetch = fetch
+
+    description, entries = adapter.enrich(_item(adapter))
+
+    assert description == "두 남자의 마지막 승부."
+    assert [entry.source_id for entry in entries] == ["70001"]
+    # Filed under the card the caller opened, not the year-less name the entry printed.
+    assert entries[0].series_title == "신빨토크쇼 귀묘한 이야기 2"
+    assert len(calls) == 1  # one page, one request
+
+
 # -- the registry and the operator's word ------------------------------------
 
 

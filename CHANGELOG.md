@@ -7,6 +7,32 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.35.0] - 2026-12-07
+
+Both primaries' catalogues are walked down to their archive, and a lane whose grid prints no release
+date is ordered by the chronology its own page carries.
+
+### Fixed
+
+- **A deep archive is now reached.** One poll's page budget is spent on a single lane until that lane
+  ends, instead of one page across every lane, and each lane's position — cursor, measured last page,
+  rank offset, sweep deadline — is stored beside the catalogue so a restart or a deploy resumes the
+  walk instead of starting page 2 again. A lane hundreds of pages deep advanced less than one page per
+  poll and its deeper catalogue was never read.
+- **A programme's whole run is listed.** The program page is read once for the synopsis and the
+  episodes, and an entry whose title carries no date (`제14회`) is kept with the source's own episode
+  number instead of being dropped — a fourteen-episode programme no longer appears as one entry.
+- **Series and episodes are ordered by release, newest first.** Where the grid prints no date, the
+  month the source's own cover path names (`/uploads/movie/YYMM/`) is used as chronology; only an
+  element with neither falls back to the moment it was first seen. Episodes in the same month order
+  by their printed number.
+
+### Changed
+
+- The metadata pass and the deep walk share one read per programme page, so the catalogue fills with
+  requests the poll was already making.
+- A series left with no rows after an episode list is regrouped under its card is no longer listed.
+
 ## [0.34.4] - 2026-12-06
 
 A media edge whose own domain is switched off now fails a click in about a second instead of

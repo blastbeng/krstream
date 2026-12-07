@@ -133,6 +133,58 @@ def set_breaker(conn: sqlite3.Connection, name: str, state: str) -> None:
         conn.execute("UPDATE adapters SET breaker_state = ? WHERE name = ?", (state, name))
 
 
+def walk_state(conn: sqlite3.Connection, source: str) -> list[dict]:
+    """Where this source's paginated grids were left by the previous poll (§9.2, §15.5).
+
+    Runtime data beside the catalogue, so a deploy or a crash resumes the walk instead of
+    re-reading page two of every lane and never reaching the archive.
+    """
+    rows = conn.execute(
+        "SELECT * FROM walk_state WHERE source = ? ORDER BY category", (source,)
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def save_walk_state(
+    conn: sqlite3.Connection,
+    source: str,
+    rows: Sequence[Mapping[str, object]],
+    *,
+    now: datetime | None = None,
+) -> None:
+    """Persist the walk positions of one adapter, one row per lane, in one transaction."""
+    moment = iso(now or utcnow())
+    with conn:
+        for row in rows:
+            conn.execute(
+                """
+                INSERT INTO walk_state
+                    (source, category, page, last_page, rank_offset, failures, first_card,
+                     sweep_after, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (source, category) DO UPDATE SET
+                    page = excluded.page,
+                    last_page = excluded.last_page,
+                    rank_offset = excluded.rank_offset,
+                    failures = excluded.failures,
+                    first_card = excluded.first_card,
+                    sweep_after = excluded.sweep_after,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    source,
+                    row["category"],
+                    int(row["page"]),
+                    row["last_page"],
+                    int(row["rank_offset"]),
+                    int(row["failures"]),
+                    row["first_card"],
+                    row["sweep_after"],
+                    moment,
+                ),
+            )
+
+
 def payload_hash(item: ContentItem) -> str:
     payload = json.dumps(
         {
@@ -142,6 +194,7 @@ def payload_hash(item: ContentItem) -> str:
             "thumb": item.thumb_url,
             "description": item.description,
             "published_hint": item.published_hint,
+            "posted": iso(item.posted_at) if item.posted_at else None,
             "category": item.category,
         },
         ensure_ascii=False,
@@ -240,9 +293,9 @@ def upsert_items(
                     """
                     INSERT INTO items
                         (source, source_id, series_id, title, episode_no, episode_label,
-                         published_at, published_hint, page_path, data_target, thumb_url, description,
-                         uploader, rank, payload_hash, first_seen_at, last_seen_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         published_at, posted_at, published_hint, page_path, data_target, thumb_url,
+                         description, uploader, rank, payload_hash, first_seen_at, last_seen_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         item.source,
@@ -252,6 +305,7 @@ def upsert_items(
                         item.episode_no,
                         item.episode_label,
                         iso(item.published_at) if item.published_at else None,
+                        iso(item.posted_at) if item.posted_at else None,
                         item.published_hint,
                         item.page_path,
                         item.data_target,
@@ -274,7 +328,8 @@ def upsert_items(
                         title = ?,
                         episode_no = ?,
                         episode_label = ?,
-                        published_at = ?,
+                        published_at = COALESCE(?, published_at),
+                        posted_at = COALESCE(?, posted_at),
                         published_hint = ?,
                         page_path = ?,
                         data_target = ?,
@@ -292,6 +347,7 @@ def upsert_items(
                         item.episode_no,
                         item.episode_label,
                         iso(item.published_at) if item.published_at else None,
+                        iso(item.posted_at) if item.posted_at else None,
                         item.published_hint,
                         item.page_path,
                         item.data_target,
@@ -486,11 +542,13 @@ def list_latest(
         sql += " WHERE " + " AND ".join(clauses)
     # Chronological, newest release first. A row the source dated always outranks one it did not:
     # the walk of a deep archive discovers undated rows long after they were published, and a
-    # discovery instant is not a release date. Within each group two rows found by the same poll
-    # share their instant, so the insertion order (the source's own order, page one first) breaks
-    # the tie.
+    # discovery instant is not a release date. ``posted_at`` — the month bucket a platform prints
+    # in its own cover path — is chronology too, so it sorts with the dates instead of falling to
+    # the discovery group. Within each group two rows found by the same poll share their instant,
+    # so the insertion order (the source's own order, page one first) breaks the tie.
     sql += (
-        " ORDER BY (i.published_at IS NULL) ASC, i.published_at DESC,"
+        " ORDER BY (COALESCE(i.published_at, i.posted_at) IS NULL) ASC,"
+        " COALESCE(i.published_at, i.posted_at) DESC,"
         " i.first_seen_at DESC, i.id ASC LIMIT ? OFFSET ?"
     )
     params.extend((limit, offset))
@@ -610,10 +668,14 @@ def list_series(
     # source published wins. A series whose rows the source dated sorts by that date; one whose grid
     # carries no date (nuunuu) sorts by the moment its lane first saw it, and, when several were
     # found by the same walk, by the source's own order — the first card read is the newest.
+    # ``posted_at`` (the month bucket the source prints in its own cover path) is chronology and
+    # sorts with the dates; only a series the source never dated at all falls back to the moment
+    # this service first saw it.
     order = (
         "COALESCE(MIN(i.rank), 1000000) ASC, s.first_seen_at DESC, MIN(i.id) ASC"
         if sort == "popular"
-        else "MAX(COALESCE(i.published_at, i.first_seen_at)) DESC, "
+        else "(MAX(COALESCE(i.published_at, i.posted_at)) IS NULL) ASC, "
+        "MAX(COALESCE(i.published_at, i.posted_at)) DESC, "
         "s.first_seen_at DESC, MIN(i.id) ASC"
     )
     sql = """
@@ -641,7 +703,10 @@ def list_series(
     if clauses:
         sql += " WHERE " + " AND ".join(clauses)
     # OFFSET is what lets one screen grow a "next page" row instead of returning a whole source.
-    sql += f" GROUP BY s.id ORDER BY {order} LIMIT ? OFFSET ?"
+    # A series whose every row moved to another series (an episode list regrouped under the card
+    # it belongs to) has nothing left to play and is not listed: a row that cannot open is noise,
+    # not a catalogue entry.
+    sql += f" GROUP BY s.id HAVING COUNT(i.id) > 0 ORDER BY {order} LIMIT ? OFFSET ?"
     params.extend((limit, max(0, offset)))
     return [dict(row) for row in conn.execute(sql, params)]
 
@@ -738,7 +803,11 @@ def search_items(
         params.append(source)
     if sources is not None:
         sql += " AND " + _in_clause("i.source", sources, params)
-    sql += " ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC, i.id ASC LIMIT ?"
+    sql += (
+        " ORDER BY (COALESCE(i.published_at, i.posted_at) IS NULL) ASC,"
+        " COALESCE(i.published_at, i.posted_at) DESC,"
+        " i.first_seen_at DESC, i.id ASC LIMIT ?"
+    )
     params.append(limit)
     return [dict(row) for row in conn.execute(sql, params)]
 
@@ -756,7 +825,11 @@ def episodes(conn: sqlite3.Connection, source: str, series_source_id: str) -> li
                i.published_hint, i.first_seen_at, i.thumb_url, i.description, i.page_path
         FROM items AS i
         WHERE i.series_id = ?
-        ORDER BY COALESCE(i.published_at, i.first_seen_at) DESC, i.id ASC
+        ORDER BY (COALESCE(i.published_at, i.posted_at) IS NULL) ASC,
+                 COALESCE(i.published_at, i.posted_at) DESC,
+                 i.episode_no DESC,
+                 i.rank ASC,
+                 i.id DESC
         """,
         (series_row["id"],),
     ).fetchall()

@@ -92,6 +92,10 @@ STAMP_BUDGET = 3
 MEDIA_LOOKUPS = 3
 
 _DATE_IN_TITLE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b")
+# An episode printed without a date still carries its own number in the title ("제14회").
+_EPISODE_NO = re.compile(r"제\s*(\d+)\s*회")
+# The month bucket the platform files a programme under, printed in the cover path it serves.
+_COVER_FOLDER = re.compile(r"/uploads/movie/(?P<year>\d{2})(?P<month>\d{2})/")
 _EMBED_SRC = re.compile(r'<iframe[^>]+src="(?P<url>[^"]+)"', re.IGNORECASE)
 _MEDIA_URL = re.compile(r'var\s+hls_url\s*=\s*"(?P<url>[^"]+)"')
 _NEW_BADGE = "new-badge"
@@ -108,6 +112,25 @@ def parse_stamp(value: str) -> datetime | None:
         return datetime.strptime(match.group(1), "%Y-%m-%d").replace(tzinfo=UTC)
     except ValueError:
         return None
+
+
+def posted_from_cover(url: str) -> datetime | None:
+    """The month the source filed a programme, read from the bucket its own cover path names.
+
+    The browse grid prints no date, but every programme's cover sits under
+    ``/uploads/movie/YYMM/`` — the month the platform added it. That is chronology the grid
+    otherwise does not carry, so it is stored as ``posted_at``: it orders a catalogue and never
+    feeds the novelty feed, where only the dates the source actually printed belong.
+    """
+    if not url:
+        return None
+    match = _COVER_FOLDER.search(urlsplit(url).path)
+    if match is None:
+        return None
+    month = int(match.group("month"))
+    if not 1 <= month <= 12:
+        return None
+    return datetime(2000 + int(match.group("year")), month, 1, tzinfo=UTC)
 
 
 def _first(node: Node, tag: str, cls: str | None = None) -> Node | None:
@@ -162,9 +185,12 @@ def parse_cards(html: str, category: str) -> list[ContentItem]:
 def parse_episodes(html: str, category: str = "all") -> list[ContentItem]:
     """Parse the episode list a program page renders server-side.
 
-    Each entry is one ``li`` the source itself filters on, titled with the series name plus an
-    absolute date, and linked with its own ``epi_id``. Only entries the source dated are returned;
-    the date is the source's own, read from the title it printed.
+    Each entry is one ``li`` the source itself filters on, linked with its own ``epi_id``. The
+    title it prints is either the series name plus an absolute date or the series name plus the
+    episode number ("제14회") — both are the source's own words. An entry whose title carries no
+    date is still an episode and is kept: dropping it would hide most of a programme's run behind
+    a formatting detail. The date, when printed, is the source's; the number, when printed, is the
+    source's; neither is invented.
     """
     tree = parse_html(html)
     items: list[ContentItem] = []
@@ -176,10 +202,11 @@ def parse_episodes(html: str, category: str = "all") -> list[ContentItem]:
         if link is None or "epi_id=" not in link.attr("href"):
             continue
         title = link.clean_text()
-        stamp = parse_stamp(title)
-        if stamp is None:
+        if not title:
             continue
-        series = _DATE_IN_TITLE.sub("", title).strip()
+        stamp = parse_stamp(title)
+        number = _EPISODE_NO.search(title)
+        series = _EPISODE_NO.sub("", _DATE_IN_TITLE.sub("", title)).strip()
         img = li.find("img")
         epi = re.search(r"epi_id=(\d+)", link.attr("href"))
         items.append(
@@ -190,7 +217,9 @@ def parse_episodes(html: str, category: str = "all") -> list[ContentItem]:
                 series_title=series,
                 category=category,
                 page_path=link.attr("href"),
-                date_label=stamp.date().isoformat(),
+                episode_no=int(number.group(1)) if number else None,
+                episode_label=f"{int(number.group(1))}회" if number else None,
+                date_label=stamp.date().isoformat() if stamp else None,
                 published_at=stamp,
                 thumb_url=img.attr("src") if img is not None else "",
                 description=parse_description(html),
@@ -379,9 +408,17 @@ class NunooAdapter(SourceAdapter):
     def _absolute_covers(self, items: list[ContentItem]) -> list[ContentItem]:
         """Resolve every cover against the front that serves it now, on each poll (§9.2a.2)."""
         base = self.base_url
-        return [
-            replace(item, thumb_url=absolute_image(base, item.thumb_url or "")) for item in items
-        ]
+        covers = []
+        for item in items:
+            cover = absolute_image(base, item.thumb_url or "")
+            covers.append(
+                replace(
+                    item,
+                    thumb_url=cover,
+                    posted_at=item.posted_at or posted_from_cover(cover),
+                )
+            )
+        return covers
 
     def parse_listing(
         self,
@@ -409,33 +446,54 @@ class NunooAdapter(SourceAdapter):
         pages whose description is still missing, a bounded number per cycle, and stores what the
         source publishes. A page that has none answers an empty string, which is stored as such.
         """
+        return self.enrich(item)[0]
+
+    def enrich(self, item: ContentItem) -> tuple[str, list[ContentItem]]:
+        """The synopsis and the run's own episode list, from one read of the programme's page.
+
+        The grid lists a programme once and never lists its episodes; the programme page prints
+        both the synopsis and the episodes the source itself offers. Reading it once for the
+        metadata pass therefore also fills the episode list, which is otherwise reachable only for
+        the handful of cards the poll stamps. Episodes are filed under the card's series title
+        because that is the programme the caller opened.
+        """
         if not item.page_path:
-            return ""
-        return parse_description(self.get(self.play_path(item)))
+            return "", []
+        body = self.get(self.play_path(item))
+        entries = self.parse_episodes(body, item.category or "all")
+        if item.series_title:
+            entries = [replace(entry, series_title=item.series_title) for entry in entries]
+        return parse_description(body), entries
 
     # -- live work ----------------------------------------------------------
 
     def fetch_listing(self, category: Category) -> list[ContentItem]:
         items = self.proved_listing(self.get(self.listing_path(category)), category.key)
         stamped = 0
-        for item in items:
+        for index, item in enumerate(list(items)):
             if stamped >= STAMP_BUDGET:
                 break
             if item.data_target != "new":
                 continue
             entries = self.parse_episodes(self.get(self.play_path(item)), category.key)
             stamped += 1
-            if entries:
-                # The source stamps its newest episode; that is the card's publish time. The
-                # stamped entries join the lane's rows, so the episode list the API serves is the
-                # source's own, not a reconstruction.
-                items[items.index(item)] = replace(
-                    item,
-                    published_at=entries[0].published_at,
-                    date_label=entries[0].date_label,
-                    description=entries[0].description,
-                )
-                items.extend(entries)
+            if not entries:
+                continue
+            # The source stamps its newest episode; that is the card's publish time. The stamped
+            # entries join the lane's rows, so the episode list the API serves is the source's own,
+            # not a reconstruction — and they are filed under the card's series, which is the only
+            # identity the caller can open. The entries' own titles carry the year-less name, so
+            # leaving them apart would list one programme twice.
+            items[index] = replace(
+                item,
+                published_at=entries[0].published_at or item.published_at,
+                date_label=entries[0].date_label or item.date_label,
+                description=entries[0].description or item.description,
+            )
+            items.extend(
+                replace(entry, series_title=item.series_title) if item.series_title else entry
+                for entry in entries
+            )
         return items
 
     def search(self, query: str) -> list[ContentItem]:

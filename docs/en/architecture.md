@@ -162,20 +162,27 @@ A browse grid is rarely one page, and a poll that reads only the first page show
 of a catalogue — which is exactly what an add-on would then be missing. Every adapter therefore
 declares whether its grids paginate and how many extra pages one poll may ask for. On each poll the
 poller reads page 1 of every category, the lane that keeps novelty and freshness exact, and then spends
-that adapter's page budget on deeper pages, round-robin across the categories and starting where the
-previous poll stopped, so no lane is starved and no poll hammers one host. A walk of a category ends
+that adapter's page budget on deeper pages one lane at a time: a lane keeps the budget until its own end
+or until the poll's pages run out, and the lane the next poll starts from rotates, so no lane is starved
+and no poll hammers one host. Draining one lane instead of sprinkling a page across all of them is what
+reaches a deep archive at all — a lane hundreds of pages deep advanced less than one page per poll when
+the budget was shared, so its deeper catalogue was never read. A walk of a category ends
 when the source answers an empty page, when the first card of a deeper page repeats the one already
 seen (the source clamped the request), or after two consecutive failures; the cursor then resets and
 the walk starts again from page 2 — but only after a sweep interval of a few hours, because page 1 is
 already read on every poll and re-reading a whole archive each cycle would spend the budget learning
 nothing. Deeper pages carry no freshness of their own, so their items keep
 the source's own order through a rank offset, and a failed deeper page is never counted against the
-lane that answered page 1. Nothing about the walk is written to a file: it lives in memory, and a
-restart simply walks again — the upserts are idempotent, so re-reading a page cannot duplicate a row.
+lane that answered page 1. Each lane's position — cursor, measured last page, rank offset, failure
+count and the moment its sweep falls due — is stored in the database beside the catalogue, so a
+restart, a deploy or a crash resumes the walk where it stopped instead of starting page 2 of every lane
+again; the upserts are idempotent regardless, so re-reading a page cannot duplicate a row.
 
 Every listing is ordered by release chronology, newest first. `/v1/news`, `/v1/new`, `/v1/search`, an
-episode list and `/v1/series` all sort on the element's publish time — falling back to the moment it
-was first seen only where the source published no time — and break a tie on the row id ascending. In
+episode list and `/v1/series` all sort on the element's publish time; where the source prints no
+release time but its own page names the month it filed the element — the cover bucket a platform
+prints in its image path — that month is the chronology instead, and only an element with neither
+falls back to the moment it was first seen. Ties break on the row id ascending. In
 `/v1/news` a dated row always comes before an undated one, because the deep archive is read long after
 it was published and a discovery instant is not a release date; undated rows follow, ordered by
 discovery. One poll
