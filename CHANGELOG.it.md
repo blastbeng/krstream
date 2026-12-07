@@ -7,6 +7,20 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.3] - 2026-12-07
+
+Il requisito di streaming del deployment è scritto dove un operatore lo cerca.
+
+### Corretto
+
+- **Il reverse proxy deve inoltrare `/v1/relay` senza buffer, e ora la documentazione lo dice.** Il
+  servizio consegna al player un indirizzo di capacità la cui risposta resta aperta per tutta la
+  riproduzione e arriva a blocchi; un proxy lasciato ai valori predefiniti la bufferizza. Il servizio
+  non può cambiarlo dal suo lato, quindi il requisito — buffering della risposta disattivato, nessun
+  file temporaneo, timeout di lettura e invio ampi, nessun limite alla dimensione della risposta — è
+  ora indicato nel riferimento di configurazione in inglese, coreano e italiano, insieme al
+  promemoria che resta un semplice pass-through e mai una regola di sicurezza.
+
 ## [0.36.2] - 2026-12-07
 
 Una sorgente il cui CDN dichiara il dominio spento ora raggiunge il vettore al primo clic.

@@ -254,6 +254,15 @@ sicurezza: la chiave API vale su ogni percorso, nome utente e password sono acce
 e `/web` risponde `404` a una richiesta che arriva dall'ingresso pubblico. Queste decisioni le prende
 il servizio, mai il proxy.
 
+**Lo streaming attraverso il proxy.** I media possono attraversare questo ingresso. Quando la scala
+consegna al player un indirizzo `/v1/relay/<token>`, quella risposta resta aperta per tutta la durata
+della riproduzione e i byte arrivano a blocchi, quindi il proxy deve inoltrarla senza buffer:
+buffering della risposta disattivato (`proxy_buffering off`), nessun file temporaneo
+(`proxy_max_temp_file_size 0`), timeout di lettura e invio lunghi abbastanza da coprire una pausa tra
+i segmenti e nessun limite alla dimensione della risposta. Resta un semplice pass-through: è un
+requisito di streaming del deployment, non una regola di sicurezza, e non è il posto dove aggiungere
+autenticazione o filtrare percorsi.
+
 **Identità del proxy dietro Docker.** Un proxy che raggiunge questa porta attraverso la porta
 *pubblicata* dell'host appare al container come il gateway del bridge Docker, non come il proxy: i
 suoi header inoltrati vengono ignorati e la richiesta è trattata come pubblica, quindi funziona solo

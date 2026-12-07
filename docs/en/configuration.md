@@ -248,6 +248,14 @@ the security boundary: an API key works on every path, a username and password a
 from the LAN/VPN, and `/web` answers `404` to a request that arrives through the public entry. Those
 decisions are made by this service, never by the proxy.
 
+**Streaming through the proxy.** Media may traverse this entry. When the ladder hands the player a
+`/v1/relay/<token>` address, that response stays open for as long as the playback lasts and the bytes
+arrive in chunks, so the proxy must forward it unbuffered: response buffering off (`proxy_buffering
+off`), no temporary file (`proxy_max_temp_file_size 0`), a read and send timeout long enough for a
+pause between segments, and no response-size cap. It stays a plain pass-through — a streaming
+requirement of the deployment, not a security rule, and never a place to add authentication or to
+filter paths.
+
 **Proxy identity behind Docker.** A proxy that reaches this port through the host's *published* port
 appears to the container as the Docker bridge gateway, not as the proxy itself: its forwarded headers
 are ignored and the request is treated as public, so only an API key works. To have

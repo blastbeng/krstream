@@ -7,6 +7,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.3] - 2026-12-07
+
+The deployment's streaming requirement is written down where an operator looks for it.
+
+### Fixed
+
+- **The reverse proxy must forward `/v1/relay` unbuffered, and the documentation now says so.** The
+  service hands the player a capability address whose response stays open for the whole playback
+  and arrives in chunks; a proxy left at its defaults buffers it. Nothing in the service can change
+  that from its side, so the requirement — response buffering off, no temporary file, generous read
+  and send timeouts, no response-size cap — is now stated in the configuration reference in
+  English, Korean and Italian, together with the reminder that it remains a plain pass-through and
+  never a security rule.
+
 ## [0.36.2] - 2026-12-07
 
 A source whose CDN says its domain is switched off now reaches the carrier on the first click.
