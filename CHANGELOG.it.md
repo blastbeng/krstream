@@ -7,6 +7,19 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.2] - 2026-12-07
+
+Una sorgente il cui CDN dichiara il dominio spento ora raggiunge il vettore al primo clic.
+
+### Corretto
+
+- **La sospensione si legge una volta, non una per rotta.** La sonda del clic legge la pagina
+  ``domain suspended or not configured`` della sorgente prima che venga offerta qualsiasi rotta; la
+  risposta però nominava comunque il relay e il pool, così il lettore spendeva la finestra di avvio
+  su otto rotte che potevano solo leggere la stessa pagina. Una sospensione appena vista dalla sonda
+  ora chiude subito la scala della sorgente e il clic riceve lo stesso titolo da un'altra sorgente
+  abilitata, senza rotte da far fallire prima.
+
 ## [0.36.1] - 2026-12-07
 
 L'ultimo gradino ora trova la sorgente che riesce davvero a riprodurre un titolo, non il suo guscio

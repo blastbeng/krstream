@@ -580,6 +580,12 @@ def create_app(
             else None
         )
         relaxed = bool(router is not None and router.tls_relaxed(host))
+        if router is not None and stream.is_direct and router.outage(host) is not None:
+            # The probe just read the source's own "domain switched off" page. That is a fact about
+            # the source's account, not about a route: a relay, a proxy or a tunnel would read the
+            # same page, so the click goes to the next rung now instead of spending its start window
+            # on them (§9.2b.6, §9.2b.9).
+            return []
 
         if relay is None:
             # No relay configured: the older hand-off, kept for a deployment that switched it off.

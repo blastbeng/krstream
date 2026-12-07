@@ -7,6 +7,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.2] - 2026-12-07
+
+A source whose CDN says its domain is switched off now reaches the carrier on the first click.
+
+### Fixed
+
+- **The suspension is read once, not once per route.** The click's own probe reads the source's
+  ``domain suspended or not configured`` page before any route is offered; the answer then went on
+  to name the relay and the pool anyway, so the player spent its start window on eight routes that
+  could only read the same page. A suspension the probe has just seen now ends the source's ladder
+  immediately and the click is answered by the same title on another enabled source, with no route
+  to fail through first.
+
 ## [0.36.1] - 2026-12-07
 
 The last rung now finds the source that can actually play a title, instead of an empty shell of it.

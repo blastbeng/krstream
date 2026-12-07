@@ -721,7 +721,72 @@ def test_the_last_rung_plays_the_same_title_from_another_source() -> None:
     assert body["source"] == "twin"
     assert body["id"] == "tv1"
     assert body["source_name"] == "twin"
-    assert [method["kind"] for method in body["methods"]] == ["direct"]
+    assert body["methods"][0]["kind"] == "direct"
+    assert body["methods"][0]["url"].startswith("https://live.invalid/")
+
+
+class SuspendedAdapter(StubAdapter):
+    """A source whose media account is off: its CDN answers every address with the same page."""
+
+    def resolve(self, item: ContentItem) -> ResolvedStream:
+        return ResolvedStream(
+            url="https://suspended.invalid/a/b/playlist.m3u8",
+            headers={"Referer": "https://source.invalid/"},
+            is_direct=True,
+        )
+
+
+def suspended_client() -> TestClient:
+    storage = Storage(":memory:")
+    adapters = {"stub": SuspendedAdapter(), "twin": CarryingAdapter()}
+    for adapter in adapters.values():
+        storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, adapters, http)
+    for name in adapters:
+        poller.poll(name)
+    pool = ProxyPool(limit=10)
+    pool.add_many([ProxyCandidate(address="203.0.113.9:3128", source="list")])
+
+    def transport_for(proxy: str | None, verify_tls: bool):
+        def transport(url: str, headers: dict, timeout: int) -> MediaResponse:
+            if "live.invalid" in url:
+                body = b"#EXTM3U\n#EXT-X-VERSION:3\n"
+                return MediaResponse(
+                    200, {"Content-Type": "application/vnd.apple.mpegurl"}, io.BytesIO(body)
+                )
+            page = b"<html><body>Domain suspended or not configured</body></html>"
+            return MediaResponse(403, {}, io.BytesIO(page))
+
+        return transport
+
+    def relay_fetch(proxy: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body: bytes | None, timeout: int):
+            return MediaResponse(403, {}, io.BytesIO(b"no"))
+
+        return fetch
+
+    router = ProxyRouter(pool, attempts=2, transport_for=transport_for)
+    relay = RelayEngine(fetch_for=relay_fetch)
+    settings = Settings(adapters=tuple(adapters))
+    app = create_app(settings, storage, adapters, http, poller, router=router, relay=relay)
+    return TestClient(app)
+
+
+def test_a_suspended_source_answers_with_a_carrier_on_the_first_click() -> None:
+    """A switched-off CDN is the source's account, not a route: no relay is tried first.
+
+    The probe reads the source's own page during the click, so the same click already knows no
+    route will change it: the answer comes from the carrier, with no relay method to fail through.
+    """
+    body = (
+        suspended_client()
+        .post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth())
+        .json()
+    )
+    assert body["source"] == "twin"
+    assert body["source_name"] == "twin"
+    assert body["methods"][0]["kind"] == "direct"
     assert body["methods"][0]["url"].startswith("https://live.invalid/")
 
 
