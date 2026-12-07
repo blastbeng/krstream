@@ -86,12 +86,6 @@ SWEEP_WORKERS = 12
 # for a host must not cost every click eight seconds, and the background discovery is what refills it.
 HANDOFF_PROBE_COOLDOWN = 120
 
-# How long the source's own "domain suspended or not configured" page keeps a host out of the
-# ladder. It is an account-level fact, not a route's verdict: every address gets the same page, so
-# walking the pool for it spends a click for nothing. Short enough that a source that switches its
-# media back on is retried by itself a few minutes later.
-OUTAGE_SECONDS = 300
-
 # How long a proof answers the next hand-off without asking again. Short enough that a route that
 # died since is noticed quickly, long enough that browsing a series does not probe on every click.
 PROVEN_SECONDS = 120
@@ -230,9 +224,6 @@ class ProxyRouter:
         # the origin (``HTTP 403``) is a different fact from a pool with nothing left, and it is the
         # one the API can state when a click finds nothing to play.
         self._refusal: dict[str, tuple[str, datetime]] = {}
-        # A host whose own edge says the domain is switched off: kept apart from a route refusal so
-        # the ladder can stop instead of trying every proxy against a page no proxy can change.
-        self._outage: dict[str, tuple[str, datetime]] = {}
         self._static_failures = 0
         self._static_rest_until: datetime | None = None
         self._tls_relaxed: dict[str, datetime] = {}
@@ -320,10 +311,6 @@ class ProxyRouter:
                 url, headers, host=host, deadline_seconds=HANDOFF_PROBE_SECONDS
             )
         except MediaProxyError:
-            # The source's own edge said its domain is switched off: a sweep would ask the same page
-            # of every address in the pool and change nothing (§9.2b.9).
-            if self.outage(host) is not None:
-                return None
             # The ladder is short on purpose: it names the routes worth trying first, not every one
             # the pool holds. A click that finds nothing there sweeps the rest of the pool before it
             # gives up, because a free proxy dies within minutes and today's route for this host is
@@ -582,22 +569,6 @@ class ProxyRouter:
         with self._lock:
             self._direct_refused[host] = self._clock() + timedelta(seconds=DIRECT_COOLDOWN_SECONDS)
 
-    def outage(self, host: str, *, seconds: int = OUTAGE_SECONDS) -> str | None:
-        """The source's own statement that its media domain is switched off, while it stands.
-
-        Unlike :meth:`refusal`, this verdict is about the source's account and not about where the
-        request came from, so no route is worth trying while it lasts: a click must fail fast and
-        say why (§9.2b.6, §9.2b.9).
-        """
-        with self._lock:
-            recorded = self._outage.get(host)
-        if recorded is None:
-            return None
-        reason, at = recorded
-        if self._clock() - at > timedelta(seconds=seconds):
-            return None
-        return reason
-
     def refusal(self, host: str, *, seconds: int = 900) -> str | None:
         """What the source itself answered for this host, while that verdict is still recent.
 
@@ -646,13 +617,6 @@ class ProxyRouter:
         """
         host = host or urlsplit(url).netloc
         deadline = self.deadline_seconds if deadline_seconds is None else max(5, deadline_seconds)
-        known_outage = self.outage(host)
-        if known_outage is not None:
-            # Nothing to try: the source's own edge said its domain is off, and every route would
-            # read the same page. A click answers at once with that reason (§9.2b.6).
-            raise MediaProxyError(
-                f"no route carried the stream (the source's own CDN says {known_outage})"
-            )
         plan = self._ladder(host)
         # A route that failed during this request is not asked twice: one request, one verdict. A
         # certificate failure is the exception — it is not this route's verdict, so the route stays
@@ -711,10 +675,6 @@ class ProxyRouter:
                     self._file(plan, verdicts, postponed, outcome, host=host)
                     or certificate_obstacle
                 )
-            if answer is None and self.outage(host) is not None:
-                # The origin just said its domain is switched off: the pool would read the same
-                # page from every address, so the ladder ends here (§9.2b.9).
-                break
             if answer is None:
                 # The pool is raced in windows of ``parallel``: with free proxies a dead route is
                 # common, and a player should not wait for one failure after another — the first
@@ -759,8 +719,13 @@ class ProxyRouter:
             # The origin's own answer is the useful half of a failed probe: it tells a lane the
             # source's CDN will not serve from a pool that has simply not found a route yet. A
             # route's own failure is not recorded here, because it names a third-party address
-            # that says nothing about the source.
-            self._refusal[host] = (direct or "no route answered", self._clock())
+            # that says nothing about the source. When this pass never asked the origin, an answer
+            # a previous pass read stands: the click's message must not degrade to "no route
+            # answered" just because the ladder resumed from the pool (§9.2b.9).
+            previous = self._refusal.get(host)
+            recent = previous is not None and self._clock() - previous[1] <= timedelta(seconds=900)
+            if direct is not None or not recent:
+                self._refusal[host] = (direct or "no route answered", self._clock())
         tried = [verdicts[index] for index in sorted(verdicts)]
         if certificate_obstacle and self.tls_verify == "strict":
             tried.append(
@@ -812,10 +777,6 @@ class ProxyRouter:
                 )
             if winner is not None:
                 return winner, certificate_obstacle
-            if self.outage(host) is not None:
-                # One route read the origin's "domain suspended" page: every other route would
-                # read it too, so the pool is not asked (§9.2b.9).
-                return None, certificate_obstacle
             position += len(window)
         return None, certificate_obstacle
 
@@ -967,14 +928,14 @@ class ProxyRouter:
         detail = f"HTTP {response.status}"
         outage = _origin_outage(body)
         if outage is not None:
-            # The media edge's own page says its domain is switched off. That is a fact about the
-            # source's account, not about where the request came from: no route, proxy or tunnel can
-            # change it, and the operator must read that instead of "the pool found nothing"
-            # (§9.2b.9). The status stays in the detail so the verdict is still the wire's.
+            # The media edge answered with its own "domain switched off" landing page. It is named
+            # in the verdict so the operator reads what the source said — but it is not a conclusion:
+            # a CDN page can be served to one region and not to another, so the ladder keeps going
+            # and only an exhausted one reports the host blocked (§9.2b.9, §18). The status stays in
+            # the detail too, so the verdict is still the wire's.
             detail += f" the source's own CDN says {outage}"
             if host:
                 with self._lock:
-                    self._outage[host] = (outage, self._clock())
                     self._refusal[host] = (f"{route.describe()}: {detail}", self._clock())
         elif body and b"<" not in body[:200]:
             detail += f" {body[:80].decode('utf-8', 'replace')}"
@@ -1145,10 +1106,11 @@ def _left_for(started: float, budget: float, default: int) -> int:
 def _origin_outage(body: bytes) -> str | None:
     """The media edge's own statement that its domain is switched off, when it makes one.
 
-    A CDN that has suspended its pull zone answers every request — from any address, through any
-    proxy — with a small landing page saying so. Detecting it turns a click's verdict from "no route
-    carried the stream" (which reads like a pool problem) into the source-side fact it is; the
-    marker is the page's own wording, and a body without it changes nothing.
+    A CDN whose pull zone is suspended for one region answers the request with a small landing page
+    saying so. Recognising it names what the edge said instead of reading like a pool that found
+    nothing — but it is never a verdict on its own: only an exhausted ladder may call a host blocked,
+    because the same page does not have to be served everywhere (§9.2b.9, §18). The marker is the
+    page's own wording, and a body without it changes nothing.
     """
     if not body:
         return None

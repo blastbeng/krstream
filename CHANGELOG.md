@@ -7,6 +7,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.12] - 2026-12-07
+
+A CDN page is named, never treated as the end of the ladder.
+
+### Fixed
+
+- **One "domain suspended" page no longer stops the ladder.** When a media edge answered with its
+  own "Domain suspended or not configured" landing page, the router recorded it as an account-level
+  fact and skipped every remaining rung for that host — pool, relay and VPN included — so a click
+  answered `503` after one request. That page is not the same answer from every region: the same
+  host can serve one country and land another on that page, which is exactly what the egress ladder
+  (§9.2b) exists for. The page is still named in the verdict and in the click's refusal, but the
+  ladder keeps escalating — direct, relay, pool, VPN, then the same title on another enabled source
+  — and only an exhausted ladder reports the host blocked (§18). No route is remembered as "the
+  source is off": the next click asks again, because a source that switches its media back on is
+  reachable without a restart.
+
 ## [0.36.11] - 2026-12-07
 
 A catalogue page no longer needs a scratch filesystem the container does not have.

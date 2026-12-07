@@ -555,10 +555,10 @@ def test_a_refusal_the_source_gave_is_named_in_the_clicks_answer() -> None:
 
 
 def test_a_cdn_that_says_its_domain_is_suspended_is_named_as_the_sources_own_fact() -> None:
-    # The media edge answers every route with its own landing page saying the domain is switched
-    # off: no proxy or tunnel can change an account-level suspension, so the verdict says so
-    # instead of reading like a pool that has not found a route yet (§9.2b.9). Hand-written
-    # fragment of that page's wording, not a captured response.
+    # The media edge answers the direct request with its own landing page saying the domain is
+    # switched off. The verdict names what the source said, instead of reading like an empty pool —
+    # while the ladder keeps escalating, because the same page is not served everywhere (§9.2b.9,
+    # §18). Hand-written fragment of that page's wording, not a captured response.
     landing = (
         b"<html><head><title>BunnyCDN Node DE1-1080</title></head><body>"
         b"<h2>Domain suspended or not configured</h2></body></html>"
@@ -573,21 +573,23 @@ def test_a_cdn_that_says_its_domain_is_suspended_is_named_as_the_sources_own_fac
     )
 
 
-def test_a_suspended_domain_is_not_swept_through_the_pool() -> None:
-    # The edge answers its own "domain suspended" page to the direct request. Every proxy would read
-    # the same page, so the click must stop there instead of spending the pool on it — and the next
-    # click must not touch the wire at all while the verdict stands (§9.2b.6, §9.2b.9).
+def test_a_suspended_page_does_not_stop_the_ladder() -> None:
+    # The direct request reads the edge's "domain suspended" page. That page is not a verdict: a
+    # route from another country can be served differently, so the pool is asked before the click
+    # gives up — and a second click asks it again rather than remembering the page as a wall
+    # (§9.2b.9, §18).
     landing = b"<html><body><h2>Domain suspended or not configured</h2></body></html>"
     router, _, wire, _ = build(PROXY_A, PROXY_B)
     wire.routes[None] = (403, {}, landing)
-    with pytest.raises(MediaProxyError):
+    with pytest.raises(MediaProxyError) as first:
         router.fetch(MEDIA_URL, {})
-    assert wire.calls == [None]
-    assert router.outage(HOST) == "its domain is suspended or not configured"
+    assert wire.calls[0] is None
+    assert set(wire.calls[1:]) == {f"http://{PROXY_A}", f"http://{PROXY_B}"}
+    assert "the source's own CDN says its domain is suspended or not configured" in str(first.value)
     wire.calls.clear()
     with pytest.raises(MediaProxyError):
         router.fetch(MEDIA_URL, {})
-    assert wire.calls == []
+    assert set(wire.calls) == {f"http://{PROXY_A}", f"http://{PROXY_B}"}
 
 
 def test_a_suspended_domain_is_the_reason_the_click_is_refused() -> None:

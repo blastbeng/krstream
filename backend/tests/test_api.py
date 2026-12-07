@@ -773,21 +773,29 @@ def suspended_client() -> TestClient:
     return TestClient(app)
 
 
-def test_a_suspended_source_answers_with_a_carrier_on_the_first_click() -> None:
-    """A switched-off CDN is the source's account, not a route: no relay is tried first.
+def test_a_suspended_page_does_not_take_the_carrier_rung_first() -> None:
+    """A CDN page saying the domain is off is named, never a verdict on its own (§9.2b.9, §18).
 
-    The probe reads the source's own page during the click, so the same click already knows no
-    route will change it: the answer comes from the carrier, with no relay method to fail through.
+    The same page is not served everywhere, so the click still walks the source's own ladder first —
+    here the pool route the router knows — and the last-resort carrier is asked only once those
+    rungs are spent.
     """
-    body = (
-        suspended_client()
-        .post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth())
-        .json()
-    )
-    assert body["source"] == "twin"
-    assert body["source_name"] == "twin"
-    assert body["methods"][0]["kind"] == "direct"
-    assert body["methods"][0]["url"].startswith("https://live.invalid/")
+    client = suspended_client()
+    body = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()).json()
+    assert body["source"] == "stub"
+    assert body["methods"], "the source's own ladder must be offered before the last resort"
+    tried: list[str] = []
+    for method in body["methods"]:
+        tried.append(method["via"] if method.get("via") else method["kind"])
+    answer = client.post(
+        "/v1/playback/failed",
+        json={"source": "stub", "id": "v1", "tried": tried},
+        headers=auth(),
+    ).json()
+    assert answer["source"] == "twin"
+    assert answer["source_name"] == "twin"
+    assert answer["methods"][0]["kind"] == "direct"
+    assert answer["methods"][0]["url"].startswith("https://live.invalid/")
 
 
 def test_a_rescued_click_is_never_handed_back_to_the_source_that_failed() -> None:

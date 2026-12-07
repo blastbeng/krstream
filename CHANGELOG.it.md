@@ -7,6 +7,23 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.12] - 2026-12-07
+
+Una pagina del CDN viene nominata, mai trattata come la fine della scala.
+
+### Corretto
+
+- **Una pagina "domain suspended" non ferma più la scala.** Quando un edge dei media rispondeva con
+  la propria pagina "Domain suspended or not configured", il router la registrava come un fatto
+  dell'account e saltava ogni rung restante per quell'host — pool, relay e VPN compresi — così un
+  click rispondeva `503` dopo una sola richiesta. Quella pagina non è la stessa risposta da ogni
+  regione: lo stesso host può servire un paese e far atterrare un altro su quella pagina, ed è
+  esattamente ciò per cui esiste la scala di egress (§9.2b). La pagina resta nominata nel verdetto e
+  nel rifiuto del click, ma la scala continua a salire — diretto, relay, pool, VPN, poi lo stesso
+  titolo su un'altra sorgente abilitata — e solo una scala esaurita dichiara l'host bloccato (§18).
+  Nessuna rotta viene ricordata come "la sorgente è spenta": il click successivo richiede di nuovo,
+  perché una sorgente che riaccende i suoi media è raggiungibile senza riavviare nulla.
+
 ## [0.36.11] - 2026-12-07
 
 Una pagina del catalogo non ha più bisogno di un file system temporaneo che il container non ha.
