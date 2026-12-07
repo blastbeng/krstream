@@ -7,6 +7,20 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.35.1] - 2026-12-07
+
+La cronologia che la griglia porta nel percorso della copertina ora vale anche per il catalogo
+indicizzato prima che la si leggesse, quindi lo scaffale è ordinato correttamente fin dal primo
+avvio.
+
+### Corretto
+
+- **Le righe salvate prima che `posted_at` esistesse prendono il mese dall'URL del poster che già
+  contengono.** Il valore è derivato dal bucket di upload nel percorso salvato — nessuna rete,
+  nessun fatto nuovo — così serie ed episodi sono ordinati per uscita fin dal primo avvio invece di
+  seguire la camminata finché ogni pagina non viene riletta. Una riga che ha già un valore non viene
+  mai toccata, e un percorso che non nomina un mese reale resta senza.
+
 ## [0.35.0] - 2026-12-07
 
 I cataloghi di entrambe le primarie vengono camminati fino al loro archivio, e una corsia la cui

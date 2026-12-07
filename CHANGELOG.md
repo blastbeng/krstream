@@ -7,6 +7,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.35.1] - 2026-12-07
+
+The chronology the grid carries in its cover path now applies to the catalogue that was indexed
+before it was read, so the shelf is ordered correctly from the first start.
+
+### Fixed
+
+- **Rows stored before `posted_at` existed get their month from the poster URL they already hold.**
+  The value is derived from the upload bucket in the stored path — no network, no new fact — so
+  series and episodes are ordered by release from the first start instead of following the walk
+  until each page is read again. A row with a value is never touched, and a path that names no real
+  month is left without one.
+
 ## [0.35.0] - 2026-12-07
 
 Both primaries' catalogues are walked down to their archive, and a lane whose grid prints no release

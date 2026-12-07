@@ -305,7 +305,32 @@ if [ -z "$health" ]; then
 fi
 log "health: $(printf '%s' "$health" | tr -d '\n' | cut -c1-200)"
 
-stats="$(http_stats)" || die "the API rejected the configured token"
+# Stats reads more tables than health and can be slow on the very first moment after the container
+# starts, while the first poll holds the file; retry before drawing a conclusion, and report what
+# actually happened instead of blaming the token for a timeout.
+stats=""
+stats_deadline=$(( $(date +%s) + 20 ))
+while [ "$(date +%s)" -lt "$stats_deadline" ]; do
+    if stats="$(http_stats 2>/dev/null)"; then
+        break
+    fi
+    stats=""
+    sleep 2
+done
+if [ -z "$stats" ]; then
+    reason="no usable answer"
+    if [ "$HTTP" = curl ]; then
+        code="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' \
+            -u "${ADMIN_USER}:${ADMIN_PASS}" \
+            "http://127.0.0.1:${PORT}/v1/stats" 2>/dev/null)" || code="curl exit $?"
+        case "$code" in
+            401|403) reason="the API refused the credential (HTTP $code)" ;;
+            200) reason="answered 200 on a second try" ;;
+            *) reason="no usable answer ($code)" ;;
+        esac
+    fi
+    die "the stats endpoint gave no answer: $reason"
+fi
 log "stats: $(printf '%s' "$stats" | tr -d '\n' | cut -c1-200)"
 
 # The first poll starts with the container; wait for it so a fresh deploy proves itself.

@@ -510,3 +510,39 @@ def test_walk_state_is_persisted_and_updated_in_place(conn) -> None:
     [row] = walk_state(conn, "nunoo")
     assert (row["page"], row["last_page"], row["failures"]) == (2, 288, 1)
     assert row["sweep_after"] == deadline
+
+
+def test_the_month_bucket_already_stored_is_backfilled_into_the_chronology(conn) -> None:
+    """Rows indexed before posted_at existed get their month from the cover URL they already hold."""
+    from krstream.db import migrate
+
+    upsert_items(
+        conn,
+        [
+            replace(
+                _episode("bucket", "가을 드라마"),
+                thumb_url="https://backend.invalid/uploads/movie/2609/poster/x.jpg",
+            ),
+            replace(
+                _episode("other", "다른 프로그램"),
+                thumb_url="https://backend.invalid/data/noonoo/episode/x.jpg",
+            ),
+            replace(
+                _episode("bad", "달이 아닌 것"),
+                thumb_url="https://backend.invalid/uploads/movie/2613/poster/x.jpg",
+            ),
+        ],
+        now=NOW,
+    )
+    # Forget that 0015 ran, so the migration executes over the rows that are now present.
+    conn.execute("DELETE FROM schema_migrations WHERE version = 15")
+    assert migrate(conn) == [15]
+
+    rows = {
+        row["source_id"]: row["posted_at"]
+        for row in conn.execute("SELECT source_id, posted_at FROM items")
+    }
+    assert rows["bucket"] == "2026-09-01T00:00:00+00:00"
+    # A path that names no real month, and one that names none at all, stay without one.
+    assert rows["other"] is None
+    assert rows["bad"] is None
