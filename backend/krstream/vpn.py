@@ -384,9 +384,7 @@ class VpnEgress:
             return False
         try:
             self._deadline = (
-                None
-                if budget_seconds is None
-                else time.monotonic() + max(0.0, budget_seconds)
+                None if budget_seconds is None else time.monotonic() + max(0.0, budget_seconds)
             )
             if self.up and self._current == address:
                 return True
@@ -396,7 +394,9 @@ class VpnEgress:
                 self._set_state("down")
             self._count(attempt=True)
             try:
-                self._start(TunnelProfile(name=profile.address, kind=profile.kind, text=profile.config))
+                self._start(
+                    TunnelProfile(name=profile.address, kind=profile.kind, text=profile.config)
+                )
             except (VpnError, OSError, subprocess.SubprocessError) as error:
                 self._teardown()
                 self._fail(_safe_detail(error))

@@ -558,7 +558,9 @@ def test_the_pool_is_named_as_ways_to_play_with_a_country_and_never_a_profile(
     writes, and no proposal ever contains it.
     """
     pool = VpnPool()
-    pool.admit([endpoint("203.0.113.10:443", country="US"), endpoint("203.0.113.11:443", country="JP")])
+    pool.admit(
+        [endpoint("203.0.113.10:443", country="US"), endpoint("203.0.113.11:443", country="JP")]
+    )
     egress = engine(tmp_path, Recorder(), pool=pool)
     proposals = egress.proposals(POOL_HOST)
     assert {item["country"] for item in proposals} == {"US", "JP"}
