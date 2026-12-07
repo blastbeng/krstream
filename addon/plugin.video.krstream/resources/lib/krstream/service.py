@@ -53,9 +53,13 @@ RESUME_WINDOW_SECONDS = 180.0
 # "Playback failed" dialog, and one per route is the loop this service used to produce. The proof
 # is short, because the viewer is already looking at a stopped picture.
 REPLACE_PROBE_SECONDS = 8.0
-REPLACE_BUDGET_SECONDS = 24.0
-# A swap chain longer than this is not converging: one message is better than another dialog.
-MAX_REPLACEMENTS = 6
+# The ladder is the backend's to end (§9.2b.1). This service keeps walking while
+# /v1/playback/failed answers with routes it has not tried, and stops only on the backend's
+# exhausted verdict or on an answer that brings nothing new; a swap count of its own stopped a
+# chain at six while proven routes remained. MAX_ROUTES is a runaway guard for a broken answer,
+# far above one click's depth plus the carriers a rescue can open (five sources at the maximum
+# depth), so it can never truncate a real ladder.
+MAX_ROUTES = 512
 
 
 def _ending_watch():
@@ -357,9 +361,9 @@ class PlaybackService:
             f"route stopped after playing: {label or 'direct'} ({reason}, swap {swaps})",
             xbmc.LOGWARNING,
         )
-        if swaps > MAX_REPLACEMENTS:
-            # A chain this long is not converging. One message is better than another dead open
-            # and the dialog that comes with it.
+        if len(tried) >= MAX_ROUTES:
+            # Only a broken answer gets here: a real ladder is bounded by the backend's own depth
+            # and by the carriers a rescue may open, and ends with its exhausted verdict.
             self._give_up(tried)
             return
         method = self._next_route(record, tried, reason)
@@ -418,7 +422,6 @@ class PlaybackService:
         source = record.get("source", "")
         item_id = record.get("id", "")
         label = record.get("label") if isinstance(record.get("label"), str) else ""
-        deadline = self._clock() + REPLACE_BUDGET_SECONDS
         seen: set[tuple[str, str]] = set()
         answer: dict | None = None
         while True:
@@ -472,18 +475,14 @@ class PlaybackService:
                 candidate_label = candidate[1]
                 if candidate_label in tried:
                     continue
-                left = deadline - self._clock()
-                if left <= 0:
-                    break
                 progressed = True
-                if self._prober(method, timeout=min(REPLACE_PROBE_SECONDS, max(1.0, left))):
+                if self._prober(method, timeout=REPLACE_PROBE_SECONDS):
                     return method
                 tried.append(candidate_label)
                 self._log(f"route refused: {candidate_label}", xbmc.LOGWARNING)
             if not progressed:
-                self._give_up(tried)
-                return None
-            if self._clock() >= deadline:
+                # The answer brought nothing this service has not already refused: the backend
+                # has no further route for this content, and asking again would repeat itself.
                 self._give_up(tried)
                 return None
 

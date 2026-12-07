@@ -7,6 +7,24 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.17] - 2026-12-07
+
+Il client continua a percorrere la scala finché è il backend a chiuderla, così anche da Kodi si
+raggiunge l'ultimo gradino.
+
+### Corretto
+
+- **La catena di sostituzioni non si ferma più a sei (§9.2b.1, §11).** Sul box, una sorgente il cui host
+  dei media rifiutava ogni uscita produceva rotte che riproducevano per un momento e poi si fermavano; il
+  servizio di riproduzione chiudeva il clic dopo sei sostituzioni mentre `/v1/playback/failed` rispondeva
+  ancora con rotte provate, così un titolo che quella sorgente porta falliva sul client dietro un backend
+  la cui scala non era esaurita. Ora il servizio si ferma solo sul verdetto di esaurimento del backend o
+  su una risposta che non porta alcuna rotta non ancora rifiutata; il contatore delle sostituzioni resta
+  una diagnostica, e `MAX_ROUTES` è una guardia contro una risposta rotta, molto sopra la profondità di
+  un clic più i carrier che un salvataggio può aprire. Anche il budget di prova per sostituzione, che
+  interrompeva il cammino a 24 secondi, è sparito per la stessa ragione; ogni rotta resta provata con la
+  breve richiesta a intervallo prima che il player sia invitato ad aprirla.
+
 ## [0.36.16] - 2026-12-07
 
 La scala sale invece di far ruotare il pool, così il suo ultimo gradino può portare un clic.

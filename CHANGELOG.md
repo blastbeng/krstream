@@ -7,6 +7,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.17] - 2026-12-07
+
+The client keeps walking the ladder until the backend ends it, so its last rung is reachable from Kodi too.
+
+### Fixed
+
+- **The swap chain no longer stops at six (§9.2b.1, §11).** On the box, a source whose media host refused
+  every exit produced routes that each played for a moment and then stalled; the playback service ended
+  the click after six swaps while `/v1/playback/failed` still answered with proven routes, so a title
+  that source carries failed on the client behind a backend whose ladder was not spent. The service now
+  stops only on the backend's exhausted verdict or on an answer that brings no route it has not already
+  refused; the swap counter stays a diagnostic, and `MAX_ROUTES` is a runaway guard for a broken answer,
+  far above one click's depth plus the carriers a rescue may open. The per-swap probe budget that broke
+  the walk at 24 seconds is gone for the same reason; each route is still proved with the short range
+  request before the player is asked to open it.
+
 ## [0.36.16] - 2026-12-07
 
 The ladder escalates instead of rotating the pool, so its last rung can carry a click.

@@ -8,7 +8,7 @@ sys.path.insert(
 )
 
 from krstream.plugin import Plugin  # noqa: E402
-from krstream.service import MAX_REPLACEMENTS, PlaybackService  # noqa: E402
+from krstream.service import PlaybackService  # noqa: E402
 from test_plugin import PROFILE, FakeClient, _answer, _method  # noqa: E402
 
 from krstream import playback  # noqa: E402
@@ -581,30 +581,63 @@ def test_no_replacement_answering_ends_with_one_message_not_a_dialog(kodi, addon
     assert xbmcgui.NOTIFICATIONS[-1][0] == "krstream"
 
 
-def test_a_swap_chain_longer_than_the_cap_stops(kodi, addon):
-    """A chain that does not converge is ended with one message, not another dead open."""
-    clock = Clock()
-    player = Player(position=300.0)
-    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
-    service.plugin.client.payloads["playback_failed"] = next_route()
-    hand_over()
-    playback.write_record(
-        PROFILE,
-        {
-            **playback.read_record(PROFILE),
-            "replaces": MAX_REPLACEMENTS,
-        },
-    )
+class Answering(FakeClient):
+    """A backend that offers a fresh route per call and, at the end, its exhausted verdict."""
 
-    service.tick()  # the note is read
-    clock.advance(2.0)
-    service.tick()  # a picture is playing at 300 s
-    clock.advance(40.0)
-    service.tick()  # and the route stopped carrying it
+    def __init__(self, routes: int):
+        super().__init__()
+        self.routes = routes
+        self.offered = 0
+
+    def playback_failed(self, source, item_id, **kwargs):
+        self.calls.append(("playback_failed", {**kwargs, "source": source, "item_id": item_id}))
+        if self.routes <= 0:
+            return {"exhausted": True, "tried": list(kwargs.get("tried") or [])}
+        self.routes -= 1
+        self.offered += 1
+        port = 3000 + self.offered
+        label = f"pool{port}"
+        return _answer(_method(proxy=("203.0.113.8", port), label=label, via=f"proxy:{label}"))
+
+
+def test_a_swap_chain_keeps_walking_while_the_backend_answers(kodi, addon):
+    """The ladder is the backend's to end: a chain of stalls is not a verdict while routes remain.
+
+    Measured on the box: each route of a source played for a while and stopped, and the service
+    ended the click after six swaps with proven routes still in the answer (§9.2b.1).
+    """
+    clock = Clock()
+    player = Player(position=120.0)
+    service = make_service(client=Answering(routes=10), addon=addon, player=player, clock=clock)
+    hand_over()
+
+    for _ in range(600):
+        clock.advance(2.0)
+        service.tick()
+        if len(player.played) >= 8:
+            break
+
+    assert len(player.played) >= 8, "the walk continues while the backend keeps answering"
+    assert playback.read_record(PROFILE) is not None
+
+
+def test_the_backends_exhausted_verdict_ends_the_chain_with_one_message(kodi, addon):
+    """Only the backend may end the ladder: its verdict is one message, not another dead open."""
+    xbmcgui = kodi[1]
+    clock = Clock()
+    player = Player(position=120.0)
+    service = make_service(client=Answering(routes=0), addon=addon, player=player, clock=clock)
+    hand_over()
+
+    for _ in range(120):
+        clock.advance(2.0)
+        service.tick()
+        if playback.read_record(PROFILE) is None:
+            break
 
     assert player.played == []
-    assert not [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
     assert playback.read_record(PROFILE) is None
+    assert xbmcgui.NOTIFICATIONS[-1][0] == "krstream"
 
 
 def test_a_note_for_another_item_is_forgotten(kodi, addon):
