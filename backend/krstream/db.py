@@ -61,6 +61,11 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA busy_timeout = 5000")
+    # The service runs from a read-only root with a deliberately tiny tmpfs on /tmp (§15.4), so a
+    # sort that outgrows it answers SQLITE_FULL and the whole menu dies. Temp b-trees live in
+    # memory instead: the catalogue queries are bounded and small, and no query may depend on a
+    # scratch filesystem this deployment does not have.
+    conn.execute("PRAGMA temp_store = MEMORY")
     return conn
 
 

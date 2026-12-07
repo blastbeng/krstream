@@ -55,6 +55,12 @@ def test_migrations_are_additive_and_idempotent(conn) -> None:
     assert {"series", "items", "adapters", "schema_migrations"} <= tables
 
 
+def test_ordering_never_needs_a_scratch_filesystem(conn) -> None:
+    # A read-only root with a tiny /tmp must not be able to fail a menu: SQLite sorts in memory
+    # (2 == MEMORY), so no temp file is opened while a catalogue page is ordered.
+    assert conn.execute("PRAGMA temp_store").fetchone()[0] == 2
+
+
 def test_first_poll_inserts_rows(conn, parsed_items) -> None:
     summary = upsert_items(conn, parsed_items, now=NOW)
     assert summary.seen == len(parsed_items) == 180

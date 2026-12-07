@@ -7,6 +7,20 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.11] - 2026-12-07
+
+Una pagina del catalogo non ha più bisogno di un file system temporaneo che il container non ha.
+
+### Corretto
+
+- **Ordinare il catalogo non muore più su una directory temporanea piena.** Il servizio gira da una
+  radice in sola lettura con un tmpfs volutamente minuscolo su `/tmp` (§15.4). Quando il catalogo l'ha
+  superato, `/v1/series` rispondeva `500` con `database or disk is full` mentre la stessa query
+  eseguita direttamente funzionava ancora: SQLite aveva versato l'ordinamento raggruppato in `/tmp`,
+  dove non restava spazio. Ora gli alberi temporanei stanno in memoria (`PRAGMA temp_store = MEMORY`),
+  così nessun menu dipende da un file system temporaneo che questa distribuzione non fornisce. La
+  scala, il relay e il routing dei media restano intatti, e nessun byte di media è mai stato coinvolto.
+
 ## [0.36.10] - 2026-12-07
 
 Il pool dei tunnel conserva le regioni, e l'uscita di una concessione è l'uscita che il relay diala.

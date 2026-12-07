@@ -7,6 +7,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.11] - 2026-12-07
+
+A catalogue page no longer needs a scratch filesystem the container does not have.
+
+### Fixed
+
+- **Ordering the catalogue no longer dies on a full scratch directory.** The service runs from a
+  read-only root with a deliberately tiny tmpfs on `/tmp` (§15.4). Once the catalogue outgrew it,
+  `/v1/series` answered `500` with `database or disk is full` while the same query run directly
+  still worked: SQLite had spilled its grouped sort into `/tmp`, and there was no room left there.
+  Temp b-trees now live in memory (`PRAGMA temp_store = MEMORY`), so no menu can depend on a
+  scratch filesystem this deployment does not provide. The ladder, the relay and media routing are
+  untouched, and no media byte was ever involved.
+
 ## [0.36.10] - 2026-12-07
 
 The tunnel pool keeps regions, and a grant's exit is the exit the relay dials.
