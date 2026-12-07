@@ -16,6 +16,7 @@ from krstream.poller import Poller
 from krstream.relay import (
     ATTEMPT_TIMEOUT_SECONDS,
     OPEN_BUDGET_SECONDS,
+    VPN_START_SECONDS,
     RelayEngine,
     RelayLimiter,
     RelayTokens,
@@ -468,7 +469,13 @@ class FakeVpn:
     def __init__(self) -> None:
         self.ensured = 0
 
-    def ensure(self) -> bool:
+    def ensure(
+        self,
+        host: str | None = None,
+        *,
+        budget_seconds: float | None = None,
+        wait_seconds: float | None = None,
+    ) -> bool:
         self.ensured += 1
         return True
 
@@ -494,13 +501,68 @@ def test_a_degraded_vpn_is_absent_not_a_broken_click() -> None:
     class Down(FakeVpn):
         up = False
 
-        def ensure(self) -> bool:
+        def ensure(
+            self,
+            host: str | None = None,
+            *,
+            budget_seconds: float | None = None,
+            wait_seconds: float | None = None,
+        ) -> bool:
             return False
 
     client = make_client(RelayEngine(fetch_for=fetch_wire([])), vpn=Down())
     answer = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth())
     assert answer.status_code == 200
     assert "relay-vpn" not in [method["kind"] for method in answer.json()["methods"]]
+
+
+class DroppedVpn(FakeVpn):
+    """The tunnel the click promised, dropped between the resolve and the first segment."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.up = False
+        self.dialled: list[tuple[str | None, float | None]] = []
+
+    def ensure(
+        self,
+        host: str | None = None,
+        *,
+        budget_seconds: float | None = None,
+        wait_seconds: float | None = None,
+    ) -> bool:
+        self.dialled.append((host, budget_seconds))
+        self.up = True
+        return True
+
+    def fetch(self, url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+        return MediaResponse(200, {"Content-Type": "video/mp2t"}, io.BytesIO(SEGMENT))
+
+
+def test_a_tunnel_that_dropped_is_dialled_again_for_the_first_segment() -> None:
+    """A rung the click was promised must still play when the tunnel fell in between.
+
+    The relay re-dials once, bounded by the player's own start window and for this media host, so
+    a dropped tunnel is a short wait instead of a stream that never starts (§9.2b.1, §9.2b.4).
+    """
+    vpn = DroppedVpn()
+    relay = RelayEngine(fetch_for=fetch_wire([]), vpn=vpn)
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay-vpn",
+        url="https://media.invalid/a/seg1.ts",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+        vpn=True,
+    )
+
+    response = relay.open(grant, "https://media.invalid/a/seg1.ts", request_headers={})
+
+    assert response.status == 200
+    assert vpn.dialled == [("media.invalid", VPN_START_SECONDS)]
 
 
 def test_health_reports_the_tunnel_without_a_profile_or_a_key() -> None:

@@ -39,6 +39,7 @@ from krstream.proxyrouter import ProxyRouter, Route
 from krstream.relay import RelayEngine, RelayError, RelayGrant, encode_target
 from krstream.requestinfo import Caller, caller, networks
 from krstream.storage import Storage
+from krstream.vpn import CLICK_DIAL_SECONDS
 from krstream.web import build_web
 
 DEFAULT_NEW_WINDOW_DAYS = 7
@@ -253,12 +254,14 @@ def _expiry(stream: ResolvedStream, grant: RelayGrant) -> str:
 
 
 def _ensure_tunnel(vpn: object, host: str | None = None) -> bool:
-    """The VPN rung is offered only while a tunnel can actually carry it.
+    """The VPN rung is offered while a tunnel can carry it, inside the click's own budget.
 
-    Bringing a tunnel up is bounded and idempotent; a profile that cannot come up is a rung that is
-    absent for this click, never an exception the user has to read (§9.2b.4). The host is handed to
-    the selection so the tunnel that already carried *this* media host is the one dialled, and a
-    tunnel that merely answers is the fallback, not the first try (§9.2b.2).
+    The dial is bounded twice: by how long this click may queue behind a tunnel the discovery cycle
+    is already dialling, and by how much of the answer the dial itself may spend. A tunnel that does
+    not fit that window is a rung absent from this answer — never an exception the user has to read,
+    and never a resolve held open for minutes behind a background proof (§9.2b.1, §9.2b.4). The host
+    is handed to the selection so the tunnel that already carried *this* media host is the one
+    dialled, and a tunnel that merely answers is the fallback, not the first try (§9.2b.2).
     """
     if getattr(vpn, "up", False):
         return True
@@ -266,7 +269,9 @@ def _ensure_tunnel(vpn: object, host: str | None = None) -> bool:
     if ensure is None:
         return False
     try:
-        return bool(ensure(host)) if host else bool(ensure())
+        return bool(
+            ensure(host, budget_seconds=CLICK_DIAL_SECONDS, wait_seconds=CLICK_DIAL_SECONDS)
+        )
     except Exception:  # noqa: BLE001 - a rung that cannot start is a missing rung
         return False
 

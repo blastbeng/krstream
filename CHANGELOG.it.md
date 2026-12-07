@@ -7,6 +7,25 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.35.2] - 2026-12-07
+
+Una prova del tunnel in background non blocca più il servizio mentre gira.
+
+### Corretto
+
+- **Health e il click leggono un'istantanea invece del lock del dial.** L'egress VPN teneva un solo
+  lock per l'intero dial — fino al timeout di avvio per ogni endpoint — così `/v1/health` mancava il
+  controllo da cinque secondi e `/v1/resolve` poteva attendere minuti dietro un ciclo di discovery che
+  sondava endpoint morti. Lo stato del tunnel è ora un'istantanea sotto la propria guardia, mai tenuta
+  attraverso un comando, un socket o una scansione del filesystem, mentre un secondo lock serializza
+  avvii e arresti.
+- **Il rung tunnel di un click ora ha una finestra.** Portare su un tunnel per un click può attendere
+  dietro un dial in corso e spendere tempo di dial solo entro pochi secondi; un tunnel che non ci sta
+  è un rung assente da quella risposta, mai una richiesta trattenuta, e il ciclo in background prova un
+  endpoint per il click successivo.
+- **Un tunnel caduto tra la resolve e il primo segmento viene rialzato una volta**, entro la finestra
+  di avvio del player e per quel media host, invece di consegnare al player un rung morto.
+
 ## [0.35.1] - 2026-12-07
 
 La cronologia che la griglia porta nel percorso della copertina ora vale anche per il catalogo

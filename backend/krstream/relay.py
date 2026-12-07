@@ -50,6 +50,10 @@ MAX_ROUTE_ATTEMPTS = 3
 # refusal the client reads as "next method" instead of a playback that never starts (§9.2b.6).
 ATTEMPT_TIMEOUT_SECONDS = 9
 OPEN_BUDGET_SECONDS = 16
+# A tunnel the click promised may have dropped between the resolve and the first segment: the relay
+# brings it back inside the player's own window, not the discovery cycle's, so a rung that was named
+# still plays instead of stalling the start (§9.2b.4).
+VPN_START_SECONDS = 10
 
 # Headers a relay forwards from the client to the source. Everything else is dropped: the token is
 # the credential, and hop-by-hop or service-only headers have no business upstream.
@@ -488,7 +492,9 @@ class RelayEngine:
             # The marked transport is the kill-switch: a tunnel that is not up refuses the fetch
             # instead of quietly leaving from our own address (§9.2b.4). No failover either — a
             # different route here would leave from an address the grant never promised.
-            if self._vpn is None or not getattr(self._vpn, "up", False):
+            if self._vpn is None:
+                raise RelayError("vpn egress is down")
+            if not getattr(self._vpn, "up", False) and not self._dial_tunnel(target):
                 raise RelayError("vpn egress is down")
             return self._fetch_checked(
                 self._vpn.fetch,
@@ -538,6 +544,28 @@ class RelayEngine:
         if failure is not None:
             raise failure
         raise RelayError("relay fetch failed: no route")
+
+    def _dial_tunnel(self, target: str) -> bool:
+        """Bring back a tunnel the click promised, inside the player's own start window.
+
+        A tunnel that stood at resolve can drop before the first segment; the rung was named, so it
+        is re-dialled once, bounded, for this media host. A tunnel that cannot come back is a route
+        that is missing, and the player is handed the next method instead of a stream that never
+        starts (§9.2b.1, §9.2b.4).
+        """
+        ensure = getattr(self._vpn, "ensure", None)
+        if ensure is None:
+            return False
+        try:
+            return bool(
+                ensure(
+                    urlsplit(target).netloc,
+                    budget_seconds=VPN_START_SECONDS,
+                    wait_seconds=VPN_START_SECONDS,
+                )
+            )
+        except Exception:  # noqa: BLE001 - a tunnel that cannot start is a missing route
+            return False
 
     @staticmethod
     def _attempt_timeout(deadline: float) -> int:

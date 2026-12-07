@@ -54,6 +54,12 @@ START_TIMEOUT_SECONDS = 25
 # first, and the rest of the pool is for the next cycle's proof, not for this click.
 POOL_CHOICES = 3
 
+# A click is answered like a click: bringing a tunnel up for it may spend this much of the answer
+# and no more. A tunnel that comes up inside the window is offered as a rung; one that does not is
+# a rung absent from this answer, never an error, and the background cycle proves an endpoint for
+# the next click (§9.2b.1, §9.2b.4).
+CLICK_DIAL_SECONDS = 5
+
 _SAFE_INTERFACE = re.compile(r"^[a-z][a-z0-9-]{0,14}$")
 
 
@@ -240,7 +246,13 @@ class VpnEgress:
         # None for an operator's own profile and for no tunnel. It is what lets a click for one host
         # notice that the tunnel standing is one the pool proved for a different host (§9.2b.2).
         self._current: str | None = None
-        self._lock = threading.RLock()
+        # Two locks, because the two readers must not queue behind the same work. ``_lifecycle``
+        # serialises starts and stops — one tunnel is one resource — and is held for the whole dial,
+        # which can take minutes against a dead endpoint. ``_state_guard`` protects the snapshot that
+        # health and the ladder read, and is never held across a command, a socket or a filesystem
+        # walk: a background dial must not freeze a health answer or a click (§9.2b.8, §9.2b.1).
+        self._lifecycle = threading.RLock()
+        self._state_guard = threading.Lock()
 
     # -- discovery ----------------------------------------------------------
 
@@ -286,25 +298,45 @@ class VpnEgress:
 
     @property
     def up(self) -> bool:
-        with self._lock:
+        """Whether a tunnel is standing, answered from the snapshot and never from the dial's lock."""
+        with self._state_guard:
             return self._state.state == "up"
 
     # -- lifecycle ----------------------------------------------------------
 
-    def ensure(self, host: str | None = None) -> bool:
+    def ensure(
+        self,
+        host: str | None = None,
+        *,
+        budget_seconds: float | None = None,
+        wait_seconds: float | None = None,
+    ) -> bool:
         """Bring a profile up if none is; return whether a tunnel is usable now.
 
         With a host, the pool ranks its endpoints for that host, so the one that already carried this
         media host is dialled before one that merely answers (§9.2b.2).
+
+        A click asks with both bounds: ``wait_seconds`` is how long it may queue behind a tunnel
+        already being dialled by the discovery cycle, ``budget_seconds`` how much of its own answer
+        the dial may spend. A rung that does not fit the click's window is absent from that answer,
+        not an error the user has to read, and the background cycle proves an endpoint for the next
+        click (§9.2b.1, §9.2b.4).
         """
-        with self._lock:
-            if self._state.state == "up":
+        if not self._lifecycle.acquire(
+            timeout=-1 if wait_seconds is None else max(0.0, wait_seconds)
+        ):
+            return False
+        try:
+            deadline = (
+                None if budget_seconds is None else time.monotonic() + max(0.0, budget_seconds)
+            )
+            if self.up:
                 if not self._wrong_exit(host):
                     return True
                 # The tunnel standing was proved for a different media host, and the pool knows one
                 # that carried this one: keeping it is a click that fails, so it is replaced.
                 self._teardown()
-                self._state.state = "down"
+                self._set_state("down")
             if not self.enabled:
                 return False
             profiles = self.choices(host)
@@ -312,21 +344,24 @@ class VpnEgress:
                 self._fail("no profile to dial")
                 return False
             for profile in profiles:
-                self._state.attempts += 1
+                if deadline is not None and time.monotonic() >= deadline:
+                    # The click's window closed: the rung is absent from this answer, and the
+                    # standing state (or its absence) is left exactly as it was.
+                    return False
+                self._count(attempt=True)
                 try:
                     self._start(profile)
                 except (VpnError, OSError, subprocess.SubprocessError) as error:
                     self._teardown()
                     self._fail(_safe_detail(error))
                     continue
-                self._state.state = "up"
-                self._state.kind = profile.kind
-                self._state.since = datetime.now(UTC)
-                self._state.detail = ""
-                self._state.successes += 1
+                self._set_state("up", kind=profile.kind, since=datetime.now(UTC), detail="")
+                self._count(success=True)
                 self._current = profile.name if profile.text is not None else None
                 return True
             return False
+        finally:
+            self._lifecycle.release()
 
     def _wrong_exit(self, host: str | None) -> bool:
         """Whether the standing tunnel is a discovered one the pool proved for some other host.
@@ -342,34 +377,30 @@ class VpnEgress:
         return proven is not None and proven.address != self._current
 
     def stop(self) -> None:
-        with self._lock:
+        with self._lifecycle:
             self._teardown()
-            self._state.state = "down"
-            self._state.kind = None
-            self._state.since = None
-            self._state.detail = ""
+            self._set_state("down", kind=None, since=None, detail="")
 
     def dial(self, profile: TunnelProfile) -> bool:
         """Bring up exactly this profile, for the discovery cycle's proof. Never leaks a key.
 
         The cycle asks for one endpoint at a time and calls :meth:`settle` when it has read the proof:
-        a cycle that left a tunnel up would be an egress the operator never asked for (§9.2b.4).
+        a cycle that left a tunnel up would be an egress the operator never asked for (§9.2b.4). The
+        lifecycle lock is held for the whole dial, so a concurrent click queues only for its own small
+        window and never for the length of the proof.
         """
-        with self._lock:
+        with self._lifecycle:
             if not self.enabled:
                 return False
-            self._state.attempts += 1
+            self._count(attempt=True)
             try:
                 self._start(profile)
             except (VpnError, OSError, subprocess.SubprocessError) as error:
                 self._teardown()
                 self._fail(_safe_detail(error))
                 return False
-            self._state.state = "up"
-            self._state.kind = profile.kind
-            self._state.since = datetime.now(UTC)
-            self._state.detail = ""
-            self._state.successes += 1
+            self._set_state("up", kind=profile.kind, since=datetime.now(UTC), detail="")
+            self._count(success=True)
             self._current = profile.name if profile.text is not None else None
             return True
 
@@ -378,9 +409,13 @@ class VpnEgress:
         self.stop()
 
     def stats(self) -> dict:
-        """What health may say: state and counters, never a profile name, key or endpoint."""
-        with self._lock:
-            return {
+        """What health may say: state and counters, never a profile name, key or endpoint.
+
+        Read as a snapshot: the discovery cycle may be dialling, and a health answer that waited for
+        that dial would be a health check timing out behind work it does not depend on (§9.2b.8).
+        """
+        with self._state_guard:
+            snapshot = {
                 "enabled": self.enabled,
                 "state": self._state.state,
                 "kind": self._state.kind,
@@ -388,12 +423,38 @@ class VpnEgress:
                 "attempts": self._state.attempts,
                 "successes": self._state.successes,
                 "detail": self._state.detail,
-                "profiles": len(self.profiles()) if self.enabled else 0,
-                # Counters only, as health may say them (§9.2b.8): how many endpoints the pool holds,
-                # how many are usable, how many have carried our content, and the countries they are in
-                # — never an endpoint, never a profile, never a key.
-                "pool": self._pool.stats() if self._pool is not None else None,
             }
+        snapshot["profiles"] = len(self.profiles()) if self.enabled else 0
+        # Counters only, as health may say them (§9.2b.8): how many endpoints the pool holds,
+        # how many are usable, how many have carried our content, and the countries they are in
+        # — never an endpoint, never a profile, never a key.
+        snapshot["pool"] = self._pool.stats() if self._pool is not None else None
+        return snapshot
+
+    # -- the snapshot -------------------------------------------------------
+
+    def _set_state(
+        self,
+        state: str,
+        *,
+        kind: str | None = None,
+        since: datetime | None = None,
+        detail: str | None = None,
+    ) -> None:
+        """Publish a state change to the readers; nothing here waits on a dial."""
+        with self._state_guard:
+            self._state.state = state
+            self._state.kind = kind
+            self._state.since = since
+            if detail is not None:
+                self._state.detail = detail
+
+    def _count(self, *, attempt: bool = False, success: bool = False) -> None:
+        with self._state_guard:
+            if attempt:
+                self._state.attempts += 1
+            if success:
+                self._state.successes += 1
 
     # -- transport ----------------------------------------------------------
 
@@ -553,10 +614,7 @@ class VpnEgress:
             return
 
     def _fail(self, detail: str) -> None:
-        self._state.state = "failed" if self.enabled else "down"
-        self._state.kind = None
-        self._state.since = None
-        self._state.detail = detail
+        self._set_state("failed" if self.enabled else "down", detail=detail)
 
 
 def _safe_detail(error: BaseException) -> str:

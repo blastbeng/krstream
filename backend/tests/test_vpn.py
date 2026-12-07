@@ -3,6 +3,8 @@ from __future__ import annotations
 import socket
 import stat
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -136,6 +138,71 @@ def test_stats_never_name_a_profile_or_a_key(tmp_path: Path) -> None:
     assert "<redacted-key>" not in rendered
     assert "vpn.example.org" not in rendered
     assert egress.stats()["state"] == "up"
+
+
+class Slow:
+    """A runner that holds its first command until the test lets it go: a dial in progress."""
+
+    def __init__(self) -> None:
+        self.started = threading.Event()
+        self.release = threading.Event()
+        self.commands: list[list[str]] = []
+
+    def __call__(self, command: list[str], stdin: str | None = None) -> subprocess.CompletedProcess:
+        self.commands.append(command)
+        self.started.set()
+        self.release.wait(10)
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+
+def test_health_reads_its_snapshot_while_a_tunnel_is_being_dialled(tmp_path: Path) -> None:
+    """A proof holds the one tunnel for minutes; a health answer must not queue behind it.
+
+    The discovery cycle dials dead endpoints one after the other, and each dial can take until the
+    start timeout. Health that waited on that work sailed past its own five-second check and made a
+    working service look down (§9.2b.8).
+    """
+    write_profile(tmp_path)
+    runner = Slow()
+    egress = engine(tmp_path, runner)
+    dial = threading.Thread(target=egress.ensure)
+    dial.start()
+    try:
+        assert runner.started.wait(2)
+        started = time.monotonic()
+        assert egress.up is False
+        assert egress.stats()["state"] == "down"
+        assert time.monotonic() - started < 1.0
+    finally:
+        runner.release.set()
+        dial.join(10)
+
+
+def test_a_click_takes_an_absent_rung_instead_of_waiting_out_the_proof(tmp_path: Path) -> None:
+    """The ladder asks with a window: queued behind a dial, the rung is absent, not a held click."""
+    write_profile(tmp_path)
+    runner = Slow()
+    egress = engine(tmp_path, runner)
+    dial = threading.Thread(target=egress.ensure)
+    dial.start()
+    try:
+        assert runner.started.wait(2)
+        started = time.monotonic()
+        assert egress.ensure("media.invalid", budget_seconds=5, wait_seconds=0.2) is False
+        assert time.monotonic() - started < 2.0
+    finally:
+        runner.release.set()
+        dial.join(10)
+
+
+def test_a_spent_budget_leaves_the_snapshot_as_it_was(tmp_path: Path) -> None:
+    """A click that spent its window dials nothing and does not report a failure of its own."""
+    write_profile(tmp_path)
+    runner = Recorder()
+    egress = engine(tmp_path, runner)
+    assert egress.ensure(budget_seconds=0) is False
+    assert runner.commands == []
+    assert egress.stats()["state"] == "down"
 
 
 def test_the_marked_transport_refuses_instead_of_leaking(tmp_path: Path) -> None:

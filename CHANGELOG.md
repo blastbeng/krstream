@@ -7,6 +7,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.35.2] - 2026-12-07
+
+A background tunnel proof no longer freezes the service while it runs.
+
+### Fixed
+
+- **Health and the click read a snapshot instead of the dial's lock.** The VPN egress held one
+  lock across a whole dial — up to the start timeout per endpoint — so `/v1/health` missed its
+  five-second check and `/v1/resolve` could wait minutes behind a discovery cycle that was probing
+  dead endpoints. Tunnel state is now a snapshot under its own guard, never held across a command,
+  a socket or a filesystem walk, while a second lock serialises starts and stops.
+- **A click's tunnel rung now has a window.** Bringing a tunnel up for a click may queue behind a
+  running dial and spend dial time only within a few seconds; a tunnel that does not fit is a rung
+  absent from that answer, never a held request, and the background cycle proves an endpoint for the
+  next click.
+- **A tunnel that dropped between the resolve and the first segment is re-dialled once**, bounded by
+  the player's own start window and for that media host, instead of handing the player a dead rung.
+
 ## [0.35.1] - 2026-12-07
 
 The chronology the grid carries in its cover path now applies to the catalogue that was indexed
