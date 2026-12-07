@@ -7,6 +7,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.15] - 2026-12-07
+
+The ladder's new evidence is wrapped the way the pipeline expects, so `ci` is green again.
+
+### Fixed
+
+- **`ci` passes on the diagnostic tests.** The two tests added in 0.36.13 and 0.36.14 were wrapped
+  the way the file reads, which `ruff format --check` rejects — `ruff check` alone said nothing, so
+  the red only appeared in the pipeline, on the same commit the 0.36.13 Release was cut from. The
+  wrapping now matches the formatter; formatting, lint, the unit and parser suites, spec-lint, the
+  trilingual and version checks all pass together.
+
 ## [0.36.14] - 2026-12-07
 
 The spent ladder's verdict keeps its words and loses the address.

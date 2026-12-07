@@ -7,6 +7,18 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.15] - 2026-12-07
+
+Le nuove prove della scala sono avvolte come la pipeline si aspetta, quindi `ci` è di nuovo verde.
+
+### Corretto
+
+- **`ci` passa sui test di diagnosi.** I due test aggiunti in 0.36.13 e 0.36.14 erano spezzati come si
+  legge il file, e `ruff format --check` lo rifiuta — `ruff check` da solo non diceva nulla, così il
+  rosso è comparso solo nella pipeline, sullo stesso commit da cui è uscita la Release 0.36.13. Ora
+  l'a capo segue il formatter; formattazione, lint, suite unitarie e dei parser, spec-lint e i
+  controlli di lingua e versione passano insieme.
+
 ## [0.36.14] - 2026-12-07
 
 Il verdetto della scala esaurita tiene le parole e perde l'indirizzo.

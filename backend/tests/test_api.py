@@ -840,7 +840,9 @@ def test_a_spent_ladder_leaves_a_diagnostic_without_an_address(
         return transport
 
     pool = ProxyPool(limit=20)
-    pool.admit([ProxyCandidate("203.0.113.9:8080", "test"), ProxyCandidate("198.51.100.4:1080", "test")])
+    pool.admit(
+        [ProxyCandidate("203.0.113.9:8080", "test"), ProxyCandidate("198.51.100.4:1080", "test")]
+    )
     router = ProxyRouter(pool, attempts=2, transport_for=transport_for)
     settings = Settings(adapters=tuple(adapters))
     app = create_app(settings, storage, adapters, http, poller, router=router)
@@ -864,7 +866,9 @@ def test_a_spent_ladder_leaves_a_diagnostic_without_an_address(
     assert set(report["last"]["rungs"]) == {"direct", "relay", "relay-proxy:pool"}
     assert "203.0.113.9" not in str(stats)
     assert "198.51.100.4" not in str(stats)
-    spent = [record.getMessage() for record in caplog.records if "ladder spent" in record.getMessage()]
+    spent = [
+        record.getMessage() for record in caplog.records if "ladder spent" in record.getMessage()
+    ]
     assert spent, "an exhausted ladder must say so in the log"
     assert "media.invalid" in spent[-1]
     assert "203.0.113.9" not in spent[-1]
