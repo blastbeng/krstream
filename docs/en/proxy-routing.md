@@ -51,6 +51,15 @@ first and asks for the next one when it fails. The ladder escalates:
 A host that refused a direct request is not offered direct again for a while; an address the player
 reported dead is skipped by address, not only by the label it carried.
 
+**One click has a depth.** The pool holds hundreds of addresses, and a host that refuses them all
+answers the next one with the same `403` just as fast: handing the player a fresh address for ever is
+one answer repeated, not an escalation, and it kept the last rung from ever being reached. A single
+click is therefore handed at most twelve distinct routes (`KRSTREAM_LADDER_DEPTH`, `0` for no limit).
+The depth counts the distinct routes already reported dead for that item, so a route repeated by the
+player does not spend it twice; past it the service asks the next source for the same title and, when
+there is none, answers with the trace of what was tried. The depth belongs to the click and to the
+short route-memory window, not to the pool: a later click starts again from the full ladder.
+
 ## What a method looks like
 
 ```json

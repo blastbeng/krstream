@@ -13,7 +13,7 @@ Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 | Adapter | Offre | Riproduzione | Stato |
 | --- | --- | --- | --- |
 | `dotoritv` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, caricamenti dello stesso giorno. | Diretto rifiutato dalla nostra rete; la scala la serve col relay, con un proxy del pool provato o con la VPN nel container | Live: polling, storage, feed novità, ricerca, resolve attraverso la scala |
-| `nuunuu` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, date al giorno dalle titolazioni della sorgente stessa. | Diretto con il referer dell'edge; la scala copre il resto (corretto il 2026-12-03: il verdetto "bloccata" era una allowlist sul referer, non la geografia) | Live: polling, storage, feed novità, ricerca, resolve |
+| `nuunuu` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, date al giorno dalle titolazioni della sorgente stessa. | Diretto con il referer dell'edge; la scala copre il resto (corretto il 2026-12-03: il verdetto "bloccata" era una allowlist sul referer, non la geografia). Il 2026-12-07 la pull zone del provider ha risposto con una pagina di sospensione a ogni uscita provata, quindi l'ultimo gradino ha portato il click | Live: polling, storage, feed novità, ricerca, resolve attraverso la scala |
 | `viki` | Browse, ricerca, novità tramite l'API pubblica | Non ancora consegnata: la corsia elenca e cerca, `resolve` rifiuta con un messaggio previsto | Attiva per impostazione predefinita da 0.29.8: il suo identificativo client è letto a runtime dal client web pubblico del provider e provato prima dell'uso, quindi non serve alcun segreto sul host |
 | `dramacool` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Non ancora nostra: il modulo rifiuta (`resolve` risponde 501), e il player del front live non ha restituito nessuna sorgente per ogni episodio campionato | Parcheggiato in 0.24.0 e rimisurato il 2026-12-04: un front live della famiglia elenca davvero il catalogo, ma il suo player non risponde con una sorgente (fallimento di handshake TLS verso il proprio upstream) per tre serie campionate — quindi resta disabilitato e non registra nulla da interrogare |
 | `kiwidisk` | Nulla per ora: interfaccia più stub disabilitato che legge solo credenziali da env | — | Stub parcheggiato consegnato al passo 11 |
@@ -39,6 +39,12 @@ breve:
   rifiutate: la parte elenco funziona da qui, i media no, qualunque cosa il client invii. È una politica
   dell'host dei media, non del sito — lo stesso indirizzo chiesto da un nodo in Nord America, Brasile o
   India restituisce la playlist (la matrice delle uscite è nel [report dello spike](spike-dotoritv.md)).
+- il catalogo anonimo non pubblica alcuna sinossi. Una pagina video stampa `No Description` nel proprio
+  contenitore di descrizione e la descrizione `meta` è di nuovo il titolo con un trattino finale, quindi una
+  riga dotoritv porta una descrizione **vuota**. Vuoto è la risposta della sorgente, e un titolo ripetuto
+  come trama — o una sinossi scritta da noi — non prende mai il suo posto (§9.2a.1). Le locandine sono le
+  miniature che la sorgente serve, passate a Kodi come URL assoluto; le righe per cui la pagina non offre
+  un'immagine utilizzabile sono elencate senza art.
 
 Quindi l'adapter offre oggi categorie, serie, episodi, ricerca e feed novità, e un `resolve` che consegna
 la scala (vedi [Instradamento dei media](proxy-routing.md)): prima l'indirizzo della sorgente, poi il relay
@@ -81,6 +87,18 @@ browser, da un unico client anonimo.
   sul referer dell'edge, non la geografia — lo stesso edge serve il file. Dove il diretto non basta,
   la scala (relay, pool, VPN nel container) copre il resto; l'indirizzo media in sé non porta token e
   non ha scadenza, quindi nulla va tenuto in vita.
+
+**Rimisurato il 2026-12-07.** Il front risolve ed esegue il polling come prima, ma l'account media del
+provider è spento. Quarantasette pagine programma prese da sette pagine di elenco (fino a pagina 100)
+nominano una sola e identica pull zone attraverso un unico host embed, e quella zona risponde `403` con la
+pagina del CDN stesso — *Domain suspended or not configured* — a un client semplice con e senza il referer,
+dal nostro indirizzo, attraverso i proxy del pool e attraverso gli endpoint dei tunnel, in ogni paese
+provato. Una zona sospesa è l'interruttore del provider, non la nostra rete, quindi nessuna uscita può
+riportarla in vita. La scala finisce perciò dove il contratto dice che deve: l'elemento viene offerto da
+un'altra sorgente attiva che porta lo stesso titolo (gradino (i), registrato come "last resort" e
+attribuito alla sorgente che riproduce), e un titolo che nessun'altra sorgente porta riceve il messaggio
+"nessuna rotta" previsto, che nomina ciò che è stato provato. Nulla è finto e nessun click aspetta per
+sempre.
 
 Niente qui legge a runtime una pagina memorizzata: i test riproducono le forme della sorgente in
 codice (`backend/tests/pages.py`), e un parser che non riconosce più una risposta lo dice a gran voce.

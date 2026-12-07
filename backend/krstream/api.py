@@ -704,6 +704,16 @@ def create_app(
         """
         host = urlsplit(stream.url).netloc
         avoid = failed_routes.labels(key)
+        # One click has a depth (§9.2b.1). The pool names many addresses, and a host that refuses
+        # every one of them answers the next with the same ``403`` just as fast: handing the player
+        # another unproven address for ever is one answer in a loop, not an escalation, and it keeps
+        # rung (i) — the same title on another enabled source — from ever being asked. Every rung up
+        # to this many is offered; past it the answer is the carrier, then the trace of what was
+        # tried. Zero means the ladder is never cut short.
+        depth = settings.ladder_depth
+        remaining = max(depth - len(avoid), 0) if depth > 0 else None
+        if remaining == 0:
+            return []
         # The same address under another name is the same failing way: a route that was reported
         # dead for this item is skipped by address, not only by the label it happened to carry.
         dead = {address for label in avoid if (address := _address_in_label(label))}
@@ -864,7 +874,7 @@ def create_app(
                         egress={"country": proposal.get("country"), "asn": None},
                     )
                 )
-        return methods
+        return methods if remaining is None else methods[:remaining]
 
     def last_resort(
         item: Mapping[str, object],

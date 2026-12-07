@@ -53,6 +53,16 @@ riproduce il primo e chiede il successivo quando fallisce. La scala sale:
 Un host che ha rifiutato una richiesta diretta non riceve più il diretto per un po'; un indirizzo che
 il player ha dichiarato morto viene saltato per indirizzo, non solo per l'etichetta che portava.
 
+**Un clic ha una profondità.** Il pool contiene centinaia di indirizzi, e un host che li rifiuta tutti
+risponde al successivo con lo stesso `403` altrettanto in fretta: passare al player un indirizzo fresco
+all'infinito è una risposta ripetuta, non un'escalation, e impediva di raggiungere mai l'ultimo gradino.
+Un singolo clic riceve quindi al massimo dodici rotte distinte (`KRSTREAM_LADDER_DEPTH`, `0` per nessun
+limite). La profondità conta le rotte distinte già dichiarate morte per quell'elemento, così una rotta
+ripetuta dal player non la consuma due volte; oltre quella soglia il servizio chiede la sorgente
+successiva per lo stesso titolo e, quando non c'è, risponde con la traccia di ciò che è stato provato.
+La profondità appartiene al clic e alla breve finestra di memoria delle rotte, non al pool: un clic
+successivo riparte dalla scala intera.
+
 ## Com'è fatto un metodo
 
 ```json

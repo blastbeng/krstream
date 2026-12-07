@@ -13,7 +13,7 @@ Users are responsible for the rights to the content they access.
 | Adapter | Provides | Playback | State |
 | --- | --- | --- | --- |
 | `dotoritv` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Direct refused from our network; the ladder serves it through the relay, a proved pool proxy or the in-container VPN | Live: poll, store, novelty feed, search, resolve through the ladder |
-| `nuunuu` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, day-granular stamps from the source's own titles. | Direct with the edge's own referer condition; the ladder covers the rest (corrected 2026-12-03: the earlier "blocked" verdict was a referer allowlist, not geography) | Live: poll, store, novelty feed, search, resolve |
+| `nuunuu` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, day-granular stamps from the source's own titles. | Direct with the edge's own referer condition; the ladder covers the rest (corrected 2026-12-03: the earlier "blocked" verdict was a referer allowlist, not geography). On 2026-12-07 the provider's own pull zone answered a suspension page to every egress tried, so the last rung carried the click | Live: poll, store, novelty feed, search, resolve through the ladder |
 | `viki` | Browse, search, new releases via the public API | Refused with a designed message: the lane has no proved route yet and does not pretend | Enabled for browse since 0.29.8: its client identifier is read from the provider's public web client at runtime and proved before use, so no host secret is needed |
 | `dramacool` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours yet: the module refuses (`resolve` answers 501), and the live front's own player returned no source for every episode sampled | Parked at 0.24.0 and re-measured on 2026-12-04: one live front of the family does list the catalogue, but its player answers no source (TLS handshake failure to its own upstream) for three series sampled — so it stays disabled and registers nothing to poll |
 | `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked stub shipped at step 11 |
@@ -38,6 +38,13 @@ version:
   listing lane works from here, the media does not, whatever the client sends. It is a policy of the
   media host, not of the site — the same address asked from a node in North America, Brazil or India
   returns the playlist (the origin matrix is in the [spike report](spike-dotoritv.md#answered-from-an-allowed-network-2026-11-30)).
+
+- the anonymous catalogue publishes no synopsis. A video page prints `No Description` in its own
+  description container, and its `meta` description is the title again with a trailing dash, so a
+  dotoritv row carries an **empty** description. Empty is the source's answer, and a title echoed as
+  a plot — or a synopsis written by us — is never put in its place (§9.2a.1). Posters are the
+  thumbnails the source serves, handed to Kodi as its absolute URL; rows the page gives no usable
+  image for are listed without art.
 
 So the adapter delivers categories, series, episodes, search and the novelty feed today, and a
 `resolve` that returns the ladder — the source's own address first, then the relay from our address,
@@ -76,6 +83,17 @@ catalogue extra: it answers a running service end to end, browser-free, from one
   "blocked" verdict was the edge's referer allowlist, not geography — the same edge serves the file
   with its own origin as referer and `ffmpeg` played 30 s of it directly (evidence in
   [the spike report](spike-nunoo.md)).
+
+**Measured again on 2026-12-07.** The front resolves and polls exactly as before, but the provider's
+media account is off. Forty-seven program pages taken from seven listing pages (down to page 100)
+name one and the same pull zone through one embed host, and that zone answers `403` with the CDN's
+own page — *Domain suspended or not configured* — to a plain client with and without the referer,
+from our address, through the pool's proxies and through the tunnel endpoints, in every country that
+was tried. A suspended zone is the provider's switch, not our network, so no egress can bring it
+back. The ladder therefore ends where the contract says it must: the item is offered from another
+enabled source that carries the same title (rung (i), logged as "last resort" and attributed to the
+source that plays it), and a title no other source carries is answered with the designed "no route"
+message, naming what was tried. Nothing is faked, and no click waits for ever.
 
 Nothing here reads a stored page at runtime: the tests reproduce the source's shapes in code
 (`backend/tests/pages.py`), and a parser that no longer recognises a live response says so loudly.

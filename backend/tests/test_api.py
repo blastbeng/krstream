@@ -798,6 +798,75 @@ def test_a_suspended_page_does_not_take_the_carrier_rung_first() -> None:
     assert answer["methods"][0]["url"].startswith("https://live.invalid/")
 
 
+def deep_pool_client(depth: int) -> TestClient:
+    """The suspended lane with a pool deep enough that the ladder could rotate for ever."""
+    storage = Storage(":memory:")
+    adapters = {"stub": SuspendedAdapter(), "twin": CarryingAdapter()}
+    for adapter in adapters.values():
+        storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, adapters, http)
+    for name in adapters:
+        poller.poll(name)
+    pool = ProxyPool(limit=20)
+    pool.add_many(
+        [
+            ProxyCandidate(address=f"203.0.113.{index}:3128", source="list")
+            for index in (9, 10, 11, 12, 13, 14)
+        ]
+    )
+
+    def transport_for(proxy: str | None, verify_tls: bool):
+        def transport(url: str, headers: dict, timeout: int) -> MediaResponse:
+            if "live.invalid" in url:
+                body = b"#EXTM3U\n#EXT-X-VERSION:3\n"
+                return MediaResponse(
+                    200, {"Content-Type": "application/vnd.apple.mpegurl"}, io.BytesIO(body)
+                )
+            return MediaResponse(403, {}, io.BytesIO(b"<html><body>Domain suspended</body></html>"))
+
+        return transport
+
+    def relay_fetch(proxy: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body: bytes | None, timeout: int):
+            return MediaResponse(403, {}, io.BytesIO(b"no"))
+
+        return fetch
+
+    router = ProxyRouter(pool, attempts=10, transport_for=transport_for)
+    relay = RelayEngine(fetch_for=relay_fetch)
+    settings = Settings(adapters=tuple(adapters), ladder_depth=depth)
+    app = create_app(settings, storage, adapters, http, poller, router=router, relay=relay)
+    return TestClient(app)
+
+
+def test_a_click_is_handed_no_more_routes_than_its_depth() -> None:
+    """§9.2b.1: the ladder escalates, but one click cannot be rotated through the pool for ever.
+
+    A host that refuses every address answers the next one just as fast. Past the configured depth
+    the answer stops naming fresh addresses and moves to the rung that is left — another source
+    carrying the same title — with the trace of what was tried.
+    """
+    client = deep_pool_client(depth=3)
+    body = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()).json()
+    assert len(body["methods"]) == 3
+    tried = [method["via"] for method in body["methods"]]
+    answer = client.post(
+        "/v1/playback/failed",
+        json={"source": "stub", "id": "v1", "tried": tried},
+        headers=auth(),
+    ).json()
+    assert answer["source"] == "twin"
+    assert answer["methods"][0]["url"].startswith("https://live.invalid/")
+
+
+def test_a_click_with_no_depth_is_never_cut_short() -> None:
+    """Depth zero is the operator's own choice: the whole ordered ladder is offered."""
+    client = deep_pool_client(depth=0)
+    body = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()).json()
+    assert len(body["methods"]) > 3
+
+
 def test_a_rescued_click_is_never_handed_back_to_the_source_that_failed() -> None:
     """Two dead lanes cannot ping-pong: the origin named by the client is refused as a carrier."""
     client = switched_off_client()

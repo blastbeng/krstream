@@ -7,6 +7,27 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.16] - 2026-12-07
+
+La scala sale invece di far ruotare il pool, così il suo ultimo gradino può portare un clic.
+
+### Corretto
+
+- **Un clic ha una profondità (§9.2b.1).** Su una corsia il cui host dei media rifiuta ogni uscita — la
+  pull zone del provider che risponde con la propria pagina di sospensione — `/v1/playback/failed`
+  continuava a passare al player un nuovo indirizzo del pool non provato: tre metodi, poi otto, poi
+  sette, nessuno riproducibile. È una risposta ripetuta, non un'escalation, e impediva di chiedere mai
+  il gradino (i) — lo stesso titolo su un'altra sorgente attiva — così un titolo che solo quella
+  sorgente porta poteva aspettare per sempre e un titolo con un gemello non raggiungeva mai chi lo
+  porta. Un clic riceve ora al massimo `KRSTREAM_LADDER_DEPTH` rotte distinte (predefinito 12, `0` per
+  nessun limite), contate dalle rotte già dichiarate morte per quell'elemento; oltre quella soglia la
+  risposta passa alla sorgente che porta il titolo, poi alla traccia di ciò che è stato provato. La
+  profondità appartiene al clic e alla breve finestra di memoria delle rotte, non al pool: il clic
+  successivo riparte dalla scala intera.
+- **Documentazione:** la profondità della scala è documentata in [instradamento dei
+  media](docs/it/proxy-routing.md), la misura della sospensione nuunuu e la descrizione vuota di
+  dotoritv in [sorgenti](docs/it/sources.md), in en/ko/it; `.env.example` porta la nuova opzione.
+
 ## [0.36.15] - 2026-12-07
 
 Le nuove prove della scala sono avvolte come la pipeline si aspetta, quindi `ci` è di nuovo verde.

@@ -7,6 +7,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.16] - 2026-12-07
+
+The ladder escalates instead of rotating the pool, so its last rung can carry a click.
+
+### Fixed
+
+- **A click has a depth (§9.2b.1).** On a lane whose media host refuses every exit — the provider's own
+  pull zone answering its suspension page — `/v1/playback/failed` kept handing the player a fresh
+  unproven pool address: three methods, then eight, then seven, none of them playable. That is one
+  answer repeated, not an escalation, and it kept rung (i) — the same title on another enabled source
+  — from ever being asked, so a title only that source carries could wait for ever and a twin-carrying
+  title never reached its carrier. A click is now handed at most `KRSTREAM_LADDER_DEPTH` distinct
+  routes (default 12, `0` for no limit), counted from the routes already reported dead for that item;
+  past it the answer moves to the carrier, then to the trace of what was tried. The depth belongs to
+  the click and the short route-memory window, not to the pool: the next click starts again from the
+  full ladder.
+- **Docs:** the ladder depth is documented in [media routing](docs/en/proxy-routing.md), the nuunuu
+  suspension measurement and dotoritv's empty description in [sources](docs/en/sources.md), all in
+  en/ko/it; `.env.example` carries the new knob.
+
 ## [0.36.15] - 2026-12-07
 
 The ladder's new evidence is wrapped the way the pipeline expects, so `ci` is green again.

@@ -348,6 +348,10 @@ class Settings:
     relay_max_client_streams: int = 4
     relay_max_host_streams: int = 4
     relay_timeout_seconds: int = 30
+    # How many distinct routes one click may be handed before the ladder moves to rung (i) and the
+    # trace (§9.2b.1). A host that refuses them all refuses the thirteenth just as fast, and an
+    # endless rotation of fresh addresses is not an escalation. Zero means no limit.
+    ladder_depth: int = 12
     # The in-container VPN rung (§9.2b.4). Profiles are the operator's own, from the on-host secret;
     # this process never learns an endpoint from configuration. Disabled means the rung is absent,
     # not that a tunnel is invented.
@@ -466,6 +470,7 @@ class Settings:
             relay_timeout_seconds=_integer(
                 source, "KRSTREAM_RELAY_TIMEOUT_SECONDS", 30, minimum=5, maximum=120
             ),
+            ladder_depth=_integer(source, "KRSTREAM_LADDER_DEPTH", 12, minimum=0, maximum=64),
             vpn_enabled=_switch(source, "KRSTREAM_VPN_ENABLED", True),
             vpn_dir=_optional_text(source, "KRSTREAM_VPN_DIR") or None,
             vpn_interface=_text(source, "KRSTREAM_VPN_INTERFACE", "krstream-vpn"),
