@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from krstream import __version__
 from krstream.adapters.base import AdapterUnsupported
-from krstream.api import _address_in_label, create_app
+from krstream.api import LadderDiagnostics, _address_in_label, create_app
 from krstream.config import Settings
 from krstream.credentials import CredentialProvider
 from krstream.discovery import DiscoveryError
@@ -868,6 +868,26 @@ def test_a_spent_ladder_leaves_a_diagnostic_without_an_address(
     assert spent, "an exhausted ladder must say so in the log"
     assert "media.invalid" in spent[-1]
     assert "203.0.113.9" not in spent[-1]
+
+
+def test_the_sources_answer_keeps_its_words_and_loses_its_address() -> None:
+    """§9.2b.8: the rung's verdict may say "pool: HTTP 403 domain suspended" — never which address.
+
+    The router names the route that answered while a click is decided, and that name carries the
+    proxy's address. The diagnostic is not that place: it keeps the source's own answer, redacted of
+    every address, because `/v1/stats` may never carry an endpoint.
+    """
+    entry = LadderDiagnostics().record(
+        source="stub",
+        item="v1",
+        host="media.invalid",
+        tried=["relay-proxy:pool 203.0.113.9:8080", "relay-vpn:KR:9fe041cc"],
+        reason="pool 203.0.113.9:8080: HTTP 403 the source's own CDN says its domain is suspended",
+    )
+    assert "<route>" in str(entry["reason"])
+    assert "203.0.113.9" not in str(entry)
+    assert "the source's own CDN says its domain is suspended" in str(entry["reason"])
+    assert set(entry["rungs"]) == {"relay-proxy:pool", "relay-vpn:KR"}  # classes, no digest
 
 
 def test_resolve_unknown_item_is_a_404(client: TestClient) -> None:

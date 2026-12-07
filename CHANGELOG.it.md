@@ -7,6 +7,19 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.14] - 2026-12-07
+
+Il verdetto della scala esaurita tiene le parole e perde l'indirizzo.
+
+### Corretto
+
+- **`/v1/stats` non porta mai l'indirizzo di una rotta (§9.2b.8).** Il blocco `exhausted` aggiunto in
+  0.36.13 conservava la formulazione del router per il gradino che aveva risposto — `pool
+  203.0.113.9:8080: HTTP 403 …` — e quella formulazione contiene l'indirizzo del proxy. Ora la
+  diagnosi tiene la risposta della sorgente e sostituisce ogni indirizzo con `<route>`: l'operatore
+  legge "HTTP 403 the source's own CDN says its domain is suspended" senza sapere quale uscita l'ha
+  detto, sia nei contatori sia nella riga di log.
+
 ## [0.36.13] - 2026-12-07
 
 Una scala esaurita lascia una diagnosi, e una rotta appena fallita non torna per prima.

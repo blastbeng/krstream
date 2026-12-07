@@ -7,6 +7,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.14] - 2026-12-07
+
+The spent ladder's verdict keeps its words and loses the address.
+
+### Fixed
+
+- **`/v1/stats` never carries a route address (§9.2b.8).** The `exhausted` block added in 0.36.13
+  kept the router's own wording for the rung that answered — `pool 203.0.113.9:8080: HTTP 403 …` —
+  and that wording contains the proxy's address. The diagnostic now keeps the source's answer and
+  replaces every address with `<route>`: an operator reads "HTTP 403 the source's own CDN says its
+  domain is suspended" without learning which exit said it, in the counters and in the log line
+  alike.
+
 ## [0.36.13] - 2026-12-07
 
 A spent ladder is diagnosed, and a route that just failed is not handed back first.

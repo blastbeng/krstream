@@ -15,6 +15,7 @@ import base64
 import binascii
 import hashlib
 import logging
+import re
 import threading
 import time
 from collections.abc import Mapping
@@ -532,7 +533,7 @@ class LadderDiagnostics:
             "host": host,
             "tried": len(tried),
             "rungs": rungs,
-            "reason": redact(reason) if reason else None,
+            "reason": _without_addresses(redact(reason)) if reason else None,
         }
         with self._lock:
             self._count += 1
@@ -551,6 +552,19 @@ class LadderDiagnostics:
                 "rungs": dict(self._rungs),
                 "last": dict(self._last) if self._last is not None else None,
             }
+
+
+_ADDRESS = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\b")
+
+
+def _without_addresses(text: str) -> str:
+    """A route's verdict with any address taken out of it (§9.2b.8).
+
+    The router names the route that answered — ``pool 203.0.113.9:8080: HTTP 403 ...`` — because
+    that is useful while a click is being decided. ``/v1/health`` and ``/v1/stats`` may never carry
+    an endpoint address, so the diagnostic keeps the answer and drops the address.
+    """
+    return _ADDRESS.sub("<route>", text)
 
 
 def _rung_of(label: str) -> str:
