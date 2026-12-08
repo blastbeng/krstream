@@ -1604,7 +1604,13 @@ def create_app(
             lease.release()
             return Response(status_code=upstream.status, headers=headers)
         return StreamingResponse(
-            relay.stream(upstream, lease),
+            relay.stream(
+                upstream,
+                lease,
+                grant=grant,
+                target=target,
+                request_headers=dict(request.headers),
+            ),
             status_code=upstream.status,
             headers=headers,
             # The generator gives the slot back when it ends, but a read that is still blocked

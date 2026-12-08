@@ -781,3 +781,163 @@ def test_a_refused_tunnel_fetch_is_the_hosts_own_answer_and_teaches_the_pool() -
     assert response.status == 403
     assert seen == [], "a refused tunnel must not fall back to a route it never promised"
     assert vpn.outcomes == [("198.51.100.11:443", "media.invalid", False)]
+
+
+# -- a body that dies between two chunks is resumed, not restarted -------------
+
+
+def _grant(relay: RelayEngine, *, vpn: bool = False) -> object:
+    return relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay-vpn" if vpn else "relay-proxy",
+        url="https://media.invalid/a/seg1.ts",
+        headers={"Referer": "https://source.invalid/"},
+        route="203.0.113.9:8080",
+        verify_tls=True,
+        client="box",
+        vpn=vpn,
+    )
+
+
+def test_a_truncated_body_continues_on_the_next_route_at_the_same_offset() -> None:
+    """The player's response never restarts: the upstream is re-asked at the byte it reached."""
+    asked: list[tuple[str | None, str]] = []
+    outcomes: list[tuple[str | None, bool]] = []
+
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+            asked.append((route, headers.get("range", "")))
+            if route == "203.0.113.9:8080":
+                # The route dies after half the object it promised.
+                return MediaResponse(
+                    200, {"Content-Length": "20", "Content-Type": "video/mp2t"},
+                    io.BytesIO(b"0123456789"),
+                )
+            return MediaResponse(
+                206,
+                {"Content-Length": "10", "Content-Range": "bytes 10-19/20"},
+                io.BytesIO(b"abcdefghij"),
+            )
+
+        return fetch
+
+    relay = RelayEngine(
+        fetch_for=fetch_for,
+        reroute=lambda host, current: ["203.0.113.10:3128"],
+        outcome=lambda host, route, ok: outcomes.append((route, ok)),
+    )
+    grant = _grant(relay)
+    lease = relay.limiter.acquire("box", "media.invalid")
+    assert lease is not None
+    first = MediaResponse(
+        200, {"Content-Length": "20", "Content-Type": "video/mp2t"}, io.BytesIO(b"0123456789")
+    )
+
+    body = b"".join(relay.stream(first, lease, grant=grant, target="https://media.invalid/a/seg1.ts"))
+
+    assert body == b"0123456789abcdefghij", "no byte is lost and none is repeated"
+    assert asked == [("203.0.113.10:3128", "bytes=10-")]
+    assert outcomes == [("203.0.113.9:8080", False), ("203.0.113.10:3128", True)]
+    assert grant.route == "203.0.113.10:3128", "the segments after it use the route that carried"
+
+
+def test_a_resumed_seek_asks_from_the_seeks_own_offset() -> None:
+    """A ranged stream resumes at ``seek start + bytes forwarded``, or it would play the wrong part."""
+    asked: list[str] = []
+
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+            asked.append(headers.get("range", ""))
+            return MediaResponse(
+                206,
+                {"Content-Length": "6", "Content-Range": "bytes 104-109/1000"},
+                io.BytesIO(b"KLMNOP"),
+            )
+
+        return fetch
+
+    relay = RelayEngine(fetch_for=fetch_for, reroute=lambda host, current: ["203.0.113.10:3128"])
+    grant = _grant(relay)
+    lease = relay.limiter.acquire("box", "media.invalid")
+    assert lease is not None
+    first = MediaResponse(
+        206, {"Content-Length": "10", "Content-Range": "bytes 100-109/1000"}, io.BytesIO(b"wxyz")
+    )
+
+    body = b"".join(relay.stream(first, lease, grant=grant, target="https://media.invalid/a/seg1.ts"))
+
+    assert body == b"wxyzKLMNOP"
+    assert asked == ["bytes=104-"], "100 (the seek) + 4 (already forwarded)"
+
+
+def test_a_route_that_ignores_range_is_skipped_to_the_offset() -> None:
+    """A 200 replay is brought to the same offset by dropping what the player already has."""
+
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+            return MediaResponse(
+                200,
+                {"Content-Length": "15", "Content-Type": "video/mp2t"},
+                io.BytesIO(b"0123456789KLMNO"),
+            )
+
+        return fetch
+
+    relay = RelayEngine(fetch_for=fetch_for, reroute=lambda host, current: ["203.0.113.10:3128"])
+    grant = _grant(relay)
+    lease = relay.limiter.acquire("box", "media.invalid")
+    assert lease is not None
+    first = MediaResponse(
+        200, {"Content-Length": "15", "Content-Type": "video/mp2t"}, io.BytesIO(b"0123456789")
+    )
+
+    body = b"".join(relay.stream(first, lease, grant=grant, target="https://media.invalid/a/seg1.ts"))
+
+    assert body == b"0123456789KLMNO", "the replayed head is dropped, the tail continues"
+
+
+def test_a_vpn_stream_that_dies_aborts_instead_of_leaving_from_another_address() -> None:
+    """The tunnel's kill-switch forbids a second route: a dead body ends the stream."""
+    planned: list[str] = []
+
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+            return MediaResponse(200, {"Content-Length": "20"}, io.BytesIO(b"0123456789"))
+
+        return fetch
+
+    relay = RelayEngine(
+        fetch_for=fetch_for, reroute=lambda host, current: planned.append(host) or []
+    )
+    grant = _grant(relay, vpn=True)
+    lease = relay.limiter.acquire("box", "media.invalid")
+    assert lease is not None
+    first = MediaResponse(200, {"Content-Length": "20"}, io.BytesIO(b"0123456789"))
+
+    body = b"".join(relay.stream(first, lease, grant=grant, target="https://media.invalid/a/seg1.ts"))
+
+    assert body == b"0123456789", "what arrived is kept, and nothing else is asked"
+    assert planned == [], "a tunnelled grant is never resumed on another route"
+
+
+def test_a_finished_body_is_not_re_asked() -> None:
+    """A body that reaches its promised length ends the stream; no route is spent on the end."""
+    planned: list[str] = []
+
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+            planned.append("asked")
+            return MediaResponse(200, {"Content-Length": "10"}, io.BytesIO(b"0123456789"))
+
+        return fetch
+
+    relay = RelayEngine(fetch_for=fetch_for, reroute=lambda host, current: ["203.0.113.10:3128"])
+    lease = relay.limiter.acquire("box", "media.invalid")
+    assert lease is not None
+    first = MediaResponse(200, {"Content-Length": "10"}, io.BytesIO(b"0123456789"))
+
+    body = b"".join(relay.stream(first, lease))
+
+    assert body == b"0123456789"
+    assert planned == [], "a grant-less stream has nothing to resume onto"

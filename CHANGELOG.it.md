@@ -7,6 +7,31 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.18] - 2026-12-07
+
+Un gradino morto costa secondi, uno stream che muore a metà segmento prosegue sulla rotta successiva, e un avvio lento non è più scambiato per un gradino che muore di fame.
+
+### Corretto
+
+- **Un gradino che non sa rispondere viene rifiutato dentro la finestra del player (§9.2b.1, §9.2b.6).** Sul
+  box, un clic la cui intera scala rifiutava percorreva i suoi dodici gradini in diversi minuti: il budget
+  di apertura del relay (16 s) era più lungo dei dodici secondi che l'add-on concede a una rotta per
+  provarsi, quindi ogni gradino morto tornava come una rotta non ancora rifiutata. Ora un tentativo ha
+  quattro secondi e due tentativi stanno in nove — sotto la prova del client — così una scala esaurita
+  costa secondi e il gradino successivo viene chiesto mentre l'utente sta ancora aspettando.
+- **Un corpo che si ferma tra due blocchi prosegue invece di chiudere lo stream (§9.2b.1, §9.2b.5).**
+  Misurato: un proxy gratuito è morto dopo ~20 s di una rotta che stava riproducendo, e il relay ha chiuso
+  la risposta del player benché la scala avesse ancora rotte. Ora il relay conta i byte già consegnati e
+  richiede lo stesso upstream da quell'offset sulla rotta successiva — una lettura a intervallo, con un
+  200 rigiocato portato allo stesso offset — così lo stream del player non riparte mai; la rotta che muore
+  viene registrata contro l'host, e una concessione tunnel non viene mai ripresa altrove perché il suo
+  kill-switch vieta di uscire da un altro indirizzo (`MAX_STREAM_RESUMES` limita il cammino).
+- **Un avvio lento non è fame (§11).** Il servizio di riproduzione apriva la finestra del media consegnato
+  all'apertura, quindi una rotta in proxy che impiegava venti secondi per il primo fotogramma veniva
+  dichiarata affamata al quarantesimo secondo — il log diceva "19.9 s di immagine in 40 s" mentre lo
+  stream andava a velocità reale — e veniva sostituita. Ora la finestra parte con l'immagine, quindi viene
+  sostituita solo una rotta che striscia davvero.
+
 ## [0.36.17] - 2026-12-07
 
 Il client continua a percorrere la scala finché è il backend a chiuderla, così anche da Kodi si

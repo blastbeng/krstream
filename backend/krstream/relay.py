@@ -40,16 +40,27 @@ DEFAULT_TIMEOUT_SECONDS = 30
 # ladder has another route — a segment dying mid-stream is the same failure as a manifest dying
 # at the click (§9.2b.1). A 404 or the source's own 200 is its answer and is passed through.
 RETRY_STATUSES = frozenset({403, 407, 425, 429, 451, 500, 502, 503, 504})
-# How many routes one upstream request may spend: the named one, then at most two alternatives.
-# Enough for a free proxy that just died, few enough that a click is never a pool sweep.
-MAX_ROUTE_ATTEMPTS = 3
+# How many routes one upstream request may spend: the named one, then at most one alternative.
+# Enough for a free proxy that just died, few enough that a click is never a pool sweep — the
+# ladder itself hands the next route over, and it must get its turn inside the player's window.
+MAX_ROUTE_ATTEMPTS = 2
 
 # A player gives up on a URL that has not answered within twenty seconds, and a dead free proxy
 # answers nothing for that whole time. The relay therefore decides first: one attempt gets a short
 # budget and the whole open a deadline below the player's, so a stalled route turns into a fast
 # refusal the client reads as "next method" instead of a playback that never starts (§9.2b.6).
-ATTEMPT_TIMEOUT_SECONDS = 9
-OPEN_BUDGET_SECONDS = 16
+# A source whose whole media account is off turns every rung into a refusal, and the ladder must
+# still reach its last rung inside a click: four seconds are enough for a manifest through a free
+# proxy, and nine for two of them, so a spent ladder costs seconds rather than minutes. The whole
+# open stays below the client's own proof of a route (twelve seconds), so the answer it hears is
+# this service's refusal rather than a timeout it cannot judge.
+ATTEMPT_TIMEOUT_SECONDS = 4
+OPEN_BUDGET_SECONDS = 9
+# A relayed body that stops between two chunks is the same failure as one that never opened, and
+# the player must not see it: the bytes already handed over are kept and the upstream is re-asked
+# from that offset on the next route, so one response survives a proxy that dies mid-segment
+# (§9.2b.1, §9.2b.5). Bounded, because a route sweep is not a stream.
+MAX_STREAM_RESUMES = 3
 # A tunnel the click promised may have dropped between the resolve and the first segment: the relay
 # brings it back inside the player's own window, not the discovery cycle's, so a rung that was named
 # still plays instead of stalling the start (§9.2b.4).
@@ -364,6 +375,43 @@ def _header(headers: Mapping[str, str], name: str) -> str:
         if key.lower() == lowered:
             return value
     return ""
+
+
+def _content_length(headers: Mapping[str, str]) -> int | None:
+    """What the source promised, or ``None`` when it promised nothing (a live stream may not)."""
+    value = _header(headers, "content-length").strip()
+    if not value.isdigit():
+        return None
+    return int(value)
+
+
+def _range_start(headers: Mapping[str, str]) -> int:
+    """Where the object begins in the body we are forwarding: a seek's offset, else zero.
+
+    ``Content-Range: bytes 100-199/2000`` means this body starts at byte 100 of the object, so a
+    resume must ask the source from ``100 + bytes already forwarded`` — not from the forwarded
+    count alone, or a resumed seek would play the wrong part of the file.
+    """
+    value = _header(headers, "content-range").strip()
+    if not value.lower().startswith("bytes"):
+        return 0
+    _, _, span = value.partition(" ")
+    start = span.split("-", 1)[0].strip()
+    return int(start) if start.isdigit() else 0
+
+
+def _discard(response: MediaResponse, count: int) -> bool:
+    """Drop ``count`` bytes of a body a server replayed because it ignored ``Range``."""
+    remaining = count
+    while remaining > 0:
+        try:
+            data = response.read(min(CHUNK_BYTES, remaining))
+        except Exception:  # noqa: BLE001 - a body that dies while being skipped is a dead route
+            return False
+        if not data:
+            return False
+        remaining -= len(data)
+    return True
 
 
 def rewrite_hls(text: str, base_url: str, rewrite: Callable[[str], str]) -> str:
@@ -685,17 +733,128 @@ class RelayEngine:
             self._statistics["manifests"] += 1
         return rewritten, content_type
 
-    def stream(self, response: MediaResponse, lease: _Lease) -> Iterator[bytes]:
-        """Yield the upstream in bounded chunks and forget each one; a disconnect aborts it."""
+    def _resume(
+        self,
+        grant: RelayGrant,
+        target: str,
+        headers: Mapping[str, str],
+        *,
+        base: int,
+        sent: int,
+        attempted: list[str | None],
+    ) -> tuple[MediaResponse, int | None] | None:
+        """Re-ask the same upstream from the next route, or ``None`` when none answers.
+
+        ``sent`` bytes of a body that started at object byte ``base`` have already gone to the
+        player, so the source is asked for ``range: bytes={base + sent}-``. The client's own
+        response is untouched — only the upstream is replaced — so a proxy that dies mid-segment
+        costs the viewer nothing. A route that ignores ``Range`` is brought to the same offset by
+        skipping what it replayed rather than handing the player those bytes again.
+        """
+        host = urlsplit(target).netloc
+        offset = base + sent
+        for _ in range(MAX_STREAM_RESUMES):
+            route = self._next_route(host, attempted)
+            if route is None:
+                return None
+            attempted.append(route)
+            fetch = self._fetch_for(route, grant.verify_tls)
+            merged = {key: value for key, value in headers.items() if key.lower() != "range"}
+            merged["range"] = f"bytes={offset}-"
+            try:
+                response = self._fetch_checked(
+                    fetch, target, merged, "GET", None, timeout=ATTEMPT_TIMEOUT_SECONDS
+                )
+            except RelayError:
+                self._note(host, route, ok=False)
+                continue
+            if response.status not in (200, 206):
+                with suppress(Exception):
+                    response.close()
+                self._note(host, route, ok=False)
+                continue
+            length = _content_length(response.headers)
+            if response.status == 206:
+                # The body continues at the offset we asked for.
+                expected = None if length is None else sent + length
+            else:
+                # The source replayed the whole object: skip what the player already has.
+                if offset and not _discard(response, offset):
+                    with suppress(Exception):
+                        response.close()
+                    self._note(host, route, ok=False)
+                    continue
+                expected = None if length is None else max(sent, length - base)
+            self._note(host, route, ok=True)
+            grant.route = route
+            return response, expected
+        return None
+
+    def stream(
+        self,
+        response: MediaResponse,
+        lease: _Lease,
+        *,
+        grant: RelayGrant | None = None,
+        target: str = "",
+        request_headers: Mapping[str, str] | None = None,
+    ) -> Iterator[bytes]:
+        """Yield the upstream in bounded chunks and forget each one; a disconnect aborts it.
+
+        A body that stops short of what the source promised, or a read that dies, is a route that
+        stopped carrying the stream — not the end of the media. The bytes already handed over are
+        counted, the upstream is re-asked from that offset on the next route the ladder has, and
+        this same response carries on, so the player's stream is never restarted (§9.2b.1).
+        A tunnel grant is never resumed elsewhere: its kill-switch forbids leaving from another
+        address, and aborting is the honest answer (§9.2b.4).
+        """
+        sent = 0
+        resumes = 0
+        # The object offset the player's first byte corresponds to: zero for a whole-body read, a
+        # seek's start for a ranged one. A resume must add it to the forwarded count (§9.2b.5).
+        base = _range_start(response.headers)
+        expected = _content_length(response.headers)
+        attempted: list[str | None] = [grant.route] if grant is not None else []
         try:
             with lease:
                 while True:
-                    data = response.read(CHUNK_BYTES)
-                    if not data:
+                    died = False
+                    try:
+                        data = response.read(CHUNK_BYTES)
+                    except Exception:  # noqa: BLE001 - a read that dies is a route that died
+                        data, died = b"", True
+                    if data:
+                        with self._lock:
+                            self._statistics["bytes"] += len(data)
+                        sent += len(data)
+                        yield data
+                        continue
+                    stopped = died or (expected is not None and sent < expected)
+                    response.close()
+                    if stopped and grant is not None and not grant.vpn:
+                        # What this route did belongs to the pool: a body that ended early is a
+                        # failure of that route for this host, whatever it did at the first byte.
+                        self._note(urlsplit(target).netloc, grant.route, ok=False)
+                    if (
+                        not stopped
+                        or grant is None
+                        or grant.vpn
+                        or resumes >= MAX_STREAM_RESUMES
+                        or not target
+                    ):
                         break
-                    with self._lock:
-                        self._statistics["bytes"] += len(data)
-                    yield data
+                    resumed = self._resume(
+                        grant,
+                        target,
+                        request_headers or {},
+                        base=base,
+                        sent=sent,
+                        attempted=attempted,
+                    )
+                    if resumed is None:
+                        break
+                    response, expected = resumed
+                    resumes += 1
         finally:
             response.close()
 

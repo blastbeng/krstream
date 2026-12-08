@@ -737,3 +737,31 @@ def test_a_swap_chain_keeps_the_point_the_first_stop_recorded(kodi, addon):
     service = make_service(client=FakeClient(), addon=addon, player=Player(), clock=Clock())
     assert service._resume_point({"resume_at": 300.0}) == 300.0
     assert service._resume_point({"resume_at": 5.0}) is None
+
+
+def test_a_slow_start_is_not_counted_against_a_route_that_plays_at_rate(kodi, addon):
+    """Measured on the box: 19.9 s of picture in a 40 s window that included the buffering.
+
+    A proxied route needs tens of seconds before its first frame; counting the open as delivered
+    nothing swapped a route that was playing at real time. The window starts with the picture.
+    """
+    clock = Clock()
+    player = Player(position=0.0)
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()  # the note is read with the clock at zero and no picture yet
+    clock.advance(21.0)
+    service.tick()  # twenty-one seconds of buffering
+    player.position = 0.1
+    service.tick()  # the first frame
+    service.tick()  # a window of its own from here
+
+    for _ in range(5):  # twenty seconds of real-time picture, judged at the old 40 s mark
+        clock.advance(4.0)
+        player.position += 4.0
+        service.tick()
+
+    assert player.played == [], "a route delivering real time is never swapped for its start-up"
+    assert not [call for call in service.plugin.client.calls if call[0] == "playback_failed"]

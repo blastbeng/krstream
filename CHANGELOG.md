@@ -7,6 +7,31 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.18] - 2026-12-07
+
+A dead rung costs seconds, a stream that dies mid-segment continues on the next route, and a slow start is no longer mistaken for a starving one.
+
+### Fixed
+
+- **A rung that cannot answer is refused inside the player's own window (§9.2b.1, §9.2b.6).** On the box,
+  a click whose whole ladder refused walked its twelve rungs over several minutes: the relay's open
+  budget (16 s) was longer than the twelve seconds the add-on gives a route to prove itself, so every
+  dead rung was answered as a route that had not yet been refused. One attempt now gets four seconds
+  and two attempts fit in nine — under the client's proof — so a spent ladder costs seconds and the
+  next rung is asked for while the user is still waiting.
+- **A body that stops between two chunks continues instead of ending the stream (§9.2b.1, §9.2b.5).**
+  Measured: a free proxy died after ~20 s of a route that was playing, and the relay closed the
+  player's response although the ladder had routes left. The relay now counts the bytes already
+  handed over and re-asks the same upstream from that offset on the next route — a ranged read, with a
+  200 replay skipped to the same offset — so the player's stream is never restarted; the dying route
+  is recorded against the host, and a tunnel grant is never resumed elsewhere because its kill-switch
+  forbids leaving from another address (`MAX_STREAM_RESUMES` bounds the walk).
+- **A slow start is not starvation (§11).** The playback service began its delivered-media window at
+  the open, so a proxied route that needed twenty seconds for its first frame was called starving at
+  the forty-second mark — the log said "19.9 s of picture in 40 s" while the stream was playing at
+  rate 1 — and was swapped away. The window now starts with the picture, so only a route that actually
+  crawls is replaced.
+
 ## [0.36.17] - 2026-12-07
 
 The client keeps walking the ladder until the backend ends it, so its last rung is reachable from Kodi too.

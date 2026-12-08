@@ -290,6 +290,12 @@ class PlaybackService:
             if state["position"] != position:
                 # Picture actually advanced: only then can a stop be the user's own decision.
                 if position > 0:
+                    if not state.get("moved"):
+                        # The starvation window starts with the picture, not with the open: a
+                        # proxied route needs tens of seconds before its first frame, and counting
+                        # that as delivered nothing swapped a route that was playing at rate 1.
+                        state["window_at"] = None
+                        state["window_position"] = None
                     state["moved"] = True
                 state["position"] = position
                 state["moved_at"] = now
