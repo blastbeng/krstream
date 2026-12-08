@@ -811,7 +811,8 @@ def test_a_truncated_body_continues_on_the_next_route_at_the_same_offset() -> No
             if route == "203.0.113.9:8080":
                 # The route dies after half the object it promised.
                 return MediaResponse(
-                    200, {"Content-Length": "20", "Content-Type": "video/mp2t"},
+                    200,
+                    {"Content-Length": "20", "Content-Type": "video/mp2t"},
                     io.BytesIO(b"0123456789"),
                 )
             return MediaResponse(
@@ -834,7 +835,9 @@ def test_a_truncated_body_continues_on_the_next_route_at_the_same_offset() -> No
         200, {"Content-Length": "20", "Content-Type": "video/mp2t"}, io.BytesIO(b"0123456789")
     )
 
-    body = b"".join(relay.stream(first, lease, grant=grant, target="https://media.invalid/a/seg1.ts"))
+    body = b"".join(
+        relay.stream(first, lease, grant=grant, target="https://media.invalid/a/seg1.ts")
+    )
 
     assert body == b"0123456789abcdefghij", "no byte is lost and none is repeated"
     assert asked == [("203.0.113.10:3128", "bytes=10-")]
@@ -865,7 +868,9 @@ def test_a_resumed_seek_asks_from_the_seeks_own_offset() -> None:
         206, {"Content-Length": "10", "Content-Range": "bytes 100-109/1000"}, io.BytesIO(b"wxyz")
     )
 
-    body = b"".join(relay.stream(first, lease, grant=grant, target="https://media.invalid/a/seg1.ts"))
+    body = b"".join(
+        relay.stream(first, lease, grant=grant, target="https://media.invalid/a/seg1.ts")
+    )
 
     assert body == b"wxyzKLMNOP"
     assert asked == ["bytes=104-"], "100 (the seek) + 4 (already forwarded)"
@@ -892,7 +897,9 @@ def test_a_route_that_ignores_range_is_skipped_to_the_offset() -> None:
         200, {"Content-Length": "15", "Content-Type": "video/mp2t"}, io.BytesIO(b"0123456789")
     )
 
-    body = b"".join(relay.stream(first, lease, grant=grant, target="https://media.invalid/a/seg1.ts"))
+    body = b"".join(
+        relay.stream(first, lease, grant=grant, target="https://media.invalid/a/seg1.ts")
+    )
 
     assert body == b"0123456789KLMNO", "the replayed head is dropped, the tail continues"
 
@@ -915,7 +922,9 @@ def test_a_vpn_stream_that_dies_aborts_instead_of_leaving_from_another_address()
     assert lease is not None
     first = MediaResponse(200, {"Content-Length": "20"}, io.BytesIO(b"0123456789"))
 
-    body = b"".join(relay.stream(first, lease, grant=grant, target="https://media.invalid/a/seg1.ts"))
+    body = b"".join(
+        relay.stream(first, lease, grant=grant, target="https://media.invalid/a/seg1.ts")
+    )
 
     assert body == b"0123456789", "what arrived is kept, and nothing else is asked"
     assert planned == [], "a tunnelled grant is never resumed on another route"
