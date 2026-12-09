@@ -950,3 +950,267 @@ def test_a_finished_body_is_not_re_asked() -> None:
 
     assert body == b"0123456789"
     assert planned == [], "a grant-less stream has nothing to resume onto"
+
+
+# -- an edge that throttles one connection is read over several ----------------
+
+FANOUT_TOTAL = 12 * 1024 * 1024
+FANOUT_OBJECT = bytes(range(256)) * (FANOUT_TOTAL // 256)
+
+
+def _ranged_fetch(seen: list[str], *, busy: int = 0, gate: dict | None = None):
+    """Serve the object by the requested window, counting how many run at once.
+
+    ``busy`` answers that many windows with the edge's "connection allowance taken" status before
+    the window is served, the way a pull zone paces a client that already holds its connections.
+    """
+    import threading
+    import time
+
+    state = {"active": 0, "max": 0, "refused": 0}
+    state.update(gate or {})
+    lock = threading.Lock()
+
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+            span = headers.get("range", "")
+            with lock:
+                state["active"] += 1
+                state["max"] = max(state["max"], state["active"])
+                seen.append(span)
+                refused = state["refused"]
+                if refused < busy:
+                    state["refused"] += 1
+            try:
+                time.sleep(0.02)
+                if refused < busy:
+                    return MediaResponse(428, {}, io.BytesIO(b""))
+                start, _, end = span.partition("bytes=")[2].partition("-")
+                first, last = int(start), int(end)
+                return MediaResponse(
+                    206,
+                    {
+                        "Content-Range": f"bytes {first}-{last}/{FANOUT_TOTAL}",
+                        "Content-Length": str(last - first + 1),
+                    },
+                    io.BytesIO(FANOUT_OBJECT[first : last + 1]),
+                )
+            finally:
+                with lock:
+                    state["active"] -= 1
+
+        return fetch
+
+    return fetch_for, state
+
+
+def _opened_object(relay: RelayEngine) -> MediaResponse:
+    """The response ``open`` would have handed over for a client's ``Range: bytes=0-``."""
+    return MediaResponse(
+        206,
+        {
+            "Content-Range": f"bytes 0-{FANOUT_TOTAL - 1}/{FANOUT_TOTAL}",
+            "Content-Length": str(FANOUT_TOTAL),
+            "Content-Type": "video/mp4",
+        },
+        io.BytesIO(b""),
+    )
+
+
+def test_a_throttled_object_is_read_over_two_connections_in_object_order() -> None:
+    """§9.2b.5: one response to the player, two windows in flight, every byte in its place."""
+    seen: list[str] = []
+    fetch_for, state = _ranged_fetch(seen)
+    relay = RelayEngine(fetch_for=fetch_for)
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay",
+        url="https://media.invalid/big.mp4",
+        headers={"Referer": "https://source.invalid/"},
+        route=None,
+        verify_tls=True,
+        client="box",
+    )
+    lease = relay.limiter.acquire("box", "media.invalid")
+    assert lease is not None
+
+    body = b"".join(
+        relay.stream(
+            _opened_object(relay),
+            lease,
+            grant=grant,
+            target="https://media.invalid/big.mp4",
+            request_headers={"Range": "bytes=0-"},
+        )
+    )
+
+    assert body == FANOUT_OBJECT, "the player gets the object exactly once, in order"
+    assert state["max"] >= 2, "the second connection is what beats a per-connection throttle"
+    assert seen[0] == "bytes=0-262143", "the first window is small so the picture starts at once"
+    assert all(span.startswith("bytes=") for span in seen), "every window is a ranged request"
+    assert relay.limiter.stats()["hosts"] == 0, "the extra fetches go back with the stream"
+
+
+def test_a_bounded_range_stops_where_the_player_asked_and_not_at_the_object_end() -> None:
+    """A probe asks a slice: the windows must not turn it into the rest of the object."""
+    seen: list[str] = []
+    fetch_for, _state = _ranged_fetch(seen)
+    relay = RelayEngine(fetch_for=fetch_for)
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay",
+        url="https://media.invalid/big.mp4",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+    )
+    lease = relay.limiter.acquire("box", "media.invalid")
+    assert lease is not None
+    bounded = 9 * 1024 * 1024
+    opened = MediaResponse(
+        206,
+        {
+            "Content-Range": f"bytes 0-{bounded - 1}/{FANOUT_TOTAL}",
+            "Content-Length": str(bounded),
+            "Content-Type": "video/mp4",
+        },
+        io.BytesIO(b""),
+    )
+
+    body = b"".join(
+        relay.stream(
+            opened,
+            lease,
+            grant=grant,
+            target="https://media.invalid/big.mp4",
+            request_headers={"Range": f"bytes=0-{bounded - 1}"},
+        )
+    )
+
+    assert body == FANOUT_OBJECT[:bounded], "exactly the slice the player asked for"
+    assert seen, "the slice is still read over windows"
+    for span in seen:
+        _, _, last = span.partition("bytes=")[2].partition("-")
+        assert int(last) < bounded, "no window reaches past the answer's own last byte"
+
+
+def test_an_edge_that_refuses_the_extra_connection_is_retried_not_failed() -> None:
+    """A precondition on the second connection is the edge pacing us, not the route dying."""
+    seen: list[str] = []
+    fetch_for, state = _ranged_fetch(seen, busy=2)
+    relay = RelayEngine(fetch_for=fetch_for)
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay",
+        url="https://media.invalid/big.mp4",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+    )
+    lease = relay.limiter.acquire("box", "media.invalid")
+    assert lease is not None
+
+    body = b"".join(
+        relay.stream(
+            _opened_object(relay),
+            lease,
+            grant=grant,
+            target="https://media.invalid/big.mp4",
+            request_headers={"Range": "bytes=0-"},
+        )
+    )
+
+    assert body == FANOUT_OBJECT
+    assert state["refused"] == 2
+
+
+def test_a_manifest_a_small_object_and_a_tunnel_keep_the_single_connection() -> None:
+    """Windows are for large plain objects only: a manifest is read, a tunnel is not multiplied."""
+    seen: list[str] = []
+    fetch_for, _state = _ranged_fetch(seen)
+    relay = RelayEngine(fetch_for=fetch_for)
+    playlist = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay",
+        url="https://media.invalid/a/big.m3u8",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+    )
+    small = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay",
+        url="https://media.invalid/small.mp4",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+    )
+    tunnel = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay-vpn",
+        url="https://media.invalid/big.mp4",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+        vpn=True,
+    )
+
+    playlist_body = b"#EXTM3U\n"
+    first = MediaResponse(206, {"Content-Length": "8"}, io.BytesIO(playlist_body))
+    lease = relay.limiter.acquire("box", "media.invalid")
+    assert lease is not None
+    assert b"".join(
+        relay.stream(first, lease, grant=playlist, target="https://media.invalid/a/big.m3u8")
+    ) == (playlist_body)
+
+    first = MediaResponse(206, {"Content-Length": "5"}, io.BytesIO(b"small"))
+    lease = relay.limiter.acquire("box", "media.invalid")
+    assert lease is not None
+    assert (
+        b"".join(relay.stream(first, lease, grant=small, target="https://media.invalid/small.mp4"))
+        == b"small"
+    )
+
+    first = MediaResponse(206, {"Content-Length": "5"}, io.BytesIO(b"tunne"))
+    lease = relay.limiter.acquire("box", "media.invalid")
+    assert lease is not None
+    assert (
+        b"".join(
+            relay.stream(
+                first,
+                lease,
+                grant=tunnel,
+                target="https://media.invalid/big.mp4",
+                request_headers={"Range": "bytes=0-"},
+            )
+        )
+        == b"tunne"
+    )
+    assert seen == [], "none of the three spent a window request"
+
+
+def test_the_extra_connection_comes_out_of_the_per_host_budget() -> None:
+    """§9.2b.6: a fan-out fetch is a fetch — a second viewer loses it before the stream does."""
+    limiter = RelayLimiter(total=4, per_client=2, per_host=2)
+    lease = limiter.acquire("box", "media.invalid")
+    assert lease is not None
+
+    assert limiter.acquire_fetch("media.invalid", 1) == 1, "one spare fetch under the cap of two"
+    assert limiter.stats()["hosts"] == 1
+    assert limiter.acquire_fetch("media.invalid", 1) == 0, "the cap is the cap"
+
+    limiter.release_fetch("media.invalid", 1)
+    lease.release()
+    assert limiter.stats()["hosts"] == 0
+    assert limiter.stats()["active"] == 0

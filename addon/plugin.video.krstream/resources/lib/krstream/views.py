@@ -194,9 +194,10 @@ def _play_row(
     info: dict[str, Any] = {
         "title": title,
         "mediatype": "movie" if kind == "movie" else "episode",
-        # The source's own synopsis, whole. The contextual notes only stand in when the source
-        # publishes no description for this element (§9.2a: never a fabricated plot).
-        "plot": summary or " · ".join(parts),
+        # The source's own synopsis, whole, and nothing else: when the source publishes no
+        # description this element carries none (§9.2a: no fabricated plot, no title echo, no
+        # synthetic blurb). The contextual notes are a second line, not a description.
+        "plot": summary,
     }
     if kind != "movie":
         episode = _number(item.get("episode_no"))
@@ -207,13 +208,20 @@ def _play_row(
     if aired:
         info["aired"] = aired[:10]
     others = carriers(item)
-    if others and not summary:
-        note = _carrier_note(others, text)
-        info["plot"] = f"{info['plot']} · {note}".strip(" ·")
     params = _play_params(item, label=title, chooser=chooser)
     # Where the title stays clean, the source and the context live on the second line. An
-    # aggregate screen is then read as "title — source", never as one long concatenated label.
-    quiet = " · ".join(part for part in (source_label, secondary) if part)
+    # aggregate screen is then read as "title — source", never as one long concatenated label —
+    # and the series, the upload hint and the other carriers are context, not a description.
+    quiet = " · ".join(
+        part
+        for part in (
+            source_label,
+            *parts,
+            secondary,
+            _carrier_note(others, text) if others else "",
+        )
+        if part
+    )
     return Row(
         label=title,
         label2=quiet,
@@ -592,9 +600,12 @@ def series_rows(
             parts.append(_episode_note(count, text))
         others = carriers(entry)
         summary = _summary(entry)
-        carrier_note = _carrier_note(others, text) if others and not summary else ""
-        # The source's synopsis when it publishes one, whole; the menu notes otherwise.
-        plot = summary or " · ".join(part for part in (*parts, carrier_note) if part)
+        carrier_note = _carrier_note(others, text) if others else ""
+        # The source's synopsis and nothing else (§9.2a): the menu notes are context, so they
+        # live on the second line and never stand in for a description the source did not publish.
+        plot = summary
+        if carrier_note:
+            parts.append(carrier_note)
         title = _text(entry.get("title")) or _text(entry.get("source_id"))
         info: dict[str, Any] = {
             "title": title,

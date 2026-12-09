@@ -22,6 +22,7 @@ import secrets
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -65,6 +66,25 @@ MAX_STREAM_RESUMES = 3
 # brings it back inside the player's own window, not the discovery cycle's, so a rung that was named
 # still plays instead of stalling the start (§9.2b.4).
 VPN_START_SECONDS = 20
+
+# An edge that throttles one TCP connection below the stream's own bitrate cannot play in real time
+# however correct the route is. Measured on the box for a primary: one connection carried ~205 kB/s
+# under a file asking for ~214 kB/s, so the player started and starved three seconds later, while
+# the same edge answered two connections at that rate. The relay therefore reads one large object
+# over FANOUT_CONNECTIONS ranged windows and hands the bytes over in object order: one response to
+# the player, a window of memory at a time, nothing on disk, and closing the client aborts the
+# outstanding windows (§9.2b.5, §9.2b.6). The first window is small so the picture starts at once;
+# the rest are large enough that two connections stay ahead of the stream.
+FANOUT_CONNECTIONS = 2
+FANOUT_MIN_BYTES = 8 * 1024 * 1024
+FANOUT_FIRST_BYTES = 256 * 1024
+FANOUT_WINDOW_BYTES = 1024 * 1024
+FANOUT_WINDOW_TIMEOUT_SECONDS = 20
+FANOUT_WINDOW_ATTEMPTS = 6
+FANOUT_BUSY_PAUSE_SECONDS = 0.4
+# An edge that counts concurrent connections answers the extra one with a precondition/limit code:
+# that is not this route failing, it is the edge asking for the window to wait its turn.
+FANOUT_BUSY_STATUSES = frozenset({425, 428, 429, 503})
 
 # Headers a relay forwards from the client to the source. Everything else is dropped: the token is
 # the credential, and hop-by-hop or service-only headers have no business upstream.
@@ -317,6 +337,29 @@ class RelayLimiter:
             self._hosts[host] = self._hosts.get(host, 0) + 1
             return _Lease(self, client, host)
 
+    def acquire_fetch(self, host: str, count: int = 1) -> int:
+        """Extra upstream fetches one stream may open for a host, from the same per-host budget.
+
+        A stream is one client response; the fan-out reads that one object over more than one
+        connection to the same host, and those connections are exactly what the per-host cap is
+        for (§9.2b.6). They are taken here — as fetches, never as extra streams — so a second
+        viewer is refused the fan-out, not the stream it was granted.
+        """
+        with self._lock:
+            room = self.per_host - self._hosts.get(host, 0)
+            take = max(0, min(count, room))
+            if take:
+                self._hosts[host] = self._hosts.get(host, 0) + take
+            return take
+
+    def release_fetch(self, host: str, count: int = 1) -> None:
+        with self._lock:
+            left = self._hosts.get(host, 0) - max(0, count)
+            if left <= 0:
+                self._hosts.pop(host, None)
+            else:
+                self._hosts[host] = left
+
     def _release(self, client: str, host: str) -> None:
         with self._lock:
             self._active = max(0, self._active - 1)
@@ -398,6 +441,144 @@ def _range_start(headers: Mapping[str, str]) -> int:
     _, _, span = value.partition(" ")
     start = span.split("-", 1)[0].strip()
     return int(start) if start.isdigit() else 0
+
+
+def _range_total(headers: Mapping[str, str]) -> int | None:
+    """The whole object's length, as ``Content-Range`` states it (``bytes 0-99/1000``)."""
+    value = _header(headers, "content-range").strip()
+    if not value.lower().startswith("bytes"):
+        return None
+    _, _, span = value.partition(" ")
+    _, _, total = span.partition("/")
+    return int(total) if total.isdigit() else None
+
+
+def _range_last(headers: Mapping[str, str]) -> int | None:
+    """The last byte this answer carries, as ``Content-Range`` states it, or ``None``.
+
+    A player that asked for a bounded range must not be handed the rest of the object: the
+    fan-out stops where the answer stops, not where the object ends.
+    """
+    value = _header(headers, "content-range").strip()
+    if not value.lower().startswith("bytes"):
+        return None
+    _, _, span = value.partition(" ")
+    first, _, _ = span.partition("/")
+    start, _, last = first.partition("-")
+    return int(last) if start.isdigit() and last.isdigit() else None
+
+
+class _FanoutBody:
+    """One large object read over several ranged connections, delivered in object order.
+
+    Duck-types what :meth:`RelayEngine.stream` already reads: ``read(size)`` and ``close()``. A
+    window is fetched whole into memory, the windows are handed over in order, and at most
+    ``connections`` of them are in flight, so the memory a stream holds stays bounded. A window
+    the edge refuses because its connection allowance is taken waits and is asked again, because
+    that is the edge pacing us and not the route failing; a window that dies is an exception the
+    caller treats as a route that stopped carrying the stream, and the existing resume logic then
+    continues from the byte the player already had.
+    """
+
+    def __init__(
+        self,
+        fetch: RelayFetch,
+        target: str,
+        headers: Mapping[str, str],
+        *,
+        start: int,
+        total: int,
+        connections: int,
+        timeout: int,
+    ) -> None:
+        self._fetch = fetch
+        self._target = target
+        self._headers = {key: value for key, value in headers.items() if key.lower() != "range"}
+        self._total = total
+        self._connections = max(1, connections)
+        self._timeout = max(1, timeout)
+        self._cursor = start
+        self._submitted = 0
+        self._next = 0
+        self._pending: dict[int, Future[bytes]] = {}
+        self._buffer = b""
+        self._closed = threading.Event()
+        self._lock = threading.Lock()
+        self._pool = ThreadPoolExecutor(
+            max_workers=self._connections, thread_name_prefix="relay-fanout"
+        )
+        self._fill()
+
+    def _fill(self) -> None:
+        with self._lock:
+            while len(self._pending) < self._connections and self._cursor < self._total:
+                size = FANOUT_FIRST_BYTES if self._submitted == 0 else FANOUT_WINDOW_BYTES
+                start = self._cursor
+                end = min(start + size, self._total) - 1
+                self._cursor = end + 1
+                index = self._submitted
+                self._submitted += 1
+                self._pending[index] = self._pool.submit(self._fetch_window, start, end)
+
+    def _fetch_window(self, start: int, end: int) -> bytes:
+        want = end - start + 1
+        attempt = 0
+        while True:
+            if self._closed.is_set():
+                raise RelayError("relay stream closed")
+            headers = dict(self._headers)
+            headers["range"] = f"bytes={start}-{end}"
+            response = self._fetch(self._target, headers, "GET", None, self._timeout)
+            try:
+                if response.status in FANOUT_BUSY_STATUSES:
+                    attempt += 1
+                    if attempt >= FANOUT_WINDOW_ATTEMPTS:
+                        raise RelayError(f"window refused with {response.status}")
+                    self._closed.wait(FANOUT_BUSY_PAUSE_SECONDS)
+                    continue
+                if response.status not in (200, 206):
+                    raise RelayError(f"window answered {response.status}")
+                if response.status == 200 and start and not _discard(response, start):
+                    raise RelayError("window range not honoured")
+                data = bytearray()
+                while len(data) < want:
+                    block = response.read(min(CHUNK_BYTES, want - len(data)))
+                    if not block:
+                        break
+                    data += block
+                    if self._closed.is_set():
+                        raise RelayError("relay stream closed")
+                if len(data) < want:
+                    raise RelayError("window ended short")
+                return bytes(data)
+            finally:
+                with suppress(Exception):
+                    response.close()
+
+    def read(self, size: int = CHUNK_BYTES) -> bytes:
+        if self._buffer:
+            data, self._buffer = self._buffer[:size], self._buffer[size:]
+            return data
+        with self._lock:
+            future = self._pending.pop(self._next, None)
+            if future is None:
+                return b""
+            self._next += 1
+        data = future.result()
+        self._fill()
+        if len(data) > size:
+            self._buffer = data[size:]
+            return data[:size]
+        return data
+
+    def close(self) -> None:
+        self._closed.set()
+        with self._lock:
+            pending = list(self._pending.values())
+            self._pending.clear()
+        for future in pending:
+            future.cancel()
+        self._pool.shutdown(wait=False, cancel_futures=True)
 
 
 def _discard(response: MediaResponse, count: int) -> bool:
@@ -814,13 +995,47 @@ class RelayEngine:
         # seek's start for a ranged one. A resume must add it to the forwarded count (§9.2b.5).
         base = _range_start(response.headers)
         expected = _content_length(response.headers)
+        host = urlsplit(target).netloc if target else ""
         attempted: list[str | None] = [grant.route] if grant is not None else []
+        # A large object on a route that already proved it honours ranges is read over more than
+        # one connection when the per-host budget allows it: that is what makes an edge which
+        # throttles a single connection playable in real time. A route that resumes after a dead
+        # window, or a manifest, or a tunnel, is streamed exactly as before.
+        body: MediaResponse | _FanoutBody = response
+        extra_fetches = 0
+        total = _range_total(response.headers)
+        last = _range_last(response.headers)
+        # Where this answer stops: the object's end, or the end of the range the player asked for.
+        limit = total if last is None else last + 1
+        if (
+            grant is not None
+            and not grant.vpn
+            and target
+            and response.status == 206
+            and limit is not None
+            and limit - base >= FANOUT_MIN_BYTES
+            and not _is_playlist_target(target)
+        ):
+            extra_fetches = self.limiter.acquire_fetch(host, FANOUT_CONNECTIONS - 1)
+            if extra_fetches:
+                body = _FanoutBody(
+                    self._fetch_for(grant.route, grant.verify_tls),
+                    target,
+                    self._window_headers(grant, request_headers or {}),
+                    start=base,
+                    total=limit,
+                    connections=1 + extra_fetches,
+                    timeout=max(self.timeout_seconds, FANOUT_WINDOW_TIMEOUT_SECONDS),
+                )
+                # The bytes the player asked for are re-read in windows; this body is not used.
+                with suppress(Exception):
+                    response.close()
         try:
             with lease:
                 while True:
                     died = False
                     try:
-                        data = response.read(CHUNK_BYTES)
+                        data = body.read(CHUNK_BYTES)
                     except Exception:  # noqa: BLE001 - a read that dies is a route that died
                         data, died = b"", True
                     if data:
@@ -830,11 +1045,12 @@ class RelayEngine:
                         yield data
                         continue
                     stopped = died or (expected is not None and sent < expected)
-                    response.close()
+                    with suppress(Exception):
+                        body.close()
                     if stopped and grant is not None and not grant.vpn:
                         # What this route did belongs to the pool: a body that ended early is a
                         # failure of that route for this host, whatever it did at the first byte.
-                        self._note(urlsplit(target).netloc, grant.route, ok=False)
+                        self._note(host, grant.route, ok=False)
                     if (
                         not stopped
                         or grant is None
@@ -854,9 +1070,32 @@ class RelayEngine:
                     if resumed is None:
                         break
                     response, expected = resumed
+                    body = response
                     resumes += 1
         finally:
-            response.close()
+            with suppress(Exception):
+                body.close()
+            if extra_fetches:
+                self.limiter.release_fetch(host, extra_fetches)
+
+    def _window_headers(
+        self, grant: RelayGrant, request_headers: Mapping[str, str]
+    ) -> dict[str, str]:
+        """The headers one fan-out window is asked with: the grant's, plus the player's own.
+
+        The client's ``Range`` is not among them — every window sets its own — while the metadata
+        the stream needs (a referer, an accepted language) travels exactly as the first request
+        carried it, or the edge would answer the windows differently from the object's opening.
+        """
+        headers = dict(grant.headers)
+        for name in FORWARDED_REQUEST_HEADERS:
+            if name in ("range", "if-range"):
+                continue
+            value = _header(request_headers, name)
+            if value:
+                headers[name] = value
+        headers.setdefault("Accept-Encoding", "identity")
+        return headers
 
     def stats(self) -> dict:
         with self._lock:

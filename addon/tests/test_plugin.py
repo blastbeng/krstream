@@ -996,7 +996,8 @@ def test_an_aggregate_movie_list_shows_real_source_names_and_movie_metadata(kodi
     make_plugin("series", client=client, addon=addon, kind="movie", sort="recent").run()
     _, items, _ = xbmcplugin.DIRECTORIES[-1]
     row = items[0][1]
-    assert row.tag.data["plot"].count("dotoritv") == 1, "the source is named once, by its real name"
+    assert row.tag.data["plot"] == "", "no description published: no fabricated plot"
+    assert row.label2.count("dotoritv") == 1, "the source is named once, by its real name"
     assert row.tag.data["mediatype"] == "movie"
     assert xbmcplugin.CONTENTS[-1] == "movies"
 

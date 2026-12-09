@@ -7,6 +7,30 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.0] - 2026-12-09
+
+A throttled edge no longer starves a stream that needs more than one connection's worth of bandwidth, and a row without a source description no longer invents one.
+
+### Added
+
+- **The relay reads one object over two upstream connections when one is not enough (§9.2b.5, §9.2b.6, §18).** Measured on the box: a primary's media edge answered a single connection at
+  `204,567 B/s` (`1.63 Mbit/s`) while the stream itself declares `1,710,286 bit/s`, and it allowed
+  exactly two concurrent ranged requests — further ones came back `428`. A player therefore
+  stalled a few seconds in while a decoder slower than real time appeared to "play". The relay now
+  opens a second ranged connection for the same object, keeps the windows in object order, and
+  hands the player one continuous body: in memory only, bounded windows, nothing written to disk.
+  The extra fetch is drawn from the same per-upstream-host budget, so a second viewer loses the
+  fan-out rather than the stream; a busy edge is retried instead of failing the route; a manifest,
+  a small object and a tunnel keep the single connection.
+
+### Fixed
+
+- **No description published means no plot (§9.2a.1, §9.2a.4, §11).** The add-on filled an empty
+  plot with menu context — the series title, the upload hint, the other sources carrying the same
+  item — which is a fabricated description where the source published none. The plot now carries
+  the source text and nothing else, empty when the source is silent; the context moves to the
+  second line, where the row already shows its source.
+
 ## [0.36.22] - 2026-12-09
 
 A front that forwards its own pages to another domain is no longer mistaken for the source serving today, so a family rotation is followed instead of stranding the lane.

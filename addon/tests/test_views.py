@@ -89,7 +89,9 @@ def test_series_rows_count_episodes():
         "source": "dotoritv",
         "title": "테이블",
     }
-    assert "12 episode" in rows[0].info["plot"]
+    # §9.2a: no description published means no plot — the count is context, so it sits below.
+    assert rows[0].info["plot"] == ""
+    assert rows[0].label2 == "12 episode(s)"
     assert rows[0].art["thumb"].endswith("p.jpg")
 
 
@@ -355,8 +357,9 @@ def test_an_episode_label_that_is_not_in_the_title_is_shown():
     }
     row = views.new_rows({"items": [item]})[0]
     assert row.label == "파이널 테이블 2"
-    # The series title is not repeated in the plot when the label already says it.
-    assert not row.info["plot"].startswith("파이널 테이블")
+    # The series title is not repeated on the second line either, and never becomes a plot.
+    assert "파이널 테이블" not in row.label2
+    assert row.info["plot"] == ""
 
 
 def test_a_film_episode_is_not_named_twice():
@@ -383,7 +386,7 @@ def test_a_movie_series_is_a_movie_not_a_tv_show():
     assert rows[0].params["kind"] == "movie"
 
 
-def test_a_scoped_series_plot_never_shows_the_internal_slug():
+def test_a_scoped_series_row_keeps_the_slug_out_of_its_context_line():
     payload = {
         "series": [
             {
@@ -397,8 +400,9 @@ def test_a_scoped_series_plot_never_shows_the_internal_slug():
     }
     row = views.series_rows(payload, chooser=False, kind="movie")[0]
     # Scoped to a provider there is no provider note, and a single film is not "1 episode".
-    assert "dotoritv" not in row.info["plot"]
-    assert "1 episode" not in row.info["plot"]
+    assert row.info["plot"] == ""
+    assert "dotoritv" not in row.label2
+    assert "1 episode" not in row.label2
     assert row.info["mediatype"] == "movie"
 
 
@@ -406,7 +410,7 @@ def test_a_news_row_says_which_source_it_came_from():
     row = views.new_rows({"items": [ITEM]}, names={"dotoritv": "dotoritv"})[0]
     # The title stays clean and the source sits on the second line, the way a skin draws it.
     assert row.label == "테이블 17-1화"
-    assert row.label2 == "dotoritv"
+    assert row.label2 == "dotoritv · 1 시간 전"
     assert row.params["title"] == "테이블 17-1화"
 
 
@@ -526,12 +530,14 @@ def test_a_source_that_publishes_no_image_leaves_kodi_s_default_icon():
     assert row.info["plot"] == "줄거리만 있다."
 
 
-def test_when_the_source_publishes_no_description_the_menu_note_stands_in():
+def test_when_the_source_publishes_no_description_there_is_no_plot():
+    """§9.2a: an empty description stays empty; the menu context is a second line, not a plot."""
     item = {k: v for k, v in ITEM.items() if k != "thumb_url"}
     row = views.episode_rows(
         {"episodes": [{**item, "description": ""}]}, source="dotoritv", series_title="테이블"
     )[0]
-    assert row.info["plot"] == "1 시간 전"  # the contextual note, never a fabricated synopsis
+    assert row.info["plot"] == ""
+    assert "1 시간 전" in row.label2
 
 
 def test_a_series_row_carries_the_description_and_the_poster_of_the_source():

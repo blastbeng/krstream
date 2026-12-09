@@ -7,6 +7,31 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.0] - 2026-12-09
+
+Un edge che limita la banda non affama più uno stream che ha bisogno di più di una connessione, e una riga senza descrizione della sorgente non se ne inventa più una.
+
+### Aggiunto
+
+- **Il relay legge un oggetto su due connessioni upstream quando una non basta (§9.2b.5, §9.2b.6, §18).** Misurato sul box: l'edge media di un primario rispondeva a una singola connessione a
+  `204.567 B/s` (`1,63 Mbit/s`) mentre lo stream dichiara `1.710.286 bit/s`, e consentiva esattamente
+  due richieste ranged concorrenti — le altre tornavano `428`. Un player si fermava quindi dopo
+  pochi secondi, mentre un decoder più lento del tempo reale sembrava "riprodurre". Ora il relay
+  apre una seconda connessione ranged per lo stesso oggetto, tiene le finestre in ordine di
+  oggetto e consegna al player un corpo continuo: solo in memoria, finestre limitate, nulla scritto
+  su disco. Il fetch aggiuntivo viene dallo stesso budget per host upstream, così un secondo
+  spettatore perde il fan-out e non lo stream; un edge occupato viene ritentato invece di far
+  fallire la rotta; un manifest, un oggetto piccolo e un tunnel mantengono la connessione singola.
+
+### Corretto
+
+- **Nessuna descrizione pubblicata significa nessun plot (§9.2a.1, §9.2a.4, §11).** L'add-on
+  riempiva un plot vuoto con il contesto del menu — il titolo della serie, l'indizio di
+  pubblicazione, le altre sorgenti che portano lo stesso elemento — cioè una descrizione fabbricata
+  dove la sorgente non ne pubblicava alcuna. Ora il plot porta il testo della sorgente e nient'altro,
+  vuoto quando la sorgente tace; il contesto passa alla seconda riga, dove la riga già mostra la
+  sua sorgente.
+
 ## [0.36.22] - 2026-12-09
 
 Un front che inoltra le proprie pagine verso un altro dominio non viene più scambiato per la sorgente attiva, così la rotazione della famiglia viene seguita invece di lasciare la corsia ferma.
