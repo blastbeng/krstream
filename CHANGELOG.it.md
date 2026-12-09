@@ -7,6 +7,14 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.21] - 2026-12-09
+
+La stessa correzione della 0.36.20 — una rotta lenta ma funzionante non si auto-esclude più dalla scala — con la formattazione che la CI richiede. La 0.36.20 non è mai stata rilasciata: la CI ha rifiutato l'albero al controllo di formattazione.
+
+### Corretto
+
+- **Solo formattazione.** Nessun cambiamento di comportamento; le voci sotto descrivono il contenuto che questa release porta.
+
 ## [0.36.20] - 2026-12-09
 
 Una rotta lenta ma funzionante non si auto-esclude più dalla scala, e la pazienza del clic ora corrisponde a quella che un proxy gratuito che trasporta i nostri media richiede davvero.

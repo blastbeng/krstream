@@ -7,6 +7,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.21] - 2026-12-09
+
+The same fix as 0.36.20 — a slow-but-working route no longer bans itself out of the ladder — with the formatting CI requires. 0.36.20 was never released: CI refused the tree at the format check.
+
+### Fixed
+
+- **Formatting only.** No behaviour changes; the entries below describe the content this release carries.
+
 ## [0.36.20] - 2026-12-09
 
 A slow-but-working route no longer bans itself out of the ladder, and the click's own patience now matches what a free proxy that carries our media actually needs.

@@ -967,9 +967,7 @@ class ProxyRouter:
         """
         if not note or is_tls_verification_error(detail):
             return
-        self._note_failure(
-            route, host, refused=False, conclusive=not _looks_like_timeout(detail)
-        )
+        self._note_failure(route, host, refused=False, conclusive=not _looks_like_timeout(detail))
 
     # -- learning -----------------------------------------------------------
 
