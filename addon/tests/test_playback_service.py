@@ -765,3 +765,63 @@ def test_a_slow_start_is_not_counted_against_a_route_that_plays_at_rate(kodi, ad
 
     assert player.played == [], "a route delivering real time is never swapped for its start-up"
     assert not [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+
+
+def test_the_open_that_precedes_the_first_picture_is_not_a_stalled_clock(kodi, addon):
+    """Measured on the box (v0.36.18): the first playing tick arrived 26 s after the open.
+
+    Kodi holds the item without playing while a stream buffers, so nothing watches the clock then.
+    The tick that first saw ``isPlaying()`` carry a negative position (the clock is not known yet)
+    and the service judged it against the time since the open — the stall window was already spent
+    by the buffering, so a working route was swapped half a second after its first frame, and the
+    route it was handed answered 502: the film never played. The stall clock starts with the
+    picture, not with the open.
+    """
+    clock = Clock()
+    player = Player(position=0.0)
+    player.playing = False
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()  # the note is read: Kodi is still opening the stream
+    for _ in range(14):  # twenty-eight seconds of buffering, the player holding but not playing
+        clock.advance(2.0)
+        service.tick()
+    assert player.played == []
+
+    player.playing = True
+    player.position = -1.0  # the first playing tick, Kodi rebuilding its clock
+    clock.advance(2.0)
+    service.tick()
+    player.position = 0.0
+    clock.advance(2.0)
+    service.tick()
+    for _ in range(15):  # thirty seconds of real-time picture
+        clock.advance(2.0)
+        player.position += 2.0
+        service.tick()
+
+    assert player.played == [], "the open is not the stream: a playing route is never swapped"
+    assert not [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+
+
+def test_a_clock_that_stays_unknown_after_the_picture_is_still_a_stopped_route(kodi, addon):
+    """The fix above must not turn a dead clock into an endless wait after playback began."""
+    clock = Clock()
+    player = Player(position=120.0)
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()
+    clock.advance(2.0)
+    service.tick()  # playing at 120 s
+    player.position = -1.0
+    for _ in range(15):  # thirty seconds with no clock at all
+        clock.advance(2.0)
+        service.tick()
+
+    assert len(player.played) == 1
+    asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+    assert asked and asked[0][1]["error"] == "route stopped carrying the stream"

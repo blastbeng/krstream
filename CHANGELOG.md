@@ -7,6 +7,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.19] - 2026-12-09
+
+The seconds Kodi spends opening a stream no longer count against the route, so a working route is not swapped half a second after its first frame.
+
+### Fixed
+
+- **The open is not the stream (§9.2b.1, §4.6).** Measured on the box: a click on a primary opened
+  its direct route, Kodi buffered for twenty-six seconds, and the tick that first saw the player
+  playing arrived with a negative clock while the stall window had already been spent by the
+  buffering. The service declared the route dead half a second after its first frame, handed the
+  player a relay route, that route answered 502 and the film never played. The stall clock and the
+  starvation window now start with the first tick that reports playback; a clock that stays unknown
+  *after* the picture is still a stopped route, so a dead stream cannot hide behind the new grace.
+
 ## [0.36.18] - 2026-12-07
 
 A dead rung costs seconds, a stream that dies mid-segment continues on the next route, and a slow start is no longer mistaken for a starving one.

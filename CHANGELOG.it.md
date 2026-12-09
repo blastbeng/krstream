@@ -7,6 +7,21 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.19] - 2026-12-09
+
+I secondi che Kodi passa ad aprire uno stream non contano più contro la rotta, così una rotta che funziona non viene sostituita mezzo secondo dopo il suo primo fotogramma.
+
+### Corretto
+
+- **L'apertura non è lo stream (§9.2b.1, §4.6).** Misurato sul box: un clic su una primaria ha aperto
+  la sua rotta diretta, Kodi ha bufferizzato per ventisei secondi, e il tick che per la prima volta
+  ha visto il player in riproduzione è arrivato con un orologio negativo mentre la finestra di stallo
+  era già stata spesa dal buffering. Il servizio ha dichiarato morta la rotta mezzo secondo dopo il
+  suo primo fotogramma, ha consegnato al player una rotta relay, quella rotta ha risposto 502 e il
+  film non è mai partito. L'orologio di stallo e la finestra di fame ora partono dal primo tick che
+  riporta riproduzione; un orologio che resta sconosciuto *dopo* l'immagine è ancora una rotta
+  ferma, così uno stream morto non può nascondersi dietro la nuova tolleranza.
+
 ## [0.36.18] - 2026-12-07
 
 Un gradino morto costa secondi, uno stream che muore a metà segmento prosegue sulla rotta successiva, e un avvio lento non è più scambiato per un gradino che muore di fame.

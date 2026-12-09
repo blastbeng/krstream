@@ -276,6 +276,14 @@ class PlaybackService:
             return
         if not state["seen"]:
             state["seen"] = True
+            # The open is not the stream. Until this tick Kodi held the player without playing
+            # (measured on the box: isPlaying() is False while a stream buffers), so the seconds
+            # spent opening must not count as a stalled clock — on a slow CDN the first playing
+            # tick used to arrive with the stall window already spent and the route was swapped
+            # half a second after its first frame. The watch starts here.
+            state["moved_at"] = now
+            state["window_at"] = None
+            state["window_position"] = None
             self._log(f"following playback on {record.get('label') or 'direct'}", xbmc.LOGINFO)
         if _speed(player) == 0:
             # The user paused it: nothing is wrong with the route, and the window starts again
