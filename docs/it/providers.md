@@ -13,6 +13,28 @@ qui sono i segnaposto configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-09 (seconda passata) — il gate ha trovato che la famiglia si era spostata, e il finder l'ha seguita
+
+Ricontrollo del PRIMARY GATE sul box. Il primo primario è rimasto verde nella stessa passata (il suo
+clic ha ricevuto come prima rotta un relay-through-proxy e ha riprodotto 30 s). Il secondo è andato
+rosso: `/v1/news` non portava righe per lui, `/v1/sources` nominava ancora il front provato
+all'inizio della sessione e `/v1/resolve` rispondeva "the page carries no player embed".
+
+La causa era una rotazione, non un blocco. Il vecchio front risponde a ogni percorso con un `301`
+verso il dominio che la famiglia serve oggi, pagine di programma comprese, quindi una pagina di
+programma arrivava come la home del nuovo dominio. La prova della pagina cercava il marker della
+piattaforma nel corpo letto — che era la griglia del *nuovo* host — e quindi provava di nuovo il
+vecchio front e lo teneva fresco per sei ore.
+
+Ora la prova della pagina legge l'indirizzo da cui la risposta è arrivata davvero, e una sonda che
+atterra su un altro host che porta il marker viene provata e tenuta come sorgente. Ogni pagina che
+un adapter legge è anche un rapporto su dove vive la sorgente: un front che inoltra una pagina fa
+sì che il finder provi l'host che ha risposto, e lo stesso percorso viene letto lì una volta, così
+il poll, la navigazione e il clic seguono il trasferimento dentro la richiesta. Verificato dal vivo
+dall'host di sviluppo: la pagina di programma sul nuovo dominio risponde HTTP `200` con il suo
+player embed. Un redirect verso un estraneo (un dominio di consenso o pubblicitario) non porta il
+marker, non viene adottato e lascia la corsia sul suo front.
+
 ## 2026-12-09 — la sessione in cui il nostro orologio ha smesso di condannare la rotta
 
 Ricontrollo del gate primario, e gate rosso corretto alla sua causa. Sul box dotoritv non aveva

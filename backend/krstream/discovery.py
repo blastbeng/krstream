@@ -278,6 +278,7 @@ class HostResolver:
         *,
         fetch: Callable[[str], str],
         search_fetch: Callable[[str], str] | None = None,
+        fetch_final: Callable[[str], tuple[str, str]] | None = None,
         store: HostStore | None = None,
         ttl_minutes: int = DEFAULT_TTL_MINUTES,
         retry_minutes: int = DEFAULT_RETRY_MINUTES,
@@ -287,6 +288,7 @@ class HostResolver:
     ) -> None:
         self.rules = dict(rules or RULES)
         self._fetch = fetch
+        self._fetch_final = fetch_final
         self._search = search_fetch or fetch
         self._store = store
         self.ttl = timedelta(minutes=max(1, ttl_minutes))
@@ -455,18 +457,75 @@ class HostResolver:
     # -- internals ----------------------------------------------------------
 
     def _prove(self, host: str, rule: DiscoveryRule) -> str:
-        """One candidate, one request: the page must be the platform, or the host is not it."""
+        """One candidate, one request: the page must be the platform, or the host is not it.
+
+        A rotating family's old front does not stop answering; it forwards every path to the
+        domain serving today. The marker is then read off that domain, so the host that answered
+        is the one to keep — accepting the asked one would store a front that only redirects, and
+        the adapter's own pages would come back as the new host's home page.
+        """
         for scheme in ("https", "http"):
             base_url = f"{scheme}://{host}"
             try:
-                body = self._fetch(f"{base_url}{rule.probe}")
+                body, landed = self._read(f"{base_url}{rule.probe}")
             except AdapterError:
                 continue
             with self._lock:
                 self._statistics["verifications"] += 1
             if rule.accepts(body):
-                return base_url
+                return self._landed_base(host, landed) or base_url
         return ""
+
+    def _read(self, url: str) -> tuple[str, str]:
+        """Body and landing address: the second is what tells a serving front from a forwarding one."""
+        if self._fetch_final is None:
+            return self._fetch(url), ""
+        return self._fetch_final(url)
+
+    @staticmethod
+    def _landed_base(asked: str, landed: str) -> str:
+        """``scheme://host`` the answer came from, when the front handed the probe to another host."""
+        if not landed:
+            return ""
+        parts = urlsplit(landed)
+        host = _registrable(parts.netloc)
+        if not host or not _usable(host) or host == _registrable(asked):
+            return ""
+        return f"{parts.scheme or 'https'}://{host}"
+
+    def observe_redirect(self, requested_url: str, landed_url: str) -> str:
+        """A page read through a front answered from another host: the front has moved.
+
+        Wired to the fetcher every adapter uses, so the first page of the next poll (or the
+        programme page of the next click) teaches the finder where the source lives. The landed
+        host is proved before it is kept: a redirect to a consent page or an ad domain does not
+        carry the platform's marker and is ignored, so this can never wedge a lane on a stranger.
+
+        Answers with the address it kept, so the fetcher can read the asked path there instead of
+        handing the adapter a landing page; an empty string means nothing was adopted.
+        """
+        asked = _registrable(urlsplit(requested_url).netloc)
+        landed = urlsplit(landed_url)
+        host = _registrable(landed.netloc)
+        if not host or not _usable(host) or host == asked:
+            return ""
+        with self._lock:
+            name = next(
+                (
+                    known
+                    for known, base in self._known.items()
+                    if _registrable(urlsplit(base).netloc) == asked
+                ),
+                None,
+            )
+        if name is None:
+            return ""
+        proved = self._prove(host, self.rules[name])
+        if not proved:
+            return ""
+        self._found(name, proved)
+        self._note(f"{name}: the front handed its own pages on to {proved}")
+        return proved
 
     def _remember(self, name: str, base_url: str) -> None:
         moment = self._clock()

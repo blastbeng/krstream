@@ -28,7 +28,13 @@ from krstream.api import create_app
 from krstream.config import ConfigError, Settings
 from krstream.credentials import CredentialProvider
 from krstream.discovery import HostResolver
-from krstream.httpclient import HONEST_HEADERS, HttpClient, make_fetcher, redact
+from krstream.httpclient import (
+    HONEST_HEADERS,
+    HttpClient,
+    make_fetcher,
+    make_url_fetcher,
+    redact,
+)
 from krstream.mediaproxy import _default_transport
 from krstream.poller import Poller, PollResult
 from krstream.proxypool import ProxyPool
@@ -95,6 +101,7 @@ def build_runtime(settings: Settings) -> Runtime:
     # discovery (see SourceAdapter.get).
     hosts = HostResolver(
         fetch=make_fetcher(client),
+        fetch_final=make_url_fetcher(client),
         search_fetch=lambda url: client.get(url, cache_seconds=0),
         store=storage,
         ttl_minutes=settings.source_host_ttl_minutes,
@@ -109,7 +116,10 @@ def build_runtime(settings: Settings) -> Runtime:
     )
     adapters = build_adapters(
         settings.adapters,
-        make_fetcher(client),
+        # Every adapter page is also a report on where the source lives: a front that forwards
+        # its own paths to another host (a family that moved) teaches the finder, and the asked
+        # path is read on the host that answered instead of handing back a landing page.
+        make_fetcher(client, on_moved=hosts.observe_redirect),
         hosts,
         credentials=credentials,
         probe=_media_answers,

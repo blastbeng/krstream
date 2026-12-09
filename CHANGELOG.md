@@ -7,6 +7,28 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.22] - 2026-12-09
+
+A front that forwards its own pages to another domain is no longer mistaken for the source serving today, so a family rotation is followed instead of stranding the lane.
+
+### Fixed
+
+- **A redirecting front is not the host that serves today (§4.1, §4.3, §9).** Measured on the box:
+  a primary's front handed every path — the browse grid and every programme page — to another
+  domain of the same family with a `301`, and the programme page came back as that domain's home
+  page. The finder kept proving the old front anyway, because the marker it looks for was read off
+  the *redirect's target*, so the address stayed fresh for six hours, `/v1/news` stopped carrying
+  the source and `/v1/resolve` answered "the page carries no player embed". The page test now reads
+  the address the answer finally came from: when a probe lands on another host that carries the
+  platform's marker, that host is the source. The new domain serves the programme page itself —
+  checked live, HTTP `200`.
+- **The adapter asks the host that answered (§9.2b, §18).** Every page an adapter reads is also a
+  report on where the source lives: when a front forwards a page to another host, the finder proves
+  and keeps that host, and the same path is read there once, so the poll, the browse and the click
+  follow the move inside the request instead of failing until the next cycle. A redirect to a
+  stranger (a consent or ad domain) carries no marker, is not adopted, and leaves the lane on its
+  front.
+
 ## [0.36.21] - 2026-12-09
 
 The same fix as 0.36.20 — a slow-but-working route no longer bans itself out of the ladder — with the formatting CI requires. 0.36.20 was never released: CI refused the tree at the format check.

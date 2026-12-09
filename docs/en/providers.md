@@ -12,6 +12,27 @@ are the configured placeholders, never the real ones.
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-09 (second pass) — the gate found the family had moved, and the finder followed it
+
+PRIMARY GATE re-check on the box. The first primary stayed green through the same pass (its click
+answered a relay-through-proxy route first and played 30 s). The second went red: `/v1/news` carried
+no rows for it, `/v1/sources` still named the front proved at the start of the session, and
+`/v1/resolve` answered "the page carries no player embed".
+
+The cause was a rotation, not a block. The old front answers every path with a `301` to the domain
+the family serves today, programme pages included, so a programme page arrived as the new domain's
+home page. The finder's page test looked for the platform's marker in the body it read — which was
+the *new* host's browse grid — and therefore proved the old front again and kept it fresh for six
+hours.
+
+The page test now reads the address the answer finally came from, and a probe that lands on another
+host carrying the marker is proved and kept as the source. Every page an adapter reads doubles as a
+report on where the source lives: a front that forwards a page makes the finder prove the host that
+answered, and the asked path is read there once, so the poll, the browse and the click follow the
+move inside the request. Checked live from the development host: the programme page on the new
+domain answers HTTP `200` with its player embed. A redirect to a stranger (a consent or ad domain)
+carries no marker, is not adopted, and leaves the lane on its front.
+
 ## 2026-12-09 — the session our clock stopped condemning the route
 
 Primary gate re-check, and the red gate fixed at its cause. On the box, dotoritv had no working

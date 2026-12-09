@@ -24,6 +24,7 @@ from krstream.discovery import (
     candidate_hosts,
     result_links,
 )
+from krstream.httpclient import HttpClient, TransportResponse, make_fetcher, make_url_fetcher
 from krstream.storage import Storage
 
 MARKED = "<html><body>YouPHPTube v7.8 footer</body></html>"
@@ -620,3 +621,134 @@ def test_the_description_of_the_rules_never_carries_a_host() -> None:
     for entry in described:
         assert "address" not in entry
         assert set(entry) == {"source", "queries", "probe", "markers"}
+
+
+# -- a front that forwards ---------------------------------------------------
+
+FORWARDING_ANSWER = (
+    '<html><body><a href="https://nooo43.invalid/">누누티비 주소</a>'
+    '<a href="https://elsewhere.invalid/">기사</a></body></html>'
+)
+GRID = "<html><body><div class='movie-list'></div></body></html>"
+SHELL = "<html><body>the front page of a site that moved</body></html>"
+PROGRAMME = "<html><body><div class='programme'>회차</div></body></html>"
+
+
+def forwarding_fetcher(landed_by_url: dict[str, str], calls: list[str]):
+    """A live read: asking the old front hands the answer to the new domain, body included."""
+
+    def fetch_final(url: str) -> tuple[str, str]:
+        calls.append(url)
+        if url not in landed_by_url:
+            raise AdapterError(f"network error: nothing answers for {url}")
+        landed = landed_by_url[url]
+        if "program_view" in url and "nooo43.invalid" in url:
+            # The old front hands a programme page to the home page of the new domain.
+            return SHELL, landed
+        return (GRID if "program_list" in url else PROGRAMME), landed
+
+    return fetch_final
+
+
+def test_a_front_that_forwards_the_probe_is_kept_as_the_host_that_answered() -> None:
+    """A family's old domain does not die: it redirects, and the marker is the new host's."""
+    calls: list[str] = []
+    landed = {
+        "https://nooo43.invalid/all/program_list.php": (
+            "https://nooo44.invalid/all/program_list.php"
+        ),
+        "https://nooo44.invalid/all/program_list.php": (
+            "https://nooo44.invalid/all/program_list.php"
+        ),
+    }
+    fetch_final = forwarding_fetcher(landed, calls)
+    resolver = HostResolver(
+        {"nunoo": RULES["nunoo"]},
+        fetch=lambda url: fetch_final(url)[0],
+        fetch_final=fetch_final,
+        search_fetch=searcher({"engine.invalid": FORWARDING_ANSWER}, []),
+        endpoints=("https://engine.invalid/search?q={query}",),
+        clock=Clock(),
+    )
+    assert resolver.host_for("nunoo") == "https://nooo44.invalid"
+    assert resolver.statistics()["discoveries"] == 1
+
+
+def test_a_redirect_to_a_stranger_is_ignored_and_the_lane_keeps_its_front() -> None:
+    calls: list[str] = []
+    landed = {
+        "https://nooo43.invalid/all/program_list.php": "https://consent.invalid/notice",
+        "https://consent.invalid/all/program_list.php": "https://consent.invalid/notice",
+    }
+
+    def fetch_final(url: str) -> tuple[str, str]:
+        calls.append(url)
+        if url in landed:
+            return SHELL, landed[url]
+        raise AdapterError(f"network error: nothing answers for {url}")
+
+    storage = Storage(":memory:")
+    clock = Clock()
+    storage.remember_source_host("nunoo", "https://nooo43.invalid", clock.now)
+    resolver = HostResolver(
+        {"nunoo": RULES["nunoo"]},
+        fetch=lambda url: fetch_final(url)[0],
+        fetch_final=fetch_final,
+        store=storage,
+        clock=clock,
+    )
+
+    def never(url: str) -> str:  # pragma: no cover - the search must not be needed
+        raise AssertionError("a proven front sent the resolver to the web")
+
+    resolver._search = never
+    assert resolver.host_for("nunoo") == "https://nooo43.invalid"
+    assert (
+        resolver.observe_redirect(
+            "https://nooo43.invalid/all/program_view.php?id=1",
+            "https://consent.invalid/notice",
+        )
+        == ""
+    )
+    assert resolver.host_for("nunoo") == "https://nooo43.invalid"
+
+
+def test_a_page_read_through_a_moved_front_is_read_again_on_the_host_that_answered() -> None:
+    """The adapter asks for a programme page; the front forwards it, so the page is read there."""
+    clock = Clock()
+    storage = Storage(":memory:")
+    storage.remember_source_host("nunoo", "https://nooo43.invalid", clock.now)
+    calls: list[str] = []
+
+    def transport(url: str, headers: dict[str, str], timeout: int):
+        calls.append(url)
+        path = url.split("?")[0]
+        if "nooo43.invalid" in url:
+            return TransportResponse(200, {}, SHELL, "https://nooo44.invalid/all/program_list.php")
+        if path.endswith("/all/program_list.php"):
+            return TransportResponse(200, {}, GRID, url)
+        if path.endswith("/all/program_view.php"):
+            return TransportResponse(200, {}, PROGRAMME, url)
+        return TransportResponse(404, {}, "", url)
+
+    client = HttpClient(
+        user_agent="krstream/test",
+        transport=transport,
+        cache_seconds=0,
+        sleep=lambda seconds: None,
+    )
+    resolver = HostResolver(
+        {"nunoo": RULES["nunoo"]},
+        fetch=make_fetcher(client),
+        fetch_final=make_url_fetcher(client),
+        store=storage,
+        clock=clock,
+    )
+    assert resolver.host_for("nunoo") == "https://nooo43.invalid"
+
+    fetch = make_fetcher(client, on_moved=resolver.observe_redirect)
+    body = fetch("https://nooo43.invalid/all/program_view.php?id=1")
+    assert body == PROGRAMME
+    assert calls[-1] == "https://nooo44.invalid/all/program_view.php?id=1"
+    assert resolver.host_for("nunoo") == "https://nooo44.invalid"
+    assert storage.source_host("nunoo")[0] == "https://nooo44.invalid"

@@ -15,7 +15,7 @@ import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from krstream.adapters.base import AdapterError
 
@@ -44,6 +44,10 @@ class TransportResponse:
     status: int
     headers: Mapping[str, str] = field(default_factory=dict)
     body: str = ""
+    # The address the body was finally read from. A rotating front does not die: it answers its
+    # own paths with a redirect to the domain serving today, and the marker is then read off that
+    # domain. Without it the caller cannot tell a front that serves from one that only forwards.
+    url: str = ""
 
 
 # url, headers, timeout -> response. Injected in tests; the default talks to the network.
@@ -55,10 +59,13 @@ def _urllib_transport(url: str, headers: dict[str, str], timeout: int) -> Transp
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - http(s)
             body = response.read().decode("utf-8", errors="replace")
-            return TransportResponse(response.status, dict(response.headers), body)
+            return TransportResponse(
+                response.status, dict(response.headers), body, response.geturl()
+            )
     except urllib.error.HTTPError as error:
         body = error.read().decode("utf-8", errors="replace") if error.fp else ""
-        return TransportResponse(error.code, dict(error.headers or {}), body)
+        landed = error.geturl() or url
+        return TransportResponse(error.code, dict(error.headers or {}), body, landed)
     except (urllib.error.URLError, TimeoutError, OSError) as error:
         raise FetchError(f"network error: {error}") from error
 
@@ -69,6 +76,7 @@ class _CachedPage:
     etag: str | None
     last_modified: str | None
     expires_at: float
+    url: str = ""
 
 
 @dataclass(slots=True)
@@ -120,6 +128,14 @@ class HttpClient:
 
     def get(self, url: str, *, cache_seconds: int | None = None) -> str:
         """Return the decoded body, from cache when it is fresh and single-flight otherwise."""
+        return self.get_with_url(url, cache_seconds=cache_seconds)[0]
+
+    def get_with_url(self, url: str, *, cache_seconds: int | None = None) -> tuple[str, str]:
+        """The decoded body and the address it was finally read from, redirects followed.
+
+        Both callers that never care about the landing address keep ``get``. The finder asks this
+        one, because a source's own redirect is how it says where it lives now.
+        """
         host = urlsplit(url).netloc
         with self._guard:
             lock = self._inflight.setdefault(url, threading.Lock())
@@ -128,8 +144,9 @@ class HttpClient:
             cached = self._cache.get(url)
             ttl = self.cache_seconds if cache_seconds is None else cache_seconds
             if cached is not None and now < cached.expires_at:
-                return cached.body
-            return self._fetch(url, host, cached, ttl, now)
+                return cached.body, cached.url or url
+            page = self._fetch(url, host, cached, ttl, now)
+            return page.body, page.url or url
 
     def breaker_snapshot(self) -> list[dict]:
         with self._guard:
@@ -163,7 +180,7 @@ class HttpClient:
         cached: _CachedPage | None,
         ttl: int,
         now: float,
-    ) -> str:
+    ) -> _CachedPage:
         breaker = self._breaker(host)
         self._guard_breaker(breaker, now)
         headers = dict(HONEST_HEADERS, **{"User-Agent": self.user_agent})
@@ -185,19 +202,21 @@ class HttpClient:
                 raise
             if response.status == 304 and cached is not None:
                 cached.expires_at = self._clock() + ttl
+                cached.url = response.url or cached.url
                 self._record_success(breaker)
-                return cached.body
+                return cached
             if 200 <= response.status < 300:
                 page = _CachedPage(
                     body=response.body,
                     etag=response.headers.get("ETag"),
                     last_modified=response.headers.get("Last-Modified"),
                     expires_at=self._clock() + ttl,
+                    url=response.url,
                 )
                 with self._guard:
                     self._cache[url] = page
                 self._record_success(breaker)
-                return page.body
+                return page
             if self._retry(attempt, response.status):
                 attempt += 1
                 continue
@@ -243,17 +262,56 @@ class HttpClient:
             breaker.half_open = False
 
 
-def make_fetcher(client: HttpClient) -> Callable[..., str]:
+def make_fetcher(
+    client: HttpClient,
+    *,
+    on_moved: Callable[[str, str], str] | None = None,
+) -> Callable[..., str]:
     """The callable adapters receive, so they never see the client itself.
 
     ``fresh=True`` bypasses the cache for one request: a source asked again for an address must
     answer from its own pages, never from the body the refused address came out of.
+
+    ``on_moved`` is told the requested and the landed address whenever a page answered from
+    another host, and answers with the address the finder kept (or an empty string). A rotating
+    front does not stop answering: it forwards every path to the domain serving today, so the
+    body read through it is the *new* host's front page, not the page that was asked for. When
+    the finder has proved the landed host, the same path is read there once, and the caller gets
+    the page it wanted instead of a redirect's landing page.
     """
 
     def fetch(url: str, *, fresh: bool = False) -> str:
-        return client.get(url, cache_seconds=0) if fresh else client.get(url)
+        body, landed = client.get_with_url(url, cache_seconds=0 if fresh else None)
+        if on_moved is None or _registrable_host(landed) == _registrable_host(url):
+            return body
+        moved = on_moved(url, landed)
+        if not moved:
+            return body
+        parts, base = urlsplit(url), urlsplit(moved)
+        target = urlunsplit((base.scheme, base.netloc, parts.path, parts.query, ""))
+        try:
+            retried, retried_landed = client.get_with_url(target, cache_seconds=0)
+        except AdapterError:
+            return body
+        if _registrable_host(retried_landed) == _registrable_host(moved):
+            return retried
+        return body
 
     return fetch
+
+
+def make_url_fetcher(client: HttpClient) -> Callable[[str], tuple[str, str]]:
+    """Body and landing address, uncached: the page test of a moving front must be live."""
+
+    def fetch(url: str) -> tuple[str, str]:
+        return client.get_with_url(url, cache_seconds=0)
+
+    return fetch
+
+
+def _registrable_host(url: str) -> str:
+    value = urlsplit(url).netloc.split("@")[-1].split(":")[0].lower()
+    return value[4:] if value.startswith("www.") else value
 
 
 def redact(text: str | None) -> str | None:

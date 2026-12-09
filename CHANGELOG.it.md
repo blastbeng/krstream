@@ -7,6 +7,29 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.22] - 2026-12-09
+
+Un front che inoltra le proprie pagine verso un altro dominio non viene più scambiato per la sorgente attiva, così la rotazione della famiglia viene seguita invece di lasciare la corsia ferma.
+
+### Corretto
+
+- **Un front che reindirizza non è l'host che serve oggi (§4.1, §4.3, §9).** Misurato sul box:
+  il front di un primario ha consegnato ogni percorso — la griglia di navigazione e ogni pagina di
+  programma — a un altro dominio della stessa famiglia con un `301`, e la pagina di programma è
+  tornata come la home di quel dominio. Il finder continuava comunque a provare il vecchio front,
+  perché il marker che cerca veniva letto dalla *destinazione del redirect*: l'indirizzo restava
+  fresco per sei ore, `/v1/news` smetteva di portare la sorgente e `/v1/resolve` rispondeva "the
+  page carries no player embed". La prova della pagina ora legge l'indirizzo da cui la risposta è
+  arrivata davvero: quando una sonda atterra su un altro host che porta il marker della
+  piattaforma, quell'host è la sorgente. Il nuovo dominio serve la pagina di programma — verificato
+  dal vivo, HTTP `200`.
+- **L'adapter chiede all'host che ha risposto (§9.2b, §18).** Ogni pagina che un adapter legge è
+  anche un rapporto su dove vive la sorgente: quando un front inoltra una pagina a un altro host,
+  il finder lo prova e lo tiene, e lo stesso percorso viene letto lì una volta, così il poll, la
+  navigazione e il clic seguono il trasferimento dentro la richiesta invece di fallire fino al
+  ciclo successivo. Un redirect verso un estraneo (un dominio di consenso o pubblicitario) non
+  porta il marker, non viene adottato e lascia la corsia sul suo front.
+
 ## [0.36.21] - 2026-12-09
 
 La stessa correzione della 0.36.20 — una rotta lenta ma funzionante non si auto-esclude più dalla scala — con la formattazione che la CI richiede. La 0.36.20 non è mai stata rilasciata: la CI ha rifiutato l'albero al controllo di formattazione.

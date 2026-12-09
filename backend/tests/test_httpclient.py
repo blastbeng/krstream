@@ -170,3 +170,24 @@ def test_the_user_agent_is_honest_and_never_empty() -> None:
 def test_redact_hides_urls() -> None:
     assert redact("GET https://source.invalid/x failed") == "GET <url> failed"
     assert redact(None) is None
+
+
+def test_the_landing_address_is_reported_and_kept_with_the_cached_page() -> None:
+    """A redirect's target is the answer's address: the caller learns where it really went."""
+    clock = FakeClock()
+    transport = Transport(
+        TransportResponse(200, {}, "<html>the new front</html>", "https://new.invalid/grid")
+    )
+    client = make_client(transport, clock)
+
+    assert client.get_with_url(URL) == ("<html>the new front</html>", "https://new.invalid/grid")
+    clock.advance(10)
+    assert client.get_with_url(URL) == ("<html>the new front</html>", "https://new.invalid/grid")
+    assert len(transport.calls) == 1
+
+
+def test_an_answer_with_no_redirect_reports_the_address_that_was_asked() -> None:
+    clock = FakeClock()
+    client = make_client(Transport(page()), clock)
+
+    assert client.get_with_url(URL) == ("<html>ok</html>", URL)
