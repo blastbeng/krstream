@@ -43,7 +43,8 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_PROXY_POOL_MAX` | `240` | 풀이 보관하는 후보 수. |
 | `KRSTREAM_PROXY_VERIFY_BATCH` | `120` | 한 주기가 확인하는 후보 수(여덟 개씩 동시에). |
 | `KRSTREAM_PROXY_PROBE_URL` | Cloudflare trace | 호출자의 출구 국가를 돌려주는 중립 엔드포인트. 프록시 확인과 지역 파악에 씁니다. |
-| `KRSTREAM_PROXY_PROBE_TIMEOUT_SECONDS` | `6` | 확인 한 번, 그리고 재생 중 프록시 시도 한 번의 타임아웃. |
+| `KRSTREAM_PROXY_PROBE_TIMEOUT_SECONDS` | `6` | 발견 확인 한 번(후보 순위 판정)의 타임아웃. |
+| `KRSTREAM_PROXY_ATTEMPT_TIMEOUT_SECONDS` | `12` | 클릭 중 프록시 시도 한 번의 타임아웃. 미디어를 전달하는 무료 프록시는 첫 바이트까지 8~10초가 걸리므로 의도적으로 발견 프로브보다 깁니다. 여기서 타임아웃은 시도로만 계산되고 경로에 대한 스트라이크로는 계산되지 않습니다. |
 | `KRSTREAM_PROXY_ATTEMPTS` / `KRSTREAM_PROXY_ROUTE_DEADLINE_SECONDS` | `8` / `20` | 미디어 요청 하나가 시도할 수 있는 경로 수와, 그 전체에 주어진 시간. |
 | `KRSTREAM_PROXY_PARALLEL` | `3` | 한 윈도에서 동시에 가져오는 풀 경로 수(1–8). 직행·고정 프록시·고정 경로는 언제나 하나씩입니다. |
 | `KRSTREAM_MEDIA_TLS_VERIFY` | `auto` | 미디어 레인의 인증서 정책. `auto`는 인증서 실패 시 그 호스트를 여섯 시간 동안 검증 없이 다시 시도하고, `strict`는 완화하지 않고 실패로 보고하며, `off`는 처음부터 검증하지 않습니다. API와 카탈로그 요청은 영향을 받지 않습니다. |

@@ -7,6 +7,27 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.36.20] - 2026-12-09
+
+Una rotta lenta ma funzionante non si auto-esclude più dalla scala, e la pazienza del clic ora corrisponde a quella che un proxy gratuito che trasporta i nostri media richiede davvero.
+
+### Corretto
+
+- **Il nostro orologio non è la risposta della rotta (§9.2b.2, §9.2b.1, §18).** Misurato sul box:
+  l'unico indirizzo con prova contro `e6.dotoritv.com` aveva trentadue successi, ha risposto a una
+  playlist master in 7,9 s e alla variante in 9,9 s — e due sonde al clic, ognuna contando un timeout
+  di sei secondi come uno strike, gli hanno imposto un ban per host di venti minuti. Il clic riceveva
+  poi otto indirizzi che nessuno aveva controllato e moriva su otto 502 mentre la rotta funzionante
+  restava nel pool. Un tentativo che esaurisce il *nostro* tempo ora conta nei controlli e nel
+  rapporto ma mai nei fallimenti consecutivi, quindi non bandisce mai la rotta né la memoria dell'host;
+  un rifiuto, un reset o un nome che non risolve continuano a contare.
+- **Il budget del passaggio corrisponde alla rotta (§9.2b.2).** Un proxy gratuito che trasporta i
+  media di dotoritv impiega otto-dieci secondi al primo byte, quindi la sonda da otto secondi non
+  dimostrava nulla. La sonda di passaggio e i salti di conferma ora hanno dodici secondi, la finestra
+  totale del clic è passata da 35 s a 40 s, e il timeout della sonda è un'impostazione propria
+  (`KRSTREAM_PROXY_ATTEMPT_TIMEOUT_SECONDS`, predefinito 12) invece di prendere in prestito i sei
+  secondi della sonda di scoperta.
+
 ## [0.36.19] - 2026-12-09
 
 I secondi che Kodi passa ad aprire uno stream non contano più contro la rotta, così una rotta che funziona non viene sostituita mezzo secondo dopo il suo primo fotogramma.

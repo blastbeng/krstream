@@ -60,9 +60,12 @@ STICKY_SECONDS = 90
 HANDOFF_SECONDS = 900
 
 # How long a hand-off probe may take before the answer is "nothing proved, offer the ranking".
-# Short enough that a click still feels like a click: a free proxy either answers a manifest quickly
-# or does not answer at all.
-HANDOFF_PROBE_SECONDS = 8
+# A free proxy does not answer quickly: measured on the box, the addresses that actually carried
+# dotoritv's manifest and segments took 7.9 s and 9.9 s to the first byte of a 281-byte playlist and
+# a 23 KB variant. A budget under ten seconds therefore proved nothing, the ladder then handed the
+# client addresses nobody had asked, and the click died on eight 502s while a working route sat in
+# the pool (§9.2b.2, §18). The budget is what a slow-but-real route needs.
+HANDOFF_PROBE_SECONDS = 12
 
 # When the ladder proves nothing, the click sweeps a wider slice of the pool before it answers: a
 # free proxy dies within minutes, so the route that carries this host today is often one the ladder
@@ -71,8 +74,10 @@ SWEEP_SECONDS = 18
 # The whole click-time probe, ladder and sweep together, is bounded: the player asks this service
 # with its own timeout (the add-on's default is 60 s), and a probe that spends it all turns a
 # refusal into a timeout the user reads as a broken service. A route either answers inside this
-# window or the click is answered with the honest refusal.
-HANDOFF_TOTAL_SECONDS = 35
+# window or the click is answered with the honest refusal. Ten seconds of per-route patience for
+# slow free proxies costs ladder waves, so the window grew with the probe budget and still leaves
+# the client its own margin.
+HANDOFF_TOTAL_SECONDS = 40
 # Pool entries the sweep re-asks: the pool's ranking is a cache, and a stale cache must not eat the
 # click's whole budget before the fresh lists are reached.
 SWEEP_POOL_CANDIDATES = 12
@@ -392,12 +397,20 @@ class ProxyRouter:
                     host,
                     False,
                     note=False,
-                    timeout=SWEEP_ATTEMPT_SECONDS,
+                    # The same patience the ladder just gave this route: a variant playlist that
+                    # takes ten seconds to arrive is a working route on a free proxy, and reading it
+                    # on the sweep's cheaper clock proved nothing and cost the route its host proof.
+                    timeout=HANDOFF_PROBE_SECONDS,
                 )
             except Exception:  # noqa: BLE001 - anything that fails here is a route that did not answer
                 return False
             if outcome.response is None:
-                self._note_failure(route, host, refused=False)
+                self._note_failure(
+                    route,
+                    host,
+                    refused=False,
+                    conclusive=not _looks_like_timeout(outcome.detail),
+                )
                 return False
             try:
                 body = outcome.response.read(4096)
@@ -946,10 +959,17 @@ class ProxyRouter:
     def _note_transport_error(
         self, route: Route, host: str | None, detail: str, *, note: bool = True
     ) -> None:
-        """A rejected certificate is the origin's problem, not the route's: nothing is counted."""
+        """File a transport failure as what it is: a refusal of the route, or only our patience.
+
+        A rejected certificate is the origin's problem, not the route's: nothing is counted. A
+        timeout is our own clock, not the route's answer — it is counted, never banned, because the
+        alternative was a working-and-slow address losing the host proof it had earned.
+        """
         if not note or is_tls_verification_error(detail):
             return
-        self._note_failure(route, host, refused=False)
+        self._note_failure(
+            route, host, refused=False, conclusive=not _looks_like_timeout(detail)
+        )
 
     # -- learning -----------------------------------------------------------
 
@@ -998,7 +1018,14 @@ class ProxyRouter:
             if relaxed:
                 self._statistics["unverified"] += 1
 
-    def _note_failure(self, route: Route, host: str | None, *, refused: bool) -> None:
+    def _note_failure(
+        self,
+        route: Route,
+        host: str | None,
+        *,
+        refused: bool,
+        conclusive: bool = True,
+    ) -> None:
         now = self._clock()
         if route.address is None:
             if refused and host:
@@ -1006,7 +1033,7 @@ class ProxyRouter:
                     self._direct_refused[host] = now + timedelta(seconds=DIRECT_COOLDOWN_SECONDS)
             return
         if host:
-            self.pool.note_failure(route.address, host)
+            self.pool.note_failure(route.address, host, conclusive=conclusive)
         if route.label == "static":
             with self._lock:
                 self._static_failures += 1
@@ -1091,6 +1118,21 @@ class ProxyRouter:
             "direct_refused": direct_refused,
             "pool": self.pool.stats(hosts=hosts),
         }
+
+
+def _looks_like_timeout(detail: str) -> bool:
+    """Whether a failed attempt failed by our clock rather than by the route's own answer.
+
+    The transport reports what it saw, and the difference matters to the pool: a timeout says the
+    address was too slow for the budget we chose, a refusal says the address is not a route for this
+    host. Only the second is a verdict about the route (§9.2b.2). The markers cover the standard
+    library's own wording and the socket layer's under it, because both surface here.
+    """
+    lowered = detail.lower()
+    return any(
+        marker in lowered
+        for marker in ("timed out", "timeout", "timed-out", "read operation", "operation timed")
+    )
 
 
 def _left_for(started: float, budget: float, default: int) -> int:

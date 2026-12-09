@@ -145,6 +145,38 @@ def test_a_proxy_that_fails_for_one_host_is_skipped_for_that_host_only() -> None
     assert "203.0.113.1:8080" in [e.address for e in instance.candidates("other.invalid", limit=5)]
 
 
+def test_an_attempt_that_only_ran_out_of_time_never_bans_the_route() -> None:
+    """§9.2b.2, §18: our clock is not the route's answer.
+
+    A free proxy that carries our media takes eight to ten seconds to the first byte. Counting the
+    time we chose as a strike banned the one address with proof for a host and handed the next click
+    addresses nobody had checked. An inconclusive attempt stays in the arithmetic and never bans; a
+    conclusive refusal still does.
+    """
+    instance, _ = pool(ban_failures=2)
+    seed(instance, "203.0.113.1:8080")
+    instance.note_success("203.0.113.1:8080", HOST, 100)
+
+    for _ in range(4):
+        instance.note_failure("203.0.113.1:8080", HOST, conclusive=False)
+
+    entry = instance.get("203.0.113.1:8080")
+    assert entry is not None
+    assert entry.consecutive_failures == 0  # counted as an attempt, not as a verdict
+    assert entry.banned_until is None
+    memory = instance.host_memory("203.0.113.1:8080", HOST)
+    assert memory is not None and memory.banned_until is None
+    # the proof for this host was not disproven: the route is still the one handed first
+    sticky = instance.sticky(HOST)
+    assert sticky is not None and sticky.address == "203.0.113.1:8080"
+
+    instance.note_failure("203.0.113.1:8080", HOST, conclusive=True)
+    instance.note_failure("203.0.113.1:8080", HOST, conclusive=True)
+    entry = instance.get("203.0.113.1:8080")
+    assert entry is not None and entry.banned_until is not None
+    assert instance.candidates(HOST, limit=5) == []
+
+
 def test_the_sticky_route_is_the_proxy_that_last_worked_for_the_host() -> None:
     instance, clock = pool()
     seed(instance, "203.0.113.1:8080", "203.0.113.2:8080")

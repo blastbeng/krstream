@@ -1013,6 +1013,40 @@ def test_a_hand_off_that_proved_nothing_is_not_probed_again_for_every_click() ->
     assert wire.calls == probed  # inside the cooldown the ranking is offered instead
 
 
+def test_a_route_that_ran_out_of_our_clock_keeps_the_proof_it_earned() -> None:
+    """The box's failure mode, inverted: a slow-but-working route must not ban itself out.
+
+    The address held the only proof for this host. Its first byte took nearly ten seconds, the probe
+    gave it six, and two such probes banned it for twenty minutes — after which the click was handed
+    eight addresses nobody had asked and died on eight 502s (§9.2b.2, §18). A timeout is a verdict
+    about our patience, not about the route.
+    """
+    router, pool, wire, _ = build(PROXY_A, parallel=1)
+    pool.note_success(PROXY_A, HOST, 8_000)
+    wire.routes[None] = (403, {}, b"")
+    wire.routes[f"http://{PROXY_A}"] = MediaProxyError(
+        "media fetch failed: The read operation timed out"
+    )
+
+    with pytest.raises(MediaProxyError):
+        router.fetch(MEDIA_URL, {})
+
+    entry = pool.get(PROXY_A)
+    assert entry is not None
+    assert entry.checks == 2  # the attempt was counted, the route was not condemned
+    assert entry.consecutive_failures == 0
+    assert entry.banned_until is None
+    sticky = pool.sticky(HOST)
+    assert sticky is not None and sticky.address == PROXY_A
+
+    # an answer that is a refusal is still counted as one, so the ban still exists when it is earned
+    wire.routes[f"http://{PROXY_A}"] = (403, {}, b"")
+    with pytest.raises(MediaProxyError):
+        router._attempt(Route("pool", PROXY_A), MEDIA_URL, {}, 12, HOST)
+    entry = pool.get(PROXY_A)
+    assert entry is not None and entry.consecutive_failures == 1
+
+
 def test_a_refused_direct_route_is_learned_before_the_ways_are_named() -> None:
     router, _, wire, _ = build(PROXY_A, PROXY_B)
     wire.routes[None] = (403, {}, b"")  # this network is not welcome at the media edge

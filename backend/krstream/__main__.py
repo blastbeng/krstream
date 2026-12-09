@@ -288,7 +288,7 @@ def build_media_router(
             attempts=settings.proxy_attempts,
             parallel=settings.proxy_parallel,
             direct_timeout_seconds=settings.request_timeout_seconds,
-            attempt_timeout_seconds=settings.proxy_probe_timeout_seconds,
+            attempt_timeout_seconds=settings.proxy_attempt_timeout_seconds,
             deadline_seconds=settings.proxy_route_deadline_seconds,
             tls_verify=settings.media_tls_verify,
             fresh=discovery.fresh_candidates,

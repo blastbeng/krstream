@@ -12,6 +12,19 @@ are the configured placeholders, never the real ones.
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-09 — the session our clock stopped condemning the route
+
+Primary gate re-check, and the red gate fixed at its cause. On the box, dotoritv had no working
+rung: the click answered eleven methods (eight pool relay-proxies, three relay-VPN) and every one
+returned `502`, while the pool held an address with thirty-two successes against `e6.dotoritv.com`.
+It was host-banned, twice, by our own click-time probe. The addresses that carry this source's
+media take 7.9 s and 9.9 s to the first byte of the master and the variant (measured through the
+container), and the probe's six-second attempt timeout had counted each of those as a strike. A
+timeout is now an attempt, never a verdict; only a refusal, a reset or a name that does not resolve
+counts against the route, and the hand-off budget is twelve seconds so a slow-but-working free
+proxy is proved rather than discarded. The same proxy then played the stream (master `200` in
+7.9 s, variant `200` in 9.9 s, first segment 944 888 B at 165 kB/s), directly from the container.
+
 ## 2026-12-04 — the community catalogue lists again, and its player has no source
 
 The community catalogue lane already in the tree (`dramacool`) was re-measured from the Docker host
@@ -143,7 +156,7 @@ This session's roadmap work is routing (§18, step 12), and routing is shared co
 for every lane: on the box, resolve named a proxy whose only proof for that host came from an earlier
 session. It had died in between, so a same-day episode paid the player's whole timeout before the next
 method was tried — the list was ordered, but its first entry was a guess. A handed-off route now needs
-a success from the last fifteen minutes; with none, the service spends one bounded eight-second probe
+a success from the last fifteen minutes; with none, the service spends one bounded probe
 of the manifest and records the verdict as pool memory, exactly as a player's success is recorded.
 
 Research slice, probed live from our exit today:

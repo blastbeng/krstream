@@ -13,6 +13,20 @@ qui sono i segnaposto configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-09 — la sessione in cui il nostro orologio ha smesso di condannare la rotta
+
+Ricontrollo del gate primario, e gate rosso corretto alla sua causa. Sul box dotoritv non aveva
+nessun gradino funzionante: il clic rispondeva con undici metodi (otto relay-proxy del pool, tre
+relay-VPN) e ognuno restituiva `502`, mentre il pool teneva un indirizzo con trentadue successi
+contro `e6.dotoritv.com`. Era stato bandito per host, due volte, dalla nostra stessa sonda al clic.
+Gli indirizzi che trasportano i media di questa sorgente impiegano 7,9 s e 9,9 s al primo byte del
+master e della variante (misurati attraverso il container), e il timeout di sei secondi della sonda
+aveva contato ognuno come uno strike. Un timeout ora è un tentativo, mai un verdetto; solo un
+rifiuto, un reset o un nome che non risolve contano contro la rotta, e il budget del passaggio è di
+dodici secondi perché un proxy gratuito lento ma funzionante venga dimostrato invece che scartato.
+Lo stesso proxy ha poi riprodotto lo stream (master `200` in 7,9 s, variante `200` in 9,9 s, primo
+segmento 944 888 B a 165 kB/s), direttamente dal container.
+
 ## 2026-12-04 — la corsia di catalogo comunitario elenca di nuovo, e il suo player non ha sorgente
 
 La corsia di catalogo comunitario già nell'albero (`dramacool`) è stata rimisurata dal Docker host
@@ -152,7 +166,7 @@ questa pagina parla per ogni corsia: sul box resolve ha nominato un proxy la cui
 quell'host veniva da una sessione precedente. Nel frattempo era morto, quindi un episodio del giorno ha
 pagato l'intero timeout del player prima che si provasse il metodo successivo — la lista era ordinata,
 ma il primo elemento era una supposizione. Ora una rotta consegnata richiede un successo negli ultimi
-quindici minuti; senza, il servizio spende un solo probe limitato a otto secondi del manifest e
+quindici minuti; senza, il servizio spende un solo probe limitato del manifest e
 registra il verdetto come memoria del pool, esattamente come registra il successo di un player.
 
 Fetta di ricerca, sondata in live dalla nostra uscita oggi:

@@ -44,7 +44,8 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_PROXY_POOL_MAX` | `240` | How many candidates the pool keeps. |
 | `KRSTREAM_PROXY_VERIFY_BATCH` | `120` | How many candidates one cycle checks (eight at a time). |
 | `KRSTREAM_PROXY_PROBE_URL` | Cloudflare trace | Neutral endpoint that answers with the caller's exit country, used to verify a proxy and learn its region. |
-| `KRSTREAM_PROXY_PROBE_TIMEOUT_SECONDS` | `6` | Timeout of one check, and of one proxy attempt during playback. |
+| `KRSTREAM_PROXY_PROBE_TIMEOUT_SECONDS` | `6` | Timeout of one discovery check (ranking a candidate). |
+| `KRSTREAM_PROXY_ATTEMPT_TIMEOUT_SECONDS` | `12` | Timeout of one proxy attempt during a click. A free proxy that carries the media takes eight to ten seconds to the first byte, so this is longer than the discovery probe on purpose; a timeout here counts as an attempt, never as a strike against the route. |
 | `KRSTREAM_PROXY_ATTEMPTS` / `KRSTREAM_PROXY_ROUTE_DEADLINE_SECONDS` | `8` / `20` | How many routes one media request may try, and the wall-clock budget for them. |
 | `KRSTREAM_PROXY_PARALLEL` | `3` | How many pool routes are fetched at once in one window (1–8). The cheap routes — direct, static proxy, sticky — always stay one at a time. |
 | `KRSTREAM_MEDIA_TLS_VERIFY` | `auto` | Certificate policy for the media lane. `auto` retries a certificate failure without verification, per host, for six hours; `strict` never relaxes and reports the failure; `off` never verifies. Only media proxies are affected, never the API or the catalogue fetches. |

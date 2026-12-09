@@ -7,6 +7,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.36.20] - 2026-12-09
+
+A slow-but-working route no longer bans itself out of the ladder, and the click's own patience now matches what a free proxy that carries our media actually needs.
+
+### Fixed
+
+- **Our clock is not the route's answer (§9.2b.2, §9.2b.1, §18).** Measured on the box: the only
+  address with proof against `e6.dotoritv.com` had thirty-two successes, answered a master playlist
+  in 7.9 s and the variant in 9.9 s — and two click-time probes, each counting a six-second timeout
+  as a strike, host-banned it for twenty minutes. The click was then handed eight addresses nobody
+  had checked and died on eight 502s while the working route sat in the pool. An attempt that ran out
+  of *our* time now still counts in the checks and the ratio but never in the consecutive failures,
+  so it never bans the route or the host memory; a refusal, a reset or a name that does not resolve
+  still does.
+- **The hand-off budget matches the route (§9.2b.2).** A free proxy that carries dotoritv's media
+  takes eight to ten seconds to the first byte, so the eight-second probe proved nothing. The
+  hand-off probe and the confirmation hops now get twelve seconds, the click's total window grew
+  from 35 s to 40 s, and the probe timeout is its own setting (`KRSTREAM_PROXY_ATTEMPT_TIMEOUT_SECONDS`,
+  default 12) instead of borrowing the discovery probe's six.
+
 ## [0.36.19] - 2026-12-09
 
 The seconds Kodi spends opening a stream no longer count against the route, so a working route is not swapped half a second after its first frame.

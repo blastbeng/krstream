@@ -577,7 +577,21 @@ class ProxyPool:
             self._save([entry])
             self._save_host(address, host, memory)
 
-    def note_failure(self, address: str, host: str | None = None) -> None:
+    def note_failure(
+        self, address: str, host: str | None = None, *, conclusive: bool = True
+    ) -> None:
+        """What one route just did for this host, when the answer was no.
+
+        ``conclusive`` separates two verdicts that used to share one path. The route said no — a
+        refusal, a reset, a name that does not resolve — is evidence about the route. The route said
+        nothing inside the time it was given is not: a free proxy in this pool answers a manifest in
+        eight to ten seconds, and counting that as a strike took the one address that carried a host
+        out of its ladder for twenty minutes (measured on the box: the only route with 32 successes
+        against ``e6.dotoritv.com`` was host-banned by our own probe twice, and the click was then
+        handed eight addresses that had never been checked — §9.2b.2, §18). An inconclusive attempt
+        still counts in ``checks`` and ``failures``, so the ratio and the dead-entry arithmetic stay
+        honest; it simply never bans.
+        """
         now = self._clock()
         with self._lock:
             entry = self._entries.get(address)
@@ -585,17 +599,19 @@ class ProxyPool:
                 return
             entry.failures += 1
             entry.checks += 1
-            entry.consecutive_failures += 1
-            if entry.consecutive_failures >= self.ban_failures:
-                entry.banned_until = now + self.ban
+            if conclusive:
+                entry.consecutive_failures += 1
+                if entry.consecutive_failures >= self.ban_failures:
+                    entry.banned_until = now + self.ban
             self._save([entry])
             if host is None:
                 return
             memory = self._hosts.setdefault((address, host), HostMemory())
             memory.failures += 1
-            memory.consecutive_failures += 1
-            if memory.consecutive_failures >= HOST_BAN_FAILURES:
-                memory.banned_until = now + timedelta(minutes=HOST_BAN_MINUTES)
+            if conclusive:
+                memory.consecutive_failures += 1
+                if memory.consecutive_failures >= HOST_BAN_FAILURES:
+                    memory.banned_until = now + timedelta(minutes=HOST_BAN_MINUTES)
             self._save_host(address, host, memory)
 
     def note_verification(

@@ -332,6 +332,10 @@ class Settings:
     proxy_verify_batch: int = 120
     proxy_probe_url: str = DEFAULT_PROXY_PROBE_URL
     proxy_probe_timeout_seconds: int = 6
+    # The ladder's own patience, separate from the discovery probe's: a free proxy that carries our
+    # media takes eight to ten seconds to the first byte, and a click that treats that as a dead
+    # route hands the player addresses nobody has checked (§9.2b.2, §18).
+    proxy_attempt_timeout_seconds: int = 12
     proxy_attempts: int = 8
     proxy_parallel: int = 3
     proxy_route_deadline_seconds: int = 20
@@ -438,6 +442,9 @@ class Settings:
             proxy_probe_url=_text(source, "KRSTREAM_PROXY_PROBE_URL", DEFAULT_PROXY_PROBE_URL),
             proxy_probe_timeout_seconds=_integer(
                 source, "KRSTREAM_PROXY_PROBE_TIMEOUT_SECONDS", 6, minimum=2, maximum=30
+            ),
+            proxy_attempt_timeout_seconds=_integer(
+                source, "KRSTREAM_PROXY_ATTEMPT_TIMEOUT_SECONDS", 12, minimum=4, maximum=60
             ),
             proxy_attempts=_integer(source, "KRSTREAM_PROXY_ATTEMPTS", 8, minimum=1, maximum=20),
             proxy_parallel=_integer(source, "KRSTREAM_PROXY_PARALLEL", 3, minimum=1, maximum=8),
