@@ -825,3 +825,55 @@ def test_a_clock_that_stays_unknown_after_the_picture_is_still_a_stopped_route(k
     assert len(player.played) == 1
     asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
     assert asked and asked[0][1]["error"] == "route stopped carrying the stream"
+
+
+def test_a_route_still_at_the_first_second_is_opening_not_stalled(kodi, addon):
+    """Measured on the box (v0.37.1): isPlaying() turns true ~2 s after the open, the clock reads 0.
+
+    The CDN's MP4 needed ~30 s before ffmpeg produced its first frame, so the stall clock spent
+    its 25 s on the open and the service swapped a direct route that was about to play — the swap
+    closed the player, Kodi logged a demuxer error, and the chain that followed never played. The
+    picture has not begun until the position moves; until then only the start window judges.
+    """
+    clock = Clock()
+    player = Player(position=0.0)
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()  # the note is read
+    for _ in range(16):  # thirty-two seconds of index reading, the player already "playing"
+        clock.advance(2.0)
+        service.tick()
+    assert player.played == [], "an open is not a stall: no swap before the first frame"
+
+    player.position = 0.5
+    clock.advance(2.0)
+    service.tick()  # the first frame
+    for _ in range(15):  # thirty seconds of real-time picture
+        clock.advance(2.0)
+        player.position += 2.0
+        service.tick()
+
+    assert player.played == []
+    assert not [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+
+
+def test_a_route_whose_clock_never_leaves_zero_is_replaced_after_the_start_window(kodi, addon):
+    """The fix above must not turn a stream that never starts into an endless wait."""
+    clock = Clock()
+    player = Player(position=0.0)
+    service = make_service(client=FakeClient(), addon=addon, player=player, clock=clock)
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()
+    for _ in range(50):  # a hundred seconds at the first second: nothing is coming
+        clock.advance(2.0)
+        service.tick()
+        if player.played:
+            break
+
+    assert len(player.played) == 1
+    asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+    assert asked and asked[0][1]["error"] == "route did not play"

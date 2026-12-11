@@ -7,6 +7,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.2] - 2026-12-11
+
+A player that says it is playing while its clock still reads zero is opening, not stalled, so a slow CDN index no longer costs the route that would have played.
+
+### Fixed
+
+- **The stall clock starts with the picture, not with `isPlaying()` (§9.2b.1, §11, §18).** Measured on
+  the box: Kodi answered `isPlaying` `true` about two seconds after `VideoPlayer::OpenFile` while
+  `ffmpeg` needed roughly thirty seconds to read the CDN's MP4 index — `HTTP 206` headers in `0.2 s`,
+  the first frame at `28 s`. The service counted that open as a stalled position, swapped the direct
+  route at `25 s`, and the swap itself closed the player: Kodi logged `Open - Error, could not open
+  file` for the route it had just killed, and the chain of relay and proxy routes that followed
+  never played. A route whose position has not moved is now judged only by the start window
+  (`90 s`, reason `route did not play`); the stall and starvation windows apply once a picture has
+  actually advanced. A zero clock that never starts is still replaced — by the window designed for
+  an open, not by the one designed for a dead stream.
+
 ## [0.37.1] - 2026-12-11
 
 The proxy pool no longer goes quiet after a good day, so a route that died overnight stops holding the place a live one should have.

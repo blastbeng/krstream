@@ -307,6 +307,16 @@ class PlaybackService:
                     state["moved"] = True
                 state["position"] = position
                 state["moved_at"] = now
+            elif not state.get("moved"):
+                # The player is up with its clock still at the first second: measured on the box,
+                # Kodi reports isPlaying() two seconds after the open while ffmpeg spends the
+                # better part of a minute reading a CDN's index, and the picture has not begun.
+                # The stall clock starts with the picture; until then only the start window
+                # judges the route, and calling a zero clock a stop killed a route that would
+                # have played half a second later.
+                if now - state["since"] >= START_GRACE_SECONDS:
+                    self._replace(record, "route did not play")
+                    return
             elif now - state["moved_at"] >= STALL_SECONDS:
                 self._replace(record, "route stopped carrying the stream")
                 return
@@ -316,11 +326,18 @@ class PlaybackService:
         else:
             # A player reports a negative position while it rebuilds its clock (a seek, a re-open)
             # and for a stream whose clock it does not know. Before the first picture that is
-            # "cannot judge"; after it, a clock that never comes back is a route that stopped —
-            # waiting forever is what left a dead stream frozen on screen until the user gave up.
-            if state.get("seen"):
+            # "cannot judge" against the stall clock; after it, a clock that never comes back is a
+            # route that stopped — waiting forever is what left a dead stream frozen until the
+            # user gave up.
+            if state.get("moved"):
                 if now - state["moved_at"] >= STALL_SECONDS:
                     self._replace(record, "route stopped carrying the stream")
+                    return
+            elif isinstance(position, (int, float)):
+                # The player is up and its clock is unset: the stream is still opening, and only
+                # the start window may call that dead.
+                if now - state["since"] >= START_GRACE_SECONDS:
+                    self._replace(record, "route did not play")
                     return
             else:
                 state["moved_at"] = now
@@ -337,6 +354,11 @@ class PlaybackService:
         rate-limited proxy produces — the player stays up and the clock crawls. Measured only
         after a full window, so startup and a short hiccup are not held against the route.
         """
+        if not state.get("moved"):
+            # Nothing is being delivered yet because the picture has not begun: the start window
+            # is the only judge before the first frame, and it is the caller's. Measuring from the
+            # open called a route starving after 40 s of buffering — before its own first frame.
+            return False
         mark_at = state.get("window_at")
         mark_position = state.get("window_position")
         if mark_at is None or mark_position is None:

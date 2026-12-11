@@ -7,6 +7,24 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.2] - 2026-12-11
+
+Un player che dice di riprodurre mentre il suo orologio segna ancora zero sta aprendo, non è fermo, così un indice CDN lento non costa più la rotta che avrebbe riprodotto.
+
+### Corretto
+
+- **L'orologio dello stallo parte con l'immagine, non con `isPlaying()` (§9.2b.1, §11, §18).** Misurato
+  sul box: Kodi rispondeva `isPlaying` `true` circa due secondi dopo `VideoPlayer::OpenFile` mentre
+  `ffmpeg` impiegava una trentina di secondi a leggere l'indice MP4 del CDN — header `HTTP 206` in
+  `0.2 s`, primo fotogramma a `28 s`. Il servizio contava quell'apertura come posizione ferma,
+  scambiava la rotta diretta a `25 s`, e lo scambio stesso chiudeva il player: Kodi registrava
+  `Open - Error, could not open file` per la rotta appena uccisa, e la catena di rotte relay e proxy
+  che seguiva non riproduceva mai. Una rotta la cui posizione non si è mossa è ora giudicata solo
+  dalla finestra di avvio (`90 s`, motivo `route did not play`); le finestre di stallo e di
+  denutrizione valgono dopo che un'immagine è davvero avanzata. Un orologio a zero che non parte mai
+  viene comunque sostituito — dalla finestra pensata per un'apertura, non da quella per uno stream
+  morto.
+
 ## [0.37.1] - 2026-12-11
 
 Il pool di proxy non tace più dopo una buona giornata, così una rotta morta durante la notte smette di occupare il posto che spetterebbe a una viva.
