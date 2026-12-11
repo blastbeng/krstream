@@ -344,6 +344,10 @@ class Settings:
     proxy_country_hints: tuple[str, ...] = DEFAULT_PROXY_COUNTRY_HINTS
     proxy_blacklist: tuple[str, ...] = ()
     proxy_blacklist_minutes: int = 24 * 60
+    # How long a proof is trusted before the candidate has to prove itself again, for both pools: a
+    # free address dies without ever failing for us, and a success nobody has seen since is exactly
+    # the route a click waits on.
+    proxy_reverify_hours: int = 6
     # The relay (§9.2b): a short-lived capability per method, and the caps that keep the box safe.
     relay_token_seconds: int = 30 * 60
     # An HLS player opens the variant and several segment fetches at once; a cap of two per client
@@ -463,6 +467,9 @@ class Settings:
             proxy_blacklist=_proxy_blacklist(_text(source, "KRSTREAM_PROXY_BLACKLIST", "")),
             proxy_blacklist_minutes=_integer(
                 source, "KRSTREAM_PROXY_BLACKLIST_MINUTES", 24 * 60, minimum=30
+            ),
+            proxy_reverify_hours=_integer(
+                source, "KRSTREAM_PROXY_REVERIFY_HOURS", 6, minimum=1, maximum=24 * 7
             ),
             relay_token_seconds=_integer(
                 source, "KRSTREAM_RELAY_TOKEN_SECONDS", 30 * 60, minimum=60, maximum=6 * 60 * 60

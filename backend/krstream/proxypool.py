@@ -41,6 +41,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from typing import Protocol
 
 DEFAULT_COUNTRY_HINTS = ("US", "CA", "BR", "IN")
 
@@ -70,6 +71,12 @@ DEAD_RETIRED_HOURS = 6
 # it earns a place in the ranking, never the ranking itself.
 CAPACITY_CEILING_KBPS = 128.0
 CAPACITY_WEIGHT = 3.0
+
+# A success is a proof, not a promise: a free address dies without ever failing for us, and the
+# ranking rewards what it remembers as proven. A proof older than this window is therefore re-checked
+# — stalest first, inside the same bounded batch — so a candidate that carried a stream last night
+# cannot keep its place in front of one that answers now.
+REVERIFY_HOURS = 6
 
 # The blacklist is not forever either: a dead address gets another chance after this long. Long
 # enough that a 60-minute discovery cycle does not pay for the same corpse every hour, short enough
@@ -150,6 +157,18 @@ class ProxyEntry:
         return self.banned_until is not None and self.banned_until > now
 
 
+class _Proofed(Protocol):
+    """What a pool needs to know to decide whether a candidate's evidence is still current.
+
+    Both pools keep this: a media proxy and a VPN endpoint answer the same two questions — has it
+    ever answered, and when — so one rule for the re-verification window is written once.
+    """
+
+    successes: int
+    last_ok_at: datetime | None
+    last_checked_at: datetime | None
+
+
 class ProxyPool:
     """Candidates, their reputation, and the two ways to get rid of a bad one."""
 
@@ -162,6 +181,7 @@ class ProxyPool:
         country_hints: Iterable[str] = DEFAULT_COUNTRY_HINTS,
         blacklist: Iterable[str] = (),
         blacklist_minutes: int = DEFAULT_BLACKLIST_MINUTES,
+        reverify_hours: int = REVERIFY_HOURS,
         store: object | None = None,
         clock: Callable[[], datetime] = utcnow,
     ) -> None:
@@ -181,6 +201,8 @@ class ProxyPool:
         )
         # Addresses the pool blacklisted itself, with the moment their blacklist expires.
         self.blacklist_for = timedelta(minutes=max(MIN_BLACKLIST_MINUTES, blacklist_minutes))
+        # How long a proof is trusted before the candidate has to prove itself again.
+        self.reverify_for = timedelta(hours=max(1, reverify_hours))
         self._blacklisted: dict[str, datetime] = {}
         self._lock = threading.RLock()
         self.last_discovery_at: datetime | None = None
@@ -489,28 +511,34 @@ class ProxyPool:
         return best[1] if best else None
 
     def unverified(self, limit: int, preferred: Iterable[str] = ()) -> list[ProxyEntry]:
-        """Candidates that most need a check: never checked first, then the stalest.
+        """Candidates that most need a check: the unproven first, then the stalest proof.
 
         Addresses named in ``preferred`` are checked before the backlog, because a discovery cycle
         that just admitted new candidates should judge them in the same cycle instead of leaving
         them to chance.
+
+        A candidate that once answered is not finished: a free proxy dies without ever telling us,
+        so a proof older than :attr:`reverify_for` makes it a candidate again — a success from this
+        morning is trusted, one from yesterday is re-tested. Bounded by the caller's batch size, so
+        re-verification costs what the cycle already agreed to pay, never more.
         """
         wanted = frozenset(preferred)
         now = self._clock()
+        stale = now - self.reverify_for
         with self._lock:
             pool = [
                 entry
                 for entry in self._entries.values()
                 if not entry.retired
                 and not entry.banned(now)
-                and entry.successes == 0
                 and not self.is_blacklisted(entry.address)
+                and (entry.successes == 0 or entry.last_ok_at is None or entry.last_ok_at <= stale)
             ]
         pool.sort(
             key=lambda entry: (
                 0 if entry.address in wanted else 1,
-                entry.checks,
-                entry.last_checked_at or datetime.min.replace(tzinfo=UTC),
+                0 if entry.successes == 0 else 1,
+                _proof(entry),
             )
         )
         return pool[: max(0, limit)]
@@ -726,6 +754,19 @@ class ProxyPool:
 def _rate(successes: int, checks: int) -> float:
     """A smoothed success ratio: one good answer out of one is not the same as 100 out of 100."""
     return (successes + 1) / (checks + 2)
+
+
+def _proof(entry: ProxyEntry | _Proofed) -> datetime:
+    """When this candidate last proved itself — or, for one that never did, when it was last asked.
+
+    Only a success is a proof. A failure says the address is due to be asked again, not that it has
+    earned the re-verification window: a proxy that carried a stream yesterday and refuses today is
+    the exact corpse the ranking must stop rewarding, so it stays in the batch until it is banned or
+    deleted rather than waiting out the window like a working route.
+    """
+    if entry.successes and entry.last_ok_at is not None:
+        return entry.last_ok_at
+    return entry.last_checked_at or datetime.min.replace(tzinfo=UTC)
 
 
 def _dead(entry: ProxyEntry, now: datetime) -> bool:

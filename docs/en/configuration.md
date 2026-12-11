@@ -53,6 +53,7 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_PROXY_BLACKLIST` | *(empty)* | Addresses never to use: `ip:port` or a bare `ip` for every port on that host. Configuration, not evidence; applies while set. |
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | TTL of an automatic blacklist entry (retired or dead). After it the address may be discovered again. Below `30` is refused. |
 | `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | Regions whose exits the dotoritv media edge answers. A ranking hint, not a rule. |
+| `KRSTREAM_PROXY_REVERIFY_HOURS` | `6` | How long a proof is trusted, for the proxy pool and the VPN pool alike. A candidate whose last success is older is checked again, stalest first, in the same bounded batch — so a route that died overnight stops keeping the reward of a success nobody has seen since. |
 | `KRSTREAM_SOURCE_HOST_TTL_MINUTES` | `360` | How long a discovered source address is trusted before it is proved again. Values below `15` are rejected. |
 | `KRSTREAM_VPN_ENABLED` | `true` | Whether the in-container VPN rung exists in the ladder. `false` removes `relay-vpn`; the relay and the pool keep working. |
 | `KRSTREAM_VPN_DIR` | `<secrets>/vpn` | Directory holding operator-owned WireGuard or OpenVPN profiles, mode 600, outside the repository. When it is empty the rung uses only endpoints discovered at runtime. |

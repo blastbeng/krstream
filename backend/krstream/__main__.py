@@ -277,6 +277,7 @@ def build_media_router(
             country_hints=settings.proxy_country_hints,
             blacklist=settings.proxy_blacklist,
             blacklist_minutes=settings.proxy_blacklist_minutes,
+            reverify_hours=settings.proxy_reverify_hours,
             store=storage,
         )
         loaded = pool.load()
@@ -317,6 +318,7 @@ def build_vpn_pool(settings: Settings, storage: Storage) -> VpnPool:
     pool = VpnPool(
         limit=settings.vpn_pool_max,
         country_hints=settings.proxy_country_hints,
+        reverify_hours=settings.proxy_reverify_hours,
         store=storage,
     )
     LOGGER.info("vpn pool: %s endpoint(s) remembered", pool.load())

@@ -41,9 +41,11 @@ from krstream.proxypool import (
     HOST_BAN_MINUTES,
     MIN_BLACKLIST_MINUTES,
     RETIRE_AFTER_CHECKS,
+    REVERIFY_HOURS,
     HostMemory,
     _dead,
     _parse,
+    _proof,
     _rate,
     utcnow,
 )
@@ -232,6 +234,7 @@ class VpnPool:
         ban_minutes: int = 180,
         country_hints: Iterable[str] = (),
         blacklist_minutes: int = DEFAULT_BLACKLIST_MINUTES,
+        reverify_hours: int = REVERIFY_HOURS,
         store: object | None = None,
         clock: Callable[[], datetime] = utcnow,
     ) -> None:
@@ -240,6 +243,7 @@ class VpnPool:
         self.ban = timedelta(minutes=max(5, ban_minutes))
         self.country_hints = tuple(code.upper() for code in country_hints)
         self.blacklist_for = timedelta(minutes=max(MIN_BLACKLIST_MINUTES, blacklist_minutes))
+        self.reverify_for = timedelta(hours=max(1, reverify_hours))
         self._store = store
         self._clock = clock
         self._profiles: dict[str, VpnProfile] = {}
@@ -317,13 +321,19 @@ class VpnPool:
             return self._profiles.get(address)
 
     def unverified(self, limit: int, preferred: Iterable[str] = ()) -> list[VpnProfile]:
-        """Endpoints that most need a dial: never checked first, then the stalest.
+        """Endpoints that most need a dial: the undialled first, then the stalest proof.
 
         An endpoint with no stored profile is not offered: there is nothing to dial it with, and a
         cycle that cannot dial is a cycle that must not pretend it checked.
+
+        A tunnel that worked this morning says nothing about tonight, and a free endpoint stops
+        answering without ever being told: a proof older than :attr:`reverify_for` puts the endpoint
+        back in the batch, so a pool full of yesterday's successes cannot turn into a VPN lane that
+        never dials again. Only a success buys the window; an endpoint that failed is due again.
         """
         wanted = frozenset(preferred)
         now = self._clock()
+        stale = now - self.reverify_for
         with self._lock:
             batch = [
                 profile
@@ -331,14 +341,18 @@ class VpnPool:
                 if not profile.retired
                 and not profile.banned(now)
                 and not self.is_blacklisted(profile.address)
-                and profile.successes == 0
                 and profile.config
+                and (
+                    profile.successes == 0
+                    or profile.last_ok_at is None
+                    or profile.last_ok_at <= stale
+                )
             ]
         batch.sort(
             key=lambda profile: (
                 0 if profile.address in wanted else 1,
-                profile.checks,
-                profile.last_checked_at or datetime.min.replace(tzinfo=UTC),
+                0 if profile.successes == 0 else 1,
+                _proof(profile),
             )
         )
         return batch[: max(0, limit)]

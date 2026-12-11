@@ -7,6 +7,27 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.1] - 2026-12-11
+
+Il pool di proxy non tace più dopo una buona giornata, così una rotta morta durante la notte smette di occupare il posto che spetterebbe a una viva.
+
+### Corretto
+
+- **Una prova ora scade (§9.2b.2, §9.2b.3, §9.2b.4).** Il ciclo di scoperta interrogava solo i
+  candidati che non avevano mai risposto una volta, quindi sul box un pool di `240` indirizzi con
+  `167` classificati come usabili non ricontrollava **nulla**: `checked: 0` a ogni ciclo, `retired: 0`
+  per quattordici ore, e ogni candidato che aveva avuto successo una volta conservava il premio di
+  quel successo molto dopo che l'indirizzo era sparito. Ora il pool ricontrolla un candidato il cui
+  ultimo successo è più vecchio di `KRSTREAM_PROXY_REVERIFY_HOURS` (sei ore per impostazione
+  predefinita) — dal più vecchio, dentro il lotto che un ciclo paga già — così le rotte morte
+  tornano sul percorso ban/ritiro/eliminazione invece di essere consegnate a un clic. Un successo
+  compra ancora la finestra; un fallimento no: una rotta che oggi rifiuta viene interrogata di nuovo
+  al ciclo successivo, non lasciata in pace per sei ore sulla forza di ieri.
+- **Il pool VPN segue la stessa regola.** Aveva lo stesso filtro (`successes == 0`), e con `23` dei
+  `24` endpoint scoperti già provati almeno una volta non ne avrebbe mai più avviato nessuno — una
+  corsia incapace di riprendersi da una sola notte storta. Una regola sola, scritta una volta e usata
+  da entrambi i pool.
+
 ## [0.37.0] - 2026-12-09
 
 Un edge che limita la banda non affama più uno stream che ha bisogno di più di una connessione, e una riga senza descrizione della sorgente non se ne inventa più una.

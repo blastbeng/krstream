@@ -54,6 +54,7 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_PROXY_BLACKLIST` | *(vuoto)* | Indirizzi da non usare mai: `ip:port` per un proxy, un `ip` nudo per tutte le porte di quell'host. È configurazione, non evidenza: vale finché è impostata. |
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | TTL di una voce automatica della blacklist (ritirato o morto). Dopo, l'indirizzo può essere scoperto di nuovo. Sotto `30` viene rifiutato. |
 | `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | Regioni le cui uscite l'edge media di dotoritv accetta. Un suggerimento di ranking, non una regola. |
+| `KRSTREAM_PROXY_REVERIFY_HOURS` | `6` | Per quanto una prova è creduta, sia per il pool di proxy sia per quello VPN. Un candidato il cui ultimo successo è più vecchio viene ricontrollato, dal più vecchio, nello stesso lotto limitato — così una rotta morta durante la notte smette di conservare il premio di un successo che nessuno vede più. |
 | `KRSTREAM_SOURCE_HOST_TTL_MINUTES` | `360` | Per quanto un indirizzo di sorgente scoperto resta credibile prima di essere riprovato. Sotto `15` viene rifiutato. |
 | `KRSTREAM_VPN_ENABLED` | `true` | Se il gradino VPN nel container esiste nella scala. `false` toglie `relay-vpn`; relay e pool continuano a funzionare. |
 | `KRSTREAM_VPN_DIR` | `<secrets>/vpn` | Directory dei profili WireGuard o OpenVPN dell'operatore, permessi 600, fuori dal repository. Se è vuota il gradino usa solo gli endpoint scoperti a runtime. |

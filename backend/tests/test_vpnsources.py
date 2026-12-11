@@ -202,6 +202,20 @@ def test_a_proof_records_the_rate_on_the_endpoint_and_the_host_it_carried() -> N
     assert instance.sticky(HOST) is not None
 
 
+def test_a_proof_that_has_gone_stale_puts_the_endpoint_back_in_the_batch() -> None:
+    instance, clock = pool()
+    instance.admit([profile("203.0.113.1:443")])
+    instance.note_verification("203.0.113.1:443", ok=True, latency_ms=90)
+    # Dialled and proven this cycle: nothing to do, which is what a quiet pool looks like.
+    assert instance.unverified(5) == []
+    clock.advance(hours=7)
+    # Yesterday's tunnel is not tonight's: the endpoint is dialled again instead of the lane going
+    # quiet with a pool full of successes nobody has seen answer since (§9.2b.2).
+    assert [entry.address for entry in instance.unverified(5)] == ["203.0.113.1:443"]
+    instance.note_verification("203.0.113.1:443", ok=False)
+    assert [entry.address for entry in instance.unverified(5)] == ["203.0.113.1:443"]
+
+
 def test_a_ban_expires_and_an_endpoint_that_never_answered_is_retired_then_deleted() -> None:
     instance, clock = pool(ban_failures=2, ban_minutes=30)
     instance.admit([profile("203.0.113.1:443")])

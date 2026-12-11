@@ -7,6 +7,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.1] - 2026-12-11
+
+The proxy pool no longer goes quiet after a good day, so a route that died overnight stops holding the place a live one should have.
+
+### Fixed
+
+- **A proof expires now (§9.2b.2, §9.2b.3, §9.2b.4).** The discovery cycle only ever asked candidates
+  that had never answered once, so on the box a pool of `240` addresses with `167` ranked as usable
+  re-checked **nothing**: `checked: 0` on every cycle, `retired: 0` for fourteen hours, and every
+  candidate that had succeeded once kept the ranking's reward for that success long after the
+  address was gone. The pool now re-checks a candidate whose last success is older than
+  `KRSTREAM_PROXY_REVERIFY_HOURS` (six by default) — stalest first, inside the batch a cycle already
+  pays for — so dead routes return to the ban/retire/delete path instead of being handed to a click.
+  A success still buys the window; a failure does not: a route that refuses today is asked again on
+  the next cycle, not left alone for six hours on the strength of yesterday.
+- **The VPN pool follows the same rule.** It carried the identical filter (`successes == 0`), and
+  with `23` of `24` discovered endpoints proven at some point, it would never have dialled any of
+  them again — a lane that could not recover from a single bad night. One rule, written once and
+  used by both pools.
+
 ## [0.37.0] - 2026-12-09
 
 A throttled edge no longer starves a stream that needs more than one connection's worth of bandwidth, and a row without a source description no longer invents one.

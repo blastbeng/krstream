@@ -106,6 +106,14 @@ coreana è un candidato fra tanti. La classifica è empirica e per (host della s
 prima un proxy che ha già servito quell'host, poi uno il cui paese/ASN ha risposto, poi latenza e
 carico.
 
+Una prova non è una promessa. Un indirizzo gratuito smette di rispondere senza mai fallire da noi,
+quindi un candidato il cui ultimo successo è più vecchio di `KRSTREAM_PROXY_REVERIFY_HOURS` (sei ore
+per impostazione predefinita) viene ricontrollato — dal più vecchio, dentro il lotto che un ciclo ha
+già deciso di pagare — e un indirizzo che ha smesso di rispondere torna sul percorso
+ban/ritiro/eliminazione invece di conservare il premio di un successo che nessuno vede più. La stessa
+finestra vale per il pool VPN qui sotto: un pool pieno dei successi di ieri non deve diventare una
+corsia che non avvia più alcun tunnel.
+
 Ogni candidato viene contattato dal servizio stesso, nel protocollo che la sua lista pubblica — HTTP
 CONNECT, SOCKS4/4a o SOCKS5 — perché un pool gratuito parla in gran parte SOCKS e un indirizzo
 contattato col protocollo sbagliato non risponde nulla. Al player non viene mai chiesto di eseguirne

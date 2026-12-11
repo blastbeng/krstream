@@ -52,6 +52,7 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_PROXY_BLACKLIST` | *(비어 있음)* | 절대 쓰지 않을 주소. `ip:port`는 프록시 하나를, 포트 없는 `ip`는 그 호스트의 모든 포트를 막습니다. 증거가 아니라 설정이므로 지정한 동안 계속 적용됩니다. |
 | `KRSTREAM_PROXY_BLACKLIST_MINUTES` | `1440` | 자동 블랙리스트 항목(은퇴 또는 사망)의 TTL. 지나면 그 주소는 다시 발견될 수 있습니다. `30` 미만은 거부됩니다. |
 | `KRSTREAM_PROXY_COUNTRY_HINTS` | `US,CA,BR,IN` | dotoritv 미디어 엣지가 응답하는 출구 지역. 순위 힌트일 뿐 규칙은 아닙니다. |
+| `KRSTREAM_PROXY_REVERIFY_HOURS` | `6` | 증명을 신뢰하는 기간(프록시 풀과 VPN 풀 공통). 마지막 성공이 더 오래된 후보는 같은 제한된 배치 안에서 가장 오래된 것부터 다시 확인합니다 — 밤사이 죽은 경로가 아무도 보지 못한 성공의 보상을 계속 쥐지 않게 합니다. |
 | `KRSTREAM_SOURCE_HOST_TTL_MINUTES` | `360` | 발견된 소스 주소를 다시 증명하기 전까지 신뢰하는 시간. `15` 미만은 거부됩니다. |
 | `KRSTREAM_VPN_ENABLED` | `true` | 사다리에 컨테이너 내 VPN 단이 존재하는지. `false`면 `relay-vpn`이 빠지고 릴레이와 풀은 계속 동작합니다. |
 | `KRSTREAM_VPN_DIR` | `<secrets>/vpn` | 운영자 소유 WireGuard 또는 OpenVPN 프로필 디렉터리, 권한 600, 저장소 밖. 비어 있으면 이 단은 런타임에 발견된 엔드포인트만 사용합니다. |

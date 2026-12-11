@@ -101,6 +101,13 @@ blacklists and finally deletes what does not. The pool is worldwide: Korean egre
 among many. Ranking is empirical and per (source host, protocol): a proxy that already served that
 host first, then one whose country/ASN answered it, then latency and load.
 
+A proof is not a promise. A free address stops answering without ever failing for us, so a candidate
+whose last success is older than `KRSTREAM_PROXY_REVERIFY_HOURS` (six by default) is checked again —
+stalest first, inside the batch a cycle already agreed to pay for — and an address that has stopped
+answering goes back to the ban/retire/delete path instead of keeping the reward of a success nobody
+has seen since. The same window governs the VPN pool below: a pool full of yesterday's successes must
+not become a lane that never dials again.
+
 The service dials each candidate itself, in the protocol its list publishes — HTTP CONNECT, SOCKS4/4a
 or SOCKS5 — because a free pool largely speaks SOCKS and an address dialled as the wrong protocol
 answers nothing. The player is never asked to run one: a SOCKS route is consumed in-container by the

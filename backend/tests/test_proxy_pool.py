@@ -238,6 +238,44 @@ def test_the_batch_of_checks_starts_with_what_was_never_checked() -> None:
     assert batch == ["203.0.113.2:8080", "203.0.113.3:8080"]
 
 
+def test_a_fresh_proof_is_not_asked_again_and_a_stale_one_is() -> None:
+    instance, clock = pool()
+    seed(instance, "203.0.113.1:8080", "203.0.113.2:8080")
+    instance.note_verification("203.0.113.1:8080", ok=True, latency_ms=120)
+    instance.note_verification("203.0.113.2:8080", ok=True, latency_ms=140)
+    # Both answered this cycle: there is nothing left to judge, which is what a quiet pool looks
+    # like — not a pool that has forgotten it may be wrong.
+    assert instance.unverified(5) == []
+    clock.advance(hours=7)
+    batch = [entry.address for entry in instance.unverified(5)]
+    assert batch == ["203.0.113.1:8080", "203.0.113.2:8080"]
+
+
+def test_a_proven_route_that_died_is_re_verified_and_then_banned() -> None:
+    instance, clock = pool(ban_failures=3, ban_minutes=60)
+    seed(instance, "203.0.113.1:8080")
+    instance.note_verification("203.0.113.1:8080", ok=True, latency_ms=90)
+    instance.note_success("203.0.113.1:8080", HOST, 90)
+    clock.advance(hours=7)
+    # Yesterday's success buys it a re-check, never a free pass: three failures in the batch ban it.
+    for _ in range(3):
+        assert "203.0.113.1:8080" in [entry.address for entry in instance.unverified(5)]
+        instance.note_verification("203.0.113.1:8080", ok=False)
+    assert instance.get("203.0.113.1:8080").banned(clock.now)  # type: ignore[union-attr]
+    assert instance.candidates(HOST, limit=5) == []
+
+
+def test_a_media_fetch_counts_as_fresh_evidence() -> None:
+    instance, clock = pool()
+    seed(instance, "203.0.113.1:8080")
+    instance.note_success("203.0.113.1:8080", HOST, 80)
+    # It answered for our content a minute ago, so the standing check can wait its window.
+    clock.advance(minutes=1)
+    instance.note_verification("203.0.113.1:8080", ok=True, latency_ms=80)
+    clock.advance(hours=5)
+    assert instance.unverified(5) == []
+
+
 def test_retirement_blacklists_and_deletion_waits_for_more_evidence() -> None:
     instance, clock = pool(ban_minutes=60)
     seed(instance, "203.0.113.1:8080")
