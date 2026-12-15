@@ -7,6 +7,30 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.5] - 2026-12-15
+
+Una chiamata che arrivava dall'ingresso pubblico veniva ancora trattata come traffico LAN quando il proxy nominava un indirizzo di casa, e questo apriva l'interfaccia web e la credenziale a password a internet.
+
+### Sicurezza
+
+- **Una richiesta arrivata dal proxy nominato è pubblica, qualunque indirizzo nomini la sua catena
+  (§16.2, §16.4).** La regola di provenienza leggeva l'ultimo indirizzo di `X-Forwarded-For` e
+  concedeva i diritti LAN quando era privato. Attraverso il proxy dell'operatore è sempre così per un
+  client di casa — e per un client pubblico il cui indirizzo NAT il proxy accoda, la regola poteva
+  essere guidata allo stesso modo. Misurato dal vivo: `/v1/health` dal nome pubblico riportava
+  `proxied: true` e `public: false`, `/web/login` rispondeva `200` con un form, e una password sarebbe
+  stata accettata. La regola ora decide sul percorso di arrivo: il proxy è la porta internet, quindi
+  tutto ciò che inoltra è pubblico, e i diritti LAN/VPN vengono solo da una connessione diretta privata
+  o loopback — che è ciò che "una connessione diretta" ha sempre significato. I due test che avevano
+  codificato il vecchio comportamento come attesa ora affermano l'opposto, e il riferimento di
+  configurazione lo dice nelle tre lingue.
+
+### Corretto
+
+- **La pagina player di Viki si chiede al client web, non all'API (§14).** Vedi 0.37.4: il percorso
+  della pagina era unito alla base dell'API risolta dal finder, quindi un clic rispondeva `502` invece
+  del `501` progettato.
+
 ## [0.37.4] - 2026-12-15
 
 La pagina player veniva chiesta all'host dell'API, che risponde 400: ora la corsia nomina la pagina dove vive davvero.

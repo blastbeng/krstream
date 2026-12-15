@@ -24,7 +24,7 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_SESSION_HOURS` | `168` | Lifetime of a browser session on the web interface. It does not affect API keys or passwords. |
 | `KRSTREAM_REGISTRATION_OPEN` | `true` | Whether `/web/register` accepts new accounts. They still wait for an administrator's approval. Set `false` once the household has its accounts. |
 | `KRSTREAM_PUBLIC_URL` | empty | The address clients type when a reverse proxy answers for the backend, e.g. `https://krstream.example.org`. Empty means "use the address the request arrived on", which is already correct for a LAN IP, a VPN address or `host:port`. Scheme and host only: the pages link root-relative, so a proxy that mounts the service under a path prefix is not supported. |
-| `KRSTREAM_TRUSTED_PROXIES` | empty | Comma-separated addresses or CIDRs of the reverse proxy that fronts this install. A request whose peer is one of them counts as proxied: its `X-Forwarded-For` decides the LAN rule, and a proxied request without a forwarded client is public. Forwarded headers from every other peer are ignored. Empty when clients reach the backend directly. |
+| `KRSTREAM_TRUSTED_PROXIES` | empty | Comma-separated addresses or CIDRs of the reverse proxy that fronts this install. A request whose peer is one of them arrived through the public entry and is therefore public, whatever address its `X-Forwarded-For` names: the proxy is the internet door. Forwarded headers from every other peer are ignored. Empty when clients reach the backend directly. LAN and VPN clients keep the LAN credential by connecting to the backend directly. |
 | `KRSTREAM_HOST` | `0.0.0.0` | Bind address inside the container. |
 | `KRSTREAM_PORT` | `8080` | Port inside the container; compose maps it to the host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | The one SQLite file, in the container volume. |
@@ -260,7 +260,10 @@ filter paths.
 
 **Proxy identity behind Docker.** A proxy that reaches this port through the host's *published* port
 appears to the container as the Docker bridge gateway, not as the proxy itself: its forwarded headers
-are ignored and the request is treated as public, so only an API key works. To have
-`X-Forwarded-For` honoured, attach the proxy to the backend's Docker network and name its address
-there in `KRSTREAM_TRUSTED_PROXIES`. Fail-closed is always the fallback: an unnamed peer never gets
-LAN rights, and a request whose forwarded client is a public address never gets them either.
+are ignored and the request is treated as public, so only an API key works. To have the address the
+proxy reports honoured — and the web interface and password credential fenced off from it — attach
+the proxy to the backend's Docker network and name its address there in `KRSTREAM_TRUSTED_PROXIES`.
+Fail-closed is always the fallback: an unnamed peer never gets LAN rights, and neither does a proxied
+request, whatever address its chain names. A household device that opens the public name is a
+proxied request like any other; to use the password credential and the web interface it connects to
+the backend directly, on the LAN address.

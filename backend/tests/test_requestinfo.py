@@ -31,14 +31,19 @@ def test_the_real_client_is_the_last_address_the_chain_names() -> None:
     assert behind_proxy.get("/v1/categories", headers={**proxied, **auth()}).status_code == 403
 
 
-def test_a_lan_client_arriving_through_the_proxy_keeps_the_lan_credential() -> None:
-    """A household device reading the same name is private at the end of the chain (§16.2)."""
+def test_a_private_address_arriving_through_the_proxy_is_still_public() -> None:
+    """The proxy is the public entry: what it forwards is public, whatever address it names.
+
+    LAN and VPN clients keep the LAN credential by connecting to the backend directly; a household
+    address at the end of a forwarded chain is not a direct connection (§16.2, §16.4).
+    """
     behind_proxy = _behind_proxy("")
     proxied = {"X-Forwarded-For": "fd00::21", "X-Forwarded-Proto": "https"}
-    assert behind_proxy.get("/web/login", headers=proxied).status_code == 200
+    assert behind_proxy.get("/web/login", headers=proxied).status_code == 404
+    assert behind_proxy.get("/v1/categories", headers={**proxied, **auth()}).status_code == 403
     key = behind_proxy.app.state.auth.create_api_key(1)
     report = behind_proxy.get("/v1/health", headers={**proxied, "X-Api-Key": key}).json()
-    assert report["entry_point"]["public"] is False
+    assert report["entry_point"]["public"] is True
     assert report["entry_point"]["proxied"] is True
 
 

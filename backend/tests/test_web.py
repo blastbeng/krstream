@@ -160,32 +160,42 @@ def test_the_address_a_box_copies_follows_the_name_the_user_opened() -> None:
         assert origin in page.text
 
 
-def test_a_trusted_reverse_proxy_address_is_read_from_the_forwarded_headers() -> None:
-    """Forwarded values count only when the peer is the proxy this deployment named (§16.3)."""
+def test_forwarded_values_are_read_only_from_the_named_proxy_and_never_open_the_web_ui() -> None:
+    """The proxy is the public entry: its values describe the address, not LAN rights (§16.3, §16.4).
+
+    What the proxy reports is used for the address the backend prints, and for nothing else — a
+    household address at the end of the chain does not turn a proxied call into a direct one.
+    """
     proxy = ("fd00::5", 40000)
     home = make_client(public_url=None, trusted_proxies=("fd00::5/128",))
-    # The proxy always names its client; this one is on the LAN.
-    client = TestClient(home.app, client=proxy, headers={"X-Forwarded-For": "fd00::21"})
-    assert sign_in(client).status_code == 303
+    behind = TestClient(home.app, client=proxy)
+    forwarded = {
+        "X-Forwarded-For": "fd00::21",
+        "X-Forwarded-Proto": "https",
+        "X-Forwarded-Host": "krstream.example.org",
+    }
+    assert behind.get("/web/login", headers=forwarded).status_code == 404
+    assert sign_in(TestClient(home.app, client=proxy, headers=forwarded)).status_code == 404
 
-    page = client.get(
-        "/web/dashboard",
-        headers={
-            "X-Forwarded-For": "fd00::21",
-            "X-Forwarded-Proto": "https",
-            "X-Forwarded-Host": "krstream.example.org",
-        },
-    )
+    key = home.app.state.auth.create_api_key(1)
+    report = behind.get("/v1/health", headers={**forwarded, "X-Api-Key": key}).json()
+    assert report["entry_point"]["url"] == "https://krstream.example.org"
+    assert report["entry_point"]["proxied"] is True
+    assert report["entry_point"]["public"] is True
+
+    standard = {
+        "Forwarded": "for=fd00::21;proto=https;host=krstream.example.org",
+        "X-Api-Key": key,
+    }
+    report = behind.get("/v1/health", headers=standard).json()
+    assert report["entry_point"]["url"] == "https://krstream.example.org"
+
+    # The operator page is still reached, unchanged, on a direct household connection.
+    direct = TestClient(home.app, client=("fd00::21", 40000))
+    assert sign_in(direct).status_code == 303
+    page = direct.get("/web/dashboard")
     assert page.status_code == 200
-    assert "https://krstream.example.org" in page.text
-    assert "fd00::5" not in page.text
-
-    standard = client.get(
-        "/web/dashboard",
-        headers={"Forwarded": "for=fd00::21;proto=https;host=krstream.example.org"},
-    )
-    assert standard.status_code == 200
-    assert "https://krstream.example.org" in standard.text
+    assert "Sign in" not in page.text
 
 
 def test_forwarded_headers_from_an_unnamed_peer_buy_nothing() -> None:

@@ -25,7 +25,7 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_SESSION_HOURS` | `168` | Durata di una sessione browser sull'interfaccia web. Non tocca chiavi API né password. |
 | `KRSTREAM_REGISTRATION_OPEN` | `true` | Se `/web/register` accetta nuovi account. Restano comunque in attesa di approvazione. Metti `false` quando il nucleo familiare ha i suoi account. |
 | `KRSTREAM_PUBLIC_URL` | vuoto | L'indirizzo che i client digitano quando un reverse proxy risponde al posto del backend, es. `https://krstream.example.org`. Vuoto significa "usa l'indirizzo su cui è arrivata la richiesta", già corretto per un IP LAN, un indirizzo VPN o `host:port`. Solo schema e host: le pagine usano link relativi alla radice, quindi un proxy che monta il servizio sotto un prefisso di percorso non è supportato. |
-| `KRSTREAM_TRUSTED_PROXIES` | vuoto | Indirizzi o CIDR (separati da virgola) del reverse proxy davanti a questa installazione. Una richiesta il cui peer è uno di questi conta come inoltrata: il suo `X-Forwarded-For` decide la regola LAN, e una richiesta inoltrata senza client inoltrato è pubblica. Gli header inoltrati da ogni altro peer vengono ignorati. Vuoto quando i client raggiungono il backend direttamente. |
+| `KRSTREAM_TRUSTED_PROXIES` | vuoto | Indirizzi o CIDR (separati da virgola) del reverse proxy davanti a questa installazione. Una richiesta il cui peer è uno di questi è arrivata dall'ingresso pubblico ed è quindi pubblica, qualunque indirizzo nomini il suo `X-Forwarded-For`: il proxy è la porta internet. Gli header inoltrati da ogni altro peer vengono ignorati. Vuoto quando i client raggiungono il backend direttamente. I client LAN e VPN mantengono la credenziale LAN collegandosi al backend direttamente. |
 | `KRSTREAM_HOST` | `0.0.0.0` | Indirizzo di bind nel container. |
 | `KRSTREAM_PORT` | `8080` | Porta nel container; compose la mappa sull'host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | L'unico file SQLite, nel volume del container. |
@@ -268,6 +268,10 @@ autenticazione o filtrare percorsi.
 **Identità del proxy dietro Docker.** Un proxy che raggiunge questa porta attraverso la porta
 *pubblicata* dell'host appare al container come il gateway del bridge Docker, non come il proxy: i
 suoi header inoltrati vengono ignorati e la richiesta è trattata come pubblica, quindi funziona solo
-la chiave API. Per far valere `X-Forwarded-For`, collega il proxy alla rete Docker del backend e
+la chiave API. Per far valere l'indirizzo che il proxy riporta — e per tenere fuori da esso
+l'interfaccia web e la credenziale a password — collega il proxy alla rete Docker del backend e
 indica il suo indirizzo lì in `KRSTREAM_TRUSTED_PROXIES`. Il fallback è sempre la chiusura: un peer
-senza nome non ottiene i diritti LAN, e nemmeno una richiesta il cui client inoltrato è pubblico.
+senza nome non ottiene i diritti LAN, e nemmeno una richiesta inoltrata, qualunque indirizzo nomini
+la sua catena. Un dispositivo di casa che apre il nome pubblico è una richiesta inoltrata come le
+altre; per usare la password e l'interfaccia web si collega al backend direttamente, sull'indirizzo
+LAN.

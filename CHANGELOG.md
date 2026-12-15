@@ -7,6 +7,29 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.5] - 2026-12-15
+
+A call arriving through the public entry was still being treated as LAN traffic when the proxy named a household address, which opened the web interface and the password credential to the internet.
+
+### Security
+
+- **A request that arrived through the named proxy is public, whatever its chain names (§16.2, §16.4).**
+  The provenance rule read the last address of `X-Forwarded-For` and granted LAN rights when it was
+  private. Through the operator's proxy that is always the case for a household client — and for a
+  public client whose NAT address the proxy appends, the rule could be steered the same way. Measured
+  live: `/v1/health` through the public name reported `proxied: true` and `public: false`, `/web/login`
+  answered `200` with a form, and a password would have been accepted. The rule now decides on the
+  arrival path: the proxy is the internet door, so everything it forwards is public, and LAN/VPN rights
+  come only from a direct private or loopback connection — which is what "a direct connection" always
+  meant. The two tests that had encoded the old behaviour as an expectation now assert the opposite,
+  and the configuration reference says it in the three languages.
+
+### Fixed
+
+- **The Viki player page is asked of the web client, not of the API (§14).** See 0.37.4: the page path
+  was joined onto the API base the finder resolved, so a click answered `502` instead of the designed
+  `501`.
+
 ## [0.37.4] - 2026-12-15
 
 The player page was being asked of the API host, which answers 400: the lane now names the page where it actually lives.

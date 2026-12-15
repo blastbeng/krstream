@@ -7,10 +7,10 @@ matter are decided in this module, from the request itself:
 * a forwarded request is believed only when the peer is a proxy this deployment named
   (``KRSTREAM_TRUSTED_PROXIES``); forwarded headers from anyone else are ignored, and a request
   that carries them from an untrusted peer is treated as public rather than as LAN traffic;
-* a request from the named proxy counts as forwarded even when the proxy does not say who its
-  client was: an unknown origin is public, never LAN (fail closed);
-* a caller is public unless the address it came from is a private or loopback address — so a
-  forged ``X-Forwarded-For`` can never widen the LAN rule.
+* a request that arrived through the named proxy arrived through the public entry, so it is public
+  whatever address the chain claims — the proxy is the internet door, and a private address
+  pre-filled in ``X-Forwarded-For`` can never widen the LAN rule;
+* a direct caller is LAN/VPN only when the peer address it came from is private or loopback.
 """
 
 from __future__ import annotations
@@ -151,13 +151,14 @@ def caller(request: Request, trusted: tuple[ipaddress._BaseNetwork, ...]) -> Cal
     forwarded = any(request.headers.get(name) for name in FORWARDED_HEADERS)
     trusted_peer = is_trusted(peer, trusted)
     if trusted_peer:
-        # A request whose peer is the proxy this deployment named arrived through that proxy. The
-        # proxy is the only authority on who its client is, so its forwarded address is the one the
-        # rule looks at — and when it forwards none, the origin is unknown and the request is
-        # public: an unnamed origin never gets LAN rights (fail closed, §16.2).
+        # A request whose peer is the proxy this deployment named arrived through the public entry:
+        # the proxy is the internet door. It is therefore public regardless of who the proxy says
+        # its client was — a household address pre-filled in the chain buys nothing, and an unnamed
+        # origin is public too (fail closed, §16.2, §16.4). LAN and VPN clients keep their rights by
+        # talking to the backend directly, which is what "a direct connection" means.
         client = _forwarded_client(request, trusted)
         proxied = True
-        public = (not client) or not is_private(client)
+        public = True
     else:
         client = peer
         proxied = False
