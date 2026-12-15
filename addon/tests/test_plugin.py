@@ -305,6 +305,19 @@ def test_unauthorized_play_reports_the_credentials(kodi, addon):
     )
 
 
+def test_a_protected_stream_is_reported_as_browsing_only(kodi, addon):
+    """A 501 is the source's own protection, said as a designed state and not as a raw status."""
+    _, xbmcgui, xbmcplugin = kodi
+    client = FakeClient()
+    client.errors["resolve"] = ApiError("http", status=501, detail="viki: the stream is protected")
+    make_plugin("play", client=client, addon=addon, source="viki", id="41795c").run()
+    assert xbmcplugin.RESOLVED[-1][1] is False
+    assert xbmcgui.NOTIFICATIONS[-1][1] == (
+        "Listed for browsing only: the source protects this stream and issues the licence only to "
+        "its own app, so there is no route to play it."
+    )
+
+
 def test_unreachable_backend_is_reported_on_a_menu(kodi, addon):
     _, xbmcgui, xbmcplugin = kodi
     client = FakeClient()

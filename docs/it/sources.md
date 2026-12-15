@@ -14,7 +14,7 @@ Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 | --- | --- | --- | --- |
 | `dotoritv` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, caricamenti dello stesso giorno. | Diretto rifiutato dalla nostra rete; la scala la serve col relay, con un proxy del pool provato o con la VPN nel container | Live: polling, storage, feed novità, ricerca, resolve attraverso la scala |
 | `nuunuu` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, date al giorno dalle titolazioni della sorgente stessa. | Diretto con il referer dell'edge; la scala copre il resto (corretto il 2026-12-03: il verdetto "bloccata" era una allowlist sul referer, non la geografia). Il 2026-12-07 la pull zone del provider ha risposto con una pagina di sospensione a ogni uscita provata, quindi l'ultimo gradino ha portato il click | Live: polling, storage, feed novità, ricerca, resolve attraverso la scala |
-| `viki` | Browse, ricerca, novità tramite l'API pubblica | Non ancora consegnata: la corsia elenca e cerca, `resolve` rifiuta con un messaggio previsto | Attiva per impostazione predefinita da 0.29.8: il suo identificativo client è letto a runtime dal client web pubblico del provider e provato prima dell'uso, quindi non serve alcun segreto sul host |
+| `viki` | Browse, ricerca, novità tramite l'API pubblica | La pagina player della sorgente stessa nomina lo stream, e lo stream è protetto: FairPlay su HLS, PlayReady e Widevine su DASH, con la licenza rilasciata solo al client app firmato del provider. Un elemento che la sorgente non protegge viene risposto come lo stream; uno protetto viene rifiutato nominando la protezione, e l'add-on mostra il messaggio previsto "solo da sfogliare" | Attiva per impostazione predefinita da 0.29.8: il suo identificativo client è letto a runtime dal client web pubblico del provider e provato prima dell'uso, quindi non serve alcun segreto sul host |
 | `dramacool` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Non ancora nostra: il modulo rifiuta (`resolve` risponde 501), e il player del front live non ha restituito nessuna sorgente per ogni episodio campionato | Parcheggiato in 0.24.0 e rimisurato il 2026-12-04: un front live della famiglia elenca davvero il catalogo, ma il suo player non risponde con una sorgente (fallimento di handshake TLS verso il proprio upstream) per tre serie campionate — quindi resta disabilitato e non registra nulla da interrogare |
 | `kiwidisk` | Nulla per ora: interfaccia più stub disabilitato che legge solo credenziali da env | — | Stub parcheggiato consegnato al passo 11 |
 
@@ -128,21 +128,30 @@ Nessuna di queste cose legge una pagina salvata a runtime: i test riproducono le
 in codice (`backend/tests/pages.py`) così il parser si esercita offline, e un parser che non riconosce
 più una risposta viva lo dice in modo esplicito.
 
-La riproduzione non è ancora consegnata. La corsia elenca e cerca, e `resolve` rifiuta con un messaggio
-previsto invece di consegnare a Kodi un URL che non può riprodurre; nessun add-on comunitario è
-coinvolto e nessun traffico di licenza viene toccato. Gli stream Viki sono protetti da DRM e la
-decisione di riproduzione va provata nella sessione della corsia attraverso la scala — il backend non
-reimplementa il player e non tiene mai una chiave.
+La riproduzione passa dalla pagina player della sorgente stessa, letta a ogni clic come in ogni altra
+corsia. La pagina nomina lo stream che riprodurrebbe e le tracce di sottotitoli che porta con sé. Poi è
+lo stream a dichiarare la sua condizione: la variante del suo manifest HLS porta una chiave FairPlay
+(`METHOD=SAMPLE-AES`, con un `KEYFORMAT` che nomina la consegna chiavi di Apple), e il manifest DASH
+dello stesso elemento nomina sia PlayReady sia Widevine. I segmenti sono cifrati, quindi non esiste una
+via pulita attorno alla licenza, e l'indirizzo della licenza viene rilasciato solo a una richiesta
+firmata con la coppia del client **app** del provider — una coppia che nessuna pagina raggiungibile da
+un browser porta con sé. Un relay, un proxy o la VPN cambiano l'indirizzo da cui si scarica uno stream,
+mai se una firma possa essere prodotta, quindi la scala non ha dove salire; e questo backend non tiene
+mai una chiave, non ne chiede una e non decifra per il client (§10.3, §13.2b.4). Un elemento che la
+sorgente non protegge affatto viene risposto come lo stream. Uno protetto viene rifiutato nominando la
+protezione, e l'add-on trasforma quella risposta nel messaggio previsto "solo da sfogliare" invece di
+uno stato grezzo. La decisione, con le sue prove, è nel [registro delle sorgenti](providers.md); la
+corsia non viene mai presentata come riproducibile per ciò che non può riprodurre.
 
 L'identificativo client che questa corsia invia è una credenziale come le altre, e questo repository è
 pubblico: qui non ne è scritto nulla, e nulla è stato ripreso dal sorgente dell'add-on comunitario. La
-corsia interroga a runtime `krstream.credentials`, che segue l'ordine fissato dal contratto — prima un
-segreto sull'host (`VIKI_APP_ID`, oppure un file `viki_app_id` nella directory dei segreti, permessi
-600), poi un valore letto dal client pubblico vivo del provider e provato con una richiesta firmata
-prima dell'uso, messo in cache in SQLite con TTL e provenienza — e dichiara la corsia degradata in
-`/v1/health` quando nessuno dei due è disponibile. Un valore compilato dentro l'adapter non è
-un'opzione: una corsia che non sa firmare lo dice. Un account utente, se serve, è tuo e resta sul tuo
-box.
+corsia interroga a runtime `krstream.credentials`, e per questo valore non esiste una via per
+l'operatore (§13.2b.4): il client web pubblico del provider nomina i candidati, la corsia prova
+ognuno con una richiesta API reale prima dell'uso, e il valore accettato viene messo in cache in SQLite
+con TTL e provenienza. L'ambiente dell'host e la directory dei segreti non vengono consultati per
+questo valore; quando ogni candidato viene rifiutato la corsia si dichiara degradata in `/v1/health` e
+non firma nulla. Un valore compilato dentro l'adapter non è un'opzione: una corsia che non sa firmare
+lo dice. Un account utente, se serve, è tuo e resta sul tuo box.
 
 Attribuzione: lo schema di firma e la forma degli endpoint derivano dall'add-on comunitario pubblico
 `plugin.video.vikir` di Arias800 (GPL-2 nei metadati, AGPL nelle intestazioni dei file). krstream

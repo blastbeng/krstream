@@ -155,7 +155,7 @@ This table is the honest state of the repository, not a promise about a future r
 | `nuunuu` — second primary | live: same surface, front discovered at runtime |
 | Relay, worldwide proxy pool, in-container VPN | in place and unit-tested: `/v1/relay/{token}` with capability tokens and caps, pool ranking and blacklists, WireGuard/OpenVPN rung behind `NET_ADMIN` and `/dev/net/tun`. The next session's test-box pass proves the relay, the pool and the VPN rung end to end |
 | Kodi add-on, installer, self-update | working: menus from `/v1/sources`, metadata rendering, automatic fallback, one CI zip |
-| `viki` | enabled for browse, search and new releases; playback is refused with a designed message while the lane has no proved route |
+| `viki` | enabled for browse, search and new releases; its streams are protected (FairPlay on HLS, PlayReady and Widevine on DASH) and the licence is issued only to the provider's own app client, so a protected item answers the designed "browsing only" message |
 | `dramacool` | adapter delivered, disabled: its fronts were taken over and no finder query returns a host serving the markup the parser reads, so enabling it would show an empty menu |
 | `kiwidisk` | interface plus disabled stub; the paid tier needs an operator-owned account in the on-host secret |
 

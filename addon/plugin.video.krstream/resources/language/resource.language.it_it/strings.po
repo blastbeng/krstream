@@ -475,3 +475,7 @@ msgstr "Anche su %s"
 msgctxt "#30120"
 msgid "Playing from %s"
 msgstr "Riproduzione da %s"
+
+msgctxt "#30121"
+msgid "Listed for browsing only: the source protects this stream and issues the licence only to its own app, so there is no route to play it."
+msgstr "Solo da sfogliare: la fonte protegge questo stream e rilascia la licenza solo alla propria app, quindi non c'è una via per riprodurlo."

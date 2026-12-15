@@ -12,9 +12,12 @@ operator path for it (§13.2b.4): the host environment and the secrets directory
 so a rotation never needs a file edited on the host. A lane whose candidates are all refused reports
 itself degraded instead of signing with a value compiled in here (see ``krstream.credentials``).
 
-Playback is deliberately not this adapter's job. Streams on this source are DRM protected and the
-community add-on on the box already owns them, so this module lists, searches and reports what is
-new, and refuses a ``resolve`` loudly instead of pretending.
+Playback goes through the source's own player page, on the same path every other lane takes (§9.2b):
+the page names the stream the source would play, and the stream itself says what protects it. When
+nothing does, the answer is the stream. When something does, the answer names the protection and
+refuses: a licence address that only a signed app client is issued is not on any surface a browser
+reaches, so there is no route for the client to carry — and this service never holds a key, asks for
+one, or decrypts on the client's behalf (§10.3). The stream is therefore reported, never faked.
 """
 
 from __future__ import annotations
@@ -24,10 +27,18 @@ import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 from krstream.adapters.base import AdapterError, AdapterUnsupported, SourceAdapter, SourceGone
-from krstream.models import KIND_MOVIE, KIND_OTHER, KIND_TV, Category, ContentItem, ResolvedStream
+from krstream.models import (
+    KIND_MOVIE,
+    KIND_OTHER,
+    KIND_TV,
+    Category,
+    ContentItem,
+    ResolvedStream,
+    Subtitle,
+)
 
 SOURCE = "viki"
 
@@ -77,6 +88,107 @@ TITLE_LANGUAGES = ("ko", "en")
 ITEM_TYPES = frozenset({"series", "film", "episode", "trailer"})
 
 _EPISODE_TYPES = frozenset({"episode", "trailer"})
+
+# -- the player page the source publishes for an item ------------------------
+
+# The provider's own player page for one video. Read on every click, never stored: the stream it
+# names is signed and short-lived, and a catalogue row is not an address (§1).
+PLAY_PATH = "videos/{id}"
+
+# The stream the page embeds for the item: its queue carries one entry of type "video". The page
+# prints that address JSON-escaped, so it is read back before it is used.
+_EMBEDDED_STREAM = re.compile(r'"type"\s*:\s*"video"\s*,\s*"url"\s*:\s*"((?:[^"\\]|\\.)+)"')
+
+# The subtitle tracks the same page lists. It prints them in two shapes (the item's own tracks and
+# the player's track list), so both are read.
+_SUBTITLE_TRACKS = (
+    re.compile(
+        r'"srclang"\s*:\s*"(?P<lang>[A-Za-z][A-Za-z-]{1,10})"[^{}]*?'
+        r'"src"\s*:\s*"(?P<url>(?:[^"\\]|\\.)+)"'
+    ),
+    re.compile(
+        r'"src"\s*:\s*"(?P<url>(?:[^"\\]|\\.)+)"[^{}]*?'
+        r'"srclang"\s*:\s*"(?P<lang>[A-Za-z][A-Za-z-]{1,10})"'
+    ),
+)
+
+# What a manifest says protects it, and the name a player knows each scheme by. The protection is
+# the source's own statement about the stream; an identifier this table does not know is reported
+# by that identifier rather than dropped, so the answer never claims a stream is clear when it is
+# not. (§10: the answer differs from a clear one by this block alone.)
+_KEY_SYSTEMS = {
+    "com.apple.streamingkeydelivery": "fairplay",
+    "com.microsoft.playready": "playready",
+    "urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed": "widevine",
+    "urn:uuid:9a04f079-9840-4286-ab92-e65be0885f95": "playready",
+    "urn:uuid:e2719d58-a985-b3c9-781a-b030af78d30e": "clearkey",
+}
+
+_EXT_X_KEY = re.compile(r"^#EXT-X-KEY:(?P<attrs>.+)$", re.M)
+_EXT_X_VARIANT = re.compile(r"^#EXT-X-STREAM-INF:[^\n]*\n(?P<uri>[^#\s][^\n]*)$", re.M)
+_ATTRIBUTE = re.compile(r'(?P<name>[A-Za-z0-9-]+)=(?:"(?P<quoted>[^"]*)"|(?P<bare>[^,]*))')
+_SCHEME = re.compile(r'<ContentProtection\b[^>]*schemeIdUri="(?P<scheme>[^"]+)"')
+
+
+def unescape(value: str) -> str:
+    """A JSON-escaped string read back: the page prints ``\\u0026`` where the address has ``&``."""
+    try:
+        return json.loads(f'"{value}"')
+    except (TypeError, ValueError):
+        return value.replace("\\u0026", "&").replace("\\/", "/")
+
+
+def embedded_stream(page: str) -> str:
+    """The stream address the player page embeds for its item, decoded and absolute."""
+    match = _EMBEDDED_STREAM.search(page)
+    if match is None:
+        raise SourceGone(f"{SOURCE}: the player page embeds no stream for this item")
+    url = unescape(match.group(1))
+    if not url.startswith(("http://", "https://")):
+        raise SourceGone(f"{SOURCE}: the embedded stream address is not absolute")
+    return url
+
+
+def embedded_subtitles(page: str) -> tuple[Subtitle, ...]:
+    """The subtitle tracks the page ships with the item, one per language, host-absolute."""
+    found: dict[str, str] = {}
+    for pattern in _SUBTITLE_TRACKS:
+        for match in pattern.finditer(page):
+            language = match.group("lang").lower()
+            url = unescape(match.group("url"))
+            if language in found or not url.startswith(("http://", "https://")):
+                continue
+            found[language] = url
+    return tuple(Subtitle(lang=language, url=found[language]) for language in sorted(found))
+
+
+def protected_key_systems(body: str) -> tuple[str, ...]:
+    """Which key systems a manifest already in memory says protect it, in the order it prints them.
+
+    An HLS key line and a DASH ``ContentProtection`` are the same fact in two shapes, so both are
+    read here and the answer is one ordered list. ``METHOD=NONE`` and DASH's generic ``cenc``
+    signalling carry no key system of their own, so they say nothing about what the client needs.
+    """
+    systems: list[str] = []
+    for match in _EXT_X_KEY.finditer(body):
+        attributes = {
+            attribute.group("name").upper(): (
+                attribute.group("quoted")
+                if attribute.group("quoted") is not None
+                else attribute.group("bare").strip()
+            )
+            for attribute in _ATTRIBUTE.finditer(match.group("attrs"))
+        }
+        if attributes.get("METHOD", "").upper() in ("", "NONE"):
+            continue
+        scheme = (attributes.get("KEYFORMAT") or attributes.get("METHOD", "")).lower()
+        systems.append(_KEY_SYSTEMS.get(scheme, scheme))
+    for match in _SCHEME.finditer(body):
+        scheme = match.group("scheme").lower()
+        if "mp4protection:2011" in scheme or "dashif.org" in scheme:
+            continue
+        systems.append(_KEY_SYSTEMS.get(scheme, scheme))
+    return tuple(dict.fromkeys(systems))
 
 
 def _query(params: Mapping[str, str]) -> str:
@@ -395,17 +507,74 @@ class VikiAdapter(SourceAdapter):
         body = self.get(self.search_request_path(query))
         return self.parse_listing(body, SEARCH_CATEGORY, empty_ok=True)
 
-    # -- playback is not ours -----------------------------------------------
+    # -- playback: the source's own player page ------------------------------
 
     def play_path(self, item: ContentItem) -> str:
-        raise AdapterUnsupported(
-            f"{self.name}: playback stays with the community add-on on the box"
-        )
+        """The player page of one item, on the provider's own web client.
+
+        The catalogue also lists container rows — a series, a film — which have no player page of
+        their own: they are what an episode belongs to, and asking for a page for one would fetch a
+        different resource and read it as a stream. Refused here instead.
+        """
+        if not item.source_id.endswith("v"):
+            raise AdapterUnsupported(
+                f"{self.name}: {item.source_id} is a series rather than an episode; "
+                "the lane plays the episodes it lists"
+            )
+        return self.absolute_url(PLAY_PATH.format(id=item.source_id))
+
+    def media_headers(self) -> dict[str, str]:
+        """What the player page's own buttons would send, so the client sends it too."""
+        return {
+            "Referer": self.web_client_url,
+            "Origin": self.web_client_url.rstrip("/"),
+        }
 
     def parse_play_page(self, html: str, item: ContentItem | None = None) -> ResolvedStream:
-        raise AdapterUnsupported(
-            f"{self.name}: playback stays with the community add-on on the box"
+        """The stream one player page names, with the subtitle tracks it ships (§9.2a is metadata;
+        this is the stream itself, so no image and no description is touched here)."""
+        _ = item
+        return ResolvedStream(
+            url=embedded_stream(html),
+            headers=self.media_headers(),
+            is_direct=True,
+            subtitles=embedded_subtitles(html),
         )
+
+    def resolve(self, item: ContentItem) -> ResolvedStream:
+        """The click: the page names the stream, and the stream says what protects it.
+
+        One path for every item, whether the source protects it or not: the answer is the stream
+        when nothing protects it, and a refusal that names the protection when something does. A
+        refusal is the honest answer here — the licence address this source issues is signed for an
+        app client, no browser surface publishes that client's pair, and a key is never something
+        this service holds or asks for (§10.3, §13.2b.4). The lane therefore reports the stream, it
+        never invents a route for it, and the client shows the designed message.
+        """
+        stream = self.parse_play_page(self.get(self.play_path(item)), item)
+        systems = self.read_protection(stream.url)
+        if not systems:
+            return stream
+        raise AdapterUnsupported(
+            f"{self.name}: the stream is protected ({', '.join(systems)}) and the licence address "
+            "is issued only to a signed app client, so the player has no licence route"
+        )
+
+    def read_protection(self, url: str) -> tuple[str, ...]:
+        """What the manifest at ``url`` says protects the stream: one extra read, inside the budget.
+
+        A master playlist names its variants rather than its keys, so a master that says nothing is
+        asked one level deeper, through the first variant it lists. Both reads are the same small,
+        cached request the rest of the lane makes (§15.5).
+        """
+        body = self.get(url)
+        systems = protected_key_systems(body)
+        if systems:
+            return systems
+        variant = _EXT_X_VARIANT.search(body)
+        if variant is not None:
+            return protected_key_systems(self.get(urljoin(url, variant.group("uri").strip())))
+        return ()
 
 
 def _fallback_title(episode_number: int | None) -> str:

@@ -1,8 +1,9 @@
-"""The Viki lane, tested offline on the committed captures.
+"""The Viki lane, tested offline on bodies built in code.
 
-No test here touches the network: the parser is handed a captured body, and the live path is exercised
-through an injected fetch that records the request the adapter would make. The client identifier is a
-credential supplied by a stand-in provider: nothing in this repository carries its value.
+No test here touches the network and no source response is kept in this repository: the parser is
+handed a small literal, and the live path is exercised through an injected fetch that records the
+request the adapter would make. The client identifier is a credential supplied by a stand-in
+provider: nothing in this repository carries its value.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from krstream.api import create_app
 from krstream.config import Settings
 from krstream.credentials import Credential, CredentialProvider
 from krstream.httpclient import HttpClient
-from krstream.models import Category, ContentItem, series_key
+from krstream.models import Category, series_key
 from krstream.poller import Poller
 from krstream.storage import Storage
 
@@ -365,18 +366,96 @@ def test_an_empty_query_is_refused_before_the_request(adapter: VikiAdapter) -> N
         adapter.search("   ")
 
 
-# -- playback is not this lane's job ----------------------------------------
+# -- playback: the source's own player page ---------------------------------
+
+# The shape the player page ships: the stream address JSON-escaped, the tracks in the two shapes the
+# page uses. Small hand-written literal, as §12 requires; the live page is only ever read on the box.
+PLAY_PAGE = (
+    '{"queue": [{"type": "video", "url": "https://manifest.invalid/v1/master.m3u8'
+    '?h_country=it\\u0026sig=abc"}],'
+    ' "subtitles": [{"srclang": "it", "src": "https://cdn.invalid/it.vtt"},'
+    ' {"srclang": "en", "src": "https://cdn.invalid/en.vtt"}],'
+    ' "track_list": [{"src": "https://cdn.invalid/ko.vtt", "srclang": "ko"}]}'
+)
+
+CLEAR_MASTER = (
+    "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\nv360/prog_index.m3u8\n"
+)
+CLEAR_VARIANT = (
+    "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\nseg0.ts\n#EXT-X-ENDLIST\n"
+)
+FAIRPLAY_VARIANT = (
+    "#EXTM3U\n#EXT-X-VERSION:6\n"
+    '#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://key.invalid/1",KEYFORMAT="com.apple.streamingkeydelivery"\n'
+    "#EXTINF:6.0,\nseg0.ts\n#EXT-X-ENDLIST\n"
+)
+WIDEVINE_MANIFEST = (
+    '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"><Period><AdaptationSet>'
+    '<ContentProtection schemeIdUri="urn:mpeg:dash:mp4protection:2011" value="cenc"/>'
+    '<ContentProtection schemeIdUri="urn:uuid:9a04f079-9840-4286-ab92-e65be0885f95"/>'
+    '<ContentProtection schemeIdUri="urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed"/>'
+    "</AdaptationSet></Period></MPD>"
+)
 
 
-def test_playback_is_refused_loudly(adapter: VikiAdapter, viki_drama: str) -> None:
-    item = adapter.parse_listing(viki_drama, "drama")[0]
-    assert isinstance(item, ContentItem)
+def test_the_player_page_names_the_stream_and_its_tracks(adapter: VikiAdapter) -> None:
+    stream = adapter.parse_play_page(PLAY_PAGE)
+    assert stream.url == "https://manifest.invalid/v1/master.m3u8?h_country=it&sig=abc"
+    assert [track.lang for track in stream.subtitles] == ["en", "it", "ko"]
+    assert stream.headers["Referer"] == adapter.web_client_url
+
+
+def test_a_page_that_embeds_no_stream_fails_loudly(adapter: VikiAdapter) -> None:
+    for body in ("{}", '{"queue": []}', '{"queue": [{"type": "audio", "url": "x"}]}'):
+        with pytest.raises(SourceGone):
+            adapter.parse_play_page(body)
+
+
+def test_an_episode_asks_for_its_own_player_page(adapter: VikiAdapter, viki_episodes: str) -> None:
+    item = adapter.parse_listing(viki_episodes, "drama")[0]
+    path = adapter.play_path(item)
+    assert urlsplit(path).netloc == "api.invalid"  # the address the finder resolved, not a constant
+    assert path.endswith(f"/videos/{item.source_id}")
+
+
+def test_a_series_row_is_not_a_player_page(adapter: VikiAdapter, viki_drama: str) -> None:
+    """A container row is what an episode belongs to; asking for its page reads the wrong resource."""
+    item = next(
+        row for row in adapter.parse_listing(viki_drama, "drama") if not row.source_id.endswith("v")
+    )
     with pytest.raises(AdapterUnsupported):
         adapter.play_path(item)
-    with pytest.raises(AdapterUnsupported):
+
+
+def test_a_clear_stream_is_answered_as_the_stream(adapter: VikiAdapter, viki_episodes: str) -> None:
+    item = adapter.parse_listing(viki_episodes, "drama")[0]
+    _, fetch = _fetcher(
+        {"videos/": PLAY_PAGE, "master.m3u8": CLEAR_MASTER, "prog_index.m3u8": CLEAR_VARIANT}
+    )
+    adapter = VikiAdapter(BASE_URL, fetch, credentials=FakeCredentials())
+    stream = adapter.resolve(item)
+    assert stream.url.startswith("https://manifest.invalid/v1/master.m3u8?")
+    assert [track.lang for track in stream.subtitles] == ["en", "it", "ko"]
+
+
+def test_a_protected_stream_is_refused_naming_the_protection(
+    adapter: VikiAdapter, viki_episodes: str
+) -> None:
+    """The licence is issued only to a signed app client, so there is no route to hand over."""
+    item = adapter.parse_listing(viki_episodes, "drama")[0]
+    _, fetch = _fetcher(
+        {"videos/": PLAY_PAGE, "master.m3u8": CLEAR_MASTER, "prog_index.m3u8": FAIRPLAY_VARIANT}
+    )
+    adapter = VikiAdapter(BASE_URL, fetch, credentials=FakeCredentials())
+    with pytest.raises(AdapterUnsupported) as refused:
         adapter.resolve(item)
-    with pytest.raises(AdapterUnsupported):
-        adapter.parse_play_page("{}")
+    assert "fairplay" in str(refused.value)
+
+
+def test_a_protection_is_read_from_either_manifest_shape(adapter: VikiAdapter) -> None:
+    assert lane.protected_key_systems(CLEAR_VARIANT) == ()
+    assert lane.protected_key_systems(FAIRPLAY_VARIANT) == ("fairplay",)
+    assert lane.protected_key_systems(WIDEVINE_MANIFEST) == ("playready", "widevine")
 
 
 # -- a source that changes must fail loudly ---------------------------------
@@ -455,4 +534,4 @@ def test_the_api_answers_for_this_lane_end_to_end(viki_drama: str) -> None:
 
     resolve = client.post("/v1/resolve", json={"source": lane.SOURCE, "id": "41795c"}, headers=AUTH)
     assert resolve.status_code == 501
-    assert "community add-on" in resolve.json()["detail"]
+    assert "episode" in resolve.json()["detail"]

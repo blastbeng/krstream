@@ -13,6 +13,34 @@ qui sono i segnaposto configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-15 — la corsia di consultazione ha interrogato il player della sorgente, e lo stream ha detto cosa lo protegge
+
+La corsia con un'API canonica propria (`viki`) è tornata alla sorgente per l'unica domanda che il suo
+passo aveva lasciato aperta: cosa si riproduce davvero. La pagina player che il provider pubblica per un
+episodio (`/videos/<id>`) incorpora nella sua `queue` lo stream che riprodurrebbe, con le sequenze JSON
+protette, e le tracce di sottotitoli che porta con sé (la pagina campionata ne offriva in arabo, tedesco,
+inglese, spagnolo, francese, hindi, indonesiano e italiano tra le altre). Leggere quella pagina è una
+richiesta della stessa forma che il resto della corsia fa, e l'adapter ora risolve attraverso di essa sul
+percorso che ogni altra corsia segue.
+
+| Lettura della sorgente | Prova |
+| --- | --- |
+| Il master HLS | `200` a un client semplice con uno User-Agent onesto e il Referer della pagina; la sua variante porta `#EXT-X-KEY:METHOD=SAMPLE-AES` con `KEYFORMAT="com.apple.streamingkeydelivery"` — FairPlay, e nessuna resa in chiaro su cui ripiegare |
+| Il manifest DASH dello stesso provider | il suo `ContentProtection` nomina sia `urn:uuid:9a04f079-…` (PlayReady) sia `urn:uuid:edef8ba9-…` (Widevine) |
+| I segmenti | `encv`/`senc` presenti e i primi byte decodificano a rumore: cifrati, senza una via in chiaro senza la chiave |
+| L'indirizzo della licenza | risponde solo a una richiesta firmata con la coppia del client **app** del provider; la coppia del client web viene rifiutata (`invalid signature`, `vcode` 8003), e il segreto dell'app non compare su nessuna pagina raggiungibile da un browser (21 frammenti di script letti) |
+
+Quindi la scala non ha dove salire. Un proxy, un relay o la VPN cambiano l'indirizzo da cui si scarica
+uno stream, mai se una firma possa essere prodotta, e questo servizio non tiene chiavi, non ne chiede e
+non decifra nulla (§10.3, §13.2b.4). L'adapter legge la pagina, risponde lo stream quando la sorgente
+non lo protegge affatto, e altrimenti rifiuta nominando la protezione; l'add-on trasforma quel rifiuto
+in un messaggio previsto invece di un `501` grezzo.
+
+Verdetto: **attiva per navigazione, ricerca e feed novità, e per ogni stream che può onestamente
+portare.** Gli elementi protetti sono il caso che §14.3 consente, registrato qui con le sue prove
+invece che presentato come riproducibile. Rilanciare questa voce se la sorgente pubblicherà una via di
+licenza che un browser può portare.
+
 ## 2026-12-09 (seconda passata) — il gate ha trovato che la famiglia si era spostata, e il finder l'ha seguita
 
 Ricontrollo del PRIMARY GATE sul box. Il primo primario è rimasto verde nella stessa passata (il suo

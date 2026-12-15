@@ -1087,6 +1087,11 @@ class Plugin:
         elif error.kind == "http" and error.status == 404:
             # A series or an episode the catalogue no longer has is an empty result, not a fault.
             self._notify(30009)
+        elif error.kind == "http" and error.status == 501:
+            # The source protects this stream and issues its licence only to its own app, so no
+            # route exists for the player to carry (§9.2b, §14): said as a designed state, never as
+            # a raw status the user cannot act on.
+            self._notify(30121)
         elif error.kind == "http":
             self._notify(30022, error.status)
         else:

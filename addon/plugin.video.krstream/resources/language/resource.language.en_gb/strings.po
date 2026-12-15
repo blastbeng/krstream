@@ -475,3 +475,7 @@ msgstr ""
 msgctxt "#30120"
 msgid "Playing from %s"
 msgstr ""
+
+msgctxt "#30121"
+msgid "Listed for browsing only: the source protects this stream and issues the licence only to its own app, so there is no route to play it."
+msgstr ""

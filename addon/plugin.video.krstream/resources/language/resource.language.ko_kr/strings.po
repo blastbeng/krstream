@@ -475,3 +475,7 @@ msgstr "%s 소스에도 있습니다"
 msgctxt "#30120"
 msgid "Playing from %s"
 msgstr "%s에서 재생합니다"
+
+msgctxt "#30121"
+msgid "Listed for browsing only: the source protects this stream and issues the licence only to its own app, so there is no route to play it."
+msgstr "둘러보기 전용입니다. 소스가 이 스트림을 보호하며 자체 앱에만 라이선스를 발급하므로 재생할 경로가 없습니다."

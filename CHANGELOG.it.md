@@ -7,6 +7,39 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.3] - 2026-12-15
+
+Una corsia che non sapeva dire cosa proteggesse i suoi stream ora lo dice, perché la pagina player della sorgente risponde cosa riprodurrebbe e lo stream stesso nomina il suo key system.
+
+### Modificato
+
+- **La corsia di consultazione risolve attraverso la pagina player della sorgente (§9.2b.1, §14).** La
+  pagina che un episodio ha sul client web del provider incorpora lo stream che riprodurrebbe, con le
+  sequenze JSON protette, insieme alle tracce di sottotitoli che porta con sé; una richiesta, della
+  stessa forma che il resto della corsia già fa, letta a ogni clic e mai salvata. L'adapter risponde
+  quello stream con il `Referer` e l'`Origin` della pagina, e consegna le tracce di sottotitoli al
+  client come dati (§11, sottotitoli).
+- **Uno stream protetto viene rifiutato nominando la protezione (§10.3, §14.3, §13.2b.4).** `resolve`
+  rispondeva `501` dicendo che la riproduzione "resta con l'add-on comunitario sul box" — un'affermazione
+  che questo progetto non ha mai fatto e che la sorgente non sostiene. Ora si legge il manifest (master,
+  poi la sua prima variante): l'HLS porta `METHOD=SAMPLE-AES` con la consegna chiavi di Apple, cioè
+  FairPlay, e il manifest DASH dello stesso provider nomina PlayReady e Widevine. I segmenti sono
+  cifrati, e l'indirizzo della licenza viene rilasciato solo a una richiesta firmata con la coppia del
+  client app del provider, che nessuna superficie browser pubblica. Nessun gradino della scala cambia se
+  una firma possa essere prodotta, e questo servizio non tiene chiavi, quindi il rifiuto nomina la
+  protezione invece di fingere. Le prove e la decisione sono nel registro delle sorgenti.
+- **L'add-on mostra uno stato previsto per quella risposta.** Un `501` da `/v1/resolve` è ora la stringa
+  `#30121` in en/ko/it ("solo da sfogliare…") invece dell'errore HTTP generico che porta un numero di
+  stato grezzo.
+
+### Corretto
+
+- **Deriva documentale nelle pagine della corsia stessa (§2.2, §2.5).** Le sezioni viki descrivevano
+  ancora un segreto sull'host (`VIKI_APP_ID`) come primo posto da cui poteva venire l'identificativo
+  client, mentre il codice non ha una via per l'operatore (§13.2b.4), e dicevano ancora che la
+  riproduzione "resta fuori da questo progetto". Entrambe sono corrette nelle tre lingue, e la lettura
+  della sorgente è registrata nel registro delle sorgenti.
+
 ## [0.37.2] - 2026-12-11
 
 Un player che dice di riprodurre mentre il suo orologio segna ancora zero sta aprendo, non è fermo, così un indice CDN lento non costa più la rotta che avrebbe riprodotto.

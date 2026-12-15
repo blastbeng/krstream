@@ -12,6 +12,33 @@ are the configured placeholders, never the real ones.
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-15 — the browse lane asked the source's player, and the stream said what protects it
+
+The lane with a canonical API of its own (`viki`) was taken back to the source for the one question its
+step left open: what actually plays. The provider's own player page for an episode
+(`/videos/<id>`) embeds the stream it would play in its `queue`, JSON-escaped, and
+lists the subtitle tracks it ships with it (the page sampled carried tracks in Arabic, German, English,
+Spanish, French, Hindi, Indonesian and Italian among others). Reading that page is one request of the
+same shape the rest of the lane makes, and the adapter now resolves through it on the path every other
+lane takes.
+
+| Read of the source | Evidence |
+| --- | --- |
+| The HLS master | `200` to a plain client with an honest User-Agent and the page's own Referer; its variant carries `#EXT-X-KEY:METHOD=SAMPLE-AES` with `KEYFORMAT="com.apple.streamingkeydelivery"` — FairPlay, and no clear rendition to fall back on |
+| The DASH manifest of the same provider | its `ContentProtection` names both `urn:uuid:9a04f079-…` (PlayReady) and `urn:uuid:edef8ba9-…` (Widevine) |
+| The segments | `encv`/`senc` present and the first bytes decode to noise: encrypted, with no clear way in without the key |
+| The licence address | answered only to a request signed with the client pair of the provider's **app**; the web client's own pair is refused (`invalid signature`, `vcode` 8003), and the app's secret appears on no page a browser reaches (21 script chunks read) |
+
+So the ladder has nothing to escalate to. A proxy, a relay or the VPN changes the address a stream is
+fetched from, never whether a signature can be produced, and this service holds no key, asks for none
+and decrypts nothing (§10.3, §13.2b.4). The adapter reads the page, answers the stream when the source
+does not protect it at all, and otherwise refuses with the protection named; the add-on turns that
+refusal into a designed message instead of a raw `501`.
+
+Verdict: **enabled for browse, search and the novelty feed, and for any stream it can honestly carry.**
+Protected items are the case §14.3 allows, recorded here with their evidence rather than presented as
+playable. Re-run this entry if the source ever publishes a licence route a browser can carry.
+
 ## 2026-12-09 (second pass) — the gate found the family had moved, and the finder followed it
 
 PRIMARY GATE re-check on the box. The first primary stayed green through the same pass (its click

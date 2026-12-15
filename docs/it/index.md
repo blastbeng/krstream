@@ -60,7 +60,7 @@ Questa tabella è lo stato onesto di `main`, non una promessa su una release fut
 | `nuunuu` — secondo primario | live: stessa superficie, front scoperto a runtime |
 | Relay, pool mondiale di proxy, VPN nel container | in piedi: token di capacità e tetti, ranking del pool e blacklist, gradino WireGuard/OpenVPN dietro `NET_ADMIN` e `/dev/net/tun` |
 | Add-on Kodi, installer, auto-aggiornamento | funzionante: menu da `/v1/sources`, rendering dei metadati, fallback automatico, un solo zip CI |
-| `viki` | abilitato per navigazione, ricerca e nuove uscite; la riproduzione è rifiutata con un messaggio progettato finché la corsia non ha una rotta provata |
+| `viki` | abilitato per navigazione, ricerca e nuove uscite; i suoi stream sono protetti (FairPlay su HLS, PlayReady e Widevine su DASH) e la licenza viene rilasciata solo al client app del provider, quindi un elemento protetto risponde con il messaggio previsto "solo da sfogliare" |
 | `dramacool` | adapter consegnato, disabilitato: i suoi front sono stati presi in ostaggio e nessuna query del finder restituisce un host che serva il markup che il parser legge |
 | `kiwidisk` | interfaccia più stub disabilitato; il livello a pagamento richiede un account dell'operatore nel segreto sull'host |
 

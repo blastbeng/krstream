@@ -7,6 +7,37 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.3] - 2026-12-15
+
+A lane that could not say what protected its streams now says it, because the source's own player page answers what it would play and the stream itself names its key system.
+
+### Changed
+
+- **The browse lane resolves through the source's own player page (§9.2b.1, §14).** The page an episode
+  has on the provider's own web client embeds the stream it would play, JSON-escaped, together with the
+  subtitle tracks it ships; one request, the same shape the rest of the lane already makes, read on
+  every click and never stored. The adapter answers that stream with the page's own `Referer` and
+  `Origin`, and hands the subtitle tracks to the client as data (§11, subtitles).
+- **A protected stream is refused with the protection named (§10.3, §14.3, §13.2b.4).** `resolve` used
+  to answer `501` saying playback "stays with the community add-on on the box" — a claim this project
+  never made and that the source does not support. The manifest is now read (master, then its first
+  variant): HLS carries `METHOD=SAMPLE-AES` with Apple's key delivery, which is FairPlay, and the same
+  provider's DASH manifest names PlayReady and Widevine. The segments are encrypted, and the licence
+  address is issued only to a request signed with the pair of the provider's app client, which no
+  browser surface publishes. No route rung changes whether a signature can be produced, and this
+  service holds no key, so the refusal names the protection instead of pretending. The evidence and the
+  decision are in the source log.
+- **The add-on shows a designed state for that answer.** A `501` from `/v1/resolve` is now string
+  `#30121` in en/ko/it ("listed for browsing only…") instead of the generic HTTP error carrying a raw
+  status number.
+
+### Fixed
+
+- **Documentation drift in the lane's own pages (§2.2, §2.5).** The viki sections still described a host
+  secret (`VIKI_APP_ID`) as the first place the client identifier could come from, while the code has no
+  operator path for it (§13.2b.4), and still said playback "stays out of this project". Both are
+  corrected in the three languages, and the read of the source is recorded in the provider log.
+
 ## [0.37.2] - 2026-12-11
 
 A player that says it is playing while its clock still reads zero is opening, not stalled, so a slow CDN index no longer costs the route that would have played.

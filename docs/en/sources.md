@@ -14,7 +14,7 @@ Users are responsible for the rights to the content they access.
 | --- | --- | --- | --- |
 | `dotoritv` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Direct refused from our network; the ladder serves it through the relay, a proved pool proxy or the in-container VPN | Live: poll, store, novelty feed, search, resolve through the ladder |
 | `nuunuu` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, day-granular stamps from the source's own titles. | Direct with the edge's own referer condition; the ladder covers the rest (corrected 2026-12-03: the earlier "blocked" verdict was a referer allowlist, not geography). On 2026-12-07 the provider's own pull zone answered a suspension page to every egress tried, so the last rung carried the click | Live: poll, store, novelty feed, search, resolve through the ladder |
-| `viki` | Browse, search, new releases via the public API | Refused with a designed message: the lane has no proved route yet and does not pretend | Enabled for browse since 0.29.8: its client identifier is read from the provider's public web client at runtime and proved before use, so no host secret is needed |
+| `viki` | Browse, search, new releases via the public API | The source's own player page names the stream, and the stream is protected: FairPlay on HLS, PlayReady and Widevine on DASH, with the licence issued only to the provider's signed app client. An item the source does not protect is answered as the stream; a protected one is refused naming the protection, and the add-on shows the designed "browsing only" message | Enabled for browse since 0.29.8: its client identifier is read from the provider's public web client at runtime and proved before use, so no host secret is needed |
 | `dramacool` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours yet: the module refuses (`resolve` answers 501), and the live front's own player returned no source for every episode sampled | Parked at 0.24.0 and re-measured on 2026-12-04: one live front of the family does list the catalogue, but its player answers no source (TLS handshake failure to its own upstream) for three series sampled — so it stays disabled and registers nothing to poll |
 | `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked stub shipped at step 11 |
 
@@ -123,19 +123,29 @@ None of this reads a stored page at runtime: the tests reproduce the response sh
 (`backend/tests/pages.py`) so the parser is exercised offline, and a parser that no longer recognises
 a live response says so loudly.
 
-Playback is not delivered yet. The lane lists and searches, and `resolve` refuses with a designed
-message instead of handing Kodi a URL that cannot play; no community add-on is involved and no
-second player is installed for it. The ladder and the DRM block are ready for the day a proved route
-exists.
+Playback goes through the source's own player page, read on every click like every other lane. The
+page names the stream it would play and the subtitle tracks it ships with it. Then the stream itself
+states its condition: the variant of its HLS manifest carries a FairPlay key (`METHOD=SAMPLE-AES`,
+with a `KEYFORMAT` that names Apple's key delivery), and the provider's DASH manifest of the same
+item names both PlayReady and Widevine. The segments are encrypted, so there is no clear way around
+the licence, and the licence address is issued only to a request signed with the pair of the
+provider's **app** client — a pair no page a browser reaches carries. A relay, a proxy or the VPN
+changes the address a stream is fetched from, never whether a signature can be produced, so the
+ladder has nothing to escalate to; and this backend never holds a key, never asks for one and never
+decrypts for the client (§10.3, §13.2b.4). An item the source protects not at all is answered as the
+stream. A protected one is refused with the protection named, and the add-on turns that answer into a
+designed "listed for browsing only" message instead of a raw status. The decision, with its evidence,
+is in the [source log](providers.md); the lane is never presented as playable for what it cannot play.
 
 The client identifier this lane sends is a credential like any other, and this repository is public:
 none of it is written here, and none of it was carried over from the community add-on's source. The
-lane asks `krstream.credentials` at runtime, which walks the order the contract fixes — a secret on
-the host (`VIKI_APP_ID`, or a `viki_app_id` file in the secrets directory, mode 600), then a value
-read from the provider's live public client and proved with a signed request before it is used,
-cached in SQLite with a TTL and its provenance — and reports the lane degraded in `/v1/health` when
-neither is available. A fixed value compiled into the adapter is not an option: a lane that cannot
-sign says so. A user account, if you need one, is yours and stays on your box.
+lane asks `krstream.credentials` at runtime, and there is no operator path for this value (§13.2b.4):
+the provider's own public web client names its candidates, the lane proves each one with a real API
+request before use, and the accepted value is cached in SQLite with a TTL and its provenance. The host
+environment and the secrets directory are not consulted for it; when every candidate is refused the
+lane reports itself degraded in `/v1/health` and signs nothing. A fixed value compiled into the
+adapter is not an option: a lane that cannot sign says so. A user account, if you need one, is yours
+and stays on your box.
 
 Attribution: the signature scheme and endpoint shapes were taken from the public community add-on
 `plugin.video.vikir` by Arias800 (GPL-2 in metadata, AGPL in file headers). krstream ships its own
