@@ -7,6 +7,31 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.6] - 2026-12-15
+
+The health answer read the whole catalogue on every probe, the log printed which proxy carried a stream, and the hand-over note kept the click's credentials on disk.
+
+### Fixed
+
+- **The catalogue counters behind `/v1/health` are answered from an index (§9.2b.8, §9.2).** The
+  grouping by source over every item is what the health answer is built on, and `items` carried no
+  index for it: measured on the box at 0.51 s over 65k rows, on a host whose load average sits near 3
+  from the household's other stacks. A covering index on `(source, series_id)` brings the same numbers
+  back in 0.18 s, and the image's own probe now leaves room for a loaded host — three failures in a
+  row are still required, but a single slow answer no longer gets a backend that is answering fine
+  killed by the host's watchdog and reported as a restart.
+- **The log and the message name the rung, never the exit (§11, §9.2b.8, §13.3).** `kodi.log` printed
+  the label the service mints to tell one route from the next, so a gameplay could read
+  `relay-proxy:sticky <address>` — a proxy address is runtime data (§13.3), and a log is a file users
+  paste into a support thread. The add-on now reduces a label to its kind (`direct`, `relay`,
+  `relay-proxy:pool`, `relay-vpn:KR`) for both the log and the "every route failed" message; the label
+  the service is told about is unchanged, so a dead route is still counted as dead.
+- **The hand-over note keeps only what the service reads (§9.2b.5, §13.1).** The note written between
+  the plugin and its service held the whole method behind a route — a relay token, the relay base, the
+  source's headers and a session cookie — in a world-readable file, where it outlived the click it
+  belonged to. It now carries the item, the address Kodi was handed, the route's name and the dead
+  ones, is written readable by its owner alone, and a fresh note replaces the old atomically as before.
+
 ## [0.37.5] - 2026-12-15
 
 A call arriving through the public entry was still being treated as LAN traffic when the proxy named a household address, which opened the web interface and the password credential to the internet.

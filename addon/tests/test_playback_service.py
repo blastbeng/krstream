@@ -387,7 +387,7 @@ def test_when_no_route_is_left_the_message_names_what_was_tried(kodi, addon):
 
     assert player.played == []
     assert xbmcgui.NOTIFICATIONS[-1][1] == (
-        "Playback stopped: every route failed (proxy:sticky 203.0.113.7:8080)"
+        "Playback stopped: every route failed (proxy:sticky)"
     )
     assert playback.read_record(PROFILE) is None
 
@@ -877,3 +877,41 @@ def test_a_route_whose_clock_never_leaves_zero_is_replaced_after_the_start_windo
     assert len(player.played) == 1
     asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
     assert asked and asked[0][1]["error"] == "route did not play"
+
+
+def test_the_note_keeps_what_the_service_reads_and_no_capability_of_the_click(kodi, addon):
+    """A hand-over is a file on disk, so the click's credentials do not travel into it.
+
+    The method behind a route is where a relay token, the source's headers and a session cookie
+    live (§9.2b.5, §13.1). The service reads the item, the address Kodi was handed, the route's name
+    and the dead ones — so that is all the note carries, written readable by its owner alone.
+    """
+    import xbmcvfs
+
+    playback.write_record(
+        PROFILE,
+        {
+            "source": "dotoritv",
+            "id": "a1",
+            "title": "생방송 투데이",
+            "url": URL,
+            "method": {
+                "url": URL,
+                "relay_token": "tok_5f2c1d",
+                "relay_base": "https://relay.invalid/v1/relay",
+                "headers": {"Referer": "https://source.invalid/", "Cookie": "PHPSESSID=abc"},
+            },
+            "label": "relay-proxy:pool 203.0.113.9:3128",
+            "tried": [],
+        },
+    )
+
+    path = Path(xbmcvfs.translatePath(PROFILE)) / playback.RECORD_NAME
+    raw = path.read_text(encoding="utf-8")
+    for secret in ("tok_5f2c1d", "relay_token", "relay_base", "Referer", "PHPSESSID"):
+        assert secret not in raw
+    assert path.stat().st_mode & 0o077 == 0
+    note = playback.read_record(PROFILE)
+    assert note["url"] == URL
+    assert note["label"] == "relay-proxy:pool 203.0.113.9:3128"
+    assert "method" not in note

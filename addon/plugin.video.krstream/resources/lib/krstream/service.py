@@ -284,7 +284,10 @@ class PlaybackService:
             state["moved_at"] = now
             state["window_at"] = None
             state["window_position"] = None
-            self._log(f"following playback on {record.get('label') or 'direct'}", xbmc.LOGINFO)
+            self._log(
+                f"following playback on {playback.rung_name(record.get('label'))}",
+                xbmc.LOGINFO,
+            )
         if _speed(player) == 0:
             # The user paused it: nothing is wrong with the route, and the window starts again
             # from the position the stream resumes at.
@@ -394,7 +397,7 @@ class PlaybackService:
         swaps = record.get("replaces")
         swaps = swaps + 1 if isinstance(swaps, int) else 1
         self._log(
-            f"route stopped after playing: {label or 'direct'} ({reason}, swap {swaps})",
+            f"route stopped after playing: {playback.rung_name(label)} ({reason}, swap {swaps})",
             xbmc.LOGWARNING,
         )
         if len(tried) >= MAX_ROUTES:
@@ -445,7 +448,10 @@ class PlaybackService:
         # for the whole session, so it is cleared before the next route is handed over.
         self._arm()
         player.play(item.getPath(), item)
-        self._log(f"handed over the next way to play: {replacement['label']}", xbmc.LOGINFO)
+        self._log(
+            f"handed over the next way to play: {playback.rung_name(replacement['label'])}",
+            xbmc.LOGINFO,
+        )
 
     def _next_route(self, record: dict, tried: list[str], reason: str) -> dict | None:
         """The first way to play that answers, walking the answer and asking for more.
@@ -515,7 +521,9 @@ class PlaybackService:
                 if self._prober(method, timeout=REPLACE_PROBE_SECONDS):
                     return method
                 tried.append(candidate_label)
-                self._log(f"route refused: {candidate_label}", xbmc.LOGWARNING)
+                self._log(
+                    f"route refused: {playback.rung_name(candidate_label)}", xbmc.LOGWARNING
+                )
             if not progressed:
                 # The answer brought nothing this service has not already refused: the backend
                 # has no further route for this content, and asking again would repeat itself.
@@ -573,7 +581,9 @@ class PlaybackService:
         self._resume = None
 
     def _give_up(self, tried: list[str]) -> None:
-        labels = ", ".join(label for label in tried if isinstance(label, str) and label)
+        labels = ", ".join(
+            playback.rung_name(label) for label in tried if isinstance(label, str) and label
+        )
         self._log(f"every route failed after playing: {labels or '-'}", xbmc.LOGERROR)
         self.plugin._notify(30051, labels or "-")
         self._forget()

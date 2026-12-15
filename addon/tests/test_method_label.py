@@ -36,3 +36,37 @@ def test_the_older_shape_still_gets_a_name() -> None:
         "proxy:203.0.113.9:3128"
     )
     assert _method_label({"kind": "relay"}) == "relay"
+
+
+def test_a_log_line_names_the_rung_and_never_the_exit() -> None:
+    """The label the backend mints is also the one the log would print: only its kind may stay.
+
+    A pool route's label carries the proxy that was tried, a tunnel route's the country and a
+    fragment of the endpoint — runtime data (§13.3). Kodi's log is a file users paste into a support
+    thread, so the log names the rung and nothing that could be dialled (§11).
+    """
+    from krstream.playback import rung_name
+
+    assert rung_name("relay-proxy:sticky 203.0.113.9:8080") == "relay-proxy:sticky"
+    assert rung_name("relay-proxy:pool 198.51.100.4:3128") == "relay-proxy:pool"
+    assert rung_name("proxy:sticky 203.0.113.9:8080") == "proxy:sticky"
+    assert rung_name("relay-vpn:KR:1a2b3c") == "relay-vpn:KR"
+    assert rung_name("direct") == "direct"
+    assert rung_name("relay") == "relay"
+
+
+def test_a_label_that_is_only_an_address_keeps_no_address() -> None:
+    """Nothing survives as if it were the kind: not an address, not a fragment, not a port."""
+    from krstream.playback import rung_name
+
+    for label in (
+        "relay-proxy:203.0.113.9:8080",
+        "proxy:203.0.113.9:3128",
+        "relay-vpn:203.0.113.9",
+        "relay-proxy:",
+        "",
+        None,
+    ):
+        reduced = rung_name(label)
+        assert "203.0.113.9" not in reduced
+        assert "8080" not in reduced and "3128" not in reduced

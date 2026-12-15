@@ -838,7 +838,10 @@ class Plugin:
                 # Out of time: answer Kodi now with the best-ranked route left, unprobed. The
                 # service follows the playback either way, so a route that does not play is still
                 # replaced — but a click that keeps probing is a click Kodi gives up on.
-                self._log(f"probe budget spent; handing over {label} unproven", xbmc.LOGWARNING)
+                self._log(
+                    f"probe budget spent; handing over {playback.rung_name(label)} unproven",
+                    xbmc.LOGWARNING,
+                )
                 if self._hand_over(method, tried=tried) is None:
                     return
                 return
@@ -852,7 +855,10 @@ class Plugin:
             # The player is not asked to open what the source already refused: one small request
             # replaces a failed playback and the dialog that comes with it.
             tried.append(label)
-            self._log(f"route refused for {source} ({item_id}): {label}", xbmc.LOGWARNING)
+            self._log(
+                f"route refused for {source} ({item_id}): {playback.rung_name(label)}",
+                xbmc.LOGWARNING,
+            )
             if pending:
                 continue
             try:
@@ -905,9 +911,10 @@ class Plugin:
             else ("drm" if method.get("drm") else "direct")
         )
         via = method.get("via") if isinstance(method.get("via"), str) else kind
+        # The rung, never the address: ``via`` names the exit that carried the stream (§13.3).
         self._log(
             f"resolve ok for {self.params.get('source', '')} ({self.params.get('id', '')}) "
-            f"{via} subs={len(playback.subtitle_paths(method.get('subtitles')))}"
+            f"{playback.rung_name(via)} subs={len(playback.subtitle_paths(method.get('subtitles')))}"
         )
         playback.write_record(
             self.profile,
@@ -936,7 +943,11 @@ class Plugin:
         the item unresolved, which is Kodi's own "Playback failed" dialog; answering with a refusal
         closes the request once, so the dialog is not followed by a retry of the same dead item.
         """
-        labels = ", ".join(label for label in tried if isinstance(label, str) and label)
+        # Both the log and the message name the rungs, not the exits: the user is told what kinds of
+        # route were tried, and no address is printed or drawn (§9.2b.8, §11).
+        labels = ", ".join(
+            playback.rung_name(label) for label in tried if isinstance(label, str) and label
+        )
         self._log(f"every route failed for {source} ({item_id}): {labels}", xbmc.LOGERROR)
         self._notify(30051, labels or "-")
         self._fail()

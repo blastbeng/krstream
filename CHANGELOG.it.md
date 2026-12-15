@@ -7,6 +7,33 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.6] - 2026-12-15
+
+La risposta di salute rileggeva l'intero catalogo a ogni sonda, il log stampava quale proxy portava uno stream, e la nota di passaggio teneva su disco le credenziali del clic.
+
+### Corretto
+
+- **I contatori del catalogo dietro `/v1/health` si rispondono da un indice (§9.2b.8, §9.2).** Il
+  raggruppamento per sorgente su ogni elemento è la base della risposta di salute, e `items` non aveva
+  un indice per farlo: misurato sulla macchina 0,51 s su 65k righe, su un host il cui carico sta intorno
+  a 3 per gli altri stack di casa. Un indice coprente su `(source, series_id)` riporta gli stessi numeri
+  in 0,18 s, e la sonda dell'immagine ora lascia spazio a un host caricato — tre fallimenti di fila
+  restano richiesti, ma una singola risposta lenta non fa più uccidere dal watchdog dell'host un backend
+  che sta rispondendo bene, né finisce a referto come riavvio.
+- **Il log e il messaggio nominano il gradino, mai l'uscita (§11, §9.2b.8, §13.3).** `kodi.log`
+  stampava l'etichetta che il servizio conia per distinguere una rotta dalla successiva, quindi si
+  poteva leggere `relay-proxy:sticky <indirizzo>` — un indirizzo proxy è dato di runtime (§13.3), e un
+  log è un file che gli utenti incollano in una discussione di supporto. L'add-on ora riduce
+  l'etichetta al suo tipo (`direct`, `relay`, `relay-proxy:pool`, `relay-vpn:KR`) sia nel log sia nel
+  messaggio "ogni rotta ha fallito"; l'etichetta riferita al servizio resta invariata, quindi una rotta
+  morta è ancora contata come morta.
+- **La nota di passaggio tiene solo ciò che il servizio legge (§9.2b.5, §13.1).** La nota scritta tra
+  il plugin e il suo servizio conteneva l'intero metodo dietro una rotta — un token di relay, la base
+  del relay, le intestazioni della sorgente e un cookie di sessione — in un file leggibile da tutti,
+  dove sopravviveva al clic a cui apparteneva. Ora porta l'elemento, l'indirizzo consegnato a Kodi, il
+  nome della rotta e quelli già morti, si scrive leggibile dal solo proprietario, e una nota nuova
+  sostituisce la vecchia atomicamente come prima.
+
 ## [0.37.5] - 2026-12-15
 
 Una chiamata che arrivava dall'ingresso pubblico veniva ancora trattata come traffico LAN quando il proxy nominava un indirizzo di casa, e questo apriva l'interfaccia web e la credenziale a password a internet.

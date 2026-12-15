@@ -28,7 +28,13 @@ RUN mkdir -p /data
 
 EXPOSE 8080
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import base64, os, urllib.request; pair = base64.b64encode((os.environ.get('KRSTREAM_ADMIN_USERNAME', 'admin') + ':' + os.environ.get('KRSTREAM_ADMIN_PASSWORD', 'admin')).encode()).decode(); urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:%s/v1/health' % os.environ.get('KRSTREAM_PORT', '8080'), headers={'Authorization': 'Basic ' + pair}), timeout=4)"
+# The probe signs in with the operator's own account, so it pays one password verification (a
+# deliberate 0.4 s of PBKDF2, §16.2) on top of the health answer itself. The box is shared with the
+# household's other stacks and its load spikes well past 3, where the same request was measured at
+# several seconds: a probe that gives up on a service which is answering fine gets the container
+# killed by the host's watchdog, which is not a health signal but an outage caused by one. The
+# timeouts therefore leave room for a loaded host, and three failures in a row are still required.
+HEALTHCHECK --interval=30s --timeout=20s --start-period=40s --retries=3 \
+    CMD python -c "import base64, os, urllib.request; pair = base64.b64encode((os.environ.get('KRSTREAM_ADMIN_USERNAME', 'admin') + ':' + os.environ.get('KRSTREAM_ADMIN_PASSWORD', 'admin')).encode()).decode(); urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:%s/v1/health' % os.environ.get('KRSTREAM_PORT', '8080'), headers={'Authorization': 'Basic ' + pair}), timeout=15)"
 
 CMD ["python", "-m", "krstream"]

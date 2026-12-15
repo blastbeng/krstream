@@ -11,6 +11,7 @@ and which ways were already reported dead.
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote_plus, urlsplit
@@ -112,6 +113,33 @@ def apply_drm(item, url: str, drm: dict, headers: dict) -> int | None:
     return None
 
 
+def rung_name(label) -> str:
+    """Which rung of the ladder a route label names, with no address and no token in it.
+
+    A label is minted by the service and echoed back verbatim, because it is the only name that
+    tells one pool route from the next (see ``_method_label``); for a pool or a tunnel route it
+    carries the exit that was tried, which is runtime data (§13.3) and never a log line's business
+    (§11 keeps the log redacted whatever the verbosity). What is left is the kind: ``direct``,
+    ``relay``, ``relay-proxy:sticky``, ``relay-vpn:KR`` — enough to read a fallback, useless as an
+    address.
+    """
+    head, _, rest = str(label or "").partition(":")
+    head = head.strip().lower()
+    if head in ("relay-proxy", "proxy"):
+        # ``relay-proxy:sticky 203.0.113.9:8080`` / ``proxy:sticky 203.0.113.9:8080``: the word
+        # before the address says what kind of route it was. Anything that is not a plain word is
+        # dropped, so an address can never survive as if it were the kind.
+        kind = rest.strip().split(" ", 1)[0].split(":", 1)[0].strip().lower()
+        if kind.isalpha():
+            return f"{head}:{kind}"
+        return head
+    if head == "relay-vpn":
+        # The country of a tunnel is what makes it readable, and what §9.2b.9 asks to keep.
+        country = rest.strip().split(":", 1)[0].strip().upper()
+        return f"relay-vpn:{country}" if country.isalpha() else "relay-vpn"
+    return head or "?"
+
+
 def build_item(method: dict, *, title: str | None = None) -> tuple[object | None, int | None]:
     """The Kodi item for one way to play, or the message id that says why it cannot be built."""
     url = method.get("url") if isinstance(method.get("url"), str) else ""
@@ -150,14 +178,29 @@ def _record_file(profile: str) -> Path:
     return Path(profile) / RECORD_NAME
 
 
+# What the note carries. The service reads the item, the address Kodi was handed, the route's name
+# and the routes already reported dead — nothing else. The method behind a route is where its
+# capabilities live (a relay token, the source's headers, a session cookie), and a note is a file on
+# disk: one click's credential must not outlive the click it belongs to (§9.2b.5, §13.1).
+RECORD_KEYS = ("source", "id", "title", "url", "label", "tried", "replaces", "resume_at")
+
+
 def write_record(profile: str, record: dict) -> None:
-    """Leave the hand-over where the service can find it; a failure here costs the fallback only."""
-    record = {**record, "written_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat()}
+    """Leave the hand-over where the service can find it; a failure here costs the fallback only.
+
+    Only the keys above are written, and the file is readable by its owner alone: it names the
+    stream the device is playing, which is runtime data about one click, not something a backup or
+    another account on the box has any use for.
+    """
+    kept = {key: record[key] for key in RECORD_KEYS if key in record}
+    kept["written_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     path = _record_file(profile)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(kept, ensure_ascii=False))
         temporary.replace(path)
     except OSError:
         return
