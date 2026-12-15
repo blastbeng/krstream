@@ -521,7 +521,9 @@ class VikiAdapter(SourceAdapter):
                 f"{self.name}: {item.source_id} is a series rather than an episode; "
                 "the lane plays the episodes it lists"
             )
-        return self.absolute_url(PLAY_PATH.format(id=item.source_id))
+        # The page belongs to the web client, not to the API the catalogue is read from: the
+        # adapter's base is the API host, so the path is joined onto the web client's address.
+        return urljoin(self.web_client_url, PLAY_PATH.format(id=item.source_id))
 
     def media_headers(self) -> dict[str, str]:
         """What the player page's own buttons would send, so the client sends it too."""

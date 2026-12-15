@@ -411,10 +411,18 @@ def test_a_page_that_embeds_no_stream_fails_loudly(adapter: VikiAdapter) -> None
             adapter.parse_play_page(body)
 
 
-def test_an_episode_asks_for_its_own_player_page(adapter: VikiAdapter, viki_episodes: str) -> None:
+def test_an_episode_asks_for_its_own_player_page_on_the_web_client(
+    adapter: VikiAdapter, viki_episodes: str
+) -> None:
+    """The catalogue is read from the API; the player page belongs to the web client.
+
+    Asking the API host for a page path answers 400 — the lane must name the page where it lives,
+    which is the web client's own address and never the base the finder resolved.
+    """
     item = adapter.parse_listing(viki_episodes, "drama")[0]
     path = adapter.play_path(item)
-    assert urlsplit(path).netloc == "api.invalid"  # the address the finder resolved, not a constant
+    assert urlsplit(path).netloc == urlsplit(adapter.web_client_url).netloc
+    assert urlsplit(path).netloc != urlsplit(adapter.base_url).netloc
     assert path.endswith(f"/videos/{item.source_id}")
 
 

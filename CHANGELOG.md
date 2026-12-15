@@ -7,6 +7,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.4] - 2026-12-15
+
+The player page was being asked of the API host, which answers 400: the lane now names the page where it actually lives.
+
+### Fixed
+
+- **The Viki player page is read from the web client, not from the API (§14, §9.2b.1).** The adapter's
+  base is the API the catalogue comes from, and the page path was being joined onto it, so every click
+  answered `502` (the API host rejects a page path with `400`) instead of the designed refusal. The page
+  is now resolved against the web client's own address; the click on an episode reaches the page, reads
+  the stream it embeds, finds the protection and answers the same designed `501` the release before it
+  introduced. The regression test now pins the page's host to the web client's and asserts it is not the
+  finder's base, so the mistake cannot come back as an expectation.
+
 ## [0.37.3] - 2026-12-15
 
 A lane that could not say what protected its streams now says it, because the source's own player page answers what it would play and the stream itself names its key system.

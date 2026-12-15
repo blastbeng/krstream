@@ -7,6 +7,20 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.4] - 2026-12-15
+
+La pagina player veniva chiesta all'host dell'API, che risponde 400: ora la corsia nomina la pagina dove vive davvero.
+
+### Corretto
+
+- **La pagina player di Viki si legge dal client web, non dall'API (§14, §9.2b.1).** La base
+  dell'adapter è l'API da cui arriva il catalogo, e il percorso della pagina veniva unito a quella, così
+  ogni clic rispondeva `502` (l'host dell'API rifiuta un percorso di pagina con `400`) invece del rifiuto
+  progettato. Ora la pagina è risolta sull'indirizzo del client web; il clic su un episodio raggiunge la
+  pagina, legge lo stream che incorpora, trova la protezione e risponde lo stesso `501` progettato
+  introdotto dalla release precedente. Il test di regressione fissa ora l'host della pagina a quello del
+  client web e verifica che non sia la base del finder, così l'errore non può tornare come attesa.
+
 ## [0.37.3] - 2026-12-15
 
 Una corsia che non sapeva dire cosa proteggesse i suoi stream ora lo dice, perché la pagina player della sorgente risponde cosa riprodurrebbe e lo stream stesso nomina il suo key system.
