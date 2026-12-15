@@ -581,9 +581,7 @@ def test_when_every_route_is_refused_the_message_names_them(kodi, addon, monkeyp
     }
     make_plugin("play", client=client, addon=addon, source="dotoritv", id="a1").run()
 
-    assert xbmcgui.NOTIFICATIONS[-1][1] == (
-        "Playback stopped: every route failed (proxy:sticky)"
-    )
+    assert xbmcgui.NOTIFICATIONS[-1][1] == ("Playback stopped: every route failed (proxy:sticky)")
     assert xbmcplugin.RESOLVED[-1][1] is False, "Kodi's request is answered instead of left hanging"
 
 

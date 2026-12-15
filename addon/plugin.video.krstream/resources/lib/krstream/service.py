@@ -521,9 +521,7 @@ class PlaybackService:
                 if self._prober(method, timeout=REPLACE_PROBE_SECONDS):
                     return method
                 tried.append(candidate_label)
-                self._log(
-                    f"route refused: {playback.rung_name(candidate_label)}", xbmc.LOGWARNING
-                )
+                self._log(f"route refused: {playback.rung_name(candidate_label)}", xbmc.LOGWARNING)
             if not progressed:
                 # The answer brought nothing this service has not already refused: the backend
                 # has no further route for this content, and asking again would repeat itself.

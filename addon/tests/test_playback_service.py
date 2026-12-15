@@ -386,9 +386,7 @@ def test_when_no_route_is_left_the_message_names_what_was_tried(kodi, addon):
     service.tick()
 
     assert player.played == []
-    assert xbmcgui.NOTIFICATIONS[-1][1] == (
-        "Playback stopped: every route failed (proxy:sticky)"
-    )
+    assert xbmcgui.NOTIFICATIONS[-1][1] == ("Playback stopped: every route failed (proxy:sticky)")
     assert playback.read_record(PROFILE) is None
 
 
