@@ -112,11 +112,12 @@ The pure methods take a page that is already in memory; the live ones go through
 `resolve()` returns `url`, `headers`, `expires_at`, `is_direct`, `drm` (or `null`) and `subtitles`.
 An adapter that cannot resolve returns an explicit error, never a stale URL and never a guess. The
 contract is implemented in `backend/krstream/adapters/base.py`; the dotoritv source is
-`backend/krstream/adapters/dotoritv.py`, nunoo lane is
+`backend/krstream/adapters/dotoritv.py`, the nunoo lane is
 `backend/krstream/adapters/nunoo.py`, the Viki lane is `backend/krstream/adapters/viki.py`, which
-reads JSON and refuses to resolve, and the parked kiwidisk lane is
-`backend/krstream/adapters/kiwidisk.py`: the interface, implemented by a module that boots disabled,
-asks the network nothing and answers only about the credentials in its environment.
+reads JSON and refuses to resolve under its documented protection, and the kiwidisk lane is
+`backend/krstream/adapters/kiwidisk.py`: enabled as a live indexer, it reads the source's own
+navigation, browse pages, search, synopsis and poster URL, and refuses `resolve` with the honest
+login/paid blocker the source itself answers — never a fabricated media URL.
 
 ## The add-on's two halves
 

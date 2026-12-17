@@ -16,7 +16,7 @@ Users are responsible for the rights to the content they access.
 | `nuunuu` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, day-granular stamps from the source's own titles. | Direct with the edge's own referer condition; the ladder covers the rest (corrected 2026-12-03: the earlier "blocked" verdict was a referer allowlist, not geography). On 2026-12-07 the provider's own pull zone answered a suspension page to every egress tried, so the last rung carried the click | Live: poll, store, novelty feed, search, resolve through the ladder |
 | `viki` | Browse, search, new releases via the public API | The source's own player page names the stream, and the stream is protected: FairPlay on HLS, PlayReady and Widevine on DASH, with the licence issued only to the provider's signed app client. An item the source does not protect is answered as the stream; a protected one is refused naming the protection, and the add-on shows the designed "browsing only" message | Enabled for browse since 0.29.8: its client identifier is read from the provider's public web client at runtime and proved before use, so no host secret is needed |
 | `dramacool` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours yet: the module refuses (`resolve` answers 501), and the live front's own player returned no source for every episode sampled | Parked at 0.24.0 and re-measured on 2026-12-04: one live front of the family does list the catalogue, but its player answers no source (TLS handshake failure to its own upstream) for three series sampled — so it stays disabled and registers nothing to poll |
-| `kiwidisk` | Nothing yet — interface plus a disabled stub that only reads env credentials | — | Parked stub shipped at step 11 |
+| `kiwidisk` | Live public catalogue: categories, browse, search, synopsis and poster URL from the source | Playback is gated at the source: the anonymous player check answers login required and a media address is released only in a signed-in paid session, so `resolve` answers 501 naming the blocker | Enabled as a live indexer since 0.37.7 (spike 2026-12-17); playback reported blocked per §0B.4/§18 |
 
 ## dotoritv adapter
 
@@ -180,17 +180,33 @@ parser that no longer recognises a live response says so loudly.
 The newest thing this source had on 2026-11-30 was published on 2026-11-13, so it is not the same-day
 lane — the `dotoritv` adapter is. This lane is for the catalogue.
 
-## kiwidisk
+## kiwidisk adapter
 
 KIWI+ (the kiwidisk / Broad & Media service) targets non-Korean viewers and its Android TV tier
-needs a paid monthly subscription; the free tier covers already-downloaded content. krstream ships
-an interface and a disabled stub that reads credentials from the environment and nothing else. It
-is not sold as working, and it will not be, without an account the operator owns.
+needs a paid monthly subscription; the free tier covers already-downloaded content. Measured live
+on 2026-12-17, the public service still serves a plain anonymous HTTP client a full Korean
+catalogue, so the adapter leaves stub state as an enabled live indexer.
 
-The stub is `backend/krstream/adapters/kiwidisk.py`, registered in the adapter registry and booted
-disabled: it makes no request, and every capability the API can ask for is an explicit refusal. Only
-the two credential variables are read, and only to report that they are set — no value of either is
-ever printed.
+- the public navigation is read live from the site's own TV and movie submenus; every section the
+  source links becomes a category, with nothing hardcoded;
+- browse pages and search render cards server-side: title, episode marker, date and poster URL.
+  A query reaches the source's own search route and is answered live, Korean included;
+- the view page prints the source's own synopsis, scraped for the description (§9.2a.1); the
+  poster is the artwork URL the source serves, handed to Kodi absolute and as-is. The image host
+  answers a plain client with no referer and no cookie, so the poster is hotlinkable (§9.2a.2);
+- playback is gated at the source. The player is opened by a POST to `/content/downplay_check`:
+  anonymous it answers `{"code":-2,"msg":"로그인이 필요합니다."}` — login required — and a media
+  address is released only through a second POST inside a signed-in paid session. A relay, a
+  proxy or the in-container VPN changes where a request comes from, not whether the source has
+  issued a session, and this adapter only issues GETs; so `POST /v1/resolve` answers 501 naming
+  the login/paid blocker instead of inventing a URL. The lane is enabled, outlined and honest:
+  it lists, searches and carries metadata from the live source, and reports playback blocked
+  per §0B.4/§18 with its evidence in the [source log](providers.md).
+
+Account credentials for the paid tier are the operator's and live only in the host secret
+(`KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD`, mode 600), never in the repository; the adapter reads
+them only to report that they are set, and no value is ever printed. The module is
+`backend/krstream/adapters/kiwidisk.py`; its tests use inline literals only.
 
 ## What krstream will not do
 

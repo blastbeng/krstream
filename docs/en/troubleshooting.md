@@ -204,13 +204,19 @@ refuses our network for every path under its media prefix — that is a property
 this network, not a bug in the resolver. The [spike report](spike-dotoritv.md) has the
 evidence. Options are a different network, or treating this adapter as listing-only.
 
-**Viki.** Browse, search and the novelty feed only; playback is not implemented by design and a resolve
-on this lane answers 501. If the API starts answering `invalid app`, the public client id built into the
-adapter has been rotated upstream — update it there, as [Configuration](configuration.md) explains: it is
-a public client id, not a secret, and it does not live in the secrets file.
+**Viki.** Browse, search and the novelty feed work from the API; its streams are protected (FairPlay
+on HLS, PlayReady and Widevine on DASH) and the licence is issued only to the provider's signed app
+client, so a protected item answers with the protection named and the add-on shows the designed
+"browsing only" message. The client identifier is acquired at runtime from the provider's public
+web client and validated by a signed request, cached in SQLite with a TTL; if `/v1/health` reports
+the lane degraded, no operator file is edited — the lane re-acquires by itself with no deploy.
 
-**Kiwidisk.** Parked. Expect `disabled` in health until an operator pays for a tier and the stub is
-implemented; it is not a bug.
+**Kiwidisk.** Enabled. Its live catalogue — categories, browse, search, the source's synopsis and
+poster URL — is polled from the public source. Playback is gated at the source itself: the anonymous
+player check answers login required and a media address is released only in a signed-in paid
+session, so `POST /v1/resolve` answers 501 naming that login/paid blocker. That is the honest
+report required by §0B.4/§18, not a bug; account credentials, if an operator has a paid account,
+live only in the on-host secret (`KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD`, mode 600).
 
 ## When you report a problem
 

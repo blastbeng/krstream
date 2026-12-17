@@ -13,6 +13,32 @@ qui sono i segnaposto configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-17 — kiwidisk ha risposto con un catalogo live, e il suo player ha dichiarato il proprio cancello
+
+Il secondario di secondo livello (`kiwidisk`) è stato sottoposto a spike da zero prima che il suo
+adapter lasciasse lo stato di stub. Il front pubblico reindirizza all'host www, e quell'host serve a
+un semplice client anonimo un catalogo coreano completo. Misurato dal vivo:
+
+| Letto dalla sorgente | Prova |
+| --- | --- |
+| Navigazione dei contenuti | sottomenu TV e film renderizzati dal server su `/content/today`; le sezioni che il sito collega diventano le categorie dell'adapter senza nulla di hardcoded |
+| Browse e ricerca | schede in `#content_list` / `#content_rank` con titolo, marcatore episodio, data e URL della locandina; `/content/search?k=C&q=…` risponde dal vivo a una query coreana |
+| Sinossi | stampata sulla pagina di visualizzazione dentro `intro-content` (fallback `dd.intro`), estratta invariata come descrizione (§9.2a.1) |
+| Locandina | URL dell'immagine della sorgente (`club.kiwidisk.com/amigo/thumb/…` o `/popular/upload/…`), risolto assoluto e passato a Kodi così com'è; un semplice client HTTP l'ha scaricata senza Referer né cookie: hotlinkabile (§9.2a.2). Le icone delle emittenti non sono artwork e vengono saltate |
+| Player | aperto con una POST a `/content/downplay_check`; in anonimo risponde `{"code":-2,"msg":"로그인이 필요합니다."}` — login richiesto. Una risposta di paywall (`code` 0) e un indirizzo media rilasciato solo con una seconda POST (`/content/kiwitv_data` con `post_key`) dentro una sessione autenticata a pagamento |
+
+Verdetto sulla riproduzione: l'indirizzo media esiste solo dietro il tier a pagamento con login della
+sorgente e una chiamata POST di sessione. Un relay, un proxy o la VPN nel container cambiano da dove
+arriva una richiesta, non se la sorgente ha emesso una sessione, e questo adapter emette solo GET;
+quindi la scala non ha un gradino per fabbricare un URL che la sorgente non ha rilasciato.
+`POST /v1/resolve` risponde perciò 501 nominando il blocco login/a pagamento, con queste prove,
+esattamente come §0B.4/§18 consente quando un abbonamento a pagamento è l'unica via.
+
+Verdetto: **attivo come indicizzatore live del catalogo** — categorie, browse, ricerca, descrizione e
+URL della locandina dal vivo sul box — con la riproduzione riportata bloccata dal cancello della
+sorgente stessa, mai finta e mai disattivata in silenzio. Rilanciare questa voce quando è disponibile
+un account a pagamento dell'operatore o la sorgente cambia il proprio cancello di riproduzione.
+
 ## 2026-12-15 — la corsia di consultazione ha interrogato il player della sorgente, e lo stream ha detto cosa lo protegge
 
 La corsia con un'API canonica propria (`viki`) è tornata alla sorgente per l'unica domanda che il suo

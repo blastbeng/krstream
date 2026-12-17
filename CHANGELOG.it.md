@@ -7,6 +7,20 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.7] - 2026-12-17
+
+kiwidisk ha lasciato lo stato di stub: ora legge il catalogo pubblico live (navigazione, browse, ricerca, sinossi e URL della locandina della sorgente) come adapter attivo, e riporta con chiarezza tramite `resolve` il proprio cancello di riproduzione login/a pagamento invece di inventare un URL.
+
+### Aggiunto
+
+- **kiwidisk è un indicizzatore live attivo (§0B.4, §9.2, §9.2a, §20 passo 17).** Lo spike live del 2026-12-17 ha provato cosa il servizio pubblico serve a un client HTTP anonimo: i sottomenu TV e film renderizzati dal server su `/content/today` diventano le categorie senza nulla di hardcoded; le schede di browse e ricerca portano titolo, marcatore episodio, data e URL della locandina; la pagina di visualizzazione stampa la sinossi della sorgente dentro `intro-content`, e la locandina è l'URL dell'artwork che l'host della sorgente serve senza Referer né cookie, quindi è hotlinkabile e viene passata a Kodi assoluta e così com'è. L'adapter vive in `backend/krstream/adapters/kiwidisk.py`; i suoi test usano solo letterali inline.
+- **La riproduzione è riportata bloccata dal cancello della sorgente stessa (§0B.4, §18).** Il player si apre con una POST a `/content/downplay_check`; in anonimo risponde `{"code":-2,"msg":"로그인이 필요합니다."}` (login richiesto) e un indirizzo media viene rilasciato solo con una seconda POST dentro una sessione autenticata a pagamento. Poiché l'adapter emette solo GET e un relay, proxy o VPN cambia solo l'origine della richiesta, `POST /v1/resolve` risponde 501 nominando il blocco login/a pagamento — mai un URL inventato e mai una risposta vuota silenziosa. Le credenziali dell'account, se un operatore possiede un account a pagamento, vivono solo nel segreto sull'host (`KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD`, mode 600).
+
+### Cambiato
+
+- **L'insieme attivo predefinito ora include kiwidisk.** `DEFAULT_ADAPTERS` è `dotoritv,nunoo,viki,kiwidisk`, quindi un deploy nuovo lo elenca in `/v1/sources` e nei Canali dell'add-on col suo nome reale senza modifiche all'host; `KRSTREAM_ADAPTERS` resta una lista opzionale di restringimento. Le etichette di categoria coreane dalla navigazione live si classificano nel menu TV in `models.py`.
+- **La documentazione in inglese, coreano e italiano** descrive ora kiwidisk come indicizzatore live del catalogo attivo con il blocco di riproduzione onesto, inclusa la voce del registro delle sorgenti, la configurazione, l'architettura, le FAQ e il troubleshooting.
+
 ## [0.37.6] - 2026-12-15
 
 La risposta di salute rileggeva l'intero catalogo a ogni sonda, il log stampava quale proxy portava uno stream, e la nota di passaggio teneva su disco le credenziali del clic.

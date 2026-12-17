@@ -28,7 +28,7 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_PORT` | `8080` | 컨테이너 내부 포트. compose가 호스트로 매핑합니다. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | 볼륨 안의 SQLite 파일 하나. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. 로그는 stdout으로 나가며 민감 정보가 가려집니다. |
-| `KRSTREAM_ADAPTERS` | `dotoritv,nunoo,viki` | 활성화할 어댑터 이름을 쉼표로 구분. 두 주 소스 레인과 함께 `viki` 레인도 기본으로 기동합니다. `viki`는 브라우즈/검색/신작 레인이지만 클라이언트 식별자를 제공자의 공개 웹 클라이언트에서 런타임에 읽으므로 호스트 비밀값이 필요 없습니다. `dramacool`과 `kiwidisk`는 이름을 적을 수는 있지만 비활성으로 등록되고 요청을 보내지 않습니다 — 오늘 dramacool의 공개 프런트는 껍데기만 응답하고 어떤 공개 검색도 finder가 증명할 주소를 내놓지 않으며, kiwidisk는 뒤에 아무것도 없는 유료 티어입니다([소스와 어댑터](sources.md) 참고). 알 수 없는 이름은 무시하지 않고 기동을 거부합니다. |
+| `KRSTREAM_ADAPTERS` | `dotoritv,nunoo,viki,kiwidisk` | 활성화할 어댑터 이름을 쉼표로 구분. 두 주 소스 레인과 함께 `viki` 레인(클라이언트 식별자를 제공자의 공개 웹 클라이언트에서 런타임에 읽으므로 호스트 비밀값이 필요 없음), 그리고 `kiwidisk` 레인도 기본으로 기동합니다. `kiwidisk`는 라이브 공개 카탈로그를 인덱싱하고 줄거리와 포스터 URL을 나르며, `resolve`를 통해 유료/로그인 재생 차단을 정직하게 보고합니다([소스와 어댑터](sources.md) 참고). `dramacool`은 이름을 적을 수는 있지만 비활성으로 등록되고 요청을 보내지 않습니다 — 오늘 dramacool의 공개 프런트는 껍데기만 응답하고 어떤 공개 검색도 finder가 증명할 주소를 내놓지 않습니다. 알 수 없는 이름은 무시하지 않고 기동을 거부합니다. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | 어댑터별 폴링 주기. `10` 미만은 거부됩니다. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | 폴링 루프에서 가져온 페이지를 재사용할 수 있는 시간. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | `/v1/resolve`가 해석한 URL을 재사용하는 시간. 의도적으로 짧게 유지합니다. |
@@ -63,7 +63,7 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_VPN_VERIFY_BATCH` | `3` | 한 주기가 연결하는 엔드포인트 수. 터널은 자원 하나이므로 몇 개만 순서대로 연결하고 주기를 마치기 전에 해체한다. |
 | `KRSTREAM_VPN_CATALOGUE_TIMEOUT_SECONDS` | `45` | 카탈로그 읽기 하나의 시간 제한. |
 | `KRSTREAM_VPN_VERIFY_TIMEOUT_SECONDS` | `15` | 연결된 터널을 통과하는 증명 요청 하나의 시간 제한. |
-| `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | 보류된 kiwidisk 스텁만 읽습니다. 설정됐는지 알 때만 읽고, 그 값으로 밖시에 보내는 것은 없습니다. 비활성으로 시작하고 유료 등급이며 구현되어 있지 않습니다. |
+| `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | kiwidisk 유료 등급의 계정 자격 증명으로, 호스트의 비밀 파일(mode 600)에만 있고 저장소에는 없습니다. 어댑터는 설정 여부를 보고하려고만 읽고 어떤 값도 출력하지 않습니다. 레인은 관계없이 인덱싱하고 검색하며, 소스의 로그인 POST 흐름을 통한 재생은 그러한 계정이 생기기 전까지 정직한 로그인/결제 차단으로 답합니다. |
 
 `viki` 레인은 호출에 서명하려면 공개 클라이언트 식별자가 필요하고, 이 저장소는 그중 아무것도 담지
 않습니다. 앱 id도, 시크릿도, 기기 id도 없습니다. 호스트 설정도 의도적으로 없습니다 — `VIKI_APP_ID`도,
@@ -75,7 +75,7 @@ Viki API 자체의 주소는 플랫폼 상수이며 어댑터의 일부입니다
 
 ## 소스 주소는 어디에서 오는가
 
-어떤 소스 주소도 설정 값이 아닙니다. dotoritv, nunoo, dramacool, 보류된 kiwidisk 스텁 어디에도
+어떤 소스 주소도 설정 값이 아닙니다. dotoritv, nunoo, dramacool, kiwidisk 어디에도
 `*_BASE_URL` 변수는 없습니다. 모든 어댑터는 자기 이름에서 출발해, 시청자와 같은 방식으로 현재
 주소를 웹에서 찾습니다.
 
@@ -107,8 +107,10 @@ Viki API 자체의 주소는 플랫폼 상수이며 어댑터의 일부입니다
 여기서 런타임에 저장된 페이지를 읽는 것은 없습니다. 테스트 입력은 `backend/tests/pages.py`에서 코드로
 만듭니다.
 
-Viki 레인과 보류된 kiwidisk 스텁은 예외이며, 코드가 그 이유를 밝힙니다. 게시된 API 주소와 의도적으로
-비활성화된 스텁은 회전하지 않으므로, 이 둘은 검색 규칙 대신 `platform_url` 상수를 가집니다.
+Viki 레인과 kiwidisk 레인은 예외이며, 코드가 그 이유를 밝힙니다. 게시된 API 주소와 플랫폼의
+정식 진입점은 회전하지 않으므로, 이 둘은 검색 규칙 대신 `platform_url` 상수를 가집니다.
+kiwidisk의 진입점은 상대 링크와 포스터 경로가 기준으로 삼는 호스트로 리디렉트하며, 둘 다 같은
+공개 서비스에 속합니다. 두 레인 어느 쪽에도 소스별 URL 환경 변수는 없습니다.
 
 원칙:
 

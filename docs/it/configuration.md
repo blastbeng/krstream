@@ -30,7 +30,7 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_PORT` | `8080` | Porta nel container; compose la mappa sull'host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | L'unico file SQLite, nel volume del container. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Log su stdout, con dati sensibili oscurati. |
-| `KRSTREAM_ADAPTERS` | `dotoritv,nunoo,viki` | Nomi degli adapter da attivare, separati da virgola. Le due corsie primarie partono per impostazione predefinita, e così `viki`, la corsia di browse/ricerca/novità: legge il proprio identificativo client dal client web pubblico del provider a runtime, quindi non serve alcun segreto sul host. `dramacool` e `kiwidisk` si possono nominare ma si registrano disabilitate e non inviano richieste — oggi i front pubblici di dramacool rispondono come gusci e nessuna ricerca pubblica ne prova uno per il finder, mentre kiwidisk è un tier a pagamento senza nulla dietro (vedi [Sorgenti e adapter](sources.md)). Un nome sconosciuto rifiuta l'avvio invece di essere ignorato. |
+| `KRSTREAM_ADAPTERS` | `dotoritv,nunoo,viki,kiwidisk` | Nomi degli adapter da attivare, separati da virgola. Le due corsie primarie partono per impostazione predefinita, e così `viki`, la corsia di browse/ricerca/novità (legge il proprio identificativo client dal client web pubblico del provider a runtime, quindi non serve alcun segreto sul host), e `kiwidisk`, che indicizza il catalogo pubblico live e porta sinossi e URL della locandina mentre riporta con onestà il blocco di riproduzione login/a pagamento tramite `resolve` (vedi [Sorgenti e adapter](sources.md)). `dramacool` si può nominare ma si registra disabilitata e non invia richieste — oggi i front pubblici di dramacool rispondono come gusci e nessuna ricerca pubblica ne prova uno per il finder. Un nome sconosciuto rifiuta l'avvio invece di essere ignorato. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | Cadenza di polling per adapter. Valori sotto `10` vengono rifiutati. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | Per quanto una pagina scaricata può essere riusata nel ciclo di polling. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | Per quanto un URL risolto può essere riusato da `/v1/resolve`. Volutamente breve. |
@@ -65,7 +65,7 @@ directory dello stack resta un semplice checkout di questo repository.
 | `KRSTREAM_VPN_VERIFY_BATCH` | `3` | Quanti endpoint un ciclo diala. Un tunnel è una risorsa sola: ne diala pochi, uno alla volta, e lo smonta prima di finire il ciclo. |
 | `KRSTREAM_VPN_CATALOGUE_TIMEOUT_SECONDS` | `45` | Timeout di una lettura del catalogo. |
 | `KRSTREAM_VPN_VERIFY_TIMEOUT_SECONDS` | `15` | Timeout di una richiesta di prova attraverso il tunnel dialato. |
-| `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Letti solo dallo stub kiwidisk parcheggiato, che resta disabilitato, e letti solo per dire se sono impostati: nulla parte mai verso l'esterno con loro. Tier a pagamento, non implementato. |
+| `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Credenziali dell'account per il tier a pagamento kiwidisk, tenute solo sull'host nel file dei segreti (mode 600), mai nel repository. L'adapter le legge solo per riportare che sono impostate e non stampa mai un valore. La corsia indicizza e cerca comunque; la riproduzione attraverso il flusso POST autenticato della sorgente risponde con il blocco onesto login/pagamento finché un tale account non esiste. |
 
 La corsia `viki` ha bisogno di un identificativo client pubblico per firmare le chiamate, e questo
 repository non ne contiene nessuno: né l'app id, né un segreto, né un device id. Non esiste nemmeno
@@ -79,7 +79,7 @@ un file sull'host. L'indirizzo dell'API Viki è invece una costante di piattafor
 ## Da dove viene l'indirizzo di una sorgente
 
 Nessun indirizzo di sorgente è configurazione. Non esiste una variabile `*_BASE_URL` per nessuna
-corsia — né per dotoritv, né per nunoo, né per dramacool, né per lo stub kiwidisk parcheggiato. Ogni
+corsia — né per dotoritv, né per nunoo, né per dramacool, né per kiwidisk. Ogni
 adapter parte dal proprio nome e trova il proprio indirizzo attuale sul web, come farebbe uno
 spettatore:
 
@@ -116,9 +116,11 @@ dato che nulla nomina un host, una sorgente che sparisce dai risultati di ricerc
 tale invece di essere servita da una costante vecchia. Nulla qui legge una pagina committata a runtime:
 gli input dei test si generano in codice, in `backend/tests/pages.py`.
 
-La corsia Viki e lo stub kiwidisk parcheggiato sono l'eccezione, e il codice dice perché: un indirizzo
-API pubblicato e uno stub volutamente disabilitato non ruotano, quindi quei due portano una costante
-`platform_url` invece di una regola di ricerca.
+La corsia Viki e la corsia kiwidisk sono l'eccezione, e il codice dice perché: un indirizzo API
+pubblicato e un ingresso canonico della piattaforma non ruotano, quindi quei due portano una costante
+`platform_url` invece di una regola di ricerca. L'ingresso kiwidisk reindirizza all'host contro cui
+si risolvono i suoi link relativi e i percorsi delle locandine; entrambi appartengono allo stesso
+servizio pubblico, e non esiste variabile d'ambiente per l'URL di nessuna delle due corsie.
 
 Regole pratiche:
 

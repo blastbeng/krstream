@@ -12,6 +12,31 @@ are the configured placeholders, never the real ones.
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-17 — kiwidisk answered a live catalogue, and its player named its own gate
+
+The second-tier secondary (`kiwidisk`) was spiked from scratch before its adapter left stub state.
+The public front redirects to the www host, and that host serves a plain anonymous client a full
+Korean catalogue. Measured live:
+
+| Read of the source | Evidence |
+| --- | --- |
+| Content navigation | server-rendered TV and movie submenus on `/content/today`; the sections the site links become the adapter's categories with nothing hardcoded |
+| Browse and search | cards in `#content_list` / `#content_rank` with title, episode marker, date and poster URL; `/content/search?k=C&q=…` answers a Korean query live |
+| Synopsis | printed on the view page inside `intro-content` (fallback `dd.intro`), scraped unchanged for the description (§9.2a.1) |
+| Poster | artwork URL from the source (`club.kiwidisk.com/amigo/thumb/…` or `/popular/upload/…`), resolved absolute and passed to Kodi as-is; a plain HTTP client fetched it with no Referer and no cookie: hotlinkable (§9.2a.2). Site station icons are not artwork and are skipped |
+| Player | opened by a POST to `/content/downplay_check`; anonymous it answers `{"code":-2,"msg":"로그인이 필요합니다."}` — login required. A paywall answer (`code` 0) and a media address released only by a second POST (`/content/kiwitv_data` with `post_key`) inside a signed-in paid session |
+
+Playback verdict: the media address exists only behind the source's signed-in paid tier and a POST
+session call. A relay, proxy or in-container VPN changes where a request comes from, not whether the
+source has issued a session, and this adapter is GET-only; so the ladder has no rung to manufacture a
+URL the source has not issued. `POST /v1/resolve` therefore answers 501 naming the login/paid
+blocker, with this evidence, exactly as §0B.4/§18 allows when a paid subscription is the only route.
+
+Verdict: **enabled as a live catalogue indexer** — live categories, browse, search, description and
+poster URL on the box — with playback reported blocked by the source's own gate, never faked and
+never silently disabled. Re-run this entry when an operator-owned paid account is available or the
+source changes its playback gate.
+
 ## 2026-12-15 — the browse lane asked the source's player, and the stream said what protects it
 
 The lane with a canonical API of its own (`viki`) was taken back to the source for the one question its

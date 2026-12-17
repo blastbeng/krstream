@@ -29,7 +29,7 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_PORT` | `8080` | Port inside the container; compose maps it to the host. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | The one SQLite file, in the container volume. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Logs go to stdout and are redacted. |
-| `KRSTREAM_ADAPTERS` | `dotoritv,nunoo,viki` | Comma-separated adapter names to enable. The two primary lanes boot by default, and so does `viki`, the browse/search/new-releases lane: it reads its own client identifier from the provider's public web client at runtime, so no host secret is involved. `dramacool` and `kiwidisk` can be named but register disabled and send no request — dramacool's public fronts answer as shells today and no public search proves one for the finder, and kiwidisk is a paid tier with nothing behind it (see [Sources and adapters](sources.md)). An unknown name refuses the boot instead of being ignored. |
+| `KRSTREAM_ADAPTERS` | `dotoritv,nunoo,viki,kiwidisk` | Comma-separated adapter names to enable. The two primary lanes boot by default, and so do `viki`, the browse/search/new-releases lane (it reads its own client identifier from the provider's public web client at runtime, so no host secret is involved), and `kiwidisk`, which indexes the live public catalogue and carries its synopsis and poster URL while reporting its paid/login playback blocker honestly through `resolve` (see [Sources and adapters](sources.md)). `dramacool` can be named but registers disabled and sends no request — its public fronts answer as shells today and no public search proves one for the finder. An unknown name refuses the boot instead of being ignored. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | Poll cadence per adapter. Values below `10` are rejected. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | How long a fetched source page may be reused inside the poll loop. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | How long a resolved stream URL may be reused by `/v1/resolve`. Kept short on purpose. |
@@ -64,7 +64,7 @@ directory stays a plain checkout of this repository.
 | `KRSTREAM_VPN_VERIFY_BATCH` | `3` | How many endpoints one cycle dials. A tunnel is one resource, so they are dialled one at a time and torn down before the cycle ends. |
 | `KRSTREAM_VPN_CATALOGUE_TIMEOUT_SECONDS` | `45` | Timeout of one catalogue read. |
 | `KRSTREAM_VPN_VERIFY_TIMEOUT_SECONDS` | `15` | Timeout of one proof request through a dialled tunnel. |
-| `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Read only by the parked kiwidisk stub, which stays disabled, and read only to report that they are set: nothing is ever sent anywhere with them. Paid tier, not implemented. |
+| `KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD` | — | Account credentials for the kiwidisk paid tier, kept only on the host in the secrets file (mode 600), never in the repository. The adapter reads them only to report that they are set and never prints a value. The lane indexes and searches regardless; playback through the source's signed-in POST flow answers the honest login/payment blocker until such an account exists. |
 
 The `viki` lane needs a public client identifier to sign its calls, and this repository carries none:
 not the app id, not any secret, not a device id. There is deliberately **no host setting for it**
@@ -78,7 +78,7 @@ Viki API's own address is a platform constant, part of the adapter.
 ## Where a source address comes from
 
 No source address is configuration. There is no `*_BASE_URL` variable for any lane — not for
-dotoritv, not for nunoo, not for dramacool, not for the parked kiwidisk stub. Every adapter starts
+dotoritv, not for nunoo, not for dramacool, not for kiwidisk. Every adapter starts
 from its own name and finds its current address on the web, the same way a viewer does:
 
 1. A per-lane **discovery rule** holds the search queries to run and the page that proves a
@@ -111,9 +111,11 @@ host, a source that disappears from the search results is reported as such inste
 from a stale constant. Nothing here reads a file at runtime, and no captured page lives in the tree: the tests build their
 inputs in code under `backend/tests/`.
 
-The Viki lane and the parked kiwidisk stub are the exception, and they say why in code: a published
-API address and a deliberately disabled stub do not rotate, so those two carry a `platform_url`
-constant instead of a search rule.
+The Viki lane and the kiwidisk lane are the exception, and they say why in code: a published
+API address and a canonical platform entry do not rotate, so those two carry a `platform_url`
+constant instead of a search rule. kiwidisk's entry redirects to the host its relative links and
+poster paths resolve against; both belong to the same public service, and no per-source URL env
+var exists for either lane.
 
 Rules of thumb:
 

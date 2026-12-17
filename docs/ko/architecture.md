@@ -112,10 +112,10 @@ class SourceAdapter(ABC):
 반환합니다. 해석할 수 없는 어댑터는 명시적 오류를 반환합니다. 낡은 URL도, 추측도 반환하지 않습니다.
 계약은 `backend/krstream/adapters/base.py`에, dotoritv 소스는 `backend/krstream/adapters/dotoritv.py`에,
 nunoo 소스는 `backend/krstream/adapters/nunoo.py`에,
-Viki 레인은 `backend/krstream/adapters/viki.py`에 구현되어 있습니다. Viki 어댑터는 JSON을 읽고 해석은
-거부합니다. 보류된 kiwidisk 레인은 `backend/krstream/adapters/kiwidisk.py`입니다 — 비활성으로 시작하고,
-네트워크에 아무것도 물지 않고, 자기 환경의 자격 증명에 대해서만 답하는 모듈이 인터페이스를 구현한
-것입니다.
+Viki 레인은 `backend/krstream/adapters/viki.py`에 구현되어 있습니다. Viki 어댑터는 JSON을 읽고 문서화된
+보호 아래 해석은 거부합니다. kiwidisk 레인은 `backend/krstream/adapters/kiwidisk.py`입니다 — 라이브
+인덱서로 활성화되어 소스 자신의 탐색, 목록 페이지, 검색, 줄거리와 포스터 URL을 읽으며, 소스가 직접
+답하는 로그인/유료 차단을 밝히며 `resolve`를 거부합니다 — 미디어 URL을 지어내지 결코 않습니다.
 
 ## 애드온의 두 부분
 

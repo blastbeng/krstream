@@ -9,7 +9,10 @@ playable URL. Users are responsible for the rights to the content they access.
 **Do I need a paid plan?**
 Not for the service, which is MIT and self-hosted. The sources are their own thing: the `dotoritv`
 adapter works anonymously, Viki browse works through public client credentials, and the kiwidisk
-lane needs a paid tier and therefore ships as a disabled stub.
+lane is enabled as a live catalogue indexer (categories, browse, search, synopsis, poster URL)
+while the source itself gates playback behind its signed-in paid tier — `resolve` reports that
+blocker honestly instead of faking a URL, and an account, if you have one, lives only in the
+on-host secret.
 
 **Do I need an account anywhere?**
 Not for the lanes that exist today, and krstream never creates accounts automatically: registration

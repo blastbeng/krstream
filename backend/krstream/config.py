@@ -15,22 +15,22 @@ from urllib.parse import urlsplit
 
 from krstream import __version__
 
-# Adapters this release can boot. The default build on 2026-12-03 is the two primaries plus the viki
-# lane, added at the operator's request: it needs no host secret, because its client identifier is
-# read from the provider's own public web client and proved before use (§13). dramacool stays in the
-# registry but out of the default build — measured again that day, its public fronts answer as shells
-# and the platform's domains were taken over — and kiwidisk is the paid stub, which has nothing to
-# poll without an account. Both register disabled whenever they are named, so a menu never offers a
-# source with nothing behind it (§18, §21.3).
+# Adapters this release can boot. The default build is the two primaries plus the viki lane and the
+# kiwidisk lane: viki needs no host secret (its client identifier is read from the provider's own
+# public web client and proved before use, §13), and kiwidisk indexes the live catalogue while its
+# playback stays gated by the source's signed-in paid tier (§0B.4, §18). dramacool stays in the
+# registry but out of the default build — measured again on 2026-12-03, its public fronts answer as
+# shells and the platform's domains were taken over — and registers disabled whenever it is named,
+# so a menu never offers a source with nothing behind it (§18, §21.3).
 KNOWN_ADAPTERS = ("dotoritv", "nunoo", "viki", "dramacool", "kiwidisk")
 
 # What a host gets when KRSTREAM_ADAPTERS is untouched. Order is the order lanes are built in, so the
 # two primaries stay first.
-DEFAULT_ADAPTERS = ("dotoritv", "nunoo", "viki")
+DEFAULT_ADAPTERS = ("dotoritv", "nunoo", "viki", "kiwidisk")
 
-# The credential variables of the parked kiwidisk lane, named here because this module is the only
-# place that knows variable names. An empty value means "not set"; only the stub uses them, it reads
-# them, and it sends them nowhere.
+# The credential variables of the kiwidisk account lane, named here because this module is the only
+# place that knows variable names. An empty value means "not set"; the adapter reports the lane as
+# degraded and never invents a credential (§13).
 KIWIDISK_USERNAME_ENV = "KIWIDISK_USERNAME"
 KIWIDISK_PASSWORD_ENV = "KIWIDISK_PASSWORD"
 

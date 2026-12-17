@@ -7,6 +7,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.7] - 2026-12-17
+
+kiwidisk left stub state: it now reads the live public catalogue (navigation, browse, search, the source's own synopsis and poster URL) as an enabled adapter, and reports its signed-in paid playback gate plainly through `resolve` instead of faking a URL.
+
+### Added
+
+- **kiwidisk is an enabled live indexer (§0B.4, §9.2, §9.2a, §20 step 17).** The 2026-12-17 live spike proved what the public service serves an anonymous HTTP client: server-rendered TV and movie submenus on `/content/today` become the categories with nothing hardcoded; browse and search cards carry title, episode marker, date and poster URL; the view page prints the source's synopsis inside `intro-content`, and the poster is an artwork URL the source host serves with no Referer or cookie, so it is hotlinkable and handed to Kodi absolute and as-is. The adapter lives in `backend/krstream/adapters/kiwidisk.py`; its tests use inline literals only.
+- **Playback is reported blocked by the source's own gate (§0B.4, §18).** The player is opened by a POST to `/content/downplay_check`; anonymous it answers `{"code":-2,"msg":"로그인이 필요합니다."}` (login required) and a media address is released only through a second POST inside a signed-in paid session. Because the adapter is GET-only and a relay, proxy or VPN changes only the request's origin, `POST /v1/resolve` answers 501 naming the login/paid blocker — never a fabricated URL and never a silent empty answer. Account credentials, if an operator owns a paid account, live only in the on-host secret (`KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD`, mode 600).
+
+### Changed
+
+- **Default enabled set now includes kiwidisk.** `DEFAULT_ADAPTERS` is `dotoritv,nunoo,viki,kiwidisk`, so a fresh deploy lists it in `/v1/sources` and in the add-on's Channels by its real name with no host edit; `KRSTREAM_ADAPTERS` remains an optional narrowing list. Korean category labels from the live navigation classify into the TV-show menu in `models.py`.
+- **Documentation in English, Korean and Italian** now describes kiwidisk as an enabled live catalogue indexer with the honest playback blocker, including the source log entry, configuration reference, architecture, FAQ and troubleshooting.
+
 ## [0.37.6] - 2026-12-15
 
 The health answer read the whole catalogue on every probe, the log printed which proxy carried a stream, and the hand-over note kept the click's credentials on disk.

@@ -8,8 +8,11 @@ riproducibile. Gli utenti sono responsabili dei diritti sui contenuti a cui acce
 
 **Serve un piano a pagamento?**
 Non per il servizio, che è MIT e self-hosted. Le sorgenti sono un'altra cosa: l'adapter dotoritv funziona
-in anonimo, il browse Viki usa credenziali client pubbliche, e la corsia kiwidisk richiede un tier a
-pagamento e quindi arriva come stub disabilitato.
+in anonimo, il browse Viki usa credenziali client pubbliche, e la corsia kiwidisk è attiva come
+indicizzatore live del catalogo (categorie, browse, ricerca, sinossi, URL della locandina) mentre la
+sorgente stessa blocca la riproduzione dietro il proprio tier a pagamento con login — `resolve`
+riporta quel blocco con onestà invece di inventare un URL, e un account, se ce l'hai, vive solo nel
+segreto sull'host.
 
 **Serve un account da qualche parte?**
 No per le corsie esistenti oggi, e krstream non crea mai account automaticamente: i flussi di

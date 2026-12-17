@@ -12,7 +12,7 @@ def test_minimal_environment_produces_defaults() -> None:
     settings = Settings.from_env(BASE)
     assert settings.port == 8080
     assert settings.db_path == "/data/krstream.sqlite3"
-    assert settings.adapters == ("dotoritv", "nunoo", "viki")
+    assert settings.adapters == ("dotoritv", "nunoo", "viki", "kiwidisk")
     assert settings.poll_interval_minutes == 12
     assert settings.user_agent.startswith(f"krstream/{__version__} (+")
 
@@ -98,7 +98,7 @@ def test_unknown_adapter_is_rejected_not_ignored() -> None:
         Settings.from_env({**BASE, "KRSTREAM_ADAPTERS": "dotoritv,nope"})
 
 
-def test_the_parked_lane_is_known_by_name_and_boots_disabled() -> None:
+def test_the_kiwidisk_lane_is_known_by_name_and_takes_its_account_from_the_host() -> None:
     settings = Settings.from_env(
         {
             **BASE,
@@ -111,8 +111,10 @@ def test_the_parked_lane_is_known_by_name_and_boots_disabled() -> None:
 
 
 def test_every_lane_boots_from_its_name_alone() -> None:
-    settings = Settings.from_env({**BASE, "KRSTREAM_ADAPTERS": "dotoritv,nunoo,viki,dramacool"})
-    assert settings.adapters == ("dotoritv", "nunoo", "viki", "dramacool")
+    settings = Settings.from_env(
+        {**BASE, "KRSTREAM_ADAPTERS": "dotoritv,nunoo,viki,dramacool,kiwidisk"}
+    )
+    assert settings.adapters == ("dotoritv", "nunoo", "viki", "dramacool", "kiwidisk")
 
 
 def test_the_credential_variables_are_documented_knowledge() -> None:

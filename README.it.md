@@ -165,7 +165,7 @@ Questa tabella è lo stato onesto del repository, non una promessa su una releas
 | Add-on Kodi, installer, auto-aggiornamento | funzionante: menu da `/v1/sources`, rendering dei metadati, fallback automatico, un solo zip CI |
 | `viki` | abilitato per navigazione, ricerca e nuove uscite; i suoi stream sono protetti (FairPlay su HLS, PlayReady e Widevine su DASH) e la licenza viene rilasciata solo al client app del provider, quindi un elemento protetto risponde con il messaggio previsto "solo da sfogliare" |
 | `dramacool` | adapter consegnato, disabilitato: i suoi front sono stati presi in ostaggio e nessuna query del finder restituisce un host che serva il markup che il parser legge, quindi abilitarlo mostrerebbe un menu vuoto |
-| `kiwidisk` | interfaccia più stub disabilitato; il livello a pagamento richiede un account dell'operatore nel segreto sull'host |
+| `kiwidisk` | indicizzatore live del catalogo attivo: categorie, browse, ricerca, sinossi e URL della locandina della sorgente; la riproduzione è bloccata dalla sessione autenticata a pagamento della sorgente e `resolve` risponde 501 nominando il blocco (un account dell'operatore, se presente, vive solo nel segreto sull'host) |
 
 Il [report dello spike su dotoritv](docs/it/spike-dotoritv.md) e il [report dello spike su
 nuunuu](docs/it/spike-nunoo.md) documentano la catena di richieste di ogni primario con le prove. Il

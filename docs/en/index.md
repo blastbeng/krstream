@@ -30,7 +30,7 @@ run on LibreELEC and Android with the Python standard library only.
 
 | Piece | What it does |
 | --- | --- |
-| Source adapters | One module per source. `dotoritv` and `nuunuu` are the two primaries (the family name is what the menus show; the front each answers on today is the finder's runtime data), live at runtime; `viki` is enabled for browse, search and new releases; `dramacool` and `kiwidisk` are delivered adapters that currently ship disabled, with the reason in the source log. A source's front domain is discovered at runtime, never configured. |
+| Source adapters | One module per source. `dotoritv` and `nuunuu` are the two primaries (the family name is what the menus show; the front each answers on today is the finder's runtime data), live at runtime; `viki` is enabled for browse, search and new releases; `kiwidisk` is enabled as a live catalogue indexer that carries the source's synopsis and poster URL while reporting its signed-in paid playback blocker honestly; `dramacool` is a delivered adapter that currently ships disabled, with the reason in the source log. A source's front domain is discovered at runtime, never configured. |
 | Poll loop | APScheduler, 10–15 minutes per adapter, conditional GET, aggressive cache, single-flight, exponential backoff, per-host circuit breaker. |
 | Storage | SQLite: `series`, `items` (with `first_seen_at`, `description`, `poster_url`), `categories`, `adapters`, `endpoints`, proxies and per-host route memory. Additive migrations only. |
 | HTTP API | `/v1/health`, `/v1/sources`, `/v1/categories`, `/v1/series`, `/v1/series/{id}/episodes`, `/v1/news`, `/v1/new`, `/v1/search`, `/v1/stats`, `POST /v1/resolve`, `POST /v1/playback/failed`, and the media surface `/v1/relay/{token}`. An API key works on every path; a username and password only from the LAN/VPN; `/web` is never public. |
@@ -60,7 +60,7 @@ This table is the honest state of `main`, not a promise about a future release.
 | Kodi add-on, installer, self-update | working: menus from `/v1/sources`, metadata rendering, automatic fallback, one CI zip |
 | `viki` | enabled for browse, search and new releases; its streams are protected (FairPlay on HLS, PlayReady and Widevine on DASH) and the licence is issued only to the provider's own app client, so a protected item answers the designed "browsing only" message |
 | `dramacool` | adapter delivered, disabled: its fronts were taken over and no finder query returns a host serving the markup the parser reads |
-| `kiwidisk` | interface plus disabled stub; the paid tier needs an operator-owned account in the on-host secret |
+| `kiwidisk` | enabled live catalogue indexer: categories, browse, search, synopsis and poster URL from the live source; playback is gated by the source's signed-in paid session and `resolve` answers 501 naming the blocker (account credentials, if any, live only in the on-host secret) |
 
 ![The krstream add-on listing Korean drama series in Kodi](../assets/kodi-series-ko.png)
 

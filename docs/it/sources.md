@@ -16,7 +16,7 @@ Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 | `nuunuu` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, date al giorno dalle titolazioni della sorgente stessa. | Diretto con il referer dell'edge; la scala copre il resto (corretto il 2026-12-03: il verdetto "bloccata" era una allowlist sul referer, non la geografia). Il 2026-12-07 la pull zone del provider ha risposto con una pagina di sospensione a ogni uscita provata, quindi l'ultimo gradino ha portato il click | Live: polling, storage, feed novità, ricerca, resolve attraverso la scala |
 | `viki` | Browse, ricerca, novità tramite l'API pubblica | La pagina player della sorgente stessa nomina lo stream, e lo stream è protetto: FairPlay su HLS, PlayReady e Widevine su DASH, con la licenza rilasciata solo al client app firmato del provider. Un elemento che la sorgente non protegge viene risposto come lo stream; uno protetto viene rifiutato nominando la protezione, e l'add-on mostra il messaggio previsto "solo da sfogliare" | Attiva per impostazione predefinita da 0.29.8: il suo identificativo client è letto a runtime dal client web pubblico del provider e provato prima dell'uso, quindi non serve alcun segreto sul host |
 | `dramacool` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Non ancora nostra: il modulo rifiuta (`resolve` risponde 501), e il player del front live non ha restituito nessuna sorgente per ogni episodio campionato | Parcheggiato in 0.24.0 e rimisurato il 2026-12-04: un front live della famiglia elenca davvero il catalogo, ma il suo player non risponde con una sorgente (fallimento di handshake TLS verso il proprio upstream) per tre serie campionate — quindi resta disabilitato e non registra nulla da interrogare |
-| `kiwidisk` | Nulla per ora: interfaccia più stub disabilitato che legge solo credenziali da env | — | Stub parcheggiato consegnato al passo 11 |
+| `kiwidisk` | Catalogo pubblico live: categorie, browse, ricerca, sinossi e URL della locandina dalla sorgente | La riproduzione è bloccata alla sorgente: il controllo anonimo del player risponde login richiesto e un indirizzo media viene rilasciato solo in una sessione autenticata a pagamento, quindi `resolve` risponde 501 nominando il blocco | Attivo come indicizzatore live da 0.37.7 (spike 2026-12-17); riproduzione riportata bloccata secondo §0B.4/§18 |
 
 ## Adapter dotoritv
 
@@ -187,17 +187,37 @@ un parser che non riconosce più una risposta lo dice a gran voce. Il contenuto 
 sorgente il 2026-11-30 era stato pubblicato il 2026-11-13,
 quindi questa non è la corsia del giorno stesso: lo è l'adapter dotoritv. Questa è la corsia del catalogo.
 
-## kiwidisk
+## Adapter kiwidisk
 
 KIWI+ (il servizio kiwidisk / Broad & Media) si rivolge a spettatori non coreani; il tier Android TV
 richiede un abbonamento mensile a pagamento e il tier gratuito copre solo contenuti già scaricati.
-krstream fornisce un'interfaccia e uno stub disabilitato che legge le credenziali dall'ambiente e nulla
-più. Non viene venduto come funzionante, e non lo sarà senza un account dell'operatore.
+Misurato dal vivo il 2026-12-17, il servizio pubblico serve ancora a un semplice client HTTP
+anonimo un catalogo coreano completo, quindi l'adapter lascia lo stato di stub come indicizzatore
+live attivo.
 
-Lo stub è `backend/krstream/adapters/kiwidisk.py`, registrato nel registro degli adapter e avviato
-disabilitato: non fa alcuna richiesta, e ogni funzionalità che l'API può chiedere è un rifiuto
-esplicito. Le sole variabili lette sono le due delle credenziali, e solo per dire se sono impostate —
-nessun valore delle due finisce nei log.
+- la navigazione pubblica viene letta dal vivo dai sottomenu TV e film del sito; ogni sezione che
+  la sorgente collega diventa una categoria, nulla è hardcoded;
+- le pagine di elenco e la ricerca rendono le schede lato server: titolo, marcatore episodio, data
+  e URL della locandina. Una query arriva alla rotta di ricerca della sorgente e viene risposta dal
+  vivo, anche in coreano;
+- la pagina di visualizzazione stampa la sinossi della sorgente, estratta come descrizione
+  (§9.2a.1); la locandina è l'URL dell'immagine che la sorgente serve, passata a Kodi assoluta e
+  così com'è. L'host delle immagini risponde a un client semplice senza referer né cookie, quindi
+  la locandina è hotlinkabile (§9.2a.2);
+- la riproduzione è bloccata alla sorgente. Il player si apre con una POST a
+  `/content/downplay_check`: in anonimo risponde `{"code":-2,"msg":"로그인이 필요합니다."}` —
+  login richiesto — e un indirizzo media viene rilasciato solo con una seconda POST dentro una
+  sessione autenticata a pagamento. Relay, proxy o VPN nel container cambiano da dove arriva una
+  richiesta, non se la sorgente ha emesso una sessione, e questo adapter emette solo GET; quindi
+  `POST /v1/resolve` risponde 501 nominando il blocco login/a pagamento invece di inventare un URL.
+  La corsia è attiva, completa e onesta: elenca, cerca e porta i metadati dalla sorgente viva, e
+  riporta la riproduzione bloccata secondo §0B.4/§18 con le sue prove nel
+  [registro delle sorgenti](providers.md).
+
+Le credenziali dell'account per il tier a pagamento sono dell'operatore e vivono solo nel segreto
+sull'host (`KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD`, mode 600), mai nel repository; l'adapter le
+legge solo per riportare che sono impostate, e nessun valore finisce nei log. Il modulo è
+`backend/krstream/adapters/kiwidisk.py`; i suoi test usano solo letterali inline.
 
 ## Cosa krstream non fa
 

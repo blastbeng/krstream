@@ -115,9 +115,10 @@ Un adapter che non sa risolvere restituisce un errore esplicito: mai un URL vecc
 Il contratto è implementato in `backend/krstream/adapters/base.py`; la sorgente dotoritv è
 `backend/krstream/adapters/dotoritv.py`, la sorgente nunoo è
 `backend/krstream/adapters/nunoo.py`, la corsia Viki è `backend/krstream/adapters/viki.py`, che legge
-JSON e rifiuta di risolvere, e la corsia kiwidisk parcheggiata è
-`backend/krstream/adapters/kiwidisk.py`: l'interfaccia, implementata da un modulo che parte
-disabilitato, non chiede nulla alla rete e risponde solo delle credenziali del suo ambiente.
+JSON e rifiuta di risolvere sotto la protezione documentata, e la corsia kiwidisk è
+`backend/krstream/adapters/kiwidisk.py`: attiva come indicizzatore live, legge navigazione, pagine di
+elenco, ricerca, sinossi e URL della locandina della sorgente, e rifiuta `resolve` con il blocco
+login/a pagamento che la sorgente stessa risponde — mai un URL media inventato.
 
 ## Le due metà dell'add-on
 

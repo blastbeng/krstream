@@ -209,14 +209,21 @@ media rifiuta la nostra rete su ogni percorso sotto il suo prefisso media: è un
 da questa rete, non un bug del resolver. Le prove sono nel [report dello spike](spike-dotoritv.md).
 Le opzioni sono un'altra rete, oppure trattare questo adapter come solo elenco.
 
-**Viki.** Solo browse, ricerca e feed novità; la riproduzione non è implementata per scelta e un resolve
-su questa corsia risponde 501. Se l'API inizia a rispondere `invalid app`, l'id client pubblico
-incorporato nell'adapter è stato ruotato a monte: aggiornalo lì, come spiega
-[Configurazione](configuration.md): è un id client pubblico, non un segreto, e non vive nel file dei
-segreti.
+**Viki.** Browse, ricerca e feed novità funzionano dall'API; i suoi stream sono protetti (FairPlay su HLS,
+PlayReady e Widevine su DASH) e la licenza viene rilasciata solo al client app firmato del provider,
+quindi un elemento protetto risponde nominando la protezione e l'add-on mostra il messaggio previsto
+"solo da sfogliare". L'identificativo client viene acquisito a runtime dal client web pubblico del
+provider e validato con una richiesta firmata, messo in cache in SQLite con TTL; se `/v1/health`
+riporta la corsia degradata, nessun file dell'operatore va modificato — la corsia si riapprovvigiona
+da sola senza deploy.
 
-**Kiwidisk.** Parcheggiato. Aspettati `disabled` nell'health finché un operatore non paga un tier e lo stub
-non viene implementato: non è un bug.
+**Kiwidisk.** Attivo. Il suo catalogo live — categorie, browse, ricerca, sinossi e URL della locandina
+della sorgente — viene interrogato dalla sorgente pubblica. La riproduzione è bloccata dalla
+sorgente stessa: il controllo anonimo del player risponde login richiesto e un indirizzo media viene
+rilasciato solo in una sessione autenticata a pagamento, quindi `POST /v1/resolve` risponde 501
+nominando quel blocco login/a pagamento. È il report onesto richiesto da §0B.4/§18, non un bug; le
+credenziali dell'account, se un operatore ha un account a pagamento, vivono solo nel segreto
+sull'host (`KIWIDISK_USERNAME` / `KIWIDISK_PASSWORD`, mode 600).
 
 ## Quando segnali un problema
 
