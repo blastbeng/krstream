@@ -192,7 +192,18 @@ def parse_episodes(html: str, category: str = "all") -> list[ContentItem]:
     a formatting detail. The date, when printed, is the source's; the number, when printed, is the
     source's; neither is invented.
     """
+    return parse_program(html, category)[1]
+
+
+def parse_program(html: str, category: str = "all") -> tuple[str, list[ContentItem]]:
+    """The synopsis and the episode list of one program page, from ONE parse of its body.
+
+    A page carries hundreds of episodes and the synopsis is page-level metadata, not per-entry
+    text: rebuilding the tree once per episode made a single long-running programme cost hundreds
+    of full parses and kept a poll busy for minutes. One tree answers both.
+    """
     tree = parse_html(html)
+    description = _description_from(tree)
     items: list[ContentItem] = []
     for li in tree.iter():
         if li.tag != "li" or not li.attr("data-filter"):
@@ -222,20 +233,13 @@ def parse_episodes(html: str, category: str = "all") -> list[ContentItem]:
                 date_label=stamp.date().isoformat() if stamp else None,
                 published_at=stamp,
                 thumb_url=img.attr("src") if img is not None else "",
-                description=parse_description(html),
+                description=description,
             )
         )
-    return items
+    return description, items
 
 
-def parse_description(html: str) -> str:
-    """The synopsis the program page publishes, read from the metadata it prints for every card.
-
-    The source puts the same text in ``og:description`` and in ``meta[name=description]``; the
-    first non-empty one is returned, unchanged. A page that carries neither yields an empty string
-    — the element then has no description, which is a fact about the source, not a blank to fill.
-    """
-    tree = parse_html(html)
+def _description_from(tree: Node) -> str:
     for meta in tree.iter():
         if meta.tag != "meta":
             continue
@@ -246,6 +250,16 @@ def parse_description(html: str) -> str:
         if text:
             return text
     return ""
+
+
+def parse_description(html: str) -> str:
+    """The synopsis the program page publishes, read from the metadata it prints for every card.
+
+    The source puts the same text in ``og:description`` and in ``meta[name=description]``; the
+    first non-empty one is returned, unchanged. A page that carries neither yields an empty string
+    — the element then has no description, which is a fact about the source, not a blank to fill.
+    """
+    return _description_from(parse_html(html))
 
 
 def _overview(node: Node) -> str:
@@ -460,10 +474,11 @@ class NunooAdapter(SourceAdapter):
         if not item.page_path:
             return "", []
         body = self.get(self.play_path(item))
-        entries = self.parse_episodes(body, item.category or "all")
+        description, entries = parse_program(body, item.category or "all")
+        entries = self._absolute_covers(entries)
         if item.series_title:
             entries = [replace(entry, series_title=item.series_title) for entry in entries]
-        return parse_description(body), entries
+        return description, entries
 
     # -- live work ----------------------------------------------------------
 

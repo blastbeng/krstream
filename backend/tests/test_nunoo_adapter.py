@@ -128,6 +128,59 @@ def test_the_episode_list_keeps_the_source_s_own_stamps(
     assert all(item.published_at is not None for item in items)
 
 
+def test_a_long_episode_list_costs_one_document_parse(monkeypatch, nunoo_program_page: str) -> None:
+    """The synopsis is page metadata, read once — not rebuilt for every episode on the page.
+
+    The page publishes hundreds of episode rows on long-running programmes; parsing the whole body
+    per row kept a poll at full CPU for minutes and starved the API. One tree must answer both.
+    """
+    import krstream.adapters.nunoo as nunoo
+
+    real = nunoo.parse_html
+    calls: list[int] = []
+
+    def counting(text: str):
+        calls.append(1)
+        return real(text)
+
+    monkeypatch.setattr(nunoo, "parse_html", counting)
+    items = nunoo.parse_episodes(nunoo_program_page)
+    assert len(items) == 25
+    assert all(item.description == items[0].description for item in items)
+    assert len(calls) == 1
+
+
+def test_the_metadata_pass_parses_the_program_page_once(monkeypatch) -> None:
+    import krstream.adapters.nunoo as nunoo
+
+    body = (
+        '<html><head><meta property="og:description" content="두 남자의 마지막 승부."></head>'
+        '<body><ul class="episode-list">'
+        '<li data-filter="낮에 뜨는 달 제14회">'
+        '<h2><a href="/all/program_view.php?id=2752&amp;epi_id=70001">낮에 뜨는 달 제14회</a></h2>'
+        "</li>"
+        '<li data-filter="낮에 뜨는 달 제13회">'
+        '<h2><a href="/all/program_view.php?id=2752&amp;epi_id=70000">낮에 뜨는 달 제13회</a></h2>'
+        "</li>"
+        "</ul></body></html>"
+    )
+    adapter = NunooAdapter(BASE_URL)
+    _, fetch = _fetcher({"id=2752": body})
+    adapter._fetch = fetch
+    real = nunoo.parse_html
+    calls: list[int] = []
+
+    def counting(text: str):
+        calls.append(1)
+        return real(text)
+
+    monkeypatch.setattr(nunoo, "parse_html", counting)
+    description, entries = adapter.enrich(_item(adapter))
+    assert description == "두 남자의 마지막 승부."
+    assert [entry.source_id for entry in entries] == ["70001", "70000"]
+    assert len(calls) == 1
+
+
 # -- search: this lane answers Korean natively ------------------------------
 
 

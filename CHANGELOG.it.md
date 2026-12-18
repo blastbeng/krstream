@@ -7,6 +7,14 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.11] - 2026-12-18
+
+Un lungo elenco di episodi non ricostruisce più la pagina del programma per ogni episodio: il poll di nunoo analizza ogni pagina del programma una sola volta, così il poll finisce in pochi secondi e smette di affamare l'API.
+
+### Corretto
+
+- **La sinossi della pagina si legge una volta per pagina del programma, non una volta per episodio (§9.2a, §15.5).** `parse_episodes` chiamava `parse_description(html)` dentro il ciclo sulle righe degli episodi, quindi un programma di lunga durata (centinaia di episodi su una pagina) ri-analizzava l'intero documento per ogni voce. Il backfill dei metadati percorre fino a 120 pagine per poll, lasciando un thread di poll a piena CPU per minuti e rallentando ogni risposta dell'API (`/v1/news` impiegava 20–56 s durante un poll). Ora `parse_program` costruisce l'albero una sola volta e legge da lì sia la sinossi della pagina sia ogni episodio, e `enrich` usa la stessa singola analisi. Misurato su una pagina live di 612 episodi (650.218 byte): una analisi richiede 0,10 s invece di decine di secondi. Due test di regressione fissano una sola analisi del documento per pagina.
+
 ## [0.37.10] - 2026-12-18
 
 Il gradino relay-VPN non uccide più un tunnel funzionante per un'opzione spinta non fatale, e un tentativo fallito non lascia client OpenVPN né profili temporanei nel container.
