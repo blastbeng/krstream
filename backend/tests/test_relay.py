@@ -18,6 +18,7 @@ from krstream.relay import (
     ATTEMPT_TIMEOUT_SECONDS,
     FANOUT_WINDOW_TIMEOUT_SECONDS,
     OPEN_BUDGET_SECONDS,
+    VPN_ATTEMPT_TIMEOUT_SECONDS,
     VPN_PLAYBACK_GRACE_SECONDS,
     VPN_START_SECONDS,
     RelayEngine,
@@ -680,7 +681,9 @@ class PinnedVpn(FakeVpn):
         self.up = False
         self.status = status
         self.pinned: list[str] = []
+        self.pinned_hosts: list[str | None] = []
         self.outcomes: list[tuple[str | None, str | None, bool]] = []
+        self.fetch_timeouts: list[int] = []
 
     def dial_address(
         self,
@@ -688,8 +691,10 @@ class PinnedVpn(FakeVpn):
         *,
         budget_seconds: float | None = None,
         wait_seconds: float | None = None,
+        host: str | None = None,
     ) -> bool:
         self.pinned.append(address)
+        self.pinned_hosts.append(host)
         self.up = True
         return True
 
@@ -697,6 +702,7 @@ class PinnedVpn(FakeVpn):
         self.outcomes.append((address, host, ok))
 
     def fetch(self, url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+        self.fetch_timeouts.append(timeout)
         return MediaResponse(self.status, {"Content-Type": "video/mp2t"}, io.BytesIO(SEGMENT))
 
 
@@ -721,7 +727,32 @@ def test_the_grant_dials_the_endpoint_it_promised_and_keeps_the_proof() -> None:
 
     assert response.status == 200
     assert vpn.pinned == ["198.51.100.10:443"]
+    assert vpn.pinned_hosts == ["media.invalid"]
     assert vpn.outcomes == [("198.51.100.10:443", "media.invalid", True)]
+
+
+def test_a_tunnel_fetch_gets_the_vpn_budget_not_the_proxys() -> None:
+    """A slow free exit gets longer than a proxy to answer the first request, still under Kodi's window."""
+    vpn = PinnedVpn()
+    relay = RelayEngine(fetch_for=fetch_wire([]), vpn=vpn)
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay-vpn",
+        url="https://media.invalid/a/seg1.ts",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+        vpn=True,
+        endpoint="198.51.100.10:443",
+    )
+
+    relay.open(grant, "https://media.invalid/a/seg1.ts", request_headers={})
+
+    assert vpn.fetch_timeouts == [VPN_ATTEMPT_TIMEOUT_SECONDS]
+    assert VPN_ATTEMPT_TIMEOUT_SECONDS > ATTEMPT_TIMEOUT_SECONDS
+    assert VPN_ATTEMPT_TIMEOUT_SECONDS < 20
 
 
 def test_a_tunnel_standing_from_another_exit_is_replaced_by_the_one_the_grant_named() -> None:

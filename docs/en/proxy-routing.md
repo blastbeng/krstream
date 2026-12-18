@@ -39,7 +39,10 @@ first and asks for the next one when it fails. The ladder escalates:
 5. **relay through the in-container VPN** — the backend fetches through a tunnel it runs itself.
    A tunnel exit answers in some regions and is refused in others, so the rung is not one
    endpoint: every ranked endpoint the pool holds is its own way to play, carrying the country
-   it leaves from, and the player walks them in the pool's order;
+   it leaves from, and the player walks them in the pool's order. A UDP endpoint is left to its
+   handshake instead of being refused by a TCP probe, a tunnel counts only once the client reports
+   it ready, an exit that just failed sinks in the ranking for a while, and the first request
+   through a tunnel gets a longer budget than a proxy before it is declared dead;
 6. **chained and alternative routes** — VPN plus proxy, another manifest flavour, another rendition,
    another host the source publishes, IPv6, a different TLS name;
 7. **another source** — the same title on another enabled source. When a source's own rungs are
@@ -54,7 +57,7 @@ reported dead is skipped by address, not only by the label it carried.
 **One click has a depth.** The pool holds hundreds of addresses, and a host that refuses them all
 answers the next one with the same `403` just as fast: handing the player a fresh address for ever is
 one answer repeated, not an escalation, and it kept the last rung from ever being reached. A single
-click is therefore handed at most twelve distinct routes (`KRSTREAM_LADDER_DEPTH`, `0` for no limit).
+click is therefore handed at most sixteen distinct routes (`KRSTREAM_LADDER_DEPTH`, `0` for no limit).
 The depth counts the distinct routes already reported dead for that item, so a route repeated by the
 player does not spend it twice; past it the service asks the next source for the same title and, when
 there is none, answers with the trace of what was tried. The depth belongs to the click and to the

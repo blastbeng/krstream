@@ -7,6 +7,19 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.9] - 2026-12-18
+
+Il gradino relay-VPN ora raggiunge e mantiene un tunnel funzionante: gli endpoint classificati rispettano il protocollo e vengono controllati sulla prontezza, un'uscita fallita è ricordata per host, la profondità predefinita del clic raggiunge i modi VPN dopo un piano proxy completo e la prima richiesta nel tunnel riceve un proprio budget.
+
+### Corretto
+
+- **La scala raggiunge i modi relay-VPN dopo un piano proxy completo (§9.2b.1, §9.2b.4).** `KRSTREAM_LADDER_DEPTH` era dodici mentre un clic può portare dieci rotte proxy prima del gradino VPN, quindi l'ultimo endpoint del tunnel veniva tagliato. Il valore predefinito è ora sedici (`KRSTREAM_LADDER_DEPTH`) e gli endpoint VPN ordinati vengono offerti dopo il pool.
+- **Un endpoint VPN UDP non viene più scartato da una sonda TCP (§9.2b.2, §9.2b.3, §9.2b.4).** La verifica di raggiungibilità sondava il remoto via TCP anche quando il profilo OpenVPN parlava UDP (il predefinito quando `proto` manca), rifiutando uscite funzionanti prima dell'handshake. Ora solo i profili TCP vengono controllati col socket; UDP è lasciato a OpenVPN.
+- **Un tunnel conta solo quando OpenVPN dichiara di essere pronto (§9.2b.4, §9.2b.9).** L'attesa legge il log di OpenVPN e richiede `Initialization Sequence Completed` più l'interfaccia, e fallisce subito su errori fatali, di opzioni o di autenticazione invece di consumare l'intera finestra di avvio. Il log viene eliminato con il tunnel.
+- **Un dial bloccato su un tunnel fallito viene registrato per endpoint e host media (§9.2b.2, §9.2b.4).** Il relay passa ora l'host al dial bloccato, così un'uscita irraggiungibile scende per quell'host invece di essere proposta di nuovo per prima al clic successivo; un endpoint fallito di recente perde anche priorità nella classifica del pool per 30 minuti.
+- **La prima richiesta attraverso un tunnel riceve un budget da tunnel (§9.2b.5, §9.2b.6).** I fetch VPN usano ora fino a 8 s per tentativo e un budget di apertura di 12 s invece dei 4 s e 9 s del proxy, trasformando meno spesso una lenta uscita gratuita nel metodo successivo e restando sotto la finestra di prova di Kodi.
+- **Documentazione:** il documento della scala di uscita in inglese, coreano e italiano ora riporta il valore predefinito di sedici rotte e le regole di raggiungibilità, prontezza e budget della VPN.
+
 ## [0.37.8] - 2026-12-18
 
 La riproduzione non si ferma più da sola a metà stream: la capability del relay sopravvive a un film lungo, il corpo aperto riceve il timeout di streaming, un corpo ripreso mantiene le intestazioni e una risposta intera che dichiara i byte range viene letta su due connessioni.

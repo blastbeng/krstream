@@ -74,6 +74,9 @@ CLIENT_KIND = "openvpn"
 
 RETIRED_REASON = "never answered"
 DEAD_REASON = "no success in a window"
+# A failed click is fresh evidence about an endpoint, not a rounding error against an old success:
+# for this long the ranking puts it behind endpoints that are not known to be failing right now.
+RECENT_FAILURE_MINUTES = 30
 
 
 @dataclass(slots=True)
@@ -536,6 +539,14 @@ class VpnPool:
                 score += 2.0
             score += 6.0 * _rate(profile.successes, profile.checks)
             score -= min(profile.consecutive_failures, 5) * 0.5
+            # A click that just failed on this endpoint is a fresh verdict: yesterday's count is
+            # history, not a reason to hand the player the same dead exit again.
+            if (
+                profile.consecutive_failures
+                and profile.last_checked_at is not None
+                and now - profile.last_checked_at < timedelta(minutes=RECENT_FAILURE_MINUTES)
+            ):
+                score -= 4.0
             if profile.capacity_bps is not None:
                 score += (
                     CAPACITY_WEIGHT
@@ -643,6 +654,7 @@ class VpnPool:
             profile.checks += 1
             profile.consecutive_failures = 0
             profile.last_ok_at = now
+            profile.last_checked_at = now
             profile.banned_until = None
             if latency_ms is not None:
                 profile.latency_ms = latency_ms
@@ -667,6 +679,7 @@ class VpnPool:
             profile.failures += 1
             profile.checks += 1
             profile.consecutive_failures += 1
+            profile.last_checked_at = now
             if profile.consecutive_failures >= self.ban_failures:
                 profile.banned_until = now + self.ban
             self._save([profile])

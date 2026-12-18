@@ -7,6 +7,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.9] - 2026-12-18
+
+The relay-VPN rung now reaches and keeps a working tunnel: ranked endpoints are protocol-aware and readiness-checked, a failed exit is remembered per host, the click's default depth reaches the VPN ways after a full proxy plan, and the first tunnelled request gets its own budget.
+
+### Fixed
+
+- **The ladder reaches the relay-VPN ways after a full proxy plan (§9.2b.1, §9.2b.4).** `KRSTREAM_LADDER_DEPTH` defaulted to twelve while a click can carry ten proxy routes before the VPN rung, so the last tunnel endpoint was cut off. The default is now sixteen (`KRSTREAM_LADDER_DEPTH`), and the ordered VPN endpoints are offered after the pool.
+- **A UDP VPN endpoint is no longer discarded by a TCP probe (§9.2b.2, §9.2b.3, §9.2b.4).** Reachability probed the remote with TCP even when the OpenVPN profile spoke UDP (the default when `proto` is omitted), refusing working exits before the handshake. Only TCP profiles are socket-checked; UDP is left to OpenVPN.
+- **A tunnel counts only when OpenVPN reports ready (§9.2b.4, §9.2b.9).** The wait reads the OpenVPN log and requires `Initialization Sequence Completed` plus the interface, and fails immediately on fatal, options or authentication errors instead of spending the whole start window. The log is deleted with the tunnel.
+- **A failed pinned tunnel dial is recorded against the endpoint and the media host (§9.2b.2, §9.2b.4).** The relay now passes the host into the pinned dial, so an unreachable exit sinks for that host instead of being proposed first again on the next click; a recently failed endpoint also loses priority in the pool ranking for 30 minutes.
+- **The first request through a tunnel gets a tunnel budget (§9.2b.5, §9.2b.6).** VPN fetches now use up to 8 s per attempt and a 12 s open budget rather than the proxy's 4 s and 9 s, turning a slow free exit into the next method less often while staying below Kodi's probe window.
+- **Docs:** the egress-ladder document in English, Korean and Italian now states the sixteen-route default and the VPN reachability, readiness and budget rules.
+
 ## [0.37.8] - 2026-12-18
 
 Playback no longer stops on its own in the middle of a stream: the relay's capability outlives a long film, the opened body gets the streaming timeout, a resumed body keeps its headers, and a full response that advertises byte ranges is read over two connections.

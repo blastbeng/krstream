@@ -42,6 +42,9 @@ class Recorder:
     ) -> subprocess.CompletedProcess:
         self.commands.append(command)
         code = 1 if command[1] in self.fail else 0
+        if command[0] == "openvpn" and code == 0 and "--log" in command:
+            log = Path(command[command.index("--log") + 1])
+            log.write_text("Initialization Sequence Completed\n", encoding="utf-8")
         return subprocess.CompletedProcess(command, code, "", "")
 
 
@@ -428,6 +431,9 @@ def test_a_candidate_that_does_not_come_up_leaves_the_window_to_the_next(tmp_pat
             self.commands.append(command)
             dials = len([item for item in self.commands if item[0] == "openvpn"])
             code = 1 if command[0] == "openvpn" and dials == 1 else 0
+            if command[0] == "openvpn" and code == 0 and "--log" in command:
+                log = Path(command[command.index("--log") + 1])
+                log.write_text("Initialization Sequence Completed\n", encoding="utf-8")
             return subprocess.CompletedProcess(command, code, "", "")
 
     runner = FirstDialFails()
@@ -442,10 +448,48 @@ def test_a_candidate_that_does_not_come_up_leaves_the_window_to_the_next(tmp_pat
 def test_an_endpoint_is_judged_by_the_remote_line_it_publishes() -> None:
     from krstream.vpn import _endpoint_reachable
 
-    # A refused port on the loopback is the one address a unit test can be sure about.
-    assert _endpoint_reachable("client\nremote 127.0.0.1 9\n", timeout=0.5) is False
+    # A refused TCP port on the loopback is the one address a unit test can be sure about.
+    assert _endpoint_reachable("client\nproto tcp\nremote 127.0.0.1 9\n", timeout=0.5) is False
     # A profile whose remote line cannot be read is dialled, not dropped.
     assert _endpoint_reachable("client\nproto udp\n", timeout=0.5) is True
+
+
+def test_a_udp_profile_is_never_discarded_by_a_tcp_connect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from krstream.vpn import _endpoint_reachable
+
+    def refuse(*_args, **_kwargs):  # noqa: ANN202 - must not be reached
+        raise AssertionError("a UDP endpoint cannot be judged by a TCP connect")
+
+    monkeypatch.setattr(vpn.socket, "create_connection", refuse)
+    # An explicit UDP profile, its default when ``proto`` is omitted, and a ``udp4`` variant all
+    # leave the verdict to the OpenVPN handshake.
+    for text in (
+        "client\ndev tun\nproto udp\nremote 203.0.113.9 1194\n",
+        "client\ndev tun\nremote 203.0.113.9 1194\n",
+        "client\ndev tun\nproto udp4\nremote 203.0.113.9 1194\n",
+    ):
+        assert _endpoint_reachable(text, timeout=0.1) is True
+
+
+def test_an_openvpn_that_exits_early_fails_before_the_start_window(tmp_path: Path) -> None:
+    """A daemon that dies during the handshake is refused now, not after the whole click window."""
+
+    class Fatal(Recorder):
+        def __call__(self, command, stdin=None, *, timeout=None):  # type: ignore[no-untyped-def]
+            self.commands.append(command)
+            code = 1 if command[1] in self.fail else 0
+            if command[0] == "openvpn" and code == 0 and "--log" in command:
+                log = Path(command[command.index("--log") + 1])
+                log.write_text("Exiting due to fatal error\n", encoding="utf-8")
+            return subprocess.CompletedProcess(command, code, "", "")
+
+    egress = engine(tmp_path, Fatal())
+    started = time.monotonic()
+    assert egress.dial(TunnelProfile(name=POOL_ADDRESS, kind="openvpn", text=OPENVPN_TEXT)) is False
+    assert time.monotonic() - started < 2.0
+    assert egress.stats()["detail"] == "tunnel did not come up"
 
 
 def test_an_openvpn_dial_names_the_device_type_because_the_interface_is_ours(
@@ -591,6 +635,20 @@ def test_a_grant_named_endpoint_is_the_one_dialled_even_when_another_tunnel_stan
     assert egress.dial_address(second.address) is True
     assert len([command for command in runner.commands if command[0] == "openvpn"]) == dials + 1
     egress.settle()
+
+
+def test_a_failed_pinned_dial_is_recorded_once_for_the_endpoint_and_its_host(
+    tmp_path: Path,
+) -> None:
+    pool = VpnPool()
+    profile = endpoint("203.0.113.30:443")
+    pool.admit([profile])
+    egress = engine(tmp_path, Recorder(), pool=pool, reachability=lambda text: False)
+    assert egress.dial_address(profile.address, host=PROVEN_HOST) is False
+    assert pool.get(profile.address).failures == 1
+    memory = pool._hosts[(profile.address, PROVEN_HOST)]
+    assert memory.failures == 1
+    assert memory.consecutive_failures == 1
 
 
 def test_a_tunnelled_fetch_teaches_the_pool_per_host(tmp_path: Path) -> None:

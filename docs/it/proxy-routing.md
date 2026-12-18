@@ -40,7 +40,10 @@ riproduce il primo e chiede il successivo quando fallisce. La scala sale:
 5. **relay attraverso la VPN nel container** — il backend passa da un tunnel che avvia lui stesso.
    Un'uscita VPN risponde in certi paesi ed è rifiutata in altri, quindi il gradino non è un solo
    endpoint: ogni endpoint classificato dal pool è un modo di riproduzione a sé, con il paese da
-   cui esce, e il player li percorre nell'ordine del pool;
+   cui esce, e il player li percorre nell'ordine del pool. Un endpoint UDP è lasciato al suo handshake
+   invece di essere rifiutato da una sonda TCP, un tunnel conta solo quando il client lo dichiara
+   pronto, un'uscita appena fallita scende in classifica per un po', e la prima richiesta attraverso
+   un tunnel riceve un budget più lungo di un proxy prima di essere dichiarata morta;
 6. **rotte concatenate e alternative** — VPN più proxy, un altro flavour di manifest, un'altra
    qualità, un altro host pubblicato dalla sorgente, IPv6, un nome TLS diverso;
 7. **un'altra sorgente** — lo stesso titolo su un'altra sorgente abilitata. Quando i gradini di una
@@ -56,7 +59,7 @@ il player ha dichiarato morto viene saltato per indirizzo, non solo per l'etiche
 **Un clic ha una profondità.** Il pool contiene centinaia di indirizzi, e un host che li rifiuta tutti
 risponde al successivo con lo stesso `403` altrettanto in fretta: passare al player un indirizzo fresco
 all'infinito è una risposta ripetuta, non un'escalation, e impediva di raggiungere mai l'ultimo gradino.
-Un singolo clic riceve quindi al massimo dodici rotte distinte (`KRSTREAM_LADDER_DEPTH`, `0` per nessun
+Un singolo clic riceve quindi al massimo sedici rotte distinte (`KRSTREAM_LADDER_DEPTH`, `0` per nessun
 limite). La profondità conta le rotte distinte già dichiarate morte per quell'elemento, così una rotta
 ripetuta dal player non la consuma due volte; oltre quella soglia il servizio chiede la sorgente
 successiva per lo stesso titolo e, quando non c'è, risponde con la traccia di ciò che è stato provato.

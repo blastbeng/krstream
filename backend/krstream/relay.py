@@ -57,6 +57,11 @@ MAX_ROUTE_ATTEMPTS = 2
 # this service's refusal rather than a timeout it cannot judge.
 ATTEMPT_TIMEOUT_SECONDS = 4
 OPEN_BUDGET_SECONDS = 9
+# A tunnel's first request pays for a free exit that may be slow after the handshake as well as for
+# the source's manifest: four seconds is the proxy budget, not the VPN one. The open still closes
+# below the add-on's relay probe window, so a dead exit turns into the next way instead of a hang.
+VPN_ATTEMPT_TIMEOUT_SECONDS = 8
+VPN_OPEN_BUDGET_SECONDS = 12
 # A relayed body that stops between two chunks is the same failure as one that never opened, and
 # the player must not see it: the bytes already handed over are kept and the upstream is re-asked
 # from that offset on the next route, so one response survives a proxy that dies mid-segment
@@ -779,14 +784,14 @@ class RelayEngine:
                 raise RelayError("vpn egress is down")
             # The handshake is not the upstream's time: the fetch window starts once the tunnel
             # carries, or a slow start would leave the first segment three seconds to arrive.
-            deadline = time.monotonic() + min(self.timeout_seconds, OPEN_BUDGET_SECONDS)
+            deadline = time.monotonic() + min(self.timeout_seconds, VPN_OPEN_BUDGET_SECONDS)
             response = self._fetch_checked(
                 self._vpn.fetch,
                 target,
                 headers,
                 method,
                 body,
-                timeout=self._attempt_timeout(deadline),
+                timeout=self._attempt_timeout(deadline, cap=VPN_ATTEMPT_TIMEOUT_SECONDS),
             )
             _relax_body_timeout(response, self._body_timeout())
             self._mark_vpn_use()
@@ -883,6 +888,7 @@ class RelayEngine:
                         endpoint,
                         budget_seconds=VPN_START_SECONDS,
                         wait_seconds=VPN_START_SECONDS,
+                        host=host,
                     )
                 )
             ensure = getattr(self._vpn, "ensure", None)
@@ -907,10 +913,10 @@ class RelayEngine:
             note(endpoint, host, ok=ok)
 
     @staticmethod
-    def _attempt_timeout(deadline: float) -> int:
+    def _attempt_timeout(deadline: float, *, cap: int = ATTEMPT_TIMEOUT_SECONDS) -> int:
         """How long one upstream attempt may take: short, and never past the open's deadline."""
         remaining = deadline - time.monotonic()
-        return max(3, int(min(ATTEMPT_TIMEOUT_SECONDS, remaining)))
+        return max(3, int(min(cap, remaining)))
 
     def _fetch_checked(
         self,

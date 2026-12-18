@@ -798,7 +798,20 @@ def test_a_suspended_page_does_not_take_the_carrier_rung_first() -> None:
     assert answer["methods"][0]["url"].startswith("https://live.invalid/")
 
 
-def deep_pool_client(depth: int) -> TestClient:
+class PoolVpn:
+    """A tunnel pool that can name endpoints without touching a socket."""
+
+    enabled = True
+    up = False
+
+    def __init__(self, proposals: list[dict]) -> None:
+        self._proposals = proposals
+
+    def proposals(self, host: str | None = None) -> list[dict]:
+        return list(self._proposals)
+
+
+def deep_pool_client(depth: int | None = None, *, vpn: object | None = None) -> TestClient:
     """The suspended lane with a pool deep enough that the ladder could rotate for ever."""
     storage = Storage(":memory:")
     adapters = {"stub": SuspendedAdapter(), "twin": CarryingAdapter()}
@@ -810,10 +823,7 @@ def deep_pool_client(depth: int) -> TestClient:
         poller.poll(name)
     pool = ProxyPool(limit=20)
     pool.add_many(
-        [
-            ProxyCandidate(address=f"203.0.113.{index}:3128", source="list")
-            for index in (9, 10, 11, 12, 13, 14)
-        ]
+        [ProxyCandidate(address=f"203.0.113.{index}:3128", source="list") for index in range(9, 19)]
     )
 
     def transport_for(proxy: str | None, verify_tls: bool):
@@ -835,8 +845,12 @@ def deep_pool_client(depth: int) -> TestClient:
 
     router = ProxyRouter(pool, attempts=10, transport_for=transport_for)
     relay = RelayEngine(fetch_for=relay_fetch)
-    settings = Settings(adapters=tuple(adapters), ladder_depth=depth)
-    app = create_app(settings, storage, adapters, http, poller, router=router, relay=relay)
+    settings = (
+        Settings(adapters=tuple(adapters))
+        if depth is None
+        else Settings(adapters=tuple(adapters), ladder_depth=depth)
+    )
+    app = create_app(settings, storage, adapters, http, poller, router=router, relay=relay, vpn=vpn)
     return TestClient(app)
 
 
@@ -865,6 +879,23 @@ def test_a_click_with_no_depth_is_never_cut_short() -> None:
     client = deep_pool_client(depth=0)
     body = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()).json()
     assert len(body["methods"]) > 3
+
+
+def test_the_default_depth_still_reaches_the_relay_vpn_ways() -> None:
+    """A full proxy plan must not truncate the VPN rung that comes after it (§9.2b.1, §9.2b.4)."""
+    vpn = PoolVpn(
+        [
+            {"endpoint": "198.51.100.20:443", "country": "JP"},
+            {"endpoint": "198.51.100.21:443", "country": "NL"},
+            {"endpoint": "198.51.100.22:443", "country": "US"},
+        ]
+    )
+    client = deep_pool_client(vpn=vpn)
+    body = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()).json()
+    kinds = [method["kind"] for method in body["methods"]]
+    assert kinds.count("relay-proxy") == 10
+    assert kinds.count("relay-vpn") == 3
+    assert len(body["methods"]) == 13
 
 
 def test_a_rescued_click_is_never_handed_back_to_the_source_that_failed() -> None:

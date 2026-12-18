@@ -59,6 +59,13 @@ ATTEMPT_WINDOW_SECONDS = 8.0
 POOL_CHOICES = 3
 
 _SAFE_INTERFACE = re.compile(r"^[a-z][a-z0-9-]{0,14}$")
+_PROTO_LINE = re.compile(r"^\s*proto\s+(?P<proto>\S+)", re.MULTILINE)
+_OPENVPN_READY = "Initialization Sequence Completed"
+_OPENVPN_FATAL = (
+    "Exiting due to fatal error",
+    "Options error:",
+    "AUTH_FAILED",
+)
 
 
 class VpnError(RuntimeError):
@@ -93,17 +100,28 @@ class TunnelState:
 Runner = Callable[..., subprocess.CompletedProcess]
 
 
+def _openvpn_proto(text: str) -> str:
+    """The transport a profile uses: OpenVPN's own default is UDP when no ``proto`` line is set."""
+    match = _PROTO_LINE.search(text)
+    if match is None:
+        return "udp"
+    return "tcp" if match.group("proto").lower().startswith("tcp") else "udp"
+
+
 def _endpoint_reachable(text: str, timeout: float = 2.0) -> bool:
     """Whether the endpoint a profile names answers a socket at all.
 
-    A handshake is seconds of work and a click cannot pay it for a host that is not there: the
-    address and port the profile names are tried first, and one that refuses or never answers is
-    skipped for the next candidate inside the same window (§9.2b.2, §9.2b.3). A profile whose remote
-    line cannot be read is not judged here — it is dialled, not dropped, because the client may know
-    a shape this parser does not.
+    A handshake is seconds of work and a click cannot pay it for a host that is not there: a TCP
+    endpoint's address and port are tried first, and one that refuses or never answers is skipped
+    for the next candidate inside the same window (§9.2b.2, §9.2b.3). A UDP endpoint cannot be judged
+    by a TCP connect — the probe would reject a working tunnel — so it is left to the handshake. A
+    profile whose remote line cannot be read is not judged here either: it is dialled, not dropped,
+    because the client may know a shape this parser does not.
     """
     match = REMOTE_LINE.search(text)
     if match is None:
+        return True
+    if _openvpn_proto(text) != "tcp":
         return True
     try:
         with socket.create_connection(
@@ -266,6 +284,7 @@ class VpnEgress:
         self._state = TunnelState()
         self._pidfile: Path | None = None
         self._private: Path | None = None
+        self._logfile: Path | None = None
         self._written: list[Path] = []
         # The pool address the tunnel is currently dialled from, when it was a discovered endpoint;
         # None for an operator's own profile and for no tunnel. It is what lets a click for one host
@@ -365,6 +384,7 @@ class VpnEgress:
         *,
         budget_seconds: float | None = None,
         wait_seconds: float | None = None,
+        host: str | None = None,
     ) -> bool:
         """Bring up exactly this discovered endpoint, for a grant that named it (§9.2b.4).
 
@@ -400,7 +420,7 @@ class VpnEgress:
             except (VpnError, OSError, subprocess.SubprocessError) as error:
                 self._teardown()
                 self._fail(_safe_detail(error))
-                self._pool.note_failure(profile.address)
+                self._pool.note_failure(profile.address, host)
                 return False
             self._set_state("up", kind=profile.kind, since=datetime.now(UTC), detail="")
             self._count(success=True)
@@ -696,6 +716,10 @@ class VpnEgress:
         """OpenVPN with no route of its own: the mark decides what uses the tunnel, as for WG."""
         self._teardown()
         pid = Path(tempfile.gettempdir()) / f"{self.interface}.pid"
+        log = Path(tempfile.gettempdir()) / f"{self.interface}.log"
+        with suppress(OSError):
+            log.unlink()
+        self._logfile = log
         self._checked(
             [
                 "openvpn",
@@ -710,6 +734,13 @@ class VpnEgress:
                 "tun",
                 "--route-nopull",
                 "--persist-tun",
+                # A daemon can exit after a failed handshake before creating the interface; the log
+                # is how the wait below tells that from a handshake still in progress and refuses
+                # instead of spending the whole click window on an endpoint already gone.
+                "--log",
+                str(log),
+                "--verb",
+                "3",
                 "--daemon",
                 "--writepid",
                 str(pid),
@@ -722,8 +753,17 @@ class VpnEgress:
         while True:
             if time.monotonic() >= limit:
                 raise VpnError("tunnel did not come up")
+            text = ""
+            with suppress(OSError):
+                if log.exists():
+                    text = log.read_text(encoding="utf-8", errors="replace")
+            if any(marker in text for marker in _OPENVPN_FATAL):
+                raise VpnError("tunnel did not come up")
             if (
-                self._runner(["ip", "link", "show", self.interface], None, timeout=2.0).returncode
+                _OPENVPN_READY in text
+                and self._runner(
+                    ["ip", "link", "show", self.interface], None, timeout=2.0
+                ).returncode
                 == 0
             ):
                 break
@@ -743,6 +783,11 @@ class VpnEgress:
             with suppress(OSError):
                 pid.unlink()
         self._pidfile = None
+        log = getattr(self, "_logfile", None)
+        if log is not None:
+            with suppress(OSError):
+                log.unlink()
+        self._logfile = None
         self._ignore(["ip", "rule", "del", "fwmark", hex(self.mark), "table", str(self.table)])
         self._ignore(["ip", "route", "flush", "table", str(self.table)])
         self._ignore(["ip", "link", "del", "dev", self.interface])
