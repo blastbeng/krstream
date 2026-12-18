@@ -78,7 +78,9 @@ short route-memory window, not to the pool: a later click starts again from the 
 ```
 
 A relay method's token is a capability: short-lived, bound to one item, one method and one client,
-redacted in logs, rejected when expired, reused, foreign or absent. The relay is the only endpoint
+redacted in logs, rejected when expired, reused, foreign or absent. A request that uses a live
+token slides its expiry forward, so a stream longer than the mint's window keeps playing; an idle
+token still expires. The relay is the only endpoint
 whose response body is media. It supports range requests, rewrites every manifest reference — variant,
 segment, key, initialisation map, subtitle, and a DRM licence address — back to a relay sub-path, and
 streams the bytes without writing any to disk.

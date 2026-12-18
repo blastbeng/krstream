@@ -21,7 +21,7 @@ from krstream.mediaproxy import MediaResponse
 from krstream.models import Category, ContentItem, ResolvedStream, match_key, series_key
 from krstream.poller import Poller
 from krstream.proxypool import ProxyCandidate, ProxyPool
-from krstream.proxyrouter import ProxyRouter
+from krstream.proxyrouter import ProxyRouter, Route
 from krstream.relay import RelayEngine
 from krstream.storage import Storage
 
@@ -1157,3 +1157,67 @@ def test_a_trusted_proxy_relays_the_real_caller_and_the_rule_still_holds() -> No
     ).json()
     assert report["entry_point"]["proxied"] is True
     assert report["entry_point"]["public"] is True
+
+
+class _DirectOnlyRouter:
+    """A router that proved our own egress answers this host, with no proxy in the plan."""
+
+    enabled = False
+
+    def plan(self, host: str) -> list[Route]:
+        return [Route("direct")]
+
+    def handoff(self, host: str, url: str, headers: dict) -> Route:
+        return Route("direct")
+
+    def tls_relaxed(self, host: str) -> bool:
+        return False
+
+    def refusal(self, host: str) -> str | None:
+        return None
+
+    def note_outcome(self, host: str, address: str | None, *, ok: bool) -> None:
+        return None
+
+
+def test_a_starved_direct_route_still_falls_through_to_the_relay() -> None:
+    """A direct route the player reported starving is a ladder input, not a dead end (§9.2b.1).
+
+    The finder's plan still holds our own egress (direct answered the probe), so the relay on that
+    egress must remain the next rung even though the direct label is filtered out by the failure.
+    """
+    storage = Storage(":memory:")
+    adapter = StubAdapter()
+    storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, {adapter.name: adapter}, http)
+    poller.poll(adapter.name)
+    relay = RelayEngine(fetch_for=lambda proxy, verify: None)  # type: ignore[arg-type]
+    app = create_app(
+        Settings(adapters=(adapter.name,)),
+        storage,
+        {adapter.name: adapter},
+        http,
+        poller,
+        router=_DirectOnlyRouter(),  # type: ignore[arg-type]
+        relay=relay,
+    )
+    client = TestClient(app)
+    first = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()).json()
+    assert [method["kind"] for method in first["methods"][:2]] == ["direct", "relay"]
+
+    answer = client.post(
+        "/v1/playback/failed",
+        json={
+            "source": "stub",
+            "id": "v1",
+            "method_tried": "direct",
+            "error": "route stopped carrying the stream",
+        },
+        headers=auth(),
+    ).json()
+
+    kinds = [method["kind"] for method in answer["methods"]]
+    assert answer["exhausted"] is False
+    assert "direct" not in kinds, "the player already reported direct dead for this item"
+    assert kinds and kinds[0] == "relay", "our own egress is still the next rung"

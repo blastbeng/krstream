@@ -7,6 +7,20 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.8] - 2026-12-18
+
+La riproduzione non si ferma più da sola a metà stream: la capability del relay sopravvive a un film lungo, il corpo aperto riceve il timeout di streaming, un corpo ripreso mantiene le intestazioni e una risposta intera che dichiara i byte range viene letta su due connessioni.
+
+### Corretto
+
+- **Uno stream lungo mantiene la capability del relay (§9.2b.5, §11).** Il token del relay aveva una finestra di emissione fissa, quindi un film più lungo falliva alla successiva richiesta di manifest o segmento e si fermava. Ora ogni richiesta che usa un token vivo ne sposta la scadenza in avanti; un token inattivo scade al suo orario originale.
+- **Il corpo upstream del relay non eredita più il timeout breve dell'apertura (§9.2b.5).** Le intestazioni sono limitate perché una rotta morta rifiuti in fretta, ma lo stesso socket teneva quel timeout di pochi secondi mentre arrivava il corpo, trasformando una pausa normale tra pacchetti in un abort a metà stream. Una volta aperta la rotta, il corpo riceve il timeout di streaming.
+- **Un corpo ripreso mantiene le intestazioni del grant (§9.2b.5).** Quando un proxy moriva a metà segmento e il relay chiedeva alla rotta successiva dallo stesso offset, inviava le intestazioni della richiesta del client invece di `Referer`/user-agent/cookie del grant; ora la rotta successiva riceve gli stessi metadati necessari allo stream.
+- **Una grande risposta intera che dichiara i byte range viene letta a finestre come una 206 (§9.2b.5).** Il fan-out a due connessioni scattava solo su `206`; una sorgente che rispondeva l'intero oggetto con `200` e `Accept-Ranges: bytes` restava su una sola connessione limitata e affamava. Ora viene letta a finestre ranged in ordine di oggetto, nello stesso budget per host.
+- **Uno stream che ha segnalato la diretta affamata riceve comunque il gradino del relay (§9.2b.1).** Il filtro dei fallimenti toglieva `direct` dal piano prima che il relay controllasse se la nostra uscita rispondeva, quindi il relay spariva con la diretta fallita. Ora la nostra uscita si giudica dal piano non filtrato e il relay viene offerto subito dopo.
+- **La scoperta VPN non abbatte più il tunnel tra due segmenti HLS (§9.2b.4, §9.2b.6).** Il controllo di occupazione contava solo un corpo relay attivo, che va inattivo tra un segmento e l'altro. Ora un uso recente del tunnel lo protegge per una finestra di grazia, mentre uno stream davvero attivo tiene ancora il suo slot.
+- **L'add-on dà alla rotta relay di ricambio il proprio budget di prova (§11).** La prova di ricambio usava un timeout fisso di 8 s anche per i metodi relay; ora usa la finestra più lunga del metodo, così una rotta relay lenta ma funzionante non viene dichiarata morta.
+
 ## [0.37.7] - 2026-12-17
 
 kiwidisk ha lasciato lo stato di stub: ora legge il catalogo pubblico live (navigazione, browse, ricerca, sinossi e URL della locandina della sorgente) come adapter attivo, e riporta con chiarezza tramite `resolve` il proprio cancello di riproduzione login/a pagamento invece di inventare un URL.

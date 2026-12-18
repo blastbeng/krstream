@@ -758,23 +758,24 @@ def create_app(
             seen.add(label)
             methods.append(method)
 
+        full_plan = router.plan(host) if router is not None else [Route("direct")]
+        own_egress = any(route.address is None for route in full_plan)
         plan = routes_for(host, avoid)
         # (a)/(b) direct, with the metadata the stream needs. A source that already answered with
         # somebody else's address is still offered as it was published; the relay follows as the
         # path that can manufacture a route when that address is blocked from the client.
-        direct_ready = not stream.is_direct or (
-            any(route.address is None for route in plan) and "direct" not in avoid
-        )
+        direct_ready = not stream.is_direct or (own_egress and "direct" not in avoid)
         if direct_ready:
             add(_method(stream, relaxed_tls=relaxed, label="direct"))
 
         # (c) relay direct: our own egress, the last resort before a third-party one. It is offered
         # only while our own address is still a route this host answers: the finder's own probe
         # records a refusal per host, and handing a 403 to the player first spends the start window
-        # before the proxy rung that works gets its turn (§9.2b.2).
-        if "relay" not in avoid and (
-            router is None or any(route.address is None for route in plan)
-        ):
+        # before the proxy rung that works gets its turn (§9.2b.2). The direct route the player
+        # reported dead is filtered out of `plan`, but our egress is judged from the unfiltered
+        # plan: a direct route that starved under the player is exactly why the relay's fan-out is
+        # the next rung and must not disappear with it.
+        if "relay" not in avoid and own_egress:
             add(
                 _relay_method(
                     relay,

@@ -913,3 +913,43 @@ def test_the_note_keeps_what_the_service_reads_and_no_capability_of_the_click(ko
     assert note["url"] == URL
     assert note["label"] == "relay-proxy:pool 203.0.113.9:3128"
     assert "method" not in note
+
+
+def test_a_relay_replacement_is_probed_with_the_relays_own_budget(kodi, addon):
+    """The backend may spend its open budget proving a relay route; the probe must allow it."""
+    from krstream import probe
+
+    clock = Clock()
+    player = Player(position=120.0)
+    budgets = []
+
+    def prober(method, timeout=None):
+        budgets.append(timeout)
+        return True
+
+    service = make_service(
+        client=FakeClient(), addon=addon, player=player, clock=clock, prober=prober
+    )
+    relay = {
+        "kind": "relay",
+        "url": "http://127.0.0.1:8787/v1/relay/" + "a" * 43,
+        "headers": {},
+        "is_direct": True,
+        "drm": None,
+        "proxy": None,
+        "via": "relay",
+        "relay_token": "a" * 43,
+        "subtitles": [],
+    }
+    service.plugin.client.payloads["playback_failed"] = _answer(relay)
+    hand_over()
+
+    service.tick()
+    for _ in range(40):
+        clock.advance(2.0)
+        service.tick()
+        if player.played:
+            break
+
+    assert len(player.played) == 1
+    assert budgets and budgets[0] >= probe.RELAY_TIMEOUT

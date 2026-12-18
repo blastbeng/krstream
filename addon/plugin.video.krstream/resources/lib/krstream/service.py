@@ -518,7 +518,8 @@ class PlaybackService:
                 if candidate_label in tried:
                     continue
                 progressed = True
-                if self._prober(method, timeout=REPLACE_PROBE_SECONDS):
+                budget = max(REPLACE_PROBE_SECONDS, probe.timeout_for(method))
+                if self._prober(method, timeout=budget):
                     return method
                 tried.append(candidate_label)
                 self._log(f"route refused: {playback.rung_name(candidate_label)}", xbmc.LOGWARNING)

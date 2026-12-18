@@ -66,6 +66,11 @@ MAX_STREAM_RESUMES = 3
 # brings it back inside the player's own window, not the discovery cycle's, so a rung that was named
 # still plays instead of stalling the start (§9.2b.4).
 VPN_START_SECONDS = 20
+# An HLS player asks for one short segment at a time, so the relay sees the tunnel idle between two
+# requests that belong to the same playback. Discovery tears a probe's tunnel down with settle(); it
+# must not do that between segments of a stream. A VPN use protects the tunnel for a few minutes
+# after the last request, while an actually active stream is protected by the limiter's slot.
+VPN_PLAYBACK_GRACE_SECONDS = 600
 
 # An edge that throttles one TCP connection below the stream's own bitrate cannot play in real time
 # however correct the route is. Measured on the box for a primary: one connection carried ~205 kB/s
@@ -273,6 +278,10 @@ class RelayTokens:
                 return None
             if client and grant.client and client != grant.client:
                 return None
+            # Active playback slides the capability forward: a film longer than the mint's window
+            # would otherwise lose its token at the next manifest or segment request and stop
+            # mid-stream. An idle token still expires exactly as before; the check above runs first.
+            grant.expires_at = now + timedelta(seconds=self.ttl_seconds)
             return grant
 
     def allow(self, grant: RelayGrant, url: str) -> None:
@@ -443,6 +452,11 @@ def _range_start(headers: Mapping[str, str]) -> int:
     return int(start) if start.isdigit() else 0
 
 
+def _accepts_ranges(headers: Mapping[str, str]) -> bool:
+    """Whether the source advertises byte-range support for the object it just sent."""
+    return "bytes" in _header(headers, "accept-ranges").lower()
+
+
 def _range_total(headers: Mapping[str, str]) -> int | None:
     """The whole object's length, as ``Content-Range`` states it (``bytes 0-99/1000``)."""
     value = _header(headers, "content-range").strip()
@@ -581,6 +595,29 @@ class _FanoutBody:
         self._pool.shutdown(wait=False, cancel_futures=True)
 
 
+def _relax_body_timeout(response: MediaResponse, timeout: int) -> None:
+    """Give the opened body's socket the streaming timeout once the headers have arrived."""
+    body = response.body
+    if body is None:
+        return
+    seen: set[int] = set()
+    stack = [body]
+    while stack:
+        current = stack.pop()
+        if current is None or id(current) in seen:
+            continue
+        seen.add(id(current))
+        setter = getattr(current, "settimeout", None)
+        if callable(setter):
+            with suppress(Exception):
+                setter(timeout)
+            return
+        for attr in ("fp", "raw", "_sock", "sock"):
+            child = getattr(current, attr, None)
+            if child is not None and id(child) not in seen:
+                stack.append(child)
+
+
 def _discard(response: MediaResponse, count: int) -> bool:
     """Drop ``count`` bytes of a body a server replayed because it ignored ``Range``."""
     remaining = count
@@ -657,6 +694,7 @@ class RelayEngine:
         self._outcome = outcome
         self.timeout_seconds = max(5, timeout_seconds)
         self._statistics = {"streams": 0, "manifests": 0, "bytes": 0, "refused": 0}
+        self._last_vpn_use = 0.0
         self._lock = threading.Lock()
 
     # -- capabilities -------------------------------------------------------
@@ -750,6 +788,8 @@ class RelayEngine:
                 body,
                 timeout=self._attempt_timeout(deadline),
             )
+            _relax_body_timeout(response, self._body_timeout())
+            self._mark_vpn_use()
             # What this fetch taught is the pool's to keep: an endpoint that carried our bytes for
             # this host is preferred for it next time, and one this host refused sinks — that is how
             # the next click's relay-vpn ways are ranked by evidence, not by guess (§9.2b.2).
@@ -776,6 +816,7 @@ class RelayEngine:
             if response is not None and response.status not in RETRY_STATUSES:
                 # The route carried the request: it is this grant's route from now on, so the
                 # segments that follow do not walk into the dead one again.
+                _relax_body_timeout(response, self._body_timeout())
                 self._note(host, route, ok=True)
                 grant.route = route
                 return response
@@ -792,10 +833,33 @@ class RelayEngine:
                 break
             route = next_route
         if last is not None:
+            _relax_body_timeout(last, self._body_timeout())
             return last
         if failure is not None:
             raise failure
         raise RelayError("relay fetch failed: no route")
+
+    def _body_timeout(self) -> int:
+        """How long a body may pause between chunks after its route opened (§9.2b.5).
+
+        The open is bounded by a few seconds so a dead route refuses fast; the body that follows is
+        the stream itself. Keeping the open's short timeout on the same socket turned every ordinary
+        gap between packets into a mid-stream abort.
+        """
+        return max(self.timeout_seconds, FANOUT_WINDOW_TIMEOUT_SECONDS)
+
+    def _mark_vpn_use(self) -> None:
+        with self._lock:
+            self._last_vpn_use = time.monotonic()
+
+    def busy(self) -> bool:
+        """Whether a click is using the tunnel, so discovery must not settle it (§9.2b.6)."""
+        with self._lock:
+            recent = (
+                self._last_vpn_use > 0
+                and time.monotonic() - self._last_vpn_use < VPN_PLAYBACK_GRACE_SECONDS
+            )
+        return self.limiter.stats()["active"] > 0 or recent
 
     def _dial_tunnel(self, target: str, endpoint: str | None = None) -> bool:
         """Bring back a tunnel the click promised, inside the player's own start window.
@@ -940,7 +1004,9 @@ class RelayEngine:
                 return None
             attempted.append(route)
             fetch = self._fetch_for(route, grant.verify_tls)
-            merged = {key: value for key, value in headers.items() if key.lower() != "range"}
+            merged = self._window_headers(grant, headers)
+            for key in [name for name in merged if name.lower() in ("range", "if-range")]:
+                merged.pop(key, None)
             merged["range"] = f"bytes={offset}-"
             try:
                 response = self._fetch_checked(
@@ -954,6 +1020,7 @@ class RelayEngine:
                     response.close()
                 self._note(host, route, ok=False)
                 continue
+            _relax_body_timeout(response, self._body_timeout())
             length = _content_length(response.headers)
             if response.status == 206:
                 # The body continues at the offset we asked for.
@@ -1006,12 +1073,23 @@ class RelayEngine:
         total = _range_total(response.headers)
         last = _range_last(response.headers)
         # Where this answer stops: the object's end, or the end of the range the player asked for.
-        limit = total if last is None else last + 1
+        if response.status == 206:
+            limit = total if last is None else last + 1
+        elif response.status == 200:
+            # A full-body 200 has no Content-Range; its Content-Length is the object's length. The
+            # edge can still be asked for ranged windows as long as it advertises byte ranges.
+            total = _content_length(response.headers)
+            limit = total
+        else:
+            limit = None
         if (
             grant is not None
             and not grant.vpn
             and target
-            and response.status == 206
+            and (
+                response.status == 206
+                or (response.status == 200 and _accepts_ranges(response.headers))
+            )
             and limit is not None
             and limit - base >= FANOUT_MIN_BYTES
             and not _is_playlist_target(target)
@@ -1030,6 +1108,7 @@ class RelayEngine:
                 # The bytes the player asked for are re-read in windows; this body is not used.
                 with suppress(Exception):
                     response.close()
+        _relax_body_timeout(response, self._body_timeout())
         try:
             with lease:
                 while True:
@@ -1039,6 +1118,8 @@ class RelayEngine:
                     except Exception:  # noqa: BLE001 - a read that dies is a route that died
                         data, died = b"", True
                     if data:
+                        if grant is not None and grant.vpn:
+                            self._mark_vpn_use()
                         with self._lock:
                             self._statistics["bytes"] += len(data)
                         sent += len(data)

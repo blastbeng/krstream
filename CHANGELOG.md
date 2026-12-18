@@ -7,6 +7,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.8] - 2026-12-18
+
+Playback no longer stops on its own in the middle of a stream: the relay's capability outlives a long film, the opened body gets the streaming timeout, a resumed body keeps its headers, and a full response that advertises byte ranges is read over two connections.
+
+### Fixed
+
+- **A long stream keeps its relay capability (§9.2b.5, §11).** A relay token had a fixed mint window, so a film longer than it failed at the next manifest or segment request and stopped. Every request that uses a live token now slides its expiry forward; an idle token still expires on its original time.
+- **The relay's upstream body no longer inherits the open's short timeout (§9.2b.5).** The headers are bounded so a dead route refuses fast, but the same socket kept that few-second timeout while the body arrived, turning an ordinary pause between packets into a mid-stream abort. Once the route is open, the body gets the streaming timeout.
+- **A resumed body keeps the grant's headers (§9.2b.5).** When a proxy died mid-segment and the relay asked the next route from the same byte offset, it sent the client's request headers instead of the grant's `Referer`/user-agent/cookie; the next route now receives the same metadata the stream needs.
+- **A large full response that advertises byte ranges is windowed like a 206 (§9.2b.5).** The two-connection fan-out only engaged on a `206`; a source answering the whole object with `200` and `Accept-Ranges: bytes` stayed on one throttled connection and starved. It is now read in ranged windows in object order, within the same per-host budget.
+- **A stream that reported direct starving still gets the relay rung (§9.2b.1).** The failure filter removed `direct` from the plan before the relay checked whether our own egress answered, so the relay disappeared with the failed direct. Own egress is now judged from the unfiltered plan, and the relay is offered next.
+- **VPN discovery no longer tears down a tunnel between HLS segments (§9.2b.4, §9.2b.6).** The busy check only counted an active relay body, which goes idle between segments. A recent tunnel use now protects it for a grace window, while an actually active stream still holds its slot.
+- **The add-on gives a relay replacement its own probe budget (§11).** The replacement probe used a fixed 8 s timeout even for relay methods; it now uses the method's own longer window, so a slow-but-working relay route is not declared dead.
+
 ## [0.37.7] - 2026-12-17
 
 kiwidisk left stub state: it now reads the live public catalogue (navigation, browse, search, the source's own synopsis and poster URL) as an enabled adapter, and reports its signed-in paid playback gate plainly through `resolve` instead of faking a URL.

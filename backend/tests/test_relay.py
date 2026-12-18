@@ -16,7 +16,9 @@ from krstream.models import Category, ContentItem, ResolvedStream
 from krstream.poller import Poller
 from krstream.relay import (
     ATTEMPT_TIMEOUT_SECONDS,
+    FANOUT_WINDOW_TIMEOUT_SECONDS,
     OPEN_BUDGET_SECONDS,
+    VPN_PLAYBACK_GRACE_SECONDS,
     VPN_START_SECONDS,
     RelayEngine,
     RelayLimiter,
@@ -1214,3 +1216,186 @@ def test_the_extra_connection_comes_out_of_the_per_host_budget() -> None:
     lease.release()
     assert limiter.stats()["hosts"] == 0
     assert limiter.stats()["active"] == 0
+
+
+# -- a stream that must survive its own length, its gaps and its tunnel -------
+
+
+def test_an_active_token_slides_forward_but_an_idle_one_expires() -> None:
+    """A film longer than the mint's window keeps its capability until it stops asking."""
+    tokens = RelayTokens(ttl_seconds=30)
+    grant = tokens.mint(
+        source="stub",
+        item_id="v1",
+        method="relay",
+        url="https://media.invalid/a.m3u8",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+    )
+    grant.expires_at = datetime.now(UTC) + timedelta(seconds=1)
+    assert tokens.get(grant.token, client="box") is grant
+    assert grant.expires_at > datetime.now(UTC) + timedelta(seconds=20), (
+        "a request that used the token moved its expiry forward"
+    )
+    grant.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    assert tokens.get(grant.token, client="box") is None
+
+
+def test_the_opened_body_gets_the_streaming_timeout_not_the_opens_short_one() -> None:
+    """The open is bounded in seconds; the body that follows may pause between packets."""
+
+    class Socket:
+        def __init__(self) -> None:
+            self.timeouts: list[float] = []
+
+        def settimeout(self, value: float) -> None:
+            self.timeouts.append(value)
+
+    socket = Socket()
+    body = type(
+        "Body",
+        (),
+        {
+            "fp": type(
+                "Fp",
+                (),
+                {"raw": type("Raw", (), {"_sock": socket})(), "sock": socket},
+            )()
+        },
+    )()
+    open_timeouts: list[int] = []
+
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body_bytes, timeout: int) -> MediaResponse:
+            open_timeouts.append(timeout)
+            return MediaResponse(200, {"Content-Type": "video/mp2t"}, body)
+
+        return fetch
+
+    relay = RelayEngine(fetch_for=fetch_for)
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay",
+        url="https://media.invalid/a/seg1.ts",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+    )
+    response = relay.open(grant, "https://media.invalid/a/seg1.ts", request_headers={})
+
+    assert response.status == 200
+    assert socket.timeouts == [relay._body_timeout()]
+    assert socket.timeouts[0] >= FANOUT_WINDOW_TIMEOUT_SECONDS
+    assert socket.timeouts[0] > max(open_timeouts)
+
+
+def test_a_resumed_stream_keeps_the_grant_headers() -> None:
+    """The route that resumes a body still needs the Referer and session the grant carries."""
+    asked: list[dict[str, str]] = []
+
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+            asked.append(dict(headers))
+            if route == "203.0.113.9:8080":
+                return MediaResponse(
+                    200,
+                    {"Content-Length": "20", "Content-Type": "video/mp2t"},
+                    io.BytesIO(b"0123456789"),
+                )
+            return MediaResponse(
+                206,
+                {"Content-Length": "10", "Content-Range": "bytes 10-19/20"},
+                io.BytesIO(b"abcdefghij"),
+            )
+
+        return fetch
+
+    relay = RelayEngine(fetch_for=fetch_for, reroute=lambda host, current: ["203.0.113.10:3128"])
+    grant = _grant(relay)
+    lease = relay.limiter.acquire("box", "media.invalid")
+    assert lease is not None
+    first = MediaResponse(
+        200, {"Content-Length": "20", "Content-Type": "video/mp2t"}, io.BytesIO(b"0123456789")
+    )
+
+    body = b"".join(
+        relay.stream(first, lease, grant=grant, target="https://media.invalid/a/seg1.ts")
+    )
+
+    assert body == b"0123456789abcdefghij"
+    assert asked[0]["Referer"] == "https://source.invalid/"
+    assert asked[0]["range"] == "bytes=10-"
+
+
+def test_a_large_full_body_that_advertises_ranges_is_read_over_two_connections() -> None:
+    """A 200 answer that says ``Accept-Ranges: bytes`` can be windowed just like a 206."""
+    seen: list[str] = []
+    fetch_for, state = _ranged_fetch(seen)
+    relay = RelayEngine(fetch_for=fetch_for)
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay",
+        url="https://media.invalid/big.mp4",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+    )
+    lease = relay.limiter.acquire("box", "media.invalid")
+    assert lease is not None
+    opened = MediaResponse(
+        200,
+        {
+            "Content-Length": str(FANOUT_TOTAL),
+            "Accept-Ranges": "bytes",
+            "Content-Type": "video/mp4",
+        },
+        io.BytesIO(b""),
+    )
+
+    body = b"".join(
+        relay.stream(
+            opened,
+            lease,
+            grant=grant,
+            target="https://media.invalid/big.mp4",
+            request_headers={"Range": "bytes=0-"},
+        )
+    )
+
+    assert body == FANOUT_OBJECT
+    assert state["max"] >= 2
+    assert seen[0] == "bytes=0-262143"
+
+
+def test_a_tunnel_use_keeps_discovery_off_the_tunnel_between_segments() -> None:
+    """An HLS player pauses between segments; discovery must not settle the tunnel in that gap."""
+    import time
+
+    vpn = PinnedVpn()
+    relay = RelayEngine(fetch_for=fetch_wire([]), vpn=vpn)
+    assert relay.busy() is False
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay-vpn",
+        url="https://media.invalid/a/seg1.ts",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+        vpn=True,
+    )
+
+    response = relay.open(grant, "https://media.invalid/a/seg1.ts", request_headers={})
+    response.close()
+
+    assert relay.limiter.stats()["active"] == 0
+    assert relay.busy() is True, "the tunnel was just used and stays protected"
+    relay._last_vpn_use = time.monotonic() - VPN_PLAYBACK_GRACE_SECONDS - 1
+    assert relay.busy() is False

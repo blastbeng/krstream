@@ -81,7 +81,9 @@ successivo riparte dalla scala intera.
 ```
 
 Il token di un metodo relay è una capability: a breve scadenza, legata a un elemento, un metodo e un
-client, oscurata nei log, rifiutata se scaduta, riusata, estranea o assente. Il relay è l'unico
+client, oscurata nei log, rifiutata se scaduta, riusata, estranea o assente. Una richiesta che usa un
+token vivo ne sposta la scadenza in avanti, così uno stream più lungo della finestra del mint continua
+a suonare; un token inattivo scade come prima. Il relay è l'unico
 endpoint il cui corpo di risposta è media. Supporta le richieste range, riscrive ogni riferimento del
 manifest — variante, segmento, chiave, mappa di inizializzazione, sottotitolo e indirizzo della licenza
 DRM — verso un sotto-percorso del relay e trasmette i byte senza scriverne alcuno su disco.

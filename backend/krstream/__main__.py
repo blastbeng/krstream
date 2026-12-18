@@ -410,9 +410,10 @@ def build_vpn_discovery(
         verify_batch=settings.vpn_verify_batch,
         verify_timeout_seconds=settings.vpn_verify_timeout_seconds,
         targets=_stream_samples(adapters, storage) if adapters else None,
-        # A relayed stream holds a slot while its body is arriving; a slot in use means a tunnel may
-        # be carrying it, and a probe waits rather than pulling the egress out from under the player.
-        busy=(lambda: relay.stats()["streams"]["active"] > 0) if relay is not None else None,
+        # A relayed stream holds a slot while its body is arriving, and a VPN stream keeps the
+        # discovery cycle off its tunnel between two segments; a probe waits rather than pulling the
+        # egress out from under the player.
+        busy=relay.busy if relay is not None else None,
     )
 
 
