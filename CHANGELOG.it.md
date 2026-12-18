@@ -7,6 +7,14 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.12] - 2026-12-18
+
+Una rotta che finisce sulla soglia non viene più presa per un annullamento dell'apertura da parte dell'utente: il servizio chiede al backend il modo successivo di riproduzione invece di abbandonare silenziosamente la riproduzione.
+
+### Corretto
+
+- **Un flusso che finisce prima del primo fotogramma è una rotta morta, non uno stop dell'utente (§11, §9.2b.1).** Quando il servizio aveva consegnato una rotta sostitutiva e il player di Kodi ha segnalato la fine di quel flusso prima di qualsiasi fotogramma (misurato sul box: una risposta relay-proxy esaurita sei secondi dopo l'apertura), il servizio ha letto il callback ended come un annullamento dell'utente e ha cancellato la nota di passaggio. Lo spettatore restava con il player fermo e `/v1/playback/failed` non veniva mai chiamato. Un flusso che finisce prima di un fotogramma ora è trattato come una rotta che non ha riprodotto: il modo successivo viene dimostrato e consegnato, mentre uno stop dell'utente (callback stopped prima di un fotogramma) chiude ancora in silenzio il passaggio. Un test di regressione fissa entrambi i lati.
+
 ## [0.37.11] - 2026-12-18
 
 Un lungo elenco di episodi non ricostruisce più la pagina del programma per ogni episodio: il poll di nunoo analizza ogni pagina del programma una sola volta, così il poll finisce in pochi secondi e smette di affamare l'API.

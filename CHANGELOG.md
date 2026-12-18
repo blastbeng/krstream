@@ -7,6 +7,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.12] - 2026-12-18
+
+A route that ends at the door is no longer taken for the user cancelling the open: the service asks the backend for the next way to play instead of dropping the playback silently.
+
+### Fixed
+
+- **A stream that ends before its first picture is a dead route, not a user stop (§11, §9.2b.1).** When the service handed over a replacement route and Kodi's player reported the end of that stream before any picture (measured on the box: a relay-proxy response that ran out six seconds after opening), the service read the ended callback as the user cancelling the open and deleted the hand-over note. The viewer was left with a stopped player and `/v1/playback/failed` was never asked. An ended stream before a picture is now treated like a route that did not play: the next way to play is proved and handed over, while a user stop (the stopped callback before a picture) still ends the hand-over quietly. One regression test pins both sides.
+
 ## [0.37.11] - 2026-12-18
 
 A long episode list no longer rebuilds the program page once per episode: a nunoo poll parses each program page once, so the poll finishes in seconds and stops starving the API.
