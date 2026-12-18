@@ -26,6 +26,8 @@ from __future__ import annotations
 import http.client
 import os
 import re
+import shutil
+import signal
 import socket
 import stat
 import subprocess
@@ -61,10 +63,13 @@ POOL_CHOICES = 3
 _SAFE_INTERFACE = re.compile(r"^[a-z][a-z0-9-]{0,14}$")
 _PROTO_LINE = re.compile(r"^\s*proto\s+(?P<proto>\S+)", re.MULTILINE)
 _OPENVPN_READY = "Initialization Sequence Completed"
+# An option OpenVPN refuses in a pushed reply ("Options error: ... cannot be used in this context")
+# is not a failed tunnel: it logs that line and still completes the handshake. Only a fatal exit
+# ends the dial; a dead daemon is also caught by the liveness check below.
 _OPENVPN_FATAL = (
     "Exiting due to fatal error",
-    "Options error:",
     "AUTH_FAILED",
+    "Cannot open TUN/TAP",
 )
 
 
@@ -717,8 +722,9 @@ class VpnEgress:
         self._teardown()
         pid = Path(tempfile.gettempdir()) / f"{self.interface}.pid"
         log = Path(tempfile.gettempdir()) / f"{self.interface}.log"
-        with suppress(OSError):
-            log.unlink()
+        for stale in (pid, log):
+            with suppress(OSError):
+                stale.unlink()
         self._logfile = log
         self._checked(
             [
@@ -740,12 +746,16 @@ class VpnEgress:
                 "--log",
                 str(log),
                 "--verb",
-                "3",
+                "1",
                 "--daemon",
                 "--writepid",
                 str(pid),
             ]
         )
+        # The daemon owns the interface from here on: teardown must know it even when the wait,
+        # the route or the rule below fails, or the client would outlive its dial and fill the
+        # container's small /tmp with a log nobody reads (§9.2b.4).
+        self._pidfile = pid
         limit = time.monotonic() + START_TIMEOUT_SECONDS
         left = self._left()
         if left is not None:
@@ -758,6 +768,9 @@ class VpnEgress:
                 if log.exists():
                     text = log.read_text(encoding="utf-8", errors="replace")
             if any(marker in text for marker in _OPENVPN_FATAL):
+                raise VpnError("tunnel did not come up")
+            alive = self._pidfile_alive(pid)
+            if alive is False:
                 raise VpnError("tunnel did not come up")
             if (
                 _OPENVPN_READY in text
@@ -772,16 +785,61 @@ class VpnEgress:
             ["ip", "route", "add", "default", "dev", self.interface, "table", str(self.table)]
         )
         self._checked(["ip", "rule", "add", "fwmark", hex(self.mark), "table", str(self.table)])
-        self._pidfile = pid
+
+    @staticmethod
+    def _read_pid(pidfile: Path) -> int | None:
+        try:
+            return int(pidfile.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            return None
+
+    @staticmethod
+    def _process_alive(pid: int) -> bool:
+        """Whether *pid* is a live OpenVPN process, never a dead or recycled PID."""
+        if pid <= 1:
+            return False
+        try:
+            cmdline = Path(f"/proc/{pid}/cmdline").read_bytes()
+            stat_text = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return False
+        if b"openvpn" not in cmdline:
+            return False
+        fields = stat_text.rsplit(")", 1)[-1].split()
+        return bool(fields) and fields[0] != "Z"
+
+    @classmethod
+    def _pidfile_alive(cls, pidfile: Path) -> bool | None:
+        """True/False for a live/dead daemon once the pidfile exists, None before it is written."""
+        pid = cls._read_pid(pidfile)
+        if pid is None:
+            return None
+        return cls._process_alive(pid)
+
+    def _stop_process(self, pidfile: Path) -> None:
+        """Stop the daemon this dial started, bounded, before unlinking the files it holds open."""
+        pid = self._read_pid(pidfile)
+        if pid is None or not self._process_alive(pid):
+            return
+        with suppress(OSError):
+            os.kill(pid, signal.SIGTERM)
+        limit = time.monotonic() + 2.0
+        while time.monotonic() < limit and self._process_alive(pid):
+            time.sleep(0.05)
+        if self._process_alive(pid):
+            with suppress(OSError):
+                os.kill(pid, signal.SIGKILL)
+            limit = time.monotonic() + 1.0
+            while time.monotonic() < limit and self._process_alive(pid):
+                time.sleep(0.05)
 
     def _teardown(self) -> None:
         self._current = None
-        pid = getattr(self, "_pidfile", None)
-        if pid is not None and pid.exists():
-            with suppress(OSError, ValueError):
-                os.kill(int(pid.read_text(encoding="utf-8").strip()), 15)
+        pidfile = getattr(self, "_pidfile", None)
+        if pidfile is not None:
+            self._stop_process(pidfile)
             with suppress(OSError):
-                pid.unlink()
+                pidfile.unlink()
         self._pidfile = None
         log = getattr(self, "_logfile", None)
         if log is not None:
@@ -797,11 +855,11 @@ class VpnEgress:
             with suppress(OSError):
                 written.unlink()
         self._written = []
-        # The directory existed only to hold those files, so it goes with them: a stopped tunnel
-        # leaves nothing of its profile behind, not even an empty place to look for one (§9.2b.4).
+        # The directory existed only to hold those files, so it goes with them — including a file a
+        # failed write left behind before it could be recorded. A stopped tunnel leaves nothing of
+        # its profile in the container's small /tmp (§9.2b.4).
         if self._private is not None:
-            with suppress(OSError):
-                self._private.rmdir()
+            shutil.rmtree(self._private, ignore_errors=True)
             self._private = None
 
     def _left(self) -> float | None:
@@ -835,4 +893,6 @@ def _safe_detail(error: BaseException) -> str:
     """A reason that names the failure without ever quoting a profile line."""
     if isinstance(error, VpnError):
         return str(error)
+    if isinstance(error, OSError) and error.strerror:
+        return f"{type(error).__name__}: {error.strerror}"
     return type(error).__name__

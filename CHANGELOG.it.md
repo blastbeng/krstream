@@ -7,6 +7,17 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.10] - 2026-12-18
+
+Il gradino relay-VPN non uccide più un tunnel funzionante per un'opzione spinta non fatale, e un tentativo fallito non lascia client OpenVPN né profili temporanei nel container.
+
+### Corretto
+
+- **Un'opzione spinta che OpenVPN registra come errore non è un tunnel morto (§9.2b.4).** Con `--route-nopull`, un server che spinge `dhcp-option` o `redirect-gateway` fa scrivere a OpenVPN `Options error: ... ([PUSH-OPTIONS])` e completa comunque l'handshake. Quella riga era trattata come fatale, così un profilo funzionante veniva riportato come `tunnel did not come up`. Ora solo `Exiting due to fatal error`, `AUTH_FAILED` e un dispositivo TUN/TAP non apribile interrompono subito l'attesa, insieme al controllo di vita del pidfile.
+- **Un demone avviato da un tentativo fallito viene fermato e i suoi file rimossi (§9.2b.4, §9.2b.7).** Il pidfile di OpenVPN era registrato solo dopo il successo dei comandi di rotta e regola, quindi un errore nella finestra di attesa, nella rotta o nella regola lasciava il demone vivo con un log cancellato nella `/tmp` da 16 MB del container finché il filesystem si riempiva. Ora il pidfile è registrato appena parte il demone; la pulizia lo ferma (SIGTERM, poi SIGKILL entro un'attesa limitata, verificati con pidfile e command line in `/proc`), rimuove i file pid e log e cancella l'intera directory privata del profilo anche quando una scrittura fallita ha lasciato un file.
+- **La diagnostica del tunnel sopravvive a una `/tmp` piena (§9.2b.9).** Il dettaglio di un `OSError` include ora il messaggio di sistema (per esempio `No space left on device`) e non solo la classe dell'eccezione; OpenVPN gira a verbosità 1, così un tunnel stabile scrive meno righe sulla piccola tmpfs.
+- **Documenti:** i documenti della scala di uscita in inglese, coreano e italiano ora dicono che un'opzione spinta rifiutata da OpenVPN non è fatale e che la pulizia rimuove il demone e il profilo temporaneo.
+
 ## [0.37.9] - 2026-12-18
 
 Il gradino relay-VPN ora raggiunge e mantiene un tunnel funzionante: gli endpoint classificati rispettano il protocollo e vengono controllati sulla prontezza, un'uscita fallita è ricordata per host, la profondità predefinita del clic raggiunge i modi VPN dopo un piano proxy completo e la prima richiesta nel tunnel riceve un proprio budget.

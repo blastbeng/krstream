@@ -7,6 +7,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.10] - 2026-12-18
+
+The relay-VPN rung no longer kills a working tunnel over a non-fatal pushed option, and a failed dial leaves no OpenVPN client or temporary profile behind in the container.
+
+### Fixed
+
+- **A pushed option OpenVPN logs as an error is not a dead tunnel (§9.2b.4).** With `--route-nopull`, a server pushing `dhcp-option` or `redirect-gateway` makes OpenVPN log `Options error: ... ([PUSH-OPTIONS])` and still complete the handshake. That line was treated as fatal, so a profile that works was reported as `tunnel did not come up`. Only `Exiting due to fatal error`, `AUTH_FAILED` and an unopenable TUN/TAP device end the wait early now, together with the pidfile liveness check.
+- **A daemon started by a failed dial is stopped and its files are removed (§9.2b.4, §9.2b.7).** The OpenVPN pidfile was recorded only after the route and rule commands succeeded, so a failure in the wait window, route or rule left the daemon alive holding a deleted log in the container's 16 MB `/tmp` until the filesystem filled. The pidfile is now recorded as soon as the daemon starts; teardown stops it (SIGTERM, then SIGKILL within a bounded wait, checked by pidfile and `/proc` command line), removes its pid and log files and deletes the private profile directory even when a failed write left a file behind.
+- **Tunnel diagnostics survive a full `/tmp` (§9.2b.9).** An `OSError` detail now includes its system message (for example `No space left on device`) instead of only the exception class, and OpenVPN runs at verbosity 1 so a standing tunnel writes fewer lines to the small tmpfs.
+- **Docs:** the egress-ladder document in English, Korean and Italian now states that a pushed option OpenVPN refuses is non-fatal and that teardown removes the daemon and its temporary profile.
+
 ## [0.37.9] - 2026-12-18
 
 The relay-VPN rung now reaches and keeps a working tunnel: ranked endpoints are protocol-aware and readiness-checked, a failed exit is remembered per host, the click's default depth reaches the VPN ways after a full proxy plan, and the first tunnelled request gets its own budget.

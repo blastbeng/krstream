@@ -42,8 +42,10 @@ riproduce il primo e chiede il successivo quando fallisce. La scala sale:
    endpoint: ogni endpoint classificato dal pool è un modo di riproduzione a sé, con il paese da
    cui esce, e il player li percorre nell'ordine del pool. Un endpoint UDP è lasciato al suo handshake
    invece di essere rifiutato da una sonda TCP, un tunnel conta solo quando il client lo dichiara
-   pronto, un'uscita appena fallita scende in classifica per un po', e la prima richiesta attraverso
-   un tunnel riceve un budget più lungo di un proxy prima di essere dichiarata morta;
+   pronto e un'opzione spinta che il client registra come errore non è trattata come fatale, un'uscita
+   appena fallita scende in classifica per un po', e la prima richiesta attraverso un tunnel riceve
+   un budget più lungo di un proxy prima di essere dichiarata morta. Un tentativo fallito ferma il
+   client che ha avviato e rimuove il profilo temporaneo;
 6. **rotte concatenate e alternative** — VPN più proxy, un altro flavour di manifest, un'altra
    qualità, un altro host pubblicato dalla sorgente, IPv6, un nome TLS diverso;
 7. **un'altra sorgente** — lo stesso titolo su un'altra sorgente abilitata. Quando i gradini di una

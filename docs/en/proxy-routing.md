@@ -41,8 +41,10 @@ first and asks for the next one when it fails. The ladder escalates:
    endpoint: every ranked endpoint the pool holds is its own way to play, carrying the country
    it leaves from, and the player walks them in the pool's order. A UDP endpoint is left to its
    handshake instead of being refused by a TCP probe, a tunnel counts only once the client reports
-   it ready, an exit that just failed sinks in the ranking for a while, and the first request
-   through a tunnel gets a longer budget than a proxy before it is declared dead;
+   it ready and a pushed option the client logs as an error is not treated as fatal, an exit that
+   just failed sinks in the ranking for a while, and the first request through a tunnel gets a
+   longer budget than a proxy before it is declared dead. A failed dial stops the client it
+   started and removes its temporary profile;
 6. **chained and alternative routes** — VPN plus proxy, another manifest flavour, another rendition,
    another host the source publishes, IPv6, a different TLS name;
 7. **another source** — the same title on another enabled source. When a source's own rungs are

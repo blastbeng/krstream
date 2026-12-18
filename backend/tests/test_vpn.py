@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import signal
 import socket
 import stat
 import subprocess
@@ -490,6 +491,82 @@ def test_an_openvpn_that_exits_early_fails_before_the_start_window(tmp_path: Pat
     assert egress.dial(TunnelProfile(name=POOL_ADDRESS, kind="openvpn", text=OPENVPN_TEXT)) is False
     assert time.monotonic() - started < 2.0
     assert egress.stats()["detail"] == "tunnel did not come up"
+
+
+def test_a_pushed_option_openvpn_refuses_is_not_a_dead_tunnel(tmp_path: Path) -> None:
+    """A pushed option OpenVPN logs as an error is not fatal: the handshake still completes."""
+
+    class PushedOptions(Recorder):
+        def __call__(self, command, stdin=None, *, timeout=None):  # type: ignore[no-untyped-def]
+            self.commands.append(command)
+            if command[0] == "openvpn" and "--log" in command:
+                log = Path(command[command.index("--log") + 1])
+                log.write_text(
+                    "Options error: option 'dhcp-option' cannot be used in this context "
+                    "([PUSH-OPTIONS])\nInitialization Sequence Completed\n",
+                    encoding="utf-8",
+                )
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+    egress = engine(tmp_path, PushedOptions())
+    assert egress.dial(TunnelProfile(name=POOL_ADDRESS, kind="openvpn", text=OPENVPN_TEXT)) is True
+
+
+def test_a_failed_openvpn_after_the_daemon_started_still_stops_it_and_cleans_its_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failure after ``--daemon`` must not leave the client running on a deleted log in /tmp."""
+
+    created: list[Path] = []
+    real_mkdtemp = vpn.tempfile.mkdtemp
+
+    def record_mkdtemp(*args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+        made = real_mkdtemp(*args, **kwargs)
+        created.append(Path(made))
+        return made
+
+    monkeypatch.setattr(vpn.tempfile, "mkdtemp", record_mkdtemp)
+    alive = {"value": True}
+    signals: list[int] = []
+
+    def fake_kill(pid: int, sig: int) -> None:
+        signals.append(sig)
+        alive["value"] = False
+
+    monkeypatch.setattr(vpn.os, "kill", fake_kill)
+    monkeypatch.setattr(
+        VpnEgress,
+        "_process_alive",
+        staticmethod(lambda pid: alive["value"] and pid == 424242),
+    )
+
+    class FailsAfterDaemon(Recorder):
+        def __call__(self, command, stdin=None, *, timeout=None):  # type: ignore[no-untyped-def]
+            self.commands.append(command)
+            if command[0] == "openvpn":
+                log = Path(command[command.index("--log") + 1])
+                log.write_text("Initialization Sequence Completed\n", encoding="utf-8")
+                pidfile = Path(command[command.index("--writepid") + 1])
+                pidfile.write_text("424242\n", encoding="utf-8")
+            code = 1 if command[1] == "route" else 0
+            return subprocess.CompletedProcess(command, code, "", "")
+
+    egress = engine(tmp_path, FailsAfterDaemon(), interface="krstream-vpnt")
+    assert egress.dial(TunnelProfile(name=POOL_ADDRESS, kind="openvpn", text=OPENVPN_TEXT)) is False
+    assert signals and signals[0] == signal.SIGTERM
+    assert not (Path(vpn.tempfile.gettempdir()) / "krstream-vpnt.pid").exists()
+    assert created and all(not path.exists() for path in created)
+
+
+def test_a_teardown_removes_a_private_directory_with_an_unrecorded_file(tmp_path: Path) -> None:
+    """A profile file a failed write left behind must not leave its directory in /tmp."""
+    egress = engine(tmp_path, Recorder())
+    private = tmp_path / "private"
+    private.mkdir()
+    (private / "1.conf").write_text("", encoding="utf-8")
+    egress._private = private
+    egress.stop()
+    assert not private.exists()
 
 
 def test_an_openvpn_dial_names_the_device_type_because_the_interface_is_ours(
