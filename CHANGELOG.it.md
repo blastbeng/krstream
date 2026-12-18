@@ -7,6 +7,15 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.13] - 2026-12-18
+
+Una rotta che Kodi non è riuscito ad aprire non chiude più il passaggio in silenzio: il servizio chiede al backend il modo successivo di riproduzione come per un flusso esaurito.
+
+### Corretto
+
+- **Una rotta rifiutata sulla soglia da Kodi è una rotta morta, non un annullamento dell'utente (§11, §9.2b.1).** Quando una rotta consegnata non si apre prima di qualsiasi fotogramma (misurato sul box: una rotta relay il cui URL ha risposto HTTP 428), Kodi chiude il player e solleva il callback stopped senza errore; il servizio leggeva quello stop prima del primo fotogramma come annullamento dell'utente e cancellava la nota di passaggio, così `/v1/playback/failed` non veniva mai chiamato e il gradino successivo della scala non veniva mai offerto. Un passaggio che non ha mai mostrato un fotogramma e il cui player si è chiuso viene ora sostituito come un flusso esaurito, mentre uno stop dopo un fotogramma resta la decisione dell'utente. Un test di regressione fissa l'apertura rifiutata.
+- **Documentazione:** la pagina di avvio rapido in inglese, coreano e italiano non dice più che l'installazione non ha un dominio pubblico; ora nomina l'ingresso HTTPS opzionale dietro reverse proxy e che lì la chiave API è la credenziale per internet (la password solo LAN/VPN resta come documentato).
+
 ## [0.37.12] - 2026-12-18
 
 Una rotta che finisce sulla soglia non viene più presa per un annullamento dell'apertura da parte dell'utente: il servizio chiede al backend il modo successivo di riproduzione invece di abbandonare silenziosamente la riproduzione.

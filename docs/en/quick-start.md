@@ -8,8 +8,10 @@ be verified with `curl` and `python3` before you touch Kodi.
 
 ## What you need
 
-- A Docker host you control, on your own network. Everything here is LAN-only: no public domain, no
-  tunnel, no port forwarding.
+- A Docker host you control, on your own network. The documented path is the LAN: no tunnel and no
+  port forwarding. An operator may publish the JSON API on one HTTPS name through their own
+  reverse proxy — the API key is then the internet credential, while username + password stays
+  LAN/VPN-only (see [Accounts](accounts.md)).
 - One directory per stack under the host's stacks directory, driven by its
   `docker-compose@<name>.service` systemd unit. krstream follows that convention instead of
   inventing its own.

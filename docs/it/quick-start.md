@@ -8,8 +8,10 @@ backend si può verificare anche con `curl` e `python3` prima di toccare Kodi.
 
 ## Cosa ti serve
 
-- Un Docker host che controlli, sulla tua rete. Tutto è solo LAN: nessun dominio pubblico, nessun
-  tunnel, nessun port forwarding.
+- Un Docker host che controlli, sulla tua rete. Il percorso documentato è la LAN: nessun tunnel,
+  nessun port forwarding. Un operatore può pubblicare l'API JSON su un unico nome HTTPS tramite il
+  proprio reverse proxy — la chiave API è allora la credenziale per internet, mentre nome utente e
+  password restano solo LAN/VPN (vedi [Account](accounts.md)).
 - Una directory per stack sotto la directory degli stack dell'host, governata dalla sua unità
   systemd `docker-compose@<name>.service`. krstream segue quella convenzione invece di inventarne una.
 - Docker 24 o più recente con il plugin compose, `git` e `curl` oppure `python3` sull'host.

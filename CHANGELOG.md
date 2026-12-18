@@ -7,6 +7,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.13] - 2026-12-18
+
+A route Kodi could not open at all no longer ends the hand-over silently: the service asks the backend for the next way to play, as it does for a stream that ran out.
+
+### Fixed
+
+- **A route Kodi refused at the door is a dead route, not a user cancel (§11, §9.2b.1).** When a handed-over route could not be opened before any picture (measured on the box: a relay route whose URL answered HTTP 428), Kodi closed the player and raised the stopped callback with no error; the service read that before-the-first-picture stop as the viewer cancelling the open and deleted the hand-over note, so `/v1/playback/failed` was never asked and the next rung of the ladder was never offered. A hand-over that never showed a picture and whose player closed is now replaced like an ended stream, while a stop after a picture is still the user's decision. One regression test pins the refused open.
+- **Docs:** the quick-start page in English, Korean and Italian no longer says the install has no public domain; it now names the optional reverse-proxy HTTPS entry and that the API key is the internet credential there (the LAN/VPN-only password stays as documented).
+
 ## [0.37.12] - 2026-12-18
 
 A route that ends at the door is no longer taken for the user cancelling the open: the service asks the backend for the next way to play instead of dropping the playback silently.

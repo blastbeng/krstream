@@ -275,6 +275,36 @@ def test_a_stream_that_ends_before_any_picture_is_a_dead_route(kodi, addon):
     assert asked and asked[0][1]["error"] == "route did not play"
 
 
+def test_a_stream_kodi_could_not_open_at_all_is_a_dead_route(kodi, addon):
+    """Kodi reports a refused open as the stopped callback, not an error, before a picture.
+
+    Measured on the box: the service handed over a relay route whose URL answered HTTP 428; Kodi
+    closed the player at the door and raised the stopped callback with no error, and the service
+    took it for the user cancelling the open and dropped the note silently — the next way was
+    never asked for (§11, §9.2b.1).
+    """
+    clock = Clock()
+    player = Player(playing=False, position=0.0, total=0.0)
+    watch = Watch()
+    service = make_service(
+        client=FakeClient(), addon=addon, player=player, clock=clock, watch=watch
+    )
+    service.plugin.client.payloads["playback_failed"] = next_route()
+    hand_over()
+
+    service.tick()  # the note is read
+    clock.advance(2.0)
+    service.tick()  # still opening: no picture has started yet
+    player.playing = False
+    watch.stopped = True  # Kodi closed the player at the door, with no error callback
+    clock.advance(2.0)
+    service.tick()
+
+    assert len(player.played) == 1
+    asked = [call for call in service.plugin.client.calls if call[0] == "playback_failed"]
+    assert asked and asked[0][1]["error"] == "route did not play"
+
+
 def test_a_handed_over_route_that_never_opens_is_replaced_in_seconds(kodi, addon):
     """Kodi closes the replacement at the demuxer: the next way comes in seconds, not in 90 of them."""
     clock = Clock()

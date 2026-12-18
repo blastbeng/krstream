@@ -258,16 +258,13 @@ class PlaybackService:
                 # Kodi's own error callback before a single frame: this route did not open.
                 self._replace(record, "route failed before a picture")
                 return
-            if ended and not failed:
-                # The stream ran out before a picture: Kodi reports the end of a route that
-                # could not carry it (a relay response closed at the door), which is a dead
-                # route and not a decision of the user. The next way must be asked for.
+            if (ended or stopped) and not failed:
+                # A route that never showed a picture and whose player closed is a dead route,
+                # not a decision of the user: Kodi raises the ended callback when the stream runs
+                # out at the door and the stopped callback when it cannot open the URL at all
+                # (measured on the box: a relay URL answering 428). Either way the next way to
+                # play must be asked for (§11, §9.2b.1).
                 self._replace(record, "route did not play")
-                return
-            if stopped and not failed:
-                # The user cancelled the open. Opening the item again would be a playback the
-                # user did not ask for, at the first minute.
-                self._forget()
                 return
             # Kodi dropped the player at the demuxer, or the player holds nothing at all once
             # the opening has had its seconds: either way no picture is coming.

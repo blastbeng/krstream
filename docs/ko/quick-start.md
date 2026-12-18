@@ -8,7 +8,10 @@ Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Ita
 
 ## 준비물
 
-- 직접 관리하는 Docker 호스트. 모든 것은 LAN 전용입니다. 공개 도메인, 터널, 포트 포워딩은 없습니다.
+- 직접 관리하는 Docker 호스트. 문서화된 경로는 LAN이며, 터널이나 포트 포워딩은 없습니다.
+  운영자는 자신의 리버스 프록시를 통해 JSON API를 HTTPS 이름 하나로 공개할 수 있습니다. 이 경우
+  인터넷 자격 증명은 API 키이며, 사용자 이름과 비밀번호는 LAN/VPN 전용입니다
+  ([계정](accounts.md) 참고).
 - 호스트의 스택 디렉터리 아래에 스택마다 디렉터리 하나, 기존 `docker-compose@<name>.service`
   systemd 유닛으로 구동. krstream은 자체 감독 방식을 만들지 않고 이 관례를 따릅니다.
 - Docker 24 이상과 compose 플러그인, `git`, 그리고 호스트의 `curl` 또는 `python3`.
