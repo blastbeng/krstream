@@ -7,6 +7,14 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.15] - 2026-12-19
+
+L'ingresso pubblico viene nominato senza la porta HTTPS predefinita, così gli indirizzi relay consegnati a un client remoto non portano un `:443` ridondante.
+
+### Corretto
+
+- **Una porta predefinita riportata dal reverse proxy non viene più scritta negli URL assoluti (§16.3).** Quando un proxy fidato inoltrava `X-Forwarded-Proto: https` con `X-Forwarded-Port: 443`, l'ingresso veniva costruito come `https://<name>:443` e ogni base relay consegnata dal backend portava quella porta. Ora `Caller.entry_point` omette la porta predefinita dello schema (443 per https, 80 per http) e conserva una porta non predefinita; due test fissano entrambi i lati.
+
 ## [0.37.14] - 2026-12-19
 
 Il servizio in background esegue subito il codice appena installato da un aggiornamento automatico all'avvio di Kodi, invece di tenere la versione precedente fino al riavvio successivo.

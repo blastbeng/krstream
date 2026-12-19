@@ -45,10 +45,17 @@ class Caller:
 
     @property
     def entry_point(self) -> str:
+        scheme = self.scheme or "http"
+        default_port = "443" if scheme == "https" else "80"
         host = self.host or self.peer
-        if self.port and ":" not in host:
-            host = f"{host}:{self.port}"
-        return f"{self.scheme or 'http'}://{host}"
+        port = self.port
+        if not port and host.count(":") == 1 and host.rsplit(":", 1)[1] == default_port:
+            host = host.rsplit(":", 1)[0]
+        if port == default_port:
+            port = ""
+        if port and ":" not in host:
+            host = f"{host}:{port}"
+        return f"{scheme}://{host}"
 
 
 def networks(values: tuple[str, ...]) -> tuple[ipaddress._BaseNetwork, ...]:

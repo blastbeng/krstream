@@ -78,6 +78,24 @@ def test_the_entry_point_is_the_scheme_and_host_the_proxy_reported() -> None:
     assert report["entry_point"]["url"] == "https://krstream.example.org"
 
 
+def test_the_entry_point_drops_the_default_port_the_proxy_reports() -> None:
+    """An https entry on 443 is named without the port every browser already assumes (§16.3)."""
+    behind_proxy = _behind_proxy("")
+    proxied = {
+        "X-Forwarded-For": "fd00::21",
+        "X-Forwarded-Proto": "https",
+        "X-Forwarded-Host": "krstream.example.org",
+        "X-Forwarded-Port": "443",
+    }
+    key = behind_proxy.app.state.auth.create_api_key(1)
+    report = behind_proxy.get("/v1/health", headers={**proxied, "X-Api-Key": key}).json()
+    assert report["entry_point"]["url"] == "https://krstream.example.org"
+    # A non-default port stays: the entry point is then not reachable on the default one.
+    other = {**proxied, "X-Forwarded-Port": "8443"}
+    report = behind_proxy.get("/v1/health", headers={**other, "X-Api-Key": key}).json()
+    assert report["entry_point"]["url"] == "https://krstream.example.org:8443"
+
+
 def test_a_forgotten_forwarded_host_falls_back_to_the_request() -> None:
     behind_proxy = _behind_proxy("")
     proxied = {"X-Forwarded-For": "fd00::21", "X-Forwarded-Proto": "https"}

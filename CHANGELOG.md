@@ -7,6 +7,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.15] - 2026-12-19
+
+The public entry is named without the default HTTPS port, so relay addresses handed to a remote client carry no redundant `:443`.
+
+### Fixed
+
+- **A default port the reverse proxy reports is not spelled out in absolute URLs (§16.3).** When a trusted proxy forwarded `X-Forwarded-Proto: https` with `X-Forwarded-Port: 443`, the entry point was built as `https://<name>:443` and every relay base the backend handed out carried that port. `Caller.entry_point` now omits the scheme's default port (443 for https, 80 for http) and keeps a non-default one; two tests pin both sides.
+
 ## [0.37.14] - 2026-12-19
 
 The background service now runs the code an on-start self-update just installed, instead of keeping the previous version until the next Kodi restart.
