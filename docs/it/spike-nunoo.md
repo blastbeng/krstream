@@ -180,3 +180,18 @@ Due fatti che la prima passata leggeva in modo troppo stretto, entrambi misurati
 
 Nessuna cattura viene salvata: le forme sono riprodotte in `backend/tests/pages.py` e l'esecuzione è
 registrata nella memoria del progetto.
+
+
+## Misurato il 2026-12-19: la pagina embed risponde per referer, e le pull zone vive sono sospese
+
+- **L'host del player sceglie la risposta in base al referer.** Lo stesso URL embed
+  (`/stream/getPlayer/<id>`) ha risposto con `noonoo-e128.b-cdn.net` senza referer e con
+  `noonoo-e133.b-cdn.net` quando ha ricevuto il referer del front stesso
+  (`Referer: https://<front>/`). L'adapter manda quindi il front come referer sull'hop embed,
+  derivato dall'indirizzo che il finder ha risolto in quel momento, mai da una costante.
+- **In questa data entrambe le pull zone hanno risposto con la pagina del CDN "domain suspended or
+  not configured".** L'indirizzo media ha restituito 403 HTML dalla nostra uscita e attraverso proxy
+  e uscite VPN nel container di diversi paesi: il blocco è quindi il CDN della sorgente, non la
+  geografia e non la ladder. Il resolve dell'adapter restituisce l'indirizzo vivo quando il CDN
+  torna; fino ad allora la ladder riporta il rifiuto con il verdetto del CDN invece di una rotta
+  che sembra funzionare.

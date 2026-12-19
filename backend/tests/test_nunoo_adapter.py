@@ -31,7 +31,7 @@ def _fetcher(bodies: dict[str, str]) -> tuple[list[str], object]:
     """A fetch that records the URL and answers with the body registered for it."""
     calls: list[str] = []
 
-    def fetch(url: str) -> str:
+    def fetch(url: str, *, fresh: bool = False, headers: dict[str, str] | None = None) -> str:
         calls.append(url)
         for marker, body in bodies.items():
             if marker in url:
@@ -317,6 +317,33 @@ def test_search_and_resolve_are_two_hops_and_live(
     ]
 
 
+def test_the_embed_page_is_asked_with_the_front_referer(adapter: NunooAdapter) -> None:
+    """The player host answers by referer, measured live on 2026-12-19.
+
+    Without the front's referer the embed page named a pull zone the CDN had suspended; with the
+    front's referer it named the live pool. The header travels with the embed request and names
+    the front the finder resolved right now, never a constant.
+    """
+    seen: list[dict[str, str] | None] = []
+
+    def fetch(url: str, *, fresh: bool = False, headers: dict[str, str] | None = None) -> str:
+        if "program_view.php" in url:
+            return (
+                "<html><body>"
+                '<iframe src="https://backend.invalid/stream/getPlayer/1"></iframe>'
+                "</body></html>"
+            )
+        seen.append(headers)
+        return (
+            '<html><body><script>var hls_url = "https://cdn.invalid/one.mp4";'
+            "</script></body></html>"
+        )
+
+    adapter._fetch = fetch
+    adapter.resolve(_item(adapter))
+    assert seen == [{"Referer": "https://source.invalid/"}]
+
+
 def test_a_media_address_from_a_dead_edge_is_asked_again(adapter: NunooAdapter) -> None:
     """The platform hands out one edge per answer; a refused edge is replaced, not the item.
 
@@ -331,7 +358,7 @@ def test_a_media_address_from_a_dead_edge_is_asked_again(adapter: NunooAdapter) 
     )
     calls: list[str] = []
 
-    def fetch(url: str, *, fresh: bool = False) -> str:
+    def fetch(url: str, *, fresh: bool = False, headers: dict[str, str] | None = None) -> str:
         calls.append(("fresh " if fresh else "cached ") + url)
         if "program_view.php" in url:
             return (
@@ -388,7 +415,7 @@ def test_a_dead_player_is_replaced_by_another_player_from_the_page(
     }
     calls: list[str] = []
 
-    def fetch(url: str, *, fresh: bool = False) -> str:
+    def fetch(url: str, *, fresh: bool = False, headers: dict[str, str] | None = None) -> str:
         calls.append(url)
         if "program_view.php" in url:
             return next(pages)

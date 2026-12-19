@@ -23,7 +23,9 @@ its own origin: a request that names no referer is refused with ``403``, the pla
 by some zones and refused by others, and the zone's own origin was served by both zones measured on
 2026-12-03. Resolve therefore presents the media origin first, keeps the player origin as the
 fallback the probe falls back to when a zone rejects it, and never names a constant — no cookie, no
-session and no account is involved either.
+session and no account is involved either. The embed page itself is referer-conditioned too
+(measured 2026-12-19): the front's own referer selects the live pull zone, while a request without
+it can be handed a suspended one, so the adapter sends the front as referer on that hop.
 """
 
 from __future__ import annotations
@@ -533,7 +535,8 @@ class NunooAdapter(SourceAdapter):
         if match is None:
             raise SourceGone(f"{SOURCE}: page for {item.source_id} carries no player embed")
         embed_url = match.group("url")
-        stream = parse_embed_page(self.get(embed_url), embed_url)
+        embed_headers = self._embed_headers()
+        stream = parse_embed_page(self.get(embed_url, headers=embed_headers), embed_url)
         for _attempt in range(MEDIA_LOOKUPS):
             for origin in media_origins(stream.url, embed_url):
                 candidate = replace(stream, headers={"Referer": origin})
@@ -544,8 +547,19 @@ class NunooAdapter(SourceAdapter):
             if match is None:
                 return stream
             embed_url = match.group("url")
-            stream = parse_embed_page(self.get(embed_url, fresh=True), embed_url)
+            stream = parse_embed_page(
+                self.get(embed_url, fresh=True, headers=embed_headers), embed_url
+            )
         return stream
+
+    def _embed_headers(self) -> dict[str, str]:
+        """The referer the player host expects on its own embed page, as a browser sends it.
+
+        Measured live on 2026-12-19: the embed page is header-conditioned. Asked with no referer
+        it named a pull zone the CDN had suspended; asked with the front's referer it named the
+        live pool. The value is the front the finder resolved right now, never a constant.
+        """
+        return {"Referer": f"{self.base_url.rstrip('/')}/"}
 
 
 __all__ = ["NunooAdapter", "parse_cards", "parse_embed_page", "parse_episodes", "parse_search"]

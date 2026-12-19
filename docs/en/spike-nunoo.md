@@ -168,3 +168,17 @@ Two facts the first pass read too narrowly, both measured live on this date:
 
 No capture is stored: the shapes are reproduced in `backend/tests/pages.py`, and the run is recorded
 in the project memory.
+
+
+## Measured 2026-12-19: the embed page is referer-conditioned, and the live pull zones are suspended
+
+- **The player host picks its answer by referer.** The same embed URL (`/stream/getPlayer/<id>`)
+  answered with `noonoo-e128.b-cdn.net` when asked with no referer and with
+  `noonoo-e133.b-cdn.net` when asked with the front's own referer (`Referer: https://<front>/`).
+  The adapter therefore sends the front as referer on the embed hop, derived from the address the
+  finder resolved right now, never a constant.
+- **Both pull zones answered the CDN's "domain suspended or not configured" page on this date.**
+  The media address returned 403 HTML from our exit and through proxies and in-container VPN exits
+  in several countries, so the block is the source's own CDN, not geography and not the ladder.
+  The adapter's resolve still returns the live address when the CDN comes back; until then the
+  ladder reports the refusal with the CDN's verdict instead of a route that seems to work.

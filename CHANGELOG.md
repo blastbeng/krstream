@@ -7,6 +7,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.18] - 2026-12-19
+
+The nuunoo adapter asks the player host for its embed page with the front's own Referer: the embed is header-conditioned and names the live pull zone only when asked that way.
+
+### Fixed
+
+- **The nuunoo embed hop carries the front's Referer (§9.2b, §18).** Measured live on 2026-12-19: the same player embed named a suspended pull zone when asked with no referer and the live pool when asked with the front's own referer. `NunooAdapter.resolve` now sends `Referer: <front>/` on the embed request and on every retry, derived from the address the finder resolved at that moment, never a constant; a regression test pins the header.
+- **Docs:** the nuunoo spike report in English, Korean and Italian records the header-conditioned embed and the CDN's suspended-zone answer measured on this date. Both pull zones answered the CDN's "domain suspended or not configured" page from our exit and through proxies and in-container VPN exits in several countries — a source-side outage reported on the gate, not a route the ladder can manufacture around until the source's CDN returns.
+
 ## [0.37.17] - 2026-12-19
 
 Health answers while the finder is still looking for a front, and a page past the end of an archive no longer sends the finder searching or opens the breaker.

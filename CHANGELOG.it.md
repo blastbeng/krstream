@@ -7,6 +7,15 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.18] - 2026-12-19
+
+L'adapter nuunoo chiede la pagina embed dell'host del player con il Referer del front stesso: l'embed risponde per header e nomina la pull zone viva solo se interrogato così.
+
+### Corretto
+
+- **L'hop embed di nuunoo porta il Referer del front (§9.2b, §18).** Misurato live il 2026-12-19: lo stesso embed del player nominava una pull zone sospesa senza referer e il pool vivo con il referer del front. `NunooAdapter.resolve` ora manda `Referer: <front>/` sulla richiesta embed e su ogni ritentativo, derivato dall'indirizzo che il finder ha risolto in quel momento, mai una costante; un test di regressione fissa l'header.
+- **Documentazione:** il report dello spike nuunoo in inglese, coreano e italiano registra l'embed condizionato dall'header e la risposta di zona sospesa del CDN misurata in questa data. Entrambe le pull zone hanno risposto con la pagina del CDN "domain suspended or not configured" dalla nostra uscita e attraverso proxy e uscite VPN nel container di diversi paesi — un'interruzione della sorgente riportata nel gate, non una rotta che la ladder possa fabbricare finché il CDN della sorgente non torna.
+
 ## [0.37.17] - 2026-12-19
 
 Health risponde mentre il finder sta ancora cercando un front, e una pagina oltre la fine di un archivio non manda più il finder a cercare né apre il breaker.
