@@ -81,7 +81,7 @@ OWN_ENV = {
     "KRSTREAM_VPN_VERIFY_TIMEOUT_SECONDS",
 }
 
-# Adapters whose platform has one canonical address of its own (an API lane and a parked stub).
+# Adapters whose platform has one canonical address of its own (an API lane and a platform service).
 # A moving front belongs to the finder; these two are the source's own fixed service name.
 CANONICAL_ADDRESS_ADAPTERS = {"viki", "kiwidisk"}
 

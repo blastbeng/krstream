@@ -7,6 +7,15 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.14] - 2026-12-19
+
+Il servizio in background esegue subito il codice appena installato da un aggiornamento automatico all'avvio di Kodi, invece di tenere la versione precedente fino al riavvio successivo.
+
+### Corretto
+
+- **Il servizio di riproduzione ricarica i moduli dell'add-on dopo un aggiornamento installato (§11).** Il servizio parte al login di Kodi prima di qualsiasi menu: quando il controllo della release sostituisce i file dell'add-on, i moduli già importati restano alla versione precedente per il resto della sessione Kodi mentre il plugin e i menu usano già quella nuova. Dopo un aggiornamento installato il servizio rimuove i moduli dell'add-on da `sys.modules` e reimporta il servizio dall'albero appena scritto, poi esegue l'inseguitore di riproduzione di quella versione. Una ricarica che fallisce viene registrata nel log e il servizio già caricato continua a funzionare. Quattro test fissano la ricarica, la sua assenza senza aggiornamento e la caduta su errore.
+- **Documentazione:** la pagina dell'auto-aggiornamento in inglese, coreano e italiano ora dice che dopo un aggiornamento all'avvio il servizio esegue subito i moduli appena scritti, e l'esempio di log mostra la riga `playback service running`.
+
 ## [0.37.13] - 2026-12-18
 
 Una rotta che Kodi non è riuscito ad aprire non chiude più il passaggio in silenzio: il servizio chiede al backend il modo successivo di riproduzione come per un flusso esaurito.

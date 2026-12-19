@@ -28,9 +28,12 @@ sostituisce i propri file — nessuna finestra, nessuna schermata impostazioni, 
    release non è più nuova non succede nulla e non viene mostrato nulla.
 
 Non c'è un timer né un intervallo di sei ore: il controllo parte al login/avvio di Kodi, tramite il
-servizio dell'add-on, e di nuovo ogni volta che si apre il menu principale. Un controllo fallito — rete
-assente, GitHub irraggiungibile, pacchetto che non si valida — finisce in `kodi.log` e l'add-on
-continua a sfogliare e riprodurre ciò che ha già. Il prossimo avvio o apertura riprova.
+servizio dell'add-on, e di nuovo ogni volta che si apre il menu principale. Quando l'aggiornamento è
+avvenuto all'avvio di Kodi, il servizio ricarica i moduli appena scritti dell'add-on ed esegue subito
+quella versione, così il codice che segue la riproduzione è quello appena installato — sempre senza
+riavviare Kodi. Un controllo fallito — rete assente, GitHub irraggiungibile, pacchetto che non si
+valida — finisce in `kodi.log` e l'add-on continua a sfogliare e riprodurre ciò che ha già. Il prossimo
+avvio o apertura riprova.
 
 ## Perché esiste questo canale
 
@@ -80,6 +83,7 @@ avvio o apertura.
 [krstream 0.26.0] self-update: running 0.25.8, published 0.26.0
 [krstream 0.26.0] self-update: 0.25.8 -> 0.26.0
 [krstream 0.26.0] self-update: wrote 42 files for 0.26.0, Kodi rescans local add-ons
+[krstream] self-update: playback service running 0.26.0
 ```
 
 Un errore si legge come `self-update failed:` con il motivo — un URL che ha risposto, un checksum che

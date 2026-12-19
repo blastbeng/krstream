@@ -29,9 +29,11 @@ happens and how to turn it off.
    not newer, nothing happens and nothing is shown.
 
 There is no timer and no six-hour interval: the check runs at Kodi's login/startup, through the
-add-on's service, and again whenever the top-level menu is opened. A check that fails — no network,
-GitHub unreachable, a package that does not validate — is written to `kodi.log` and the add-on goes
-on browsing and playing what it already has. The next start or open tries again.
+add-on's service, and again whenever the top-level menu is opened. When the update ran at Kodi's
+start, the service reloads the add-on's freshly written modules and runs that version at once, so the
+code that follows playback is the version just installed — still no Kodi restart. A check that fails —
+no network, GitHub unreachable, a package that does not validate — is written to `kodi.log` and the
+add-on goes on browsing and playing what it already has. The next start or open tries again.
 
 ## Why this lane exists
 
@@ -81,6 +83,7 @@ start or open.
 [krstream 0.26.0] self-update: running 0.25.8, published 0.26.0
 [krstream 0.26.0] self-update: 0.25.8 -> 0.26.0
 [krstream 0.26.0] self-update: wrote 42 files for 0.26.0, Kodi rescans local add-ons
+[krstream] self-update: playback service running 0.26.0
 ```
 
 A failure reads `self-update failed:` with the reason — a URL that answered, a checksum that did not

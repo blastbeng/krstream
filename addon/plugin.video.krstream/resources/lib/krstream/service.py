@@ -11,6 +11,7 @@ asked from the service and handed to the player, so the user never meets a froze
 from __future__ import annotations
 
 import json
+import sys
 import time
 from contextlib import suppress
 from urllib.parse import parse_qsl, urlsplit
@@ -18,7 +19,7 @@ from urllib.parse import parse_qsl, urlsplit
 import xbmc
 import xbmcaddon
 
-from . import playback, probe
+from . import __version__, playback, probe
 from .api import ApiError
 from .plugin import ADDON_ID, Plugin, _method_label, _methods
 
@@ -726,12 +727,54 @@ def check_for_update(addon=None):
         return None
 
 
+def _reload_service_module():
+    """Import the service again from the files the on-start update just wrote.
+
+    Kodi keeps this process for the whole session and Python does not re-read an imported module,
+    so without this the service would keep the previous version until the next Kodi restart while
+    the plugin already runs the new one (§11). Dropping the package's modules from ``sys.modules``
+    and importing the service again reads the new tree; the caller runs the fresh PlaybackService.
+    """
+    import importlib
+
+    package = __package__ or "krstream"
+    prefix = package + "."
+    for name in [item for item in list(sys.modules) if item == package or item.startswith(prefix)]:
+        sys.modules.pop(name, None)
+    importlib.invalidate_caches()
+    return importlib.import_module(prefix + "service")
+
+
+def _fresh_service(outcome, *, reloader=None):
+    """The reloaded service module after an installed update, or ``None`` when nothing changed.
+
+    A failed reload is logged and the already loaded service goes on: a broken update must never
+    cost the playback service.
+    """
+    if outcome is None or not getattr(outcome, "installed", False):
+        return None
+    reload_service = reloader or _reload_service_module
+    try:
+        module = reload_service()
+    except Exception as error:  # noqa: BLE001 - the running service is the fallback
+        xbmc.log(f"[krstream] self-update: service reload failed: {error!r}", xbmc.LOGWARNING)
+        return None
+    version = getattr(module, "__version__", "") or getattr(outcome, "version", "")
+    xbmc.log(f"[krstream] self-update: playback service running {version}", xbmc.LOGINFO)
+    return module
+
+
 def main() -> None:
     # Kodi starts this service once per session (``start="login|startup"``), which is the moment
     # the add-on checks for a new release without being opened. The check never raises: a playback
     # service must start even with no network.
     addon = xbmcaddon.Addon(ADDON_ID)
-    check_for_update(addon)
+    xbmc.log(f"[krstream {__version__}] playback service starting", xbmc.LOGINFO)
+    outcome = check_for_update(addon)
+    fresh = _fresh_service(outcome)
+    if fresh is not None:
+        fresh.PlaybackService(addon=addon).run()
+        return
     PlaybackService(addon=addon).run()
 
 

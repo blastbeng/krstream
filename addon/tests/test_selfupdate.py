@@ -547,6 +547,92 @@ def test_the_service_start_survives_a_broken_check(kodi, monkeypatch):
     assert service.check_for_update(sys.modules["xbmcaddon"].Addon(ADDON_ID)) is None
 
 
+def test_the_service_runs_the_reloaded_code_after_an_installed_update(kodi, monkeypatch):
+    """After an on-start self-update the running service follows the new files, not the old ones."""
+    import types
+
+    from krstream import service
+
+    seen = {}
+
+    class FreshPlayback:
+        def __init__(self, addon):  # noqa: ARG002 - the service passes the add-on through
+            seen["built"] = True
+
+        def run(self):
+            seen["ran"] = True
+
+    fresh = types.SimpleNamespace(PlaybackService=FreshPlayback, __version__="0.99.0")
+    monkeypatch.setattr(
+        service, "check_for_update", lambda addon: Outcome(True, "0.99.0", "installed")
+    )
+    monkeypatch.setattr(service, "_reload_service_module", lambda: fresh)
+
+    class OldPlayback:
+        def __init__(self, addon=None):  # noqa: ARG002
+            raise AssertionError("the previous version must not run after an installed update")
+
+    monkeypatch.setattr(service, "PlaybackService", OldPlayback)
+    service.main()
+    assert seen == {"built": True, "ran": True}
+    assert any("playback service running 0.99.0" in message for _level, message in kodi[0].LOG)
+
+
+def test_the_service_runs_itself_unchanged_when_no_update_was_installed(kodi, monkeypatch):
+    from krstream import service
+
+    seen = {}
+
+    class Running:
+        def __init__(self, addon=None):  # noqa: ARG002
+            seen["built"] = True
+
+        def run(self):
+            seen["ran"] = True
+
+    def reload_must_not_run():
+        raise AssertionError("no update was installed, so nothing is reloaded")
+
+    monkeypatch.setattr(
+        service, "check_for_update", lambda addon: Outcome(False, "0.18.0", "current")
+    )
+    monkeypatch.setattr(service, "_reload_service_module", reload_must_not_run)
+    monkeypatch.setattr(service, "PlaybackService", Running)
+    service.main()
+    assert seen == {"built": True, "ran": True}
+
+
+def test_a_failed_reload_keeps_the_running_service(kodi, monkeypatch):
+    from krstream import service
+
+    def boom():
+        raise RuntimeError("the new tree cannot be imported")
+
+    assert service._fresh_service(Outcome(True, "0.99.0", "installed"), reloader=boom) is None
+    assert any("service reload failed" in message for _level, message in kodi[0].LOG)
+
+
+def test_the_reload_reads_the_files_on_disk_again(tmp_path, monkeypatch):
+    from krstream import service
+
+    package = tmp_path / "reload_fixture_pkg"
+    package.mkdir()
+    (package / "__init__.py").write_text("__version__ = '0.18.0'\n", encoding="utf-8")
+    (package / "service.py").write_text("MARK = 'old-version'\n", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(service, "__package__", "reload_fixture_pkg")
+    try:
+        first = service._reload_service_module()
+        assert first.MARK == "old-version"
+        (package / "service.py").write_text("MARK = 'new-improved-version'\n", encoding="utf-8")
+        second = service._reload_service_module()
+        assert second is not first
+        assert second.MARK == "new-improved-version"
+    finally:
+        for name in [item for item in list(sys.modules) if item.startswith("reload_fixture_pkg")]:
+            sys.modules.pop(name, None)
+
+
 # -- the transport seam -------------------------------------------------------
 
 

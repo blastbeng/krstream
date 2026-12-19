@@ -7,6 +7,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.14] - 2026-12-19
+
+The background service now runs the code an on-start self-update just installed, instead of keeping the previous version until the next Kodi restart.
+
+### Fixed
+
+- **The playback service reloads the add-on's modules after an installed update (§11).** The service starts at Kodi's login before any menu is opened; when its release check replaces the add-on's files, the imported modules stay the previous version for the rest of the Kodi session while the plugin and menus already use the new one. After an installed update the service now drops the add-on's modules from `sys.modules` and imports the service again from the freshly written tree, then runs that version's playback follower. A reload that fails is logged and the already loaded service keeps running. Four tests pin the reload, its absence without an update and the failed-reload fallback.
+- **Docs:** the self-update page in English, Korean and Italian now states the service runs the freshly written modules at once after an on-start update, and the logged example shows the `playback service running` line.
+
 ## [0.37.13] - 2026-12-18
 
 A route Kodi could not open at all no longer ends the hand-over silently: the service asks the backend for the next way to play, as it does for a stream that ran out.
