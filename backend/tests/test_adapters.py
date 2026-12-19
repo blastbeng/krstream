@@ -11,6 +11,7 @@ from krstream.adapters.dotoritv import DotoritvAdapter
 from krstream.adapters.dramacool import DramacoolAdapter
 from krstream.adapters.nunoo import NunooAdapter
 from krstream.adapters.viki import VikiAdapter
+from krstream.models import Category
 
 
 class StubHosts:
@@ -47,21 +48,21 @@ def test_registry_knows_the_shipped_adapters() -> None:
     assert set(ADAPTERS) == {"dotoritv", "nunoo", "viki", "dramacool", "kiwidisk"}
 
 
-def test_the_default_build_is_the_two_primaries_plus_viki_and_kiwidisk() -> None:
+def test_the_default_build_is_the_delivered_set() -> None:
     """Registry membership is the interface; the default build is what ships enabled.
 
-    Viki and kiwidisk join the default build: viki browses, searches and feeds the novelty feed live
-    and needs no host secret; kiwidisk indexes the live catalogue, description and poster while its
-    playback stays gated by the source's signed-in paid tier (§0B.4). dramacool remains in the
-    registry, one env value away, and reports itself disabled when named — a menu never offers a
-    source with nothing behind it (§18).
+    All five delivered sources are built with no host edit: the two primaries first, then the
+    secondaries in §0B order. Viki browses and searches live with its public client identifier
+    acquired at runtime; kiwidisk indexes the live catalogue while playback stays gated by the
+    source's signed-in paid tier (§0B.4); dramacool polls its live WordPress front and resolves
+    through its player chain (step 15).
     """
     built = build_adapters(fetch=_fetch, hosts=StubHosts())
-    assert set(built) == {"dotoritv", "nunoo", "viki", "kiwidisk"}
+    assert set(built) == {"dotoritv", "nunoo", "dramacool", "viki", "kiwidisk"}
     assert all(adapter.enabled for adapter in built.values())
 
     named = build_adapters(enabled=["dramacool", "viki"], fetch=_fetch, hosts=StubHosts())
-    assert named["dramacool"].enabled is False
+    assert named["dramacool"].enabled is True
     assert named["viki"].enabled is True
 
 
@@ -103,29 +104,36 @@ def test_a_failed_fetch_forgets_the_front() -> None:
 
 
 def test_a_shell_front_is_counted_by_the_poll_not_retired_by_one_listing() -> None:
-    """The shell front answers every path; what it never does is serve the lane's own cards.
+    """A listing that answers without cards is counted by the poll, not a verdict on the front.
 
-    One empty listing is not a verdict on the address — a section the source publishes empty
-    answers the same way — so the front is forgotten by the poll that finds every lane empty,
-    never by a single page.
+    The parse failure is a section that currently publishes nothing, so one empty page does not
+    forget the address; the poller retires a front only when every lane comes back without cards.
     """
-    shell = pages.dramacool_lane_name_only()
     hosts = StubHosts({"dramacool": "https://shell.invalid"})
-    adapter = build_adapters(enabled=["dramacool"], fetch=lambda url: shell, hosts=hosts)[
+    adapter = build_adapters(enabled=["dramacool"], fetch=lambda url: "[]", hosts=hosts)[
         "dramacool"
     ]
-    with pytest.raises(AdapterError, match="no series cards"):
-        adapter.fetch_listing(adapter.lanes()[0])
+    category = Category(
+        key="korean-drama",
+        title="Korean Drama",
+        path="/wp-json/wp/v2/posts?categories=11&per_page=40",
+    )
+    with pytest.raises(AdapterError, match="empty list"):
+        adapter.fetch_listing(category)
     assert hosts.forgotten == []
 
 
 def test_a_listing_that_serves_the_lane_keeps_the_front() -> None:
-    cards = pages.dramacool_lane_cards()
     hosts = StubHosts({"dramacool": "https://front.invalid"})
-    adapter = build_adapters(enabled=["dramacool"], fetch=lambda url: cards, hosts=hosts)[
-        "dramacool"
-    ]
-    assert adapter.fetch_listing(adapter.lanes()[0])
+    adapter = build_adapters(
+        enabled=["dramacool"], fetch=lambda url: pages.dramacool_posts(6), hosts=hosts
+    )["dramacool"]
+    category = Category(
+        key="korean-drama",
+        title="Korean Drama",
+        path="/wp-json/wp/v2/posts?categories=11&per_page=40",
+    )
+    assert adapter.fetch_listing(category)
     assert hosts.forgotten == []
 
 

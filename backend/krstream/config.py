@@ -15,18 +15,16 @@ from urllib.parse import urlsplit
 
 from krstream import __version__
 
-# Adapters this release can boot. The default build is the two primaries plus the viki lane and the
-# kiwidisk lane: viki needs no host secret (its client identifier is read from the provider's own
-# public web client and proved before use, §13), and kiwidisk indexes the live catalogue while its
-# playback stays gated by the source's signed-in paid tier (§0B.4, §18). dramacool stays in the
-# registry but out of the default build — measured again on 2026-12-03, its public fronts answer as
-# shells and the platform's domains were taken over — and registers disabled whenever it is named,
-# so a menu never offers a source with nothing behind it (§18, §21.3).
-KNOWN_ADAPTERS = ("dotoritv", "nunoo", "viki", "dramacool", "kiwidisk")
+# Adapters this release can boot: all five shipped sources in the contract's delivery order. The
+# enabled set is the delivered set (§9.2): viki's client identifier is read from the provider's own
+# public web client at runtime (§13), kiwidisk indexes the live catalogue while its playback stays
+# gated by the paid tier (§0B.4), and dramacool now polls the live WordPress front and resolves
+# through its player chain (step 15).
+KNOWN_ADAPTERS = ("dotoritv", "nunoo", "dramacool", "viki", "kiwidisk")
 
-# What a host gets when KRSTREAM_ADAPTERS is untouched. Order is the order lanes are built in, so the
-# two primaries stay first.
-DEFAULT_ADAPTERS = ("dotoritv", "nunoo", "viki", "kiwidisk")
+# What a host gets when KRSTREAM_ADAPTERS is untouched. Order is the order lanes are built in:
+# primaries first, then the secondaries in §0B order.
+DEFAULT_ADAPTERS = ("dotoritv", "nunoo", "dramacool", "viki", "kiwidisk")
 
 # The credential variables of the kiwidisk account lane, named here because this module is the only
 # place that knows variable names. An empty value means "not set"; the adapter reports the lane as

@@ -15,7 +15,7 @@ Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 | `dotoritv` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, caricamenti dello stesso giorno. | Diretto rifiutato dalla nostra rete; la scala la serve col relay, con un proxy del pool provato o con la VPN nel container | Live: polling, storage, feed novità, ricerca, resolve attraverso la scala |
 | `nuunuu` | Categorie, serie, episodi, ricerca, feed novità. HTML renderizzato dal server, date al giorno dalle titolazioni della sorgente stessa. | Diretto con il referer dell'edge; la scala copre il resto (corretto il 2026-12-03: il verdetto "bloccata" era una allowlist sul referer, non la geografia). Il 2026-12-07 la pull zone del provider ha risposto con una pagina di sospensione a ogni uscita provata, quindi l'ultimo gradino ha portato il click | Live: polling, storage, feed novità, ricerca, resolve attraverso la scala |
 | `viki` | Browse, ricerca, novità tramite l'API pubblica | La pagina player della sorgente stessa nomina lo stream, e lo stream è protetto: FairPlay su HLS, PlayReady e Widevine su DASH, con la licenza rilasciata solo al client app firmato del provider. Un elemento che la sorgente non protegge viene risposto come lo stream; uno protetto viene rifiutato nominando la protezione, e l'add-on mostra il messaggio previsto "solo da sfogliare" | Attiva per impostazione predefinita da 0.29.8: il suo identificativo client è letto a runtime dal client web pubblico del provider e provato prima dell'uso, quindi non serve alcun segreto sul host |
-| `dramacool` | Sorgenti comunitarie per contenuti coreani ospitati all'estero: browse, ricerca, feed novità | Non ancora nostra: il modulo rifiuta (`resolve` risponde 501), e il player del front live non ha restituito nessuna sorgente per ogni episodio campionato | Parcheggiato in 0.24.0 e rimisurato il 2026-12-04: un front live della famiglia elenca davvero il catalogo, ma il suo player non risponde con una sorgente (fallimento di handshake TLS verso il proprio upstream) per tre serie campionate — quindi resta disabilitato e non registra nulla da interrogare |
+| `dramacool` | Catalogo di drama e film coreani e panasiatici: categorie WordPress live, elenchi di serie ed episodi, ricerca live, sinossi e URL delle locandine | Risolto al click attraverso pagina episodio → embed del player → endpoint della sorgente con il Referer che la sorgente nomina; lo stream HLS e le sue tracce di sottotitoli passano dalla scala | Attivo da 0.37.16 (spike 2026-12-19): categorie, episodi, ricerca, descrizione e URL della locandina live, resolve attraverso la scala |
 | `kiwidisk` | Catalogo pubblico live: categorie, browse, ricerca, sinossi e URL della locandina dalla sorgente | La riproduzione è bloccata alla sorgente: il controllo anonimo del player risponde login richiesto e un indirizzo media viene rilasciato solo in una sessione autenticata a pagamento, quindi `resolve` risponde 501 nominando il blocco | Attivo come indicizzatore live da 0.37.7 (spike 2026-12-17); riproduzione riportata bloccata secondo §0B.4/§18 |
 
 ## Adapter dotoritv
@@ -160,32 +160,15 @@ licenza della parte copiata viaggia con essa.
 
 ## Adapter dramacool
 
-**Rimisurato il 2026-12-04.** La forma che questo modulo interpreta non è più quella che serve un front live della famiglia. Un front live, raggiunto attraverso la catena di redirect di un mirror noto, elenca davvero il catalogo (36 card nella home, pagine `/drama-detail/…` con link episodio, un poster assoluto e una descrizione generica), ma il suo player è un iframe sullo stesso host `/streaming.php?id=<n>` che ha risposto `No source found` e un fallimento di handshake TLS verso il proprio upstream per tre serie campionate. Il modulo resta quindi disabilitato; il testo sotto descrive la forma che conosce ancora, non un front live, e rieseguire lo spike è la precondizione del suo passo.
+**Misurato dal vivo il 2026-12-19.** La famiglia ruota il proprio front, quindi il finder risolve quello corrente sul web a runtime; il front live è un sito WordPress con una radice REST sotto `/wp-json/wp/v2/` e pagine di dettaglio serie sotto `/drama-detail/<series-slug>/`. Risponde a un client HTTP semplice e anonimo: nessun account tuo, nessun cookie, nessuna chiave. Cosa fa oggi l'adapter, tutto letto dal vivo:
 
-Una sorgente comunitaria che ospita contenuti coreani all'estero, scelta al passo 10 — e risponde a un
-client HTTP semplice e anonimo: nessun account tuo, nessun cookie, nessuna chiave. Cosa fa oggi, tutto
-letto dal vivo:
+- la sorgente pubblica la sua lista di categorie come risposta REST di WordPress; l'adapter tiene i termini di primo livello utilizzabili e lista ciascuno attraverso il proprio endpoint dei post, così le categorie seguono la sorgente a ogni polling;
+- l'elenco di una categoria è il feed dei post: titolo, slug, link del post e data GMT, un post per episodio; il `Episode N` in coda al titolo dà il nome della serie e il numero dell'episodio;
+- la pagina di dettaglio della serie stampa la sinossi dopo `Description:` dentro `div.info` e porta la locandina in `og:image` / nell'immagine di copertina; la locandina è risolta assoluta contro il front corrente e passata a Kodi così com'è (§9.2a);
+- la ricerca arriva alla ricerca post di WordPress della sorgente; le prime poche serie distinte restituite da una query vengono aperte per la loro locandina e sinossi dentro un budget limitato;
+- la riproduzione segue la catena del player della sorgente stessa: la pagina episodio nomina l'iframe del player, la pagina embed porta il payload JSON del player che nomina il proprio endpoint sorgente, e quell'endpoint risponde con l'URL HLS e le tracce dei sottotitoli. Ogni salto dopo la pagina episodio porta il Referer che la sorgente stessa ha nominato, e l'host dei media rifiuta una richiesta senza; l'adapter passa quel Referer al client e alla scala, e sceglie il Referer a cui l'host dei media risponde. L'endpoint della sorgente risponde a volte con un `503` ritentabile ("source may be busy"); l'adapter riprova qualche volta prima di segnalare l'episodio non disponibile.
 
-- risponde in due forme, e l'adapter ne usa ciascuna solo dove è la porta documentata: le pagine per il
-  browser sono HTML renderizzato dal server (lane di generi, pagine serie, pagine episodi), la sua API è
-  JSON (il feed e la ricerca);
-- la griglia di navigazione non porta nessuna data, quindi nulla lì si può dichiarare pubblicato oggi, e
-  l'adapter non ne inventa; le righe che si possono datare in valore assoluto sono quelle che la sua API
-  timbra, e sono quelle che `/v1/new` restituisce;
-- raggruppa con un termine per serie, quindi il nome della serie viene cercato nella tassonomia della
-  sorgente stessa: una richiesta, e uno slug deterministico quando la ricerca non è ancora avvenuta;
-- a una digitazione in coreano risponde onestamente con una lista vuota, perché questa sorgente conserva
-  titoli in inglese, quindi la ricerca in coreano risponde dal catalogo memorizzato, che è il polling a
-  riempire;
-- la riproduzione è rifiutata a gran voce. Una pagina episodio non porta un URL media: il contenitore del
-  player è vuoto e il bundle che lo riempie è JavaScript offuscato, quindi `POST /v1/resolve` risponde
-  501 con quel motivo invece di indovinare. Navigazione, ricerca e "cosa c'è di nuovo" sono compiti di
-  questa corsia; il player resta della sorgente.
-
-Nulla qui legge a runtime una pagina memorizzata: i test riproducono le forme della sorgente in codice, e
-un parser che non riconosce più una risposta lo dice a gran voce. Il contenuto più recente di questa
-sorgente il 2026-11-30 era stato pubblicato il 2026-11-13,
-quindi questa non è la corsia del giorno stesso: lo è l'adapter dotoritv. Questa è la corsia del catalogo.
+Nulla qui legge a runtime una pagina memorizzata: i test riproducono le forme della sorgente in codice, e un parser che non riconosce più una risposta lo dice a gran voce.
 
 ## Adapter kiwidisk
 

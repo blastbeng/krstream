@@ -15,7 +15,7 @@ Users are responsible for the rights to the content they access.
 | `dotoritv` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, same-day uploads. | Direct refused from our network; the ladder serves it through the relay, a proved pool proxy or the in-container VPN | Live: poll, store, novelty feed, search, resolve through the ladder |
 | `nuunuu` | Categories, series, episodes, search, novelty feed. Server-rendered HTML, day-granular stamps from the source's own titles. | Direct with the edge's own referer condition; the ladder covers the rest (corrected 2026-12-03: the earlier "blocked" verdict was a referer allowlist, not geography). On 2026-12-07 the provider's own pull zone answered a suspension page to every egress tried, so the last rung carried the click | Live: poll, store, novelty feed, search, resolve through the ladder |
 | `viki` | Browse, search, new releases via the public API | The source's own player page names the stream, and the stream is protected: FairPlay on HLS, PlayReady and Widevine on DASH, with the licence issued only to the provider's signed app client. An item the source does not protect is answered as the stream; a protected one is refused naming the protection, and the add-on shows the designed "browsing only" message | Enabled for browse since 0.29.8: its client identifier is read from the provider's public web client at runtime and proved before use, so no host secret is needed |
-| `dramacool` | Community sources for Korean content hosted abroad: browse, search, novelty feed | Not ours yet: the module refuses (`resolve` answers 501), and the live front's own player returned no source for every episode sampled | Parked at 0.24.0 and re-measured on 2026-12-04: one live front of the family does list the catalogue, but its player answers no source (TLS handshake failure to its own upstream) for three series sampled — so it stays disabled and registers nothing to poll |
+| `dramacool` | Korean and pan-Asian drama and film catalogue: live WordPress categories, series and episode listings, live search, synopses and poster URLs | Resolved at click time through the episode page → player embed → source endpoint with the Referer the source names; the HLS stream and its subtitle tracks go through the ladder | Enabled since 0.37.16 (spike 2026-12-19): live categories, episodes, search, description and poster URL, resolve through the ladder |
 | `kiwidisk` | Live public catalogue: categories, browse, search, synopsis and poster URL from the source | Playback is gated at the source: the anonymous player check answers login required and a media address is released only in a signed-in paid session, so `resolve` answers 501 naming the blocker | Enabled as a live indexer since 0.37.7 (spike 2026-12-17); playback reported blocked per §0B.4/§18 |
 
 ## dotoritv adapter
@@ -154,31 +154,31 @@ the licence of the copied part comes with it.
 
 ## dramacool adapter
 
-**Measured again on 2026-12-04.** The shape this module parses is no longer what a live front of the family serves. One live front, reached through a known mirror's redirect chain, does list the catalogue (36 cards on the home page, `/drama-detail/…` series pages with episode links, an absolute poster and a generic description), but its player is a same-host `/streaming.php?id=<n>` iframe that answered `No source found` and a TLS handshake failure to its own upstream for three series sampled. The module therefore stays disabled; the text below describes the shape it still knows, not a live front, and re-running the spike is the precondition of its step.
+**Measured live on 2026-12-19.** The family rotates its front, so the finder resolves the current one
+on the web at runtime; the live front is a WordPress site with a REST root under `/wp-json/wp/v2/`
+and series detail pages under `/drama-detail/<series-slug>/`. It answers an anonymous plain HTTP
+client: no account of yours, no cookie, no key. What the adapter does today, every bit fetched live:
 
-A community source that hosts Korean content abroad, chosen per roadmap step 10 — and it answers an
-anonymous plain HTTP client: no account of yours, no cookie, no key. What it does today, every bit of
-it fetched live:
-
-- it answers in two shapes, and the adapter uses each only where it is the documented door: browser
-  pages are server-rendered HTML (genre lanes, series pages, episode pages), its own API is JSON (the
-  feed and the search endpoint);
-- the browse grid carries no date at all, so nothing on it can be claimed as published today, and the
-  adapter invents none; the rows it can date absolutely are the ones its own API stamps, and those are
-  the ones `/v1/new` returns;
-- one term per series is how it groups, so a series name is looked up in the source's own taxonomy —
-  one request, and a deterministic slug when that lookup has not happened yet;
-- Korean input gets an honest empty list back, because this source stores English titles, so Korean
-  search answers from the stored catalogue, which is what the polling fills;
-- playback is refused loudly. An episode page carries no media URL: the player container is empty and
-  the bundle that fills it is obfuscated JavaScript, so `POST /v1/resolve` answers 501 with that reason
-  instead of guessing. Browse, search and "what is new" are this lane's job; the player stays the
-  source's own.
+- the source publishes its category list as a WordPress REST response; the adapter keeps the usable
+  top-level terms and lists each through its posts endpoint, so categories follow the source on every
+  poll;
+- a category listing is the posts feed: title, slug, post link and GMT date, one post per episode; a
+  title's trailing `Episode N` gives the series name and episode number;
+- the series detail page prints the synopsis after `Description:` inside `div.info` and carries the
+  poster in `og:image` / its cover image; the poster is resolved absolute against the current front
+  and handed to Kodi as-is (§9.2a);
+- search reaches the source's own WordPress post search; the first few distinct series a query returns
+  are opened for their poster and synopsis within a bounded budget;
+- playback follows the source's own player chain: the episode page names the player iframe, the embed
+  page carries the JSON player payload naming its source endpoint, and that endpoint answers the HLS
+  URL and subtitle tracks. Each hop after the episode page carries the Referer the source itself named,
+  and the media host refuses a request without it; the adapter hands that Referer to the client and the
+  ladder, and picks the Referer the media host answers to. The source endpoint occasionally answers a
+  retryable `503` ("source may be busy"); the adapter retries a few times before reporting the episode
+  unavailable.
 
 Nothing here reads a stored page at runtime: the tests reproduce the source's shapes in code, and a
 parser that no longer recognises a live response says so loudly.
-The newest thing this source had on 2026-11-30 was published on 2026-11-13, so it is not the same-day
-lane — the `dotoritv` adapter is. This lane is for the catalogue.
 
 ## kiwidisk adapter
 

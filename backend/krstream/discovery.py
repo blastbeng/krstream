@@ -157,10 +157,10 @@ RULES: dict[str, DiscoveryRule] = {
     "dramacool": DiscoveryRule(
         name="dramacool",
         queries=("dramacool", "dramacool korean drama"),
-        probe="/genres/korean-drama/",
-        # The source's own lane for Korean content, and the card markup the adapter parses there: a
-        # page that only names the lane — a shell answering every path the same way — is refused.
-        markers=("korean-drama", 'class="bs"'),
+        probe="/",
+        # The live WordPress-backed front publishes its REST root, its Korean-drama category path
+        # and detail links on its home page. A shell naming the source alone is refused.
+        markers=("wp-json", "category/korean-drama", "drama-detail"),
         token="drama",
     ),
 }

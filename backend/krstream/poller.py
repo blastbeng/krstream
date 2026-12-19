@@ -426,10 +426,15 @@ class Poller:
                 )
                 continue
             try:
+                poster = next(
+                    (entry.thumb_url for entry in episodes if entry.thumb_url),
+                    None,
+                )
                 self.storage.set_series_description(
                     adapter.name,
                     str(row["series_key"]),
                     description,
+                    poster_url=poster,
                     now=self._clock(),
                 )
                 if episodes:

@@ -153,7 +153,7 @@ curl -s http://<host>:<port>/v1/health | python3 -m json.tool
 | 릴레이, 전 세계 프록시 풀, 컨테이너 내 VPN | 갖추고 단위 테스트됨: 능력 토큰과 상한이 있는 `/v1/relay/{token}`, 풀 순위와 블랙리스트, `NET_ADMIN`과 `/dev/net/tun` 뒤의 WireGuard/OpenVPN 단. 다음 세션의 테스트 박스 통과가 릴레이·풀·VPN 단을 끝에서 끝까지 증명합니다 |
 | Kodi 애드온, 설치 프로그램, 자체 업데이트 | 작동: `/v1/sources` 기반 메뉴, 메타데이터 렌더링, 자동 폴백, CI zip 하나 |
 | `viki` | 둘러보기, 검색, 새 릴리스에 활성화; 스트림이 보호되어 있고(HLS는 FairPlay, DASH는 PlayReady와 Widevine) 라이선스는 제공자 자체 앱 클라이언트에만 발급되므로, 보호된 항목은 설계된 "둘러보기 전용" 메시지로 응답 |
-| `dramacool` | 어댑터는 전달되었으나 비활성: 프론트가 점거되어 어떤 파인더 질의도 파서가 읽는 마크업을 주는 호스트를 돌려주지 않으므로, 활성화하면 빈 메뉴가 됩니다 |
+| `dramacool` | 활성 라이브 커뮤니티 카탈로그 레인: 라이브 WordPress 카테고리, 목록, 검색, 줄거리와 포스터 URL, 그리고 클릭 시 소스의 Referer와 함께 해석되는 플레이어 체인 |
 | `kiwidisk` | 활성 라이브 카탈로그 인덱서: 카테고리, 탐색, 검색, 소스의 줄거리와 포스터 URL; 재생은 소스의 로그인한 유료 세션에 제한되어 `resolve`가 막는 이유를 밝히며 501로 답합니다(운영자 계정이 있다면 호스트 비밀에만 있음) |
 
 [dotoritv 스파이크 보고서](docs/ko/spike-dotoritv.md)와 [nuunuu 스파이크 보고서](docs/ko/spike-nunoo.md)가

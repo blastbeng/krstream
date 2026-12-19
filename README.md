@@ -156,7 +156,7 @@ This table is the honest state of the repository, not a promise about a future r
 | Relay, worldwide proxy pool, in-container VPN | in place and unit-tested: `/v1/relay/{token}` with capability tokens and caps, pool ranking and blacklists, WireGuard/OpenVPN rung behind `NET_ADMIN` and `/dev/net/tun`. The next session's test-box pass proves the relay, the pool and the VPN rung end to end |
 | Kodi add-on, installer, self-update | working: menus from `/v1/sources`, metadata rendering, automatic fallback, one CI zip |
 | `viki` | enabled for browse, search and new releases; its streams are protected (FairPlay on HLS, PlayReady and Widevine on DASH) and the licence is issued only to the provider's own app client, so a protected item answers the designed "browsing only" message |
-| `dramacool` | adapter delivered, disabled: its fronts were taken over and no finder query returns a host serving the markup the parser reads, so enabling it would show an empty menu |
+| `dramacool` | enabled live community catalogue lane: live WordPress categories, listings, search, synopsis and poster URL, and a player chain resolved at click time with the source's referer |
 | `kiwidisk` | enabled live catalogue indexer: categories, browse, search, the source's synopsis and poster URL; playback is gated by the source's signed-in paid session and `resolve` answers 501 naming the blocker (an operator-owned account, if present, lives only in the on-host secret) |
 
 The [spike report on dotoritv](docs/en/spike-dotoritv.md) and the [spike report on

@@ -243,18 +243,35 @@ class SourceAdapter(ABC):
             return f"{self.base_url}{path}"
         return f"{self.base_url}/{path}"
 
-    def get(self, path: str, *, fresh: bool = False) -> str:
+    def get(
+        self,
+        path: str,
+        *,
+        fresh: bool = False,
+        headers: Mapping[str, str] | None = None,
+    ) -> str:
         if self._fetch is None:
             raise AdapterError(f"{self.name}: no HTTP client injected")
+        url = self.absolute_url(path)
         try:
+            if headers:
+                # A header-conditioned answer (a referer the source itself named) cannot silently
+                # lose the header: dropping it would ask for a refusal and then report it as the
+                # source's verdict.
+                try:
+                    return self._fetch(url, fresh=fresh, headers=dict(headers))  # type: ignore[call-arg]
+                except TypeError as error:
+                    raise AdapterError(
+                        f"{self.name}: injected fetcher cannot send request headers"
+                    ) from error
             if fresh:
                 # A cached page cannot name a different address than the one just refused. The
                 # shared client understands the keyword; a test's plain callable does not.
                 try:
-                    return self._fetch(self.absolute_url(path), fresh=True)  # type: ignore[call-arg]
+                    return self._fetch(url, fresh=True)  # type: ignore[call-arg]
                 except TypeError:
                     pass
-            return self._fetch(self.absolute_url(path))
+            return self._fetch(url)
         except AdapterError as error:
             # A page that stopped answering is the signal that the front moved: forget it here, so
             # the next request discovers where the source is now instead of retrying a dead domain.

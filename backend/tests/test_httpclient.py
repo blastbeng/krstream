@@ -7,6 +7,7 @@ from krstream.httpclient import (
     FetchError,
     HttpClient,
     TransportResponse,
+    make_fetcher,
     redact,
 )
 
@@ -191,3 +192,39 @@ def test_an_answer_with_no_redirect_reports_the_address_that_was_asked() -> None
     client = make_client(Transport(page()), clock)
 
     assert client.get_with_url(URL) == ("<html>ok</html>", URL)
+
+
+def test_a_request_with_extra_headers_is_never_served_from_cache() -> None:
+    clock = FakeClock()
+    transport = Transport(page("<html>one</html>"), page("<html>two</html>"))
+    client = make_client(transport, clock, cache_seconds=600)
+
+    assert client.get(URL) == "<html>one</html>"
+    assert client.get(URL, headers={"Referer": "https://source.invalid/ep"}) == "<html>two</html>"
+    assert len(transport.calls) == 2
+    assert transport.calls[1]["Referer"] == "https://source.invalid/ep"
+
+
+def test_fresh_and_headers_bypass_the_cache_through_the_adapter_fetcher() -> None:
+    clock = FakeClock()
+    seen: list[tuple[str, dict[str, str]]] = []
+    bodies = ["<html>cached</html>", "<html>fresh</html>", "<html>refered</html>"]
+
+    def transport(url: str, headers: dict[str, str], timeout: int) -> TransportResponse:
+        seen.append((url, dict(headers)))
+        return page(bodies.pop(0))
+
+    client = HttpClient(
+        user_agent="krstream/test",
+        transport=transport,
+        clock=clock,
+        sleep=lambda seconds: None,
+        cache_seconds=600,
+    )
+    fetch = make_fetcher(client)
+
+    assert fetch(URL) == "<html>cached</html>"
+    assert fetch(URL, fresh=True) == "<html>fresh</html>"
+    assert fetch(URL, headers={"Referer": "https://source.invalid/ep"}) == "<html>refered</html>"
+    assert len(seen) == 3
+    assert seen[2][1]["Referer"] == "https://source.invalid/ep"

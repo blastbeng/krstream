@@ -94,28 +94,28 @@ def viki_episodes() -> str:
 
 
 @pytest.fixture(scope="session")
-def dramacool_grid() -> str:
-    return pages.dramacool_grid()
+def dramacool_home() -> str:
+    return pages.dramacool_home()
 
 
 @pytest.fixture(scope="session")
-def dramacool_latest() -> str:
-    return pages.dramacool_latest()
+def dramacool_shell() -> str:
+    return pages.dramacool_shell()
 
 
 @pytest.fixture(scope="session")
-def dramacool_taxonomy() -> str:
-    return pages.dramacool_taxonomy()
+def dramacool_categories() -> str:
+    return pages.dramacool_categories()
 
 
 @pytest.fixture(scope="session")
-def dramacool_search_latin() -> str:
-    return pages.dramacool_search_latin()
+def dramacool_posts() -> str:
+    return pages.dramacool_posts()
 
 
 @pytest.fixture(scope="session")
-def dramacool_search_korean() -> str:
-    return pages.dramacool_search_korean()
+def dramacool_search_empty() -> str:
+    return pages.dramacool_search_empty()
 
 
 @pytest.fixture(scope="session")
@@ -124,8 +124,28 @@ def dramacool_series_page() -> str:
 
 
 @pytest.fixture(scope="session")
-def dramacool_watch_page() -> str:
-    return pages.dramacool_watch_page()
+def dramacool_movie_page() -> str:
+    return pages.dramacool_movie_page()
+
+
+@pytest.fixture(scope="session")
+def dramacool_episode_page() -> str:
+    return pages.dramacool_episode_page()
+
+
+@pytest.fixture(scope="session")
+def dramacool_embed_page() -> str:
+    return pages.dramacool_embed_page()
+
+
+@pytest.fixture(scope="session")
+def dramacool_source_ok() -> str:
+    return pages.dramacool_source_ok()
+
+
+@pytest.fixture(scope="session")
+def dramacool_source_busy() -> str:
+    return pages.dramacool_source_busy()
 
 
 # -- Primary B lane ---------------------------------------------------------

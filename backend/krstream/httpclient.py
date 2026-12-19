@@ -126,26 +126,55 @@ class HttpClient:
 
     # -- public -------------------------------------------------------------
 
-    def get(self, url: str, *, cache_seconds: int | None = None) -> str:
+    def get(
+        self,
+        url: str,
+        *,
+        cache_seconds: int | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> str:
         """Return the decoded body, from cache when it is fresh and single-flight otherwise."""
-        return self.get_with_url(url, cache_seconds=cache_seconds)[0]
+        return self.get_with_url(url, cache_seconds=cache_seconds, headers=headers)[0]
 
-    def get_with_url(self, url: str, *, cache_seconds: int | None = None) -> tuple[str, str]:
+    def get_with_url(
+        self,
+        url: str,
+        *,
+        cache_seconds: int | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> tuple[str, str]:
         """The decoded body and the address it was finally read from, redirects followed.
 
         Both callers that never care about the landing address keep ``get``. The finder asks this
         one, because a source's own redirect is how it says where it lives now.
+
+        A request with extra headers is never served from cache: the source's answer can depend on
+        those headers (a player embed and its source endpoint refuse a request without the referer
+        the source itself named), so caching it under the URL alone would mix two answers.
         """
         host = urlsplit(url).netloc
         with self._guard:
             lock = self._inflight.setdefault(url, threading.Lock())
+        custom = dict(headers) if headers else None
         with lock:
             now = self._clock()
-            cached = self._cache.get(url)
             ttl = self.cache_seconds if cache_seconds is None else cache_seconds
-            if cached is not None and now < cached.expires_at:
-                return cached.body, cached.url or url
-            page = self._fetch(url, host, cached, ttl, now)
+            if custom is None:
+                cached = self._cache.get(url)
+                if cached is not None and ttl > 0 and now < cached.expires_at:
+                    return cached.body, cached.url or url
+            else:
+                cached = None
+                ttl = 0
+            page = self._fetch(
+                url,
+                host,
+                cached,
+                ttl,
+                now,
+                custom_headers=custom,
+                cacheable=custom is None,
+            )
             return page.body, page.url or url
 
     def breaker_snapshot(self) -> list[dict]:
@@ -180,6 +209,9 @@ class HttpClient:
         cached: _CachedPage | None,
         ttl: int,
         now: float,
+        *,
+        custom_headers: Mapping[str, str] | None = None,
+        cacheable: bool = True,
     ) -> _CachedPage:
         breaker = self._breaker(host)
         self._guard_breaker(breaker, now)
@@ -189,6 +221,8 @@ class HttpClient:
                 headers["If-None-Match"] = cached.etag
             if cached.last_modified:
                 headers["If-Modified-Since"] = cached.last_modified
+        if custom_headers:
+            headers.update(custom_headers)
 
         attempt = 0
         while True:
@@ -213,8 +247,9 @@ class HttpClient:
                     expires_at=self._clock() + ttl,
                     url=response.url,
                 )
-                with self._guard:
-                    self._cache[url] = page
+                if cacheable:
+                    with self._guard:
+                        self._cache[url] = page
                 self._record_success(breaker)
                 return page
             if self._retry(attempt, response.status):
@@ -280,8 +315,18 @@ def make_fetcher(
     the page it wanted instead of a redirect's landing page.
     """
 
-    def fetch(url: str, *, fresh: bool = False) -> str:
-        body, landed = client.get_with_url(url, cache_seconds=0 if fresh else None)
+    def fetch(
+        url: str,
+        *,
+        fresh: bool = False,
+        headers: Mapping[str, str] | None = None,
+    ) -> str:
+        custom = dict(headers) if headers else None
+        body, landed = client.get_with_url(
+            url,
+            cache_seconds=0 if fresh or custom else None,
+            headers=custom,
+        )
         if on_moved is None or _registrable_host(landed) == _registrable_host(url):
             return body
         moved = on_moved(url, landed)
@@ -290,7 +335,7 @@ def make_fetcher(
         parts, base = urlsplit(url), urlsplit(moved)
         target = urlunsplit((base.scheme, base.netloc, parts.path, parts.query, ""))
         try:
-            retried, retried_landed = client.get_with_url(target, cache_seconds=0)
+            retried, retried_landed = client.get_with_url(target, cache_seconds=0, headers=custom)
         except AdapterError:
             return body
         if _registrable_host(retried_landed) == _registrable_host(moved):

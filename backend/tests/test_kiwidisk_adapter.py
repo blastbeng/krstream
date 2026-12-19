@@ -184,7 +184,7 @@ def test_the_default_build_includes_kiwidisk_and_it_uses_its_own_address() -> No
     assert built["kiwidisk"].base_url == BASE
 
     default = build_adapters(fetch=None, hosts=FixedHosts())
-    assert set(default) == {"dotoritv", "nunoo", "viki", "kiwidisk"}
+    assert set(default) == {"dotoritv", "nunoo", "dramacool", "viki", "kiwidisk"}
     assert default["kiwidisk"].enabled is True
 
 

@@ -7,6 +7,22 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.16] - 2026-12-19
+
+dramacool lascia una selezione parcheggiata: la corsia del catalogo comunitario è attiva e legge dal vivo categorie WordPress, elenchi, ricerca, sinossi, URL della locandina, tracce dei sottotitoli e la catena del player della sorgente, risolvendo attraverso la scala.
+
+### Aggiunto
+
+- **dramacool è un adapter live attivo (§0B.3, §9.2, §9.2a, §20 passo 15).** Lo spike live del 2026-12-19 ha dimostrato che il front corrente della famiglia serve una lista di categorie REST di WordPress e un feed di post (un post per episodio, con `slug`, `link`, `date_gmt` e `title.rendered`), pagine di dettaglio serie a `/drama-detail/<series-slug>/` con la sinossi della sorgente sotto `Description:` e un URL di locandina in `og:image` / nell'immagine di copertina, e un endpoint di ricerca live. L'adapter vive in `backend/krstream/adapters/dramacool.py`; i suoi test usano solo letterali inline. La regola di discovery ora prova il front live con i marcatori `wp-json`, `category/korean-drama` e `drama-detail`.
+- **La riproduzione segue la catena del player della sorgente attraverso la scala (§9.2b, §18).** La pagina episodio nomina l'iframe del player; la pagina embed porta il JSON `player-payload` che nomina il proprio endpoint sorgente; quell'endpoint risponde con l'URL HLS e le tracce dei sottotitoli. Embed, endpoint sorgente, host dei media e sottotitoli richiedono il Referer che la sorgente stessa nomina; il client HTTP ha guadagnato header opzionali per richiesta (bypassando la cache per le risposte condizionate dagli header), e l'adapter passa il Referer accettato al client e alla scala. Un `503` ritentabile ("source may be busy") viene ritentato un numero limitato di volte prima che l'adapter segnali l'episodio non disponibile.
+- **Metadati per elemento (§9.2a).** Sinossi e locandina sono estratte dalla pagina di dettaglio della serie; la pagina di dettaglio di un film persiste gli stessi metadati sulla sua riga; la ricerca apre, dentro un budget limitato, le prime poche serie distinte per locandina e sinossi. Le locandine delle serie vengono propagate agli endpoint di elenco, così `/v1/news`, `/v1/series`, episodi e ricerca portano l'URL dell'artwork della sorgente.
+- **I polling ripetuti restano stabili (§15.5).** Il `payload_hash` di un elemento è calcolato sui metadati uniti e le etichette di tempo relativo della sorgente restano etichette invece di suggerimenti di pubblicazione, così un identico secondo polling non crea duplicati e non segnala aggiornamenti spuri.
+
+### Cambiato
+
+- **L'insieme attivo predefinito ora include dramacool.** `DEFAULT_ADAPTERS` è `dotoritv,nunoo,dramacool,viki,kiwidisk`, così un nuovo deploy lo elenca in `/v1/sources` e nei Canali dell'add-on col suo nome reale senza modifica sul host; `KRSTREAM_ADAPTERS` resta una lista facoltativa di restringimento.
+- **La documentazione in inglese, coreano e italiano** ora descrive dramacool come corsia live attiva del catalogo comunitario, includendo la voce del registro sorgenti per il nuovo spike del 2026-12-19, il riferimento di configurazione, l'architettura e le tabelle di stato.
+
 ## [0.37.15] - 2026-12-19
 
 L'ingresso pubblico viene nominato senza la porta HTTPS predefinita, così gli indirizzi relay consegnati a un client remoto non portano un `:443` ridondante.

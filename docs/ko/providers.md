@@ -11,6 +11,30 @@ Language: [English](../en/providers.md) · [한국어](providers.md) · [Italian
 
 콘텐츠 이용 권리는 사용자에게 있다.
 
+## 2026-12-19 — 커뮤니티 카탈로그 레인이 목록·메타데이터·재생 체인으로 답했다
+
+보조 소스 커뮤니티 카탈로그 레인(`dramacool`)을 단계 전에 처음부터 다시 스파이크했습니다. 이 계열은
+프런트를 회전하며, 파인더의 질의가 현재의 라이브 프런트를 가리킵니다. 라이브 프런트는 REST 루트를 가진
+WordPress 사이트입니다. Docker 호스트에서 라이브로 측정한 내용:
+
+| 소스에서 읽은 것 | 근거 |
+| --- | --- |
+| 카테고리 | `GET /wp-json/wp/v2/categories?per_page=100`이 JSON 목록을 답합니다(최상위 용어와 개수); 쓸 수 있는 각 카테고리는 `/wp-json/wp/v2/posts?categories=<id>&per_page=40`으로 게시글을 나열합니다 |
+| 목록 | 각 게시글은 에피소드 하나입니다: `slug`, `link`, `date_gmt`(UTC), `categories`, `title.rendered`; 제목 끝의 `Episode N`이 시리즈와 에피소드 번호를 나눕니다 |
+| 줄거리와 포스터 | 시리즈 상세 페이지 `/drama-detail/<series-slug>/`가 `div.info` 안 `Description:` 뒤에 줄거리를 인쇄하고 `og:image`/커버 이미지에 포스터를 싣습니다; 포스터 URL은 라이브 프런트에 대해 절대 URL로 해석됩니다 |
+| 검색 | `GET /wp-json/wp/v2/posts?search=<query>&per_page=20`이 에피소드 게시글을 답합니다; 어댑터는 제한된 예산 안에서 처음 몇 개의 고유 시리즈 상세 페이지를 열어 포스터와 줄거리를 읽습니다 |
+| 플레이어 | 에피소드 페이지 → 플레이어 iframe; iframe은 Referer 없이 `403`, 소스가 지정한 Referer와 함께 `200`으로 JSON `player-payload`의 `sourceUrl`을 싣습니다; 소스 엔드포인트는 JSON `status: ok` + HLS `source` + 자막 `tracks`, 또는 재시도 가능한 `503`("source may be busy")을 답합니다. 미디어 호스트(재생 목록, 자식 재생 목록, 세그먼트, 자막)는 Referer 없는 요청을 거부하며 소스 자신의 오리진이나 embed Referer와 함께 재생합니다 |
+| 라이브 재생 증명 | Docker 호스트의 ffmpeg가 embed Referer와 브라우저 UA로 HLS 재생 목록을 10초 재생했습니다; Referer 없이는 미디어 호스트가 `403`입니다 |
+| 변동성 | 홈 페이지에서 표본으로 고른 최근 에피소드 14개 중 6개가 `status: ok`, 8개가 재시도 가능한 `503`을 답했습니다; 어댑터는 몇 번 재시도한 뒤 에피소드 사용 불가를 보고합니다 |
+
+재생 판정: 체인은 Docker 호스트에서 브라우저 없이 해석되고, 스트림은 소스의 Referer 조건이 맞을 때(그리고
+미디어 호스트가 거부할 때는 릴레이·프록시·VPN 단을 통해) 사다리를 통해 재생됩니다. `POST /v1/resolve`는
+필요한 Referer와 소스의 자막 트랙을 단 HLS URL을 답합니다; 각 단계는 소스가 스스로 지정한 Referer를
+싣습니다.
+
+판정: **기본 집합에서 활성화** — 박스에서 라이브 카테고리, 탐색, 검색, 설명과 포스터 URL; 테스트는 인라인
+리터럴만 사용합니다.
+
 ## 2026-12-17 — kiwidisk가 라이브 카탈로그로 답했고, 플레이어가 스스로의 관문을 밝혔다
 
 2단계 보조 소스(`kiwidisk`)는 어댑터가 스텁 상태를 벗어나기 전에 처음부터 스파이크로 측정했습니다.

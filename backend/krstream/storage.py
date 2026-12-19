@@ -192,10 +192,18 @@ class Storage:
         series_key: str,
         description: str,
         *,
+        poster_url: str | None = None,
         now: datetime | None = None,
     ) -> int:
         with self._lock:
-            return db.set_series_description(self._conn, source, series_key, description, now=now)
+            return db.set_series_description(
+                self._conn,
+                source,
+                series_key,
+                description,
+                poster_url=poster_url,
+                now=now,
+            )
 
     def find_item(self, source: str, source_id: str) -> dict | None:
         with self._lock:

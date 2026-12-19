@@ -1,88 +1,141 @@
-"""Secondary lane: a community source for Korean content, read live over plain HTTP.
+"""Secondary lane: dramacool, read live from its WordPress-backed front.
 
-The source answers an anonymous client — no signup, no account, no cookie — with two kinds of
-response: HTML for the pages a browser sees (genre grids, series pages, episode pages) and JSON for
-its own API. Everything the parsers know about those responses is derived from the shapes recorded in
-the spike report, so they stay pure: they read a body that is already in memory, are exercised
-offline on pages the suite builds in code, and a shape that changed makes them say so loudly.
+The source publishes its own category list and post feed as JSON under its WordPress REST root,
+and its detail pages as server-rendered HTML carrying the poster, synopsis and episode list. The
+player is a two-hop chain: the episode page names an embed iframe, the embed page carries a JSON
+player payload naming its source endpoint, and that endpoint answers with the HLS URL and subtitle
+tracks. Every request after the episode page needs the referer the source itself named; the media
+and subtitle host refuses a request without it.
 
-What the request budget looks like per poll: one request per browse lane, plus one taxonomy lookup for
-the JSON lane, which is the only response on this source that carries an absolute publish stamp.
-
-Playback is deliberately not this adapter's job. An episode page carries no media URL: the player
-container arrives empty and an obfuscated bundle fills it with a license and a string table, which is
-a browser's work. So this module lists, searches, reports what is new and refuses a ``resolve``
-loudly, exactly like the Viki lane does for its own reasons.
+The parsers below are pure: they read a response already in memory and never touch the network.
 """
 
 from __future__ import annotations
 
+import html as html_module
 import json
-from collections.abc import Iterable, Mapping, Sequence
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
-from krstream.adapters.base import AdapterError, AdapterUnsupported, SourceAdapter, SourceGone
+from krstream.adapters.base import AdapterError, SourceAdapter, SourceGone
 from krstream.htmltree import Node, parse_html
-from krstream.models import KIND_OTHER, KIND_TV, Category, ContentItem, ResolvedStream
+from krstream.models import Category, ContentItem, ResolvedStream, Subtitle, classify_kind
 
 SOURCE = "dramacool"
-
-GRID = "grid"
-ROWS = "rows"
-
 SEARCH_CATEGORY = "search"
 
-# The two lanes this API-driven source is asked for. They are requests, not a category list: the
-# source publishes no navigation this adapter reads at runtime, so nothing here claims to be the
-# source's catalogue — the entry in the research log records that open item.
-# ``korean-drama`` is the source's own genre page and answers in HTML; ``latest`` is its post feed,
-# and it is the only one of the two that carries a publish time, so it is the lane the novelty feed
-# leans on.
-_LANES: tuple[Category, ...] = (
-    Category("korean-drama", "한국 드라마", "/genres/korean-drama/", KIND_TV),
-    Category("latest", "최신", "/wp-json/wp/v2/posts", KIND_OTHER),
-)
-
-# Which lane answers in which shape. A lane that is not in this table is a mistake in this file,
-# not something to guess at runtime.
-_SHAPES: dict[str, str] = {
-    "korean-drama": GRID,
-    "latest": ROWS,
-    SEARCH_CATEGORY: ROWS,
-}
-
-SERIES_PREFIX = "/series/"
-
+CATEGORIES_PAGE = "/wp-json/wp/v2/categories?per_page=100&_fields=id,slug,name,count,parent"
+POSTS_FIELDS = "id,slug,link,date_gmt,modified_gmt,categories,title"
 PER_PAGE = 40
 SEARCH_PER_PAGE = 20
+# Search is answered live; only the first few distinct series are opened for their poster and
+# synopsis so one query stays a small, bounded number of requests.
+SEARCH_METADATA_BUDGET = 12
+# The source's own player sometimes answers "busy, retry" while its upstream is warming up.
+SOURCE_LOOKUPS = 3
 
-# The fields the JSON feed is asked for. ``date_gmt`` is the whole point of asking for this feed at
-# all: it is an absolute publish stamp, and the grid markup carries no date whatsoever.
-POSTS_FIELDS = "id,slug,link,date_gmt,modified_gmt,categories,title"
-TAXONOMY_FIELDS = "id,name,slug"
-
-# Month names as this source writes them in its episode block, e.g. ``November 13, 2026``. The source
-# renders a date, not a time, so a stamp parsed from it is that day at midnight UTC.
-_MONTHS = {
-    "january": 1,
-    "february": 2,
-    "march": 3,
-    "april": 4,
-    "may": 5,
-    "june": 6,
-    "july": 7,
-    "august": 8,
-    "september": 9,
-    "october": 10,
-    "november": 11,
-    "december": 12,
+_TAG = re.compile(r"<[^>]+>")
+_EPISODE = re.compile(r"\bEpisode\s+(?P<number>\d+)\b", re.IGNORECASE)
+_EPISODE_SLUG = re.compile(r"-episode-\d+(?:-(?:end|final))?$", re.IGNORECASE)
+_DETAIL = "/drama-detail/{slug}/"
+_LANGUAGE_SUFFIX = re.compile(r"\.([A-Za-z]{2,3}(?:-[A-Za-z]{2})?)\.(?:srt|vtt|ass)$")
+_LABEL_LANGS = {
+    "arabic": "ar",
+    "chinese": "zh",
+    "english": "en",
+    "french": "fr",
+    "german": "de",
+    "hindi": "hi",
+    "indonesian": "id",
+    "italian": "it",
+    "japanese": "ja",
+    "khmer": "km",
+    "korean": "ko",
+    "malay": "ms",
+    "portuguese": "pt",
+    "spanish": "es",
+    "tagalog": "tl",
+    "thai": "th",
+    "turkish": "tr",
+    "vietnamese": "vi",
 }
+_INFO_LABELS = (
+    "also known",
+    "cast",
+    "country",
+    "director",
+    "duration",
+    "episodes",
+    "genre",
+    "native title",
+    "released",
+    "status",
+)
+
+
+class PlayerError(AdapterError):
+    """The source's player endpoint refused or was temporarily unavailable."""
+
+    def __init__(self, message: str, *, retryable: bool = False) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+
+
+@dataclass(frozen=True, slots=True)
+class SeriesPage:
+    title: str
+    poster: str | None
+    description: str
+    episodes: tuple[ContentItem, ...]
+
+
+def _clean_title(raw: Any) -> str:
+    if isinstance(raw, dict):
+        raw = raw.get("rendered")
+    text = "" if raw is None else str(raw)
+    return " ".join(html_module.unescape(_TAG.sub(" ", text)).split())
+
+
+def _split_episode(title: str, fallback_series: str = "") -> tuple[str, int | None, str | None]:
+    match = _EPISODE.search(title)
+    if match is None:
+        return title, None, None
+    number = int(match.group("number"))
+    prefix = title[: match.start()].strip(" -–—:")
+    series = prefix or fallback_series or title
+    return series, number, f"Ep {number}"
+
+
+def _slug_from(url: str) -> str:
+    parts = [part for part in urlsplit(url).path.split("/") if part]
+    return parts[-1] if parts else ""
+
+
+def _path_from(link: str, slug: str) -> str:
+    path = urlsplit(link).path
+    if path:
+        return path
+    return f"/{slug}/" if slug else "/"
+
+
+def _series_slug(item: ContentItem) -> str:
+    raw = item.source_id or _slug_from(item.page_path)
+    return _EPISODE_SLUG.sub("", raw)
+
+
+def _posts_path(term_id: int) -> str:
+    return (
+        f"/wp-json/wp/v2/posts?categories={term_id}&per_page={PER_PAGE}"
+        f"&orderby=date&order=desc&_fields={POSTS_FIELDS}"
+    )
 
 
 def parse_stamp(value: Any) -> datetime | None:
-    """Read the JSON feed's ISO-8601 stamps; anything unreadable becomes ``None``, never a guess."""
+    """Read a WordPress GMT stamp; an unreadable value becomes ``None``, never a guess."""
     if not isinstance(value, str) or not value.strip():
         return None
     try:
@@ -92,98 +145,48 @@ def parse_stamp(value: Any) -> datetime | None:
     return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
 
 
-def parse_rendered_date(value: str | None) -> datetime | None:
-    """Read a date this source renders in words, at the day granularity it gives."""
-    if not value:
-        return None
-    parts = " ".join(value.split()).split(" ")
-    if len(parts) != 3:
-        return None
-    month = _MONTHS.get(parts[0].lower().rstrip(","))
-    day = parts[1].rstrip(",").removesuffix("st").removesuffix("nd").removesuffix("rd")
-    day = day.removesuffix("th")
-    if month is None or not day.isdigit() or not parts[2].isdigit():
-        return None
+def parse_categories(body: str) -> list[Category]:
+    """The source's live categories, with the path that lists each one."""
     try:
-        return datetime(int(parts[2]), month, int(day), tzinfo=UTC)
-    except ValueError:
-        return None
-
-
-def _slug(url: str) -> str:
-    """The last path segment of a link, which on this source is the post's own slug."""
-    segments = [part for part in urlsplit(url).path.split("/") if part]
-    return segments[-1] if segments else ""
-
-
-def _path(url: str) -> str:
-    """The path of a link, kept host-free so the configured base URL decides the host."""
-    return urlsplit(url).path or "/"
-
-
-def _text(node: Node, cls: str) -> str:
-    found = node.find(cls=cls)
-    return found.clean_text() if found is not None else ""
-
-
-def parse_cards(html: str, category: str) -> list[ContentItem]:
-    """Parse one browse grid page: a card per series, as the source renders it.
-
-    A card carries no date, so these rows cannot date themselves; the JSON lane is the one that can.
-    """
-    root = parse_html(html)
-    cards = [node for node in root.find_all("article") if "bs" in node.classes]
-    if not cards:
-        raise SourceGone(f"{SOURCE}: no series cards on the {category} listing")
-
-    items: dict[str, ContentItem] = {}
-    for card in cards:
-        anchor = card.find("a")
-        href = anchor.attr("href") if anchor is not None else ""
-        if not href:
+        data = json.loads(body)
+    except (TypeError, ValueError) as error:
+        raise SourceGone(f"{SOURCE}: the category response is not JSON ({error})") from error
+    if not isinstance(data, list):
+        raise SourceGone(f"{SOURCE}: no category list in the response")
+    found: list[Category] = []
+    seen: set[str] = set()
+    for row in data:
+        if not isinstance(row, dict):
             continue
-        heading = card.find("h2")
-        title = (anchor.attr("title") or (heading.clean_text() if heading else "")).strip()
-        if not title:
+        slug = str(row.get("slug") or "").strip()
+        name = " ".join(html_module.unescape(str(row.get("name") or "")).split())
+        term = row.get("id")
+        if not slug or not name or slug == "uncategorized" or not isinstance(term, int):
             continue
-        source_id = _slug(href)
-        if not source_id or source_id in items:
+        parent = row.get("parent")
+        if isinstance(parent, int) and parent != 0:
             continue
-        items[source_id] = ContentItem(
-            source=SOURCE,
-            source_id=source_id,
-            title=title,
-            series_title=title,
-            category=category,
-            page_path=_path(href),
-            thumb_url=_image(card),
+        count = row.get("count")
+        if isinstance(count, int) and count <= 0:
+            continue
+        if slug in seen:
+            continue
+        seen.add(slug)
+        found.append(
+            Category(
+                key=slug,
+                title=name,
+                path=_posts_path(term),
+                kind=classify_kind(name),
+            )
         )
-    if not items:
-        raise SourceGone(f"{SOURCE}: cards present but none carried a series link")
-    return list(items.values())
+    if not found:
+        raise SourceGone(f"{SOURCE}: categories present but none usable")
+    return found
 
 
-def _image(node: Node) -> str | None:
-    for image in node.find_all("img"):
-        candidate = image.attr("src") or image.attr("data-src")
-        if candidate:
-            return candidate
-    return None
-
-
-def parse_rows(
-    body: str,
-    category: str,
-    *,
-    series_names: Mapping[int, str] | None = None,
-    allow_empty: bool = False,
-) -> list[ContentItem]:
-    """Parse a JSON response of the source's own API: browse rows or search hits.
-
-    The two shapes differ on purpose: feed rows carry ``title.rendered``, an absolute stamp and the
-    term they belong to, while search hits carry a plain ``title``, a URL and a subtype, and no date
-    at all. Both are the source's own API, so both belong to this parser.
-    """
+def parse_posts(body: str, category: str, *, allow_empty: bool = False) -> list[ContentItem]:
+    """Parse a WordPress posts response: a category listing or a search answer."""
     try:
         data = json.loads(body)
     except (TypeError, ValueError) as error:
@@ -191,198 +194,299 @@ def parse_rows(
     if not isinstance(data, list):
         detail = data.get("message") if isinstance(data, dict) else ""
         suffix = f": {detail}" if detail else ""
-        raise SourceGone(f"{SOURCE}: no row list in the {category} response{suffix}")
-    if not data:
-        # An empty list is a real answer from a search endpoint and a dead shape from a browse lane.
-        if allow_empty:
-            return []
+        raise SourceGone(f"{SOURCE}: no post list in the {category} response{suffix}")
+    if not data and not allow_empty:
         raise SourceGone(f"{SOURCE}: the {category} response is an empty list")
 
-    names = series_names or {}
-    items: dict[str, ContentItem] = {}
-    for row in data:
+    items: list[ContentItem] = []
+    seen: set[str] = set()
+    for position, row in enumerate(data):
         if not isinstance(row, dict):
             continue
-        source_id = row.get("slug") or _slug(str(row.get("url") or ""))
-        if not source_id:
+        link = str(row.get("link") or "")
+        source_id = str(row.get("slug") or "").strip() or _slug_from(link)
+        title = _clean_title(row.get("title"))
+        if not source_id or not title or source_id in seen:
             continue
-        title = _row_title(row)
-        if not title:
-            continue
-        series_title = _series_title(row, title, names)
-        items[str(source_id)] = ContentItem(
-            source=SOURCE,
-            source_id=str(source_id),
-            title=title,
-            series_title=series_title,
-            category=category,
-            page_path=_path(str(row.get("link") or row.get("url") or "")),
-            published_at=parse_stamp(row.get("date_gmt")),
+        seen.add(source_id)
+        series_title, episode_no, episode_label = _split_episode(title)
+        items.append(
+            ContentItem(
+                source=SOURCE,
+                source_id=source_id,
+                title=title,
+                series_title=series_title,
+                category=category,
+                page_path=_path_from(link, source_id),
+                episode_no=episode_no,
+                episode_label=episode_label,
+                published_at=parse_stamp(row.get("date_gmt")),
+                rank=position,
+            )
         )
-    if not items:
-        raise SourceGone(f"{SOURCE}: rows present but none usable in {category}")
-    return list(items.values())
+    if not items and not allow_empty:
+        raise SourceGone(f"{SOURCE}: posts present but none usable in {category}")
+    return items
 
 
-def _row_title(row: Mapping[str, Any]) -> str:
-    title = row.get("title")
-    if isinstance(title, dict):
-        title = title.get("rendered")
-    return " ".join(str(title or "").split())
+def _first_image(node: Node) -> str | None:
+    for image in node.find_all("img"):
+        for attribute in ("src", "data-src", "data-original", "data-lazy-src"):
+            value = image.attr(attribute).strip()
+            if value and not value.startswith("data:"):
+                return value
+    return None
 
 
-def _series_title(row: Mapping[str, Any], title: str, names: Mapping[int, str]) -> str:
-    """Which series a row belongs to: the source's own term name when the lookup knows it.
+def _description(info: Node) -> str:
+    paragraphs = info.find_all("p")
+    for index, paragraph in enumerate(paragraphs):
+        text = paragraph.clean_text()
+        match = re.match(r"^\s*Description\s*:\s*(?P<rest>.*)$", text, re.IGNORECASE)
+        if match is None:
+            continue
+        rest = match.group("rest").strip()
+        if rest:
+            return rest
+        for following in paragraphs[index + 1 :]:
+            candidate = following.clean_text()
+            if not candidate:
+                continue
+            if candidate.lower().startswith(_INFO_LABELS):
+                continue
+            return candidate
+        return ""
+    return ""
 
-    A row title is a page title on this source ("… — Watch Full Episodes Eng Sub"), so it is a poor
-    grouping key. The term id in ``categories`` is the source's grouping key, and its name is read
-    live. When a term is not in the map, the row keeps its own title, which is deterministic: the same
-    row always groups the same way, it just names itself after the page.
-    """
-    terms = row.get("categories")
-    if isinstance(terms, list) and terms:
-        name = names.get(terms[0] if isinstance(terms[0], int) else -1)
-        if name:
-            return " ".join(name.split())
-    return title
+
+def parse_series_page(body: str, category: str, base_url: str) -> SeriesPage:
+    """Read poster, synopsis and episode list from one live detail page."""
+    tree = parse_html(body)
+    details = tree.find("div", cls="details")
+    scope = details if details is not None else tree
+    poster = _first_image(scope)
+    if poster is None:
+        image_box = tree.find("div", cls="img")
+        if image_box is not None:
+            poster = _first_image(image_box)
+    if poster:
+        poster = urljoin(base_url.rstrip("/") + "/", poster)
+
+    info = tree.find("div", cls="info") or tree
+    heading = info.find("h1") or tree.find("h1")
+    title = heading.clean_text() if heading is not None else ""
+    description = _description(info)
+
+    episodes: list[ContentItem] = []
+    seen: set[str] = set()
+    lists = [
+        node
+        for node in tree.find_all("ul")
+        if {"list-episode-item-2", "all-episode"} & node.classes
+    ]
+    containers: Sequence[Node] = lists or [tree]
+    position = 0
+    for container in containers:
+        for row in container.find_all("li"):
+            anchor = row.find("a")
+            if anchor is None:
+                continue
+            href = anchor.attr("href").strip()
+            if not href:
+                continue
+            heading_node = (
+                anchor.find("h3", cls="title") or row.find("h3", cls="title") or anchor.find("h3")
+            )
+            episode_title = (
+                heading_node.clean_text() if heading_node is not None else ""
+            ) or anchor.attr("title").strip()
+            if not episode_title:
+                continue
+            source_id = _slug_from(href)
+            if not source_id or source_id in seen:
+                continue
+            if not lists and not _EPISODE.search(episode_title):
+                continue
+            seen.add(source_id)
+            series_title, episode_no, episode_label = _split_episode(episode_title, title)
+            time_node = anchor.find(cls="time") or row.find(cls="time")
+            time_label = time_node.clean_text() if time_node is not None else None
+            episodes.append(
+                ContentItem(
+                    source=SOURCE,
+                    source_id=source_id,
+                    title=episode_title,
+                    series_title=title or series_title,
+                    category=category,
+                    page_path=_path_from(href, source_id),
+                    episode_no=episode_no,
+                    episode_label=episode_label,
+                    thumb_url=poster,
+                    description=description,
+                    date_label=time_label or None,
+                    rank=position,
+                )
+            )
+            position += 1
+    return SeriesPage(
+        title=title,
+        poster=poster,
+        description=description,
+        episodes=tuple(episodes),
+    )
 
 
-def parse_taxonomy(body: str) -> dict[int, str]:
-    """The source's own grouping terms, as ``{id: name}`` — read live, never hardcoded."""
+def parse_embed_urls(body: str) -> list[str]:
+    """The player iframes an episode page carries, in page order."""
+    tree = parse_html(body)
+    found: list[str] = []
+    for iframe in tree.find_all("iframe"):
+        src = iframe.attr("src").strip()
+        if not src or src.startswith(("about:", "javascript:")):
+            continue
+        if src not in found:
+            found.append(src)
+    if found:
+        return found
+    return [
+        match.group("url")
+        for match in re.finditer(r'<iframe[^>]+src=["\'](?P<url>[^"\']+)["\']', body, re.IGNORECASE)
+    ]
+
+
+def parse_player_payload(body: str) -> str:
+    """The source path out of the embed page's JSON player payload."""
+    tree = parse_html(body)
+    for script in tree.find_all("script"):
+        if script.attr("id") != "player-payload":
+            continue
+        raw = script.text().strip()
+        try:
+            payload = json.loads(raw)
+        except (TypeError, ValueError) as error:
+            raise SourceGone(f"{SOURCE}: player payload is not JSON ({error})") from error
+        if isinstance(payload, dict):
+            source_url = payload.get("sourceUrl")
+            if isinstance(source_url, str) and source_url.strip():
+                return source_url.strip()
+    raise SourceGone(f"{SOURCE}: embed page carries no player payload")
+
+
+def _language(file: str, label: Any) -> str:
+    match = _LANGUAGE_SUFFIX.search(urlsplit(file).path)
+    if match is not None:
+        return match.group(1).lower()
+    text = " ".join(str(label or "").split()).split("|")[0].strip().lower()
+    if text in _LABEL_LANGS:
+        return _LABEL_LANGS[text]
+    if 2 <= len(text) <= 3 and text.isalpha():
+        return text
+    return "und"
+
+
+def _subtitles(payload: dict[str, Any], base_url: str) -> tuple[Subtitle, ...]:
+    tracks = payload.get("tracks")
+    if not isinstance(tracks, list):
+        return ()
+    subtitles: list[Subtitle] = []
+    seen: set[str] = set()
+    for track in tracks:
+        if not isinstance(track, dict):
+            continue
+        kind = str(track.get("kind") or "").lower()
+        if kind and kind not in ("captions", "subtitles"):
+            continue
+        file = str(track.get("file") or "").strip()
+        if not file:
+            continue
+        url = urljoin(base_url, file)
+        if url in seen:
+            continue
+        seen.add(url)
+        subtitles.append(Subtitle(lang=_language(file, track.get("label")), url=url))
+    return tuple(subtitles)
+
+
+def parse_source_response(
+    body: str,
+    *,
+    base_url: str = "",
+    referer: str = "",
+) -> ResolvedStream:
+    """Read the player endpoint's JSON: the HLS URL and its subtitle tracks."""
     try:
         data = json.loads(body)
     except (TypeError, ValueError) as error:
-        raise SourceGone(f"{SOURCE}: the taxonomy response is not JSON ({error})") from error
-    if not isinstance(data, list):
-        raise SourceGone(f"{SOURCE}: no term list in the taxonomy response")
-    names: dict[int, str] = {}
-    for row in data:
-        if isinstance(row, dict) and isinstance(row.get("id"), int) and row.get("name"):
-            names[row["id"]] = " ".join(str(row["name"]).split())
-    return names
-
-
-def parse_episode_block(html: str, category: str) -> list[ContentItem]:
-    """The server-rendered episode block of one series page, episode per row.
-
-    The source caches this block itself, and it is the only place on this source that names an episode
-    and dates it in the same row. The date is day-granular, because that is what the source renders.
-    """
-    root = parse_html(html)
-    heading = root.find(cls="entry-title")
-    series_title = heading.clean_text() if heading is not None else ""
-    rows = [node for node in root.find_all("li") if node.attr("data-index")]
-    if not rows:
-        raise SourceGone(f"{SOURCE}: no episode rows on the series page")
-
-    items: dict[str, ContentItem] = {}
-    for row in rows:
-        anchor = row.find("a")
-        href = anchor.attr("href") if anchor is not None else ""
-        source_id = _slug(href)
-        if not source_id:
-            continue
-        number = _text(row, "epl-num")
-        date_label = _text(row, "epl-date") or None
-        title = _text(row, "epl-title") or (f"Episode {number}" if number else "")
-        if not title or not series_title:
-            continue
-        items[source_id] = ContentItem(
-            source=SOURCE,
-            source_id=source_id,
-            title=title,
-            series_title=series_title,
-            category=category,
-            page_path=_path(href),
-            episode_no=int(number) if number.isdigit() else None,
-            episode_label=f"Ep {number}" if number.isdigit() else (number or None),
-            date_label=date_label,
-            published_at=parse_rendered_date(date_label),
+        raise SourceGone(f"{SOURCE}: the player response is not JSON ({error})") from error
+    if not isinstance(data, dict):
+        raise SourceGone(f"{SOURCE}: the player response is not an object")
+    status = str(data.get("status") or "").lower()
+    source = data.get("source")
+    if status != "ok" or not isinstance(source, str) or not source.strip():
+        code = data.get("code") or "no code"
+        message = " ".join(str(data.get("message") or "no source").split())
+        retryable = bool(data.get("retryable"))
+        raise PlayerError(
+            f"{SOURCE}: player answered {status or 'no status'} ({code}): {message[:160]}",
+            retryable=retryable,
         )
-    if not items:
-        raise SourceGone(f"{SOURCE}: episode rows present but none usable")
-    return list(items.values())
+    url = urljoin(base_url or referer, source.strip())
+    return ResolvedStream(
+        url=url,
+        headers={"Referer": referer} if referer else {},
+        is_direct=True,
+        subtitles=_subtitles(data, base_url or referer),
+    )
 
 
-def term_ids(body: str) -> tuple[int, ...]:
-    """The grouping terms a JSON response points at, so their names can be looked up in one request."""
-    found: list[int] = []
-    try:
-        data = json.loads(body)
-    except (TypeError, ValueError):
-        return ()
-    if not isinstance(data, list):
-        return ()
-    for row in data:
-        if not isinstance(row, dict):
-            continue
-        terms = row.get("categories")
-        if isinstance(terms, list):
-            found.extend(term for term in terms if isinstance(term, int))
-    return tuple(dict.fromkeys(found))
+def _origin(url: str) -> str:
+    parts = urlsplit(url)
+    if not parts.scheme or not parts.netloc:
+        return ""
+    return f"{parts.scheme}://{parts.netloc}/"
+
+
+def media_referers(media_url: str, embed_url: str) -> list[str]:
+    """The referers the source's own media host accepts, most specific first."""
+    found: list[str] = []
+    for candidate in (embed_url, _origin(embed_url), _origin(media_url)):
+        if candidate and candidate not in found:
+            found.append(candidate)
+    return found
 
 
 class DramacoolAdapter(SourceAdapter):
     name = SOURCE
     display_name = "dramacool"
-    origin = "research"
-    # Parked by the 0.24.0 audit and re-measured on 2026-12-03 when the operator asked for it to be
-    # enabled by default. The result is the same and the evidence is newer: the platform's domains
-    # were taken over and its fronts now answer as shells — on the finder's own queries, Bing,
-    # Naver, Mojeek and Brave return dramacool.tech (404 on the Korean lane), dramacool.monster
-    # (404), dramacool.net.kg (a 200 page carrying no card markup) and a handful of clones whose
-    # episode links are flat slugs instead of the /series/ pages this adapter reads. One host still
-    # serves the markup the parser knows, but no public search returns it, and a host written into
-    # this file would be configuration of a rotating front (§9.2, §17). So the lane cannot be
-    # addressed from the box: enabling it would put a menu entry with nothing behind it and a failing
-    # poll in the log (§21.3). It stays one env value away, and this comment is the evidence that
-    # reversing it needs a front that the finder can prove, not a code change.
-    #
-    # Re-measured again on 2026-12-04 (step 15's re-spike, from the box): one front now redirects into
-    # the new theme and does serve the catalogue (/drama-detail/<slug>.html, /video-watch/<slug>-episode-N,
-    # absolute poster, generic description), but its player — the same-host /streaming.php?id=<n> iframe —
-    # answers HTTP 200 with "No source found" and a JSON body carrying an "sslv3 alert handshake failure"
-    # for every sampled series. The media lane is broken at the source's own server, so no adapter change on
-    # our side can make it play (§18). Verdict unchanged: blocked, enabled=False, evidence in docs/*/providers.md.
-    enabled = False
-
-    def __init__(self, base_url: str, fetch=None, *, probe=None) -> None:
-        super().__init__(base_url, fetch, probe=probe)
-        # Grouping term id -> series name, filled from the live taxonomy when a JSON lane needs it.
-        self._names: dict[int, str] = {}
-
-    def lanes(self) -> Sequence[Category]:
-        return _LANES
+    origin = "secondary"
+    enabled = True
+    fetches_categories = True
+    categories_page = CATEGORIES_PAGE
+    paginates = True
+    pages_per_poll = 8
 
     # -- addressing ---------------------------------------------------------
 
-    def listing_path(self, category: Category) -> str:
-        if category.key not in _SHAPES:
-            raise AdapterError(f"{self.name}: unknown category {category.key!r}")
-        if _SHAPES[category.key] == ROWS:
-            return (
-                f"{category.path}?orderby=date&order=desc&per_page={PER_PAGE}"
-                f"&_fields={POSTS_FIELDS}"
-            )
-        return category.path if category.path.endswith("/") else f"{category.path}/"
-
     def search_path(self, query: str) -> str:
-        return f"/wp-json/wp/v2/search?search={quote(query, safe='')}&per_page={SEARCH_PER_PAGE}"
-
-    def taxonomy_path(self, term_ids_: Iterable[int]) -> str:
-        ids = ",".join(str(term) for term in term_ids_)
         return (
-            f"/wp-json/wp/v2/categories?include={quote(ids, safe=',')}"
-            f"&per_page={max(len(ids.split(',')), 1)}&_fields={TAXONOMY_FIELDS}"
+            f"/wp-json/wp/v2/posts?search={quote(query, safe='')}&per_page={SEARCH_PER_PAGE}"
+            f"&_fields={POSTS_FIELDS}"
         )
 
-    def episodes_path(self, item: ContentItem) -> str:
-        """The series page that lists this item, which on this source is where episodes are named."""
-        if not item.page_path.startswith(SERIES_PREFIX):
-            raise AdapterError(f"{SOURCE}: {item.source_id} is not a series page")
-        return item.page_path
+    def detail_path(self, series_slug: str) -> str:
+        return _DETAIL.format(slug=series_slug)
 
-    # -- pure parsing (the body in memory is the only input, never a stored page) ---
+    def play_path(self, item: ContentItem) -> str:
+        if item.page_path:
+            return item.page_path
+        if item.source_id:
+            return f"/{item.source_id}/"
+        raise AdapterError(f"{SOURCE}: item {item.source_id!r} has no page path")
+
+    # -- pure parsing -------------------------------------------------------
+
+    def parse_categories(self, body: str) -> list[Category]:
+        return parse_categories(body)
 
     def parse_listing(
         self,
@@ -391,51 +495,147 @@ class DramacoolAdapter(SourceAdapter):
         *,
         now: datetime | None = None,
     ) -> list[ContentItem]:
-        """Parse one listing response already in memory; ``now`` is unused, this source has no clock."""
         _ = now
-        if _SHAPES.get(category, GRID) == ROWS:
-            return parse_rows(body, category, series_names=self._names)
-        return parse_cards(body, category)
+        return parse_posts(body, category)
 
-    def parse_episodes(self, html: str, category: str = "korean-drama") -> list[ContentItem]:
-        return parse_episode_block(html, category)
+    def parse_play_page(
+        self,
+        html: str,
+        item: ContentItem | None = None,
+    ) -> ResolvedStream:
+        referer = self.absolute_url(self.play_path(item)) if item is not None else ""
+        return parse_source_response(
+            html,
+            base_url=self.base_url.rstrip("/") + "/",
+            referer=referer,
+        )
 
     # -- live work ----------------------------------------------------------
-
-    def fetch_listing(self, category: Category) -> list[ContentItem]:
-        body = self.get(self.listing_path(category))
-        if _SHAPES.get(category.key, GRID) == ROWS:
-            self._load_names(term_ids(body))
-        return self.proved_listing(body, category.key)
 
     def search(self, query: str) -> list[ContentItem]:
         if not query.strip():
             raise AdapterError(f"{SOURCE}: empty search query")
-        body = self.get(self.search_path(query.strip()))
-        # A search hit is the source's own row for a series page, titled and linked but never dated,
-        # so there is nothing here to look up in the taxonomy: the hit's own title is the series name.
-        return parse_rows(body, SEARCH_CATEGORY, allow_empty=True)
+        items = parse_posts(
+            self.get(self.search_path(query.strip())),
+            SEARCH_CATEGORY,
+            allow_empty=True,
+        )
+        return self._with_series_metadata(items)
 
-    def fetch_episodes(self, item: ContentItem) -> list[ContentItem]:
-        return self.parse_episodes(self.get(self.episodes_path(item)), item.category)
+    def _with_series_metadata(self, items: list[ContentItem]) -> list[ContentItem]:
+        if not items:
+            return []
+        known: dict[str, tuple[str | None, str]] = {}
+        enriched: list[ContentItem] = []
+        for item in items:
+            slug = _series_slug(item)
+            if not slug:
+                enriched.append(item)
+                continue
+            if slug not in known:
+                if len(known) >= SEARCH_METADATA_BUDGET:
+                    enriched.append(item)
+                    continue
+                try:
+                    page = parse_series_page(
+                        self.get(self.detail_path(slug)),
+                        item.category,
+                        self.base_url,
+                    )
+                    known[slug] = (page.poster, page.description)
+                except AdapterError:
+                    known[slug] = (None, "")
+            poster, description = known[slug]
+            if poster or description:
+                enriched.append(
+                    replace(
+                        item,
+                        thumb_url=poster or item.thumb_url,
+                        description=description or item.description,
+                    )
+                )
+            else:
+                enriched.append(item)
+        return enriched
 
-    def _load_names(self, terms: Iterable[int]) -> None:
-        """One taxonomy request for the terms this response points at, for the ids not already known."""
-        wanted = [term for term in dict.fromkeys(terms) if term not in self._names]
-        if not wanted:
-            return
-        self._names.update(parse_taxonomy(self.get(self.taxonomy_path(wanted))))
+    def describe(self, item: ContentItem) -> str:
+        return self.enrich(item)[0]
 
-    # -- playback is not ours -----------------------------------------------
+    def enrich(self, item: ContentItem) -> tuple[str, list[ContentItem]]:
+        slug = _series_slug(item)
+        if not slug:
+            return "", []
+        page = parse_series_page(
+            self.get(self.detail_path(slug)),
+            item.category,
+            self.base_url,
+        )
+        if page.episodes:
+            return page.description, list(page.episodes)
+        # A film's detail page carries no episode list; hand back the same row carrying the
+        # metadata so the series poster and synopsis are persisted from the one read.
+        if page.poster or page.description:
+            return page.description, [
+                replace(
+                    item,
+                    thumb_url=page.poster or item.thumb_url,
+                    description=page.description or item.description,
+                )
+            ]
+        return page.description, []
 
-    def play_path(self, item: ContentItem) -> str:
-        raise AdapterUnsupported(f"{SOURCE}: {_REFUSAL}")
+    def resolve(self, item: ContentItem) -> ResolvedStream:
+        """Follow the episode page -> embed -> source endpoint chain with the source's referers."""
+        episode_path = self.play_path(item)
+        episode_url = self.absolute_url(episode_path)
+        embeds = [
+            urljoin(episode_url, src)
+            for src in parse_embed_urls(self.get(episode_path, fresh=True))
+        ]
+        if not embeds:
+            raise SourceGone(f"{SOURCE}: episode page for {item.source_id} carries no player embed")
 
-    def parse_play_page(self, html: str, item: ContentItem | None = None) -> ResolvedStream:
-        raise AdapterUnsupported(f"{SOURCE}: {_REFUSAL}")
+        last_error: AdapterError | None = None
+        for embed_url in embeds:
+            try:
+                embed_body = self.get(
+                    embed_url,
+                    fresh=True,
+                    headers={"Referer": episode_url},
+                )
+                source_path = parse_player_payload(embed_body)
+                source_url = urljoin(embed_url, source_path)
+                for attempt in range(SOURCE_LOOKUPS):
+                    body = self.get(
+                        source_url,
+                        fresh=True,
+                        headers={"Referer": embed_url},
+                    )
+                    try:
+                        stream = parse_source_response(
+                            body,
+                            base_url=source_url,
+                            referer=embed_url,
+                        )
+                    except PlayerError as error:
+                        last_error = error
+                        if error.retryable and attempt + 1 < SOURCE_LOOKUPS:
+                            continue
+                        break
+                    return self._pick_stream(stream, embed_url)
+            except AdapterError as error:
+                last_error = error
+                continue
+        if last_error is not None:
+            raise last_error
+        raise AdapterError(f"{SOURCE}: no player embed answered for {item.source_id}")
 
-
-_REFUSAL = (
-    "an episode page carries no media URL: the player container is empty and the bundle that fills it "
-    "is obfuscated JavaScript, so a plain HTTP client cannot resolve playback"
-)
+    def _pick_stream(self, stream: ResolvedStream, embed_url: str) -> ResolvedStream:
+        candidates = media_referers(stream.url, embed_url)
+        if not candidates:
+            return stream
+        for referer in candidates:
+            candidate = replace(stream, headers={"Referer": referer})
+            if self.media_answers(candidate):
+                return candidate
+        return replace(stream, headers={"Referer": candidates[0]})

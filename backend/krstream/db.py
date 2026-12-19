@@ -10,7 +10,7 @@ import hashlib
 import json
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -344,10 +344,22 @@ def upsert_items(
             description = item.description or series_description
 
             existing_item = conn.execute(
-                "SELECT payload_hash, series_id FROM items WHERE source = ? AND source_id = ?",
+                "SELECT payload_hash, series_id, thumb_url, description FROM items"
+                " WHERE source = ? AND source_id = ?",
                 (item.source, item.source_id),
             ).fetchone()
-            digest = payload_hash(item)
+            # A listing feeds rows without the detail page's synopsis or poster; the stored item
+            # already carries them. The hash is taken over the merged row so a repeated poll is not
+            # reported as an update just because the list page names fewer fields than the detail
+            # page did (§21 test 2).
+            digest = payload_hash(
+                replace(
+                    item,
+                    description=description,
+                    thumb_url=item.thumb_url
+                    or (existing_item["thumb_url"] if existing_item is not None else None),
+                )
+            )
             if existing_item is None:
                 new += 1
                 conn.execute(
@@ -394,7 +406,7 @@ def upsert_items(
                         published_hint = ?,
                         page_path = ?,
                         data_target = ?,
-                        thumb_url = ?,
+                        thumb_url = COALESCE(?, thumb_url),
                         description = CASE WHEN ? <> '' THEN ? ELSE description END,
                         uploader = ?,
                         rank = ?,
@@ -442,7 +454,7 @@ NEW_FEED_SQL = """
     SELECT i.id, i.source, i.source_id, i.title, i.episode_no, i.episode_label,
            i.published_at, i.published_hint, i.first_seen_at, i.last_seen_at,
            i.thumb_url, i.description, i.page_path,
-           s.source_id AS series_id, s.title AS series_title, s.category
+           s.source_id AS series_id, s.title AS series_title, s.category, s.poster_url
     FROM items AS i
     JOIN series AS s ON s.id = i.series_id
     WHERE i.published_at IS NOT NULL AND i.published_at > ?
@@ -581,7 +593,7 @@ LATEST_SQL = """
     SELECT i.id, i.source, i.source_id, i.title, i.episode_no, i.episode_label,
            i.published_at, i.published_hint, i.first_seen_at, i.last_seen_at,
            i.thumb_url, i.description, i.page_path,
-           s.source_id AS series_id, s.title AS series_title, s.category
+           s.source_id AS series_id, s.title AS series_title, s.category, s.poster_url
     FROM items AS i
     JOIN series AS s ON s.id = i.series_id
 """
@@ -872,7 +884,7 @@ def search_items(
         SELECT i.source, i.source_id, i.title, i.episode_no, i.episode_label,
                i.published_at, i.published_hint, i.first_seen_at, i.thumb_url, i.description,
                i.page_path,
-               s.source_id AS series_id, s.title AS series_title, s.category
+               s.source_id AS series_id, s.title AS series_title, s.category, s.poster_url
         FROM items AS i
         JOIN series AS s ON s.id = i.series_id
         WHERE (i.title LIKE ? ESCAPE '\\' OR s.title LIKE ? ESCAPE '\\')
@@ -894,7 +906,7 @@ def search_items(
 
 def episodes(conn: sqlite3.Connection, source: str, series_source_id: str) -> list[dict]:
     series_row = conn.execute(
-        "SELECT id, title FROM series WHERE source = ? AND source_id = ?",
+        "SELECT id, title, poster_url FROM series WHERE source = ? AND source_id = ?",
         (source, series_source_id),
     ).fetchone()
     if series_row is None:
@@ -902,8 +914,10 @@ def episodes(conn: sqlite3.Connection, source: str, series_source_id: str) -> li
     rows: Sequence[sqlite3.Row] = conn.execute(
         """
         SELECT i.source, i.source_id, i.title, i.episode_no, i.episode_label, i.published_at,
-               i.published_hint, i.first_seen_at, i.thumb_url, i.description, i.page_path
+               i.published_hint, i.first_seen_at, i.thumb_url, i.description, i.page_path,
+               s.poster_url
         FROM items AS i
+        JOIN series AS s ON s.id = i.series_id
         WHERE i.series_id = ?
         ORDER BY (COALESCE(i.published_at, i.posted_at) IS NULL) ASC,
                  COALESCE(i.published_at, i.posted_at) DESC,
@@ -959,13 +973,15 @@ def set_series_description(
     series_key: str,
     description: str,
     *,
+    poster_url: str | None = None,
     now: datetime | None = None,
 ) -> int:
     """Store the description the source published (or the fact that it published none).
 
     The series row is updated, the episodes that still had no description inherit it, and
     ``metadata_at`` records when the source was asked. An empty answer never erases text a previous
-    poll stored: it only marks the look.
+    poll stored: it only marks the look. A poster URL read on the same detail page is stored on the
+    series row so listing/search/episode rows can carry it even when their own response does not.
     """
     moment = iso(now or utcnow())
     with conn:
@@ -987,6 +1003,11 @@ def set_series_description(
             ).rowcount
         else:
             changed = 0
+        if poster_url:
+            conn.execute(
+                "UPDATE series SET poster_url = ? WHERE id = ?",
+                (poster_url, series_id),
+            )
         conn.execute("UPDATE series SET metadata_at = ? WHERE id = ?", (moment, series_id))
     return changed
 

@@ -13,6 +13,31 @@ qui sono i segnaposto configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## 2026-12-19 — la corsia del catalogo comunitario ha risposto con elenco, metadati e una catena di riproduzione
+
+La corsia del catalogo comunitario (`dramacool`) è stata sottoposta a un nuovo spike da zero prima del suo
+passo. La famiglia ruota i front, e la query del finder nomina il front live corrente: un sito WordPress con
+una radice REST. Misurato dal vivo dal Docker host:
+
+| Letto dalla sorgente | Prova |
+| --- | --- |
+| Categorie | `GET /wp-json/wp/v2/categories?per_page=100` risponde con una lista JSON (termini di primo livello e conteggi); ogni categoria utilizzabile elenca i propri post attraverso `/wp-json/wp/v2/posts?categories=<id>&per_page=40` |
+| Elenchi | ogni post è un episodio: `slug`, `link`, `date_gmt` (UTC), `categories`, `title.rendered`; il `Episode N` in coda al titolo separa serie e numero episodio |
+| Sinossi e locandina | la pagina di dettaglio serie `/drama-detail/<series-slug>/` stampa la sinossi dopo `Description:` dentro `div.info` e porta la locandina in `og:image` / nell'immagine di copertina; l'URL della locandina è risolto assoluto sul front live |
+| Ricerca | `GET /wp-json/wp/v2/posts?search=<query>&per_page=20` risponde con post episodio; l'adapter apre, dentro un budget limitato, le prime poche serie distinte per locandina e sinossi |
+| Player | pagina episodio → iframe del player; l'iframe risponde `403` senza Referer e `200` con quello nominato dalla sorgente, portando il JSON `player-payload` con `sourceUrl`; l'endpoint della sorgente risponde con JSON `status: ok` + `source` HLS + `tracks` dei sottotitoli, oppure un `503` ritentabile ("source may be busy"). L'host dei media (playlist, playlist figlie, segmenti e sottotitoli) rifiuta le richieste senza Referer e riproduce con l'origine o l'embed Referer della sorgente |
+| Prova di riproduzione live | ffmpeg sul Docker host ha riprodotto la playlist HLS per 10 s con il Referer dell'embed e uno UA da browser; senza Referer l'host dei media risponde `403` |
+| Variabilità | dei 14 episodi recenti campionati dalla home, 6 hanno risposto `status: ok` e 8 il `503` ritentabile; l'adapter riprova qualche volta prima di segnalare l'episodio non disponibile |
+
+Verdetto di riproduzione: la catena si risolve senza browser dal Docker host e lo stream si riproduce
+attraverso la scala quando la condizione di Referer della sorgente è soddisfatta (e attraverso i gradini
+relay/proxy/VPN quando l'host dei media rifiuta). `POST /v1/resolve` risponde con l'URL HLS e il Referer
+richiesto più le tracce dei sottotitoli della sorgente; ogni tratta porta il Referer che la sorgente stessa ha
+nominato.
+
+Verdetto: **abilitata nell'insieme predefinito** — categorie, browse, ricerca, descrizione e URL della
+locandina live sul box; i suoi test usano solo letterali inline.
+
 ## 2026-12-17 — kiwidisk ha risposto con un catalogo live, e il suo player ha dichiarato il proprio cancello
 
 Il secondario di secondo livello (`kiwidisk`) è stato sottoposto a spike da zero prima che il suo

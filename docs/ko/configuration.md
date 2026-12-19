@@ -28,7 +28,7 @@ compose가 호스트의 비밀 디렉터리에서 읽습니다. 예: `<secrets-d
 | `KRSTREAM_PORT` | `8080` | 컨테이너 내부 포트. compose가 호스트로 매핑합니다. |
 | `KRSTREAM_DB_PATH` | `/data/krstream.sqlite3` | 볼륨 안의 SQLite 파일 하나. |
 | `KRSTREAM_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. 로그는 stdout으로 나가며 민감 정보가 가려집니다. |
-| `KRSTREAM_ADAPTERS` | `dotoritv,nunoo,viki,kiwidisk` | 활성화할 어댑터 이름을 쉼표로 구분. 두 주 소스 레인과 함께 `viki` 레인(클라이언트 식별자를 제공자의 공개 웹 클라이언트에서 런타임에 읽으므로 호스트 비밀값이 필요 없음), 그리고 `kiwidisk` 레인도 기본으로 기동합니다. `kiwidisk`는 라이브 공개 카탈로그를 인덱싱하고 줄거리와 포스터 URL을 나르며, `resolve`를 통해 유료/로그인 재생 차단을 정직하게 보고합니다([소스와 어댑터](sources.md) 참고). `dramacool`은 이름을 적을 수는 있지만 비활성으로 등록되고 요청을 보내지 않습니다 — 오늘 dramacool의 공개 프런트는 껍데기만 응답하고 어떤 공개 검색도 finder가 증명할 주소를 내놓지 않습니다. 알 수 없는 이름은 무시하지 않고 기동을 거부합니다. |
+| `KRSTREAM_ADAPTERS` | `dotoritv,nunoo,dramacool,viki,kiwidisk` | 활성화할 어댑터 이름을 쉼표로 구분. 두 주 소스 레인과 함께 `dramacool` 레인(라이브 WordPress 카테고리, 목록, 검색, 상세 페이지와 소스의 Referer를 쓰는 플레이어 체인), `viki` 레인(클라이언트 식별자를 제공자의 공개 웹 클라이언트에서 런타임에 읽으므로 호스트 비밀값이 필요 없음), 그리고 `kiwidisk` 레인도 기본으로 기동합니다. `kiwidisk`는 라이브 공개 카탈로그를 인덱싱하고 줄거리와 포스터 URL을 나르며, `resolve`를 통해 유료/로그인 재생 차단을 정직하게 보고합니다([소스와 어댑터](sources.md) 참고). 알 수 없는 이름은 무시하지 않고 기동을 거부합니다. |
 | `KRSTREAM_POLL_INTERVAL_MINUTES` | `12` | 어댑터별 폴링 주기. `10` 미만은 거부됩니다. |
 | `KRSTREAM_HTTP_CACHE_SECONDS` | `600` | 폴링 루프에서 가져온 페이지를 재사용할 수 있는 시간. |
 | `KRSTREAM_RESOLVE_CACHE_SECONDS` | `120` | `/v1/resolve`가 해석한 URL을 재사용하는 시간. 의도적으로 짧게 유지합니다. |

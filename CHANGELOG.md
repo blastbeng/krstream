@@ -7,6 +7,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.16] - 2026-12-19
+
+dramacool leaves a parked selection: the community catalogue lane is enabled and reads its live WordPress categories, listings, search, synopsis, poster URL, subtitle tracks and the source's player chain, resolving through the ladder.
+
+### Added
+
+- **dramacool is an enabled live adapter (§0B.3, §9.2, §9.2a, §20 step 15).** The 2026-12-19 live spike proved the family's current front serves a WordPress REST category list and a posts feed (one post per episode, with `slug`, `link`, `date_gmt` and `title.rendered`), series detail pages at `/drama-detail/<series-slug>/` with the source's synopsis under `Description:` and a poster URL in `og:image` / the cover image, and a live search endpoint. The adapter lives in `backend/krstream/adapters/dramacool.py`; its tests use inline literals only. The discovery rule now probes the live front, with markers `wp-json`, `category/korean-drama` and `drama-detail`.
+- **Playback follows the source's player chain through the ladder (§9.2b, §18).** The episode page names the player iframe; the embed page carries the JSON `player-payload` naming its source endpoint; that endpoint answers the HLS URL and subtitle tracks. The embed, source endpoint, media host and subtitles require the Referer the source itself names; the HTTP client gained optional per-request headers (bypassing the cache for header-conditioned answers), and the adapter hands the accepted Referer to the client and the ladder. A retryable `503` ("source may be busy") is retried a bounded number of times before the adapter reports the episode unavailable.
+- **Per-element metadata (§9.2a).** Synopsis and poster are scraped from the series detail page; a film's detail page persists the same metadata on its row; search opens a bounded first few distinct series for their poster and synopsis. Series posters are propagated to listing endpoints so `/v1/news`, `/v1/series`, episodes and search carry the source's artwork URL.
+- **Repeated polls stay stable (§15.5).** An item's `payload_hash` is computed over its merged metadata and the source's relative time labels are kept as labels rather than publication hints, so an identical second poll creates no duplicates and reports no spurious updates.
+
+### Changed
+
+- **Default enabled set now includes dramacool.** `DEFAULT_ADAPTERS` is `dotoritv,nunoo,dramacool,viki,kiwidisk`, so a fresh deploy lists it in `/v1/sources` and in the add-on's Channels by its real name with no host edit; `KRSTREAM_ADAPTERS` remains an optional narrowing list.
+- **Documentation in English, Korean and Italian** now describes dramacool as an enabled live community catalogue lane, including the source log entry for the 2026-12-19 re-spike, configuration reference, architecture and status tables.
+
 ## [0.37.15] - 2026-12-19
 
 The public entry is named without the default HTTPS port, so relay addresses handed to a remote client carry no redundant `:443`.

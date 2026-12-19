@@ -342,154 +342,170 @@ def viki_episodes() -> str:
     )
 
 
-# -- the dramacool lane: HTML grids, an episode block, and its JSON API ------
+# -- the dramacool lane: WordPress JSON, detail HTML, player chain ------------
 
 
-def dramacool_grid(count: int = 25) -> str:
-    first = (
-        '<article class="bs">'
-        '<div class="bsx"><a href="https://source.invalid/series/a-hundred-memories-2025/" '
-        'title="A Hundred Memories (2025)">'
-        '<div class="limit"><img src="https://cdn.invalid/wp/a-hundred-memories.jpg"></div>'
-        "<h2>A Hundred Memories (2025)</h2></a></div>"
-        "</article>"
-    )
-    filler = "".join(
-        '<article class="bs">'
-        f'<div class="bsx"><a href="https://source.invalid/series/sample-series-{index:02d}/" '
-        f'title="Sample Series {index:02d}">'
-        f'<img src="https://cdn.invalid/wp/sample-{index:02d}.jpg">'
-        f"<h2>Sample Series {index:02d}</h2></a></div>"
-        "</article>"
-        for index in range(2, count + 1)
-    )
+def dramacool_home() -> str:
+    """The live front page carries the markers the finder requires."""
     return (
-        '<html><body><nav><a href="/genres/korean-drama/">한국 드라마</a></nav>'
-        f'<div class="listupd">{first}{filler}</div></body></html>'
+        '<html><head><link rel="https://api.w.org/" href="https://source.invalid/wp-json/"></head>'
+        '<body><nav><a href="/category/korean-drama/">Korean Drama</a></nav>'
+        '<a href="/drama-detail/family-matters-season-2/">Family Matters Season 2</a>'
+        "</body></html>"
     )
 
 
-_DRAMACOOL_SERIES = (
-    (5945, "Filing for Love (2026)"),
-    (5946, "If Wishes Could Kill (2026)"),
-    (5947, "Sold Out on You (2026)"),
-    (5948, "Shades (2026)"),
-    (5949, "Lady Liberty (2026)"),
-    (5950, "A Secret in Prague (2026)"),
-)
+def dramacool_shell() -> str:
+    """A shell front names the lane but carries none of the live markers."""
+    return (
+        "<html><body><nav><a href='/category/korean-drama/'>Korean Drama</a></nav>"
+        "<main><p>Loading…</p></main></body></html>"
+    )
 
 
-def dramacool_latest() -> str:
-    rows = [
-        {
-            "id": 9001,
-            "slug": "if-wishes-could-kill-2026-watch-full-episodes-eng-sub",
-            "link": (
-                "https://source.invalid/if-wishes-could-kill-2026-watch-full-episodes-eng-sub/"
-            ),
-            "date_gmt": "2026-11-13T17:10:20",
-            "modified_gmt": "2026-11-13T17:10:20",
-            "categories": [5946],
-            "title": {"rendered": "If Wishes Could Kill (2026) — Watch Full Episodes Eng Sub"},
-        },
-        {
-            "id": 9002,
-            "slug": "filing-for-love-2026-watch-full-episodes-eng-sub",
-            "link": "https://source.invalid/filing-for-love-2026-watch-full-episodes-eng-sub/",
-            "date_gmt": "2026-11-13T17:09:56",
-            "modified_gmt": "2026-11-13T17:09:56",
-            "categories": [5945],
-            "title": {"rendered": "Filing for Love (2026) — Watch Full Episodes Eng Sub"},
-        },
-    ]
-    rows += [
-        {
-            "id": 9002 + index,
-            "slug": f"{name.split(' (')[0].lower().replace(' ', '-')}-2026-watch-full-episodes-eng-sub",
-            "link": (
-                "https://source.invalid/"
-                f"{name.split(' (')[0].lower().replace(' ', '-')}"
-                "-2026-watch-full-episodes-eng-sub/"
-            ),
-            "date_gmt": f"2026-11-13T17:{9 - index:02d}:00",
-            "modified_gmt": f"2026-11-13T17:{9 - index:02d}:00",
-            "categories": [term],
-            "title": {"rendered": f"{name} — Watch Full Episodes Eng Sub"},
-        }
-        for index, (term, name) in enumerate(_DRAMACOOL_SERIES[2:], start=1)
-    ]
-    return json.dumps(rows, ensure_ascii=False)
-
-
-def dramacool_taxonomy() -> str:
+def dramacool_categories() -> str:
     return json.dumps(
         [
-            {"id": term, "name": name, "slug": name.split(" (")[0].lower().replace(" ", "-")}
-            for term, name in _DRAMACOOL_SERIES
+            {"id": 11, "slug": "korean-drama", "name": "Korean Drama", "count": 40482, "parent": 0},
+            {"id": 2, "slug": "korean-movies", "name": "Korean Movies", "count": 1128, "parent": 0},
+            {"id": 5, "slug": "uncategorized", "name": "Uncategorized", "count": 9, "parent": 0},
+            {"id": 8, "slug": "child-term", "name": "Child", "count": 3, "parent": 11},
+            {"id": 9, "slug": "empty-term", "name": "Empty", "count": 0, "parent": 0},
         ],
         ensure_ascii=False,
     )
 
 
-def dramacool_series_page() -> str:
-    return (
-        "<html><body>"
-        '<h1 class="entry-title">Filing for Love (2026)</h1>'
-        '<ul class="episodes">'
-        '<li data-index="11">'
-        '<a href="/filing-for-love-2026-watch-full-episodes-eng-sub/" title="Episode 12">'
-        '<span class="epl-num">12</span>'
-        '<span class="epl-title">Episode 12</span>'
-        '<span class="epl-date">November 13, 2026</span>'
-        "</a></li></ul></body></html>"
-    )
-
-
-def dramacool_watch_page() -> str:
-    """An episode page: the player container is empty, which is why this lane cannot resolve."""
-    return (
-        '<html><body><div class="watch-video">'
-        '<div id="cs-player" class="player-container"></div>'
-        '<script src="/assets/js/player.bundle.js"></script>'
-        "</div></body></html>"
-    )
-
-
-def dramacool_search_latin(count: int = 6) -> str:
+def dramacool_posts(count: int = 6) -> str:
     rows = [
         {
-            "id": 8001,
-            "title": "Filing for Love (2026)",
-            "url": "https://source.invalid/series/filing-for-love-2026/",
-            "subtype": "post",
-        }
+            "id": 9002,
+            "slug": "family-matters-season-2-episode-2",
+            "link": "https://source.invalid/family-matters-season-2-episode-2/",
+            "date_gmt": "2026-12-18T12:37:08",
+            "modified_gmt": "2026-12-18T12:37:08",
+            "categories": [11],
+            "title": {"rendered": "Family Matters Season 2 &#8211; Episode 2"},
+        },
+        {
+            "id": 9001,
+            "slug": "family-matters-season-2-episode-1",
+            "link": "https://source.invalid/family-matters-season-2-episode-1/",
+            "date_gmt": "2026-12-17T12:37:08",
+            "modified_gmt": "2026-12-17T12:37:08",
+            "categories": [11],
+            "title": {"rendered": "Family Matters Season 2 &#8211; Episode 1"},
+        },
     ]
     rows += [
         {
             "id": 8000 + index,
-            "title": f"Sample Series {index:02d}",
-            "url": f"https://source.invalid/series/sample-series-{index:02d}/",
-            "subtype": "post",
+            "slug": f"sample-movie-{index:02d}-2026",
+            "link": f"https://source.invalid/sample-movie-{index:02d}-2026/",
+            "date_gmt": f"2026-12-{16 - index:02d}T10:00:00",
+            "modified_gmt": f"2026-12-{16 - index:02d}T10:00:00",
+            "categories": [2],
+            "title": {"rendered": f"Sample Movie {index:02d} (2026)"},
         }
-        for index in range(2, count + 1)
+        for index in range(1, count - 1)
     ]
     return json.dumps(rows, ensure_ascii=False)
 
 
-def dramacool_search_korean() -> str:
-    """Korean input on this source answers an honest empty list, not a failure."""
+def dramacool_search_empty() -> str:
     return "[]"
 
 
-def dramacool_lane_cards() -> str:
-    return dramacool_grid(2)
-
-
-def dramacool_lane_name_only() -> str:
-    """A front that answers every path with one shell: it names the lane and parses to nothing."""
+def dramacool_series_page() -> str:
     return (
-        '<html><body><nav><a href="/genres/korean-drama/">한국 드라마</a></nav>'
-        "<main><p>Loading…</p></main></body></html>"
+        "<html><body>"
+        '<div class="details"><div class="img">'
+        '<img src="https://cdn.invalid/wp-content/uploads/2026/12/family-matters-season-2-600x600.webp">'
+        "</div></div>"
+        '<div class="info">'
+        "<h1>Family Matters Season 2 (2026)</h1>"
+        "<p><span>Description:</span></p>"
+        "<p>Two families share one house and a secret that will not stay buried.</p>"
+        "<p><span>Episodes:</span> 2</p>"
+        "<p><span>Country:</span> South Korea</p>"
+        "</div>"
+        '<ul class="list-episode-item-2 all-episode">'
+        '<li><a href="https://source.invalid/family-matters-season-2-episode-2/" class="img">'
+        '<h3 class="title">Family Matters Season 2 &#8211; Episode 2</h3>'
+        '<span class="time">1 day ago</span></a></li>'
+        '<li><a href="https://source.invalid/family-matters-season-2-episode-1/" class="img">'
+        '<h3 class="title">Family Matters Season 2 &#8211; Episode 1</h3>'
+        '<span class="time">2 days ago</span></a></li>'
+        "</ul></body></html>"
+    )
+
+
+def dramacool_movie_page() -> str:
+    return (
+        "<html><body>"
+        '<div class="details"><div class="img">'
+        '<img src="/wp-content/uploads/2026/12/sample-movie-01-600x600.webp">'
+        "</div></div>"
+        '<div class="info"><h1>Sample Movie 01 (2026)</h1>'
+        "<p><span>Description:</span></p>"
+        "<p>A table, a stranger and one long night.</p>"
+        "</div></body></html>"
+    )
+
+
+def dramacool_episode_page() -> str:
+    return (
+        '<html><body><div class="watch">'
+        '<iframe src="https://player.invalid/kisskh/abc123" allowfullscreen></iframe>'
+        "</div></body></html>"
+    )
+
+
+def dramacool_embed_page() -> str:
+    payload = {
+        "sourceUrl": "/kisskh/abc123/source",
+        "design": "jwplayer",
+        "autoplay": False,
+    }
+    return (
+        '<html><body><script id="player-payload" type="application/json">'
+        + json.dumps(payload)
+        + "</script></body></html>"
+    )
+
+
+def dramacool_source_ok() -> str:
+    return json.dumps(
+        {
+            "status": "ok",
+            "source": "https://player.invalid/vid/abc/def/master.m3u8",
+            "type": "hls",
+            "tracks": [
+                {
+                    "file": "https://player.invalid/sub/abc/master.en.srt",
+                    "label": "English",
+                    "kind": "captions",
+                    "default": False,
+                },
+                {
+                    "file": "https://player.invalid/sub/abc/master.ar.srt",
+                    "label": "Arabic",
+                    "kind": "captions",
+                    "default": False,
+                },
+            ],
+        }
+    )
+
+
+def dramacool_source_busy() -> str:
+    return json.dumps(
+        {
+            "status": "error",
+            "code": 503,
+            "message": "This episode is temporarily unavailable - retry shortly.",
+            "retryable": True,
+        }
     )
 
 
@@ -606,8 +622,8 @@ def discovery_search_nunoo() -> str:
 def discovery_search_dramacool() -> str:
     return (
         "<html><body>"
-        + _link("https://name-only-lane.invalid/")
-        + _link("https://cards-lane.invalid/")
+        + _link("https://shell-front.invalid/")
+        + _link("https://live-front.invalid/")
         + "</body></html>"
     )
 
@@ -709,15 +725,17 @@ __all__ = [
     "dotoritv_nav",
     "dotoritv_nav_after_a_rotation",
     "dotoritv_play_page",
-    "dramacool_grid",
-    "dramacool_lane_cards",
-    "dramacool_lane_name_only",
-    "dramacool_latest",
-    "dramacool_search_korean",
-    "dramacool_search_latin",
+    "dramacool_categories",
+    "dramacool_embed_page",
+    "dramacool_episode_page",
+    "dramacool_home",
+    "dramacool_movie_page",
+    "dramacool_posts",
+    "dramacool_search_empty",
     "dramacool_series_page",
-    "dramacool_taxonomy",
-    "dramacool_watch_page",
+    "dramacool_shell",
+    "dramacool_source_busy",
+    "dramacool_source_ok",
     "nunoo_embed_page",
     "nunoo_listing",
     "nunoo_nav",

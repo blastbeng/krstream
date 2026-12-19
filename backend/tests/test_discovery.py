@@ -151,18 +151,18 @@ def test_an_impersonator_is_skipped_and_the_next_candidate_is_proved() -> None:
 
 def read_dramacool_capture(name: str) -> str:
     return {
-        "lane-name-only.html": pages.dramacool_lane_name_only,
-        "lane-cards.html": pages.dramacool_lane_cards,
+        "shell.html": pages.dramacool_shell,
+        "live.html": pages.dramacool_home,
     }[name]()
 
 
 def test_a_page_that_only_names_the_lane_is_not_the_source() -> None:
-    """A front that answers every path with one shell names its own lane and parses to nothing."""
-    assert not RULES["dramacool"].accepts(read_dramacool_capture("lane-name-only.html"))
+    """A shell front names the lane but carries none of the live WordPress markers."""
+    assert not RULES["dramacool"].accepts(read_dramacool_capture("shell.html"))
 
 
 def test_the_parseable_lane_is_accepted() -> None:
-    assert RULES["dramacool"].accepts(read_dramacool_capture("lane-cards.html"))
+    assert RULES["dramacool"].accepts(read_dramacool_capture("live.html"))
 
 
 def test_a_shell_front_is_refused_and_the_next_candidate_is_proved() -> None:
@@ -170,8 +170,8 @@ def test_a_shell_front_is_refused_and_the_next_candidate_is_proved() -> None:
         {"dramacool": RULES["dramacool"]},
         fetch=pages_by_host(
             {
-                "name-only-lane.invalid": read_dramacool_capture("lane-name-only.html"),
-                "cards-lane.invalid": read_dramacool_capture("lane-cards.html"),
+                "shell-front.invalid": read_dramacool_capture("shell.html"),
+                "live-front.invalid": read_dramacool_capture("live.html"),
             },
             [],
         ),
@@ -179,7 +179,7 @@ def test_a_shell_front_is_refused_and_the_next_candidate_is_proved() -> None:
         endpoints=("https://engine.invalid/search?q={query}",),
         clock=Clock(),
     )
-    assert resolver.discover("dramacool") == "https://cards-lane.invalid"
+    assert resolver.discover("dramacool") == "https://live-front.invalid"
 
 
 def test_http_is_the_second_attempt_for_a_candidate() -> None:

@@ -12,6 +12,30 @@ are the configured placeholders, never the real ones.
 
 Users are responsible for the rights to the content they access.
 
+## 2026-12-19 — the community catalogue lane answered listing, metadata and a playing chain
+
+The community catalogue lane (`dramacool`) was re-spiked from scratch before its step. Its family
+rotates fronts, and the finder's query names the current live front: a WordPress site with a REST
+root. Measured live from the Docker host:
+
+| Read of the source | Evidence |
+| --- | --- |
+| Categories | `GET /wp-json/wp/v2/categories?per_page=100` answers a JSON list (top-level terms with counts); each usable category lists its posts through `/wp-json/wp/v2/posts?categories=<id>&per_page=40` |
+| Listings | each post is one episode: `slug`, `link`, `date_gmt` (UTC), `categories`, `title.rendered`; the trailing `Episode N` splits series and episode number |
+| Synopsis and poster | the series detail page `/drama-detail/<series-slug>/` prints the synopsis after `Description:` inside `div.info` and carries the poster in `og:image` / its cover image; the poster URL is resolved absolute on the live front |
+| Search | `GET /wp-json/wp/v2/posts?search=<query>&per_page=20` answers episode posts; the adapter opens a bounded first few distinct series detail pages for poster and synopsis |
+| Player | episode page → player iframe; the embed answers `403` without a Referer and `200` with the one the source named, carrying JSON `player-payload` with `sourceUrl`; the source endpoint answers JSON `status: ok` + HLS `source` + subtitle `tracks`, or a retryable `503` ("source may be busy"). The media host (playlist, child playlist, segments and subtitles) refuses requests without a Referer and plays with the source's own origin or embed Referer |
+| Live playback proof | ffmpeg on the Docker host played the HLS playlist for 10 s with the embed Referer and a browser UA; without the Referer the media host answers `403` |
+| Flakiness | of 14 recent episodes sampled from the home page, 6 answered `status: ok` and 8 answered the retryable `503`; the adapter retries a few times before reporting the episode unavailable |
+
+Playback verdict: the chain resolves browser-free from the Docker host and the stream plays through
+the ladder when the source's own referer condition is met (and through the relay/proxy/VPN rungs when
+the media host refuses). `POST /v1/resolve` answers the HLS URL with the required Referer and the
+source's subtitle tracks; each leg carries the Referer the source itself named.
+
+Verdict: **enabled in the default set** — live categories, browse, search, description and poster URL
+on the box; its tests use inline literals only.
+
 ## 2026-12-17 — kiwidisk answered a live catalogue, and its player named its own gate
 
 The second-tier secondary (`kiwidisk`) was spiked from scratch before its adapter left stub state.
