@@ -7,6 +7,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.19] - 2026-12-19
+
+The exhausted-click answer names the source's verdict without exposing a route address.
+
+### Fixed
+
+- **Refusal answers scrub route addresses (§9.2b.8, §9.2b.9).** `POST /v1/playback/failed` and a `503` from `POST /v1/resolve` could echo the route verdict recorded by the router — e.g. `pool <address>: HTTP 403 the source's own CDN says ...` — to the client. Both responses now pass the reason through the same address scrubber used by `/v1/stats` and the log line: a proxy IPv4 or `hostname:port` becomes `<route>`, while the source's own words are kept. Regression tests pin both answers.
+- **Docs:** the proxy-routing page in English, Korean and Italian states that the refusal returned to the client follows the same no-address rule as `/v1/stats` and the backend log.
+
 ## [0.37.18] - 2026-12-19
 
 The nuunoo adapter asks the player host for its embed page with the front's own Referer: the embed is header-conditioned and names the live pull zone only when asked that way.

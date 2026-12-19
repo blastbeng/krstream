@@ -197,4 +197,6 @@ carries an `exhausted` block with how many clicks ran out, a counter for each ru
 the last one — source, item, media host, how many ways were tried, the rungs they belonged to, and the
 source's own answer (a 403, a timeout, a suspended origin). The backend log writes the same line once
 per spent click. A rung is a class (`direct`, `relay`, `relay-proxy:pool`, `relay-vpn:KR`), never an
-address, and a token never appears in it.
+address, and a token never appears in it. The refusal handed back to the client follows the same rule:
+when nothing can carry the item it names the source's answer with any route address replaced by
+`<route>`.

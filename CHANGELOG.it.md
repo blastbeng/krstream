@@ -7,6 +7,15 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.19] - 2026-12-19
+
+La risposta di un click esaurito nomina il verdetto della sorgente senza esporre un indirizzo di rotta.
+
+### Corretto
+
+- **Le risposte di rifiuto ripuliscono gli indirizzi di rotta (§9.2b.8, §9.2b.9).** `POST /v1/playback/failed` e il `503` di `POST /v1/resolve` potevano rimandare al client il verdetto di rotta registrato dal router — per esempio `pool <address>: HTTP 403 the source's own CDN says ...`. Ora entrambe le risposte passano il motivo attraverso lo stesso ripulitore di indirizzi usato da `/v1/stats` e dalla riga di log: un IPv4 o un `hostname:port` di proxy diventano `<route>`, mentre restano le parole della sorgente. Test di regressione fissano entrambe le risposte.
+- **Documentazione:** la pagina di proxy-routing in inglese, coreano e italiano afferma che il rifiuto restituito al client segue la stessa regola senza indirizzi di `/v1/stats` e del log del backend.
+
 ## [0.37.18] - 2026-12-19
 
 L'adapter nuunoo chiede la pagina embed dell'host del player con il Referer del front stesso: l'embed risponde per header e nomina la pull zone viva solo se interrogato così.

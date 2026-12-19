@@ -588,7 +588,8 @@ def test_resolve_refuses_instead_of_naming_routes_it_could_not_prove() -> None:
 
     def transport_for(proxy: str | None, verify_tls: bool):
         def transport(url: str, headers: dict, timeout: int) -> MediaResponse:
-            return MediaResponse(403, {}, io.BytesIO(b"no"))
+            page = b"<html><body>Domain suspended or not configured</body></html>"
+            return MediaResponse(403, {}, io.BytesIO(page))
 
         return transport
 
@@ -601,6 +602,9 @@ def test_resolve_refuses_instead_of_naming_routes_it_could_not_prove() -> None:
     assert response.status_code == 503
     assert response.headers["Retry-After"] == "60"
     assert "route" in response.json()["detail"]
+    # §9.2b.8: the source's answer is named, but the route address that carried it is not.
+    assert "the source's own CDN says" in response.json()["detail"]
+    assert "203.0.113.9" not in response.json()["detail"]
 
 
 def test_an_exhausted_click_asks_the_source_for_another_player_once() -> None:
@@ -935,7 +939,8 @@ def test_a_spent_ladder_leaves_a_diagnostic_without_an_address(
 
     def transport_for(proxy: str | None, verify_tls: bool):
         def transport(url: str, headers: dict, timeout: int) -> MediaResponse:
-            return MediaResponse(403, {}, io.BytesIO(b"no"))
+            page = b"<html><body>Domain suspended or not configured</body></html>"
+            return MediaResponse(403, {}, io.BytesIO(page))
 
         return transport
 
@@ -944,6 +949,9 @@ def test_a_spent_ladder_leaves_a_diagnostic_without_an_address(
         [ProxyCandidate("203.0.113.9:8080", "test"), ProxyCandidate("198.51.100.4:1080", "test")]
     )
     router = ProxyRouter(pool, attempts=2, transport_for=transport_for)
+    # Our own egress already refused this host, so the plan starts at the pool: the verdict it
+    # records carries the pool route's address until the answer is scrubbed below.
+    router.note_direct_refusal("media.invalid")
     settings = Settings(adapters=tuple(adapters))
     app = create_app(settings, storage, adapters, http, poller, router=router)
     client = TestClient(app)
@@ -957,6 +965,11 @@ def test_a_spent_ladder_leaves_a_diagnostic_without_an_address(
             headers=auth(),
         ).json()
     assert answer["exhausted"] is True
+    # §9.2b.8: the refusal answer names the source's own verdict, never the route address.
+    assert "the source's own CDN says" in answer["reason"]
+    assert "<route>" in answer["reason"]
+    assert "203.0.113.9" not in answer["reason"]
+    assert "198.51.100.4" not in answer["reason"]
 
     stats = client.get("/v1/stats", headers=auth()).json()
     report = stats["exhausted"]
@@ -992,6 +1005,15 @@ def test_the_sources_answer_keeps_its_words_and_loses_its_address() -> None:
     assert "203.0.113.9" not in str(entry)
     assert "the source's own CDN says its domain is suspended" in str(entry["reason"])
     assert set(entry["rungs"]) == {"relay-proxy:pool", "relay-vpn:KR"}  # classes, no digest
+    named = LadderDiagnostics().record(
+        source="stub",
+        item="v1",
+        host="media.invalid",
+        tried=["relay-proxy:pool pool.example.net:8080"],
+        reason="pool pool.example.net:8080: HTTP 403 refused",
+    )
+    assert "pool.example.net" not in str(named)
+    assert "HTTP 403 refused" in str(named["reason"])
 
 
 def test_resolve_unknown_item_is_a_404(client: TestClient) -> None:

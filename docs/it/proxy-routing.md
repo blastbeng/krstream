@@ -208,4 +208,6 @@ espone un blocco `exhausted` con quanti click si sono esauriti, un contatore per
 l'ultimo — sorgente, elemento, host del media, quanti modi sono stati provati, i gradini a cui
 appartenevano e la risposta della sorgente stessa (un 403, un timeout, un'origine sospesa). Il log del
 backend scrive la stessa riga una volta per ogni click esaurito. Un gradino è una classe (`direct`,
-`relay`, `relay-proxy:pool`, `relay-vpn:KR`), mai un indirizzo, e un token non compare mai.
+`relay`, `relay-proxy:pool`, `relay-vpn:KR`), mai un indirizzo, e un token non compare mai. Il rifiuto
+restituito al client segue la stessa regola: quando nulla può portare l'elemento nomina la risposta
+della sorgente con ogni indirizzo di rotta sostituito da `<route>`.

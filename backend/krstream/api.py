@@ -554,15 +554,19 @@ class LadderDiagnostics:
             }
 
 
-_ADDRESS = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\b")
+_ADDRESS = re.compile(
+    r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\b"
+    r"|\b(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}:\d{1,5}\b"
+)
 
 
 def _without_addresses(text: str) -> str:
     """A route's verdict with any address taken out of it (§9.2b.8).
 
     The router names the route that answered — ``pool 203.0.113.9:8080: HTTP 403 ...`` — because
-    that is useful while a click is being decided. ``/v1/health`` and ``/v1/stats`` may never carry
-    an endpoint address, so the diagnostic keeps the answer and drops the address.
+    that is useful while a click is being decided. ``/v1/health``, ``/v1/stats`` and every answer
+    handed to a client may never carry an endpoint address, so the diagnostic keeps the source's
+    words and drops the address.
     """
     return _ADDRESS.sub("<route>", text)
 
@@ -976,7 +980,7 @@ def create_app(
             reason = router.refusal(urlsplit(stream.url).netloc) if router is not None else None
             detail = "no route can carry this item right now"
             if reason:
-                detail = f"{detail} ({redact(reason)})"
+                detail = f"{detail} ({_without_addresses(redact(reason))})"
             # §9.2b.9: a spent ladder is diagnosed, not hidden. The entry keeps the host, the rungs
             # that were tried and the source's own answer, never an address (§9.2b.8).
             entry = ladders.record(
@@ -1478,7 +1482,12 @@ def create_app(
                 entry["tried"],
                 ",".join(sorted(entry["rungs"])) or "none",
             )
-            return {"exhausted": True, "tried": tried, "methods": [], "reason": reason}
+            return {
+                "exhausted": True,
+                "tried": tried,
+                "methods": [],
+                "reason": _without_addresses(redact(reason) or ""),
+            }
         return {"exhausted": False, "tried": tried, **_resolve_payload(methods)}
 
     @app.post("/v1/proxy_outcome", dependencies=guard)
