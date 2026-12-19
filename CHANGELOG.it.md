@@ -7,6 +7,16 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.17] - 2026-12-19
+
+Health risponde mentre il finder sta ancora cercando un front, e una pagina oltre la fine di un archivio non manda più il finder a cercare né apre il breaker.
+
+### Corretto
+
+- **Health e breaker leggono l'indirizzo ricordato e non avviano mai una ricerca di discovery sul web (§9.2, §16.5).** `Poller.breaker_state` usava `adapter.base_url`, che chiedeva un front al finder quando nessuno era ricordato: mentre dramacool veniva scoperto, `/v1/health` aspettava quella ricerca e l'healthcheck del container andava in timeout. Ora legge l'indirizzo già noto (`SourceAdapter.known_base_url`); un front sconosciuto viene riportato senza breaker.
+- **Un errore client semplice è una risposta di un host sano, non un front trasferito (§15.5).** Una risposta 4xx diversa da 401/403/429 — per esempio un `?page=N` di WordPress oltre l'ultima pagina — veniva contata come fallimento del breaker e ritirava l'host ricordato, così ogni pagina più profonda avviava un altro ciclo di discovery. `FetchError` ora porta lo stato; solo 5xx/401/403/429/errori di rete contano per il breaker e ritirano il front, mentre l'adapter riporta comunque l'errore. Due test di regressione fissano il percorso di health e i due lati della regola di ritiro.
+- **Documentazione:** la pagina di architettura in inglese, coreano e italiano ora descrive il comportamento di health/breaker e cosa il client HTTP conta come fallimento dell'host.
+
 ## [0.37.16] - 2026-12-19
 
 dramacool lascia una selezione parcheggiata: la corsia del catalogo comunitario è attiva e legge dal vivo categorie WordPress, elenchi, ricerca, sinossi, URL della locandina, tracce dei sottotitoli e la catena del player della sorgente, risolvendo attraverso la scala.

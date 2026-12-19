@@ -7,6 +7,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.17] - 2026-12-19
+
+Health answers while the finder is still looking for a front, and a page past the end of an archive no longer sends the finder searching or opens the breaker.
+
+### Fixed
+
+- **Health and breaker reporting read the remembered address and never start a web discovery search (§9.2, §16.5).** `Poller.breaker_state` used `adapter.base_url`, which asked the finder for a front when none was remembered: while dramacool was being discovered, `/v1/health` waited for that search and the container's own healthcheck timed out. It now reads the already-known address (`SourceAdapter.known_base_url`); an unknown front is reported as no breaker.
+- **A plain client error is an answer from a healthy host, not a moved front (§15.5).** A four-xx response other than 401/403/429 — e.g. a WordPress `?page=N` past the last page — was counted as a breaker failure and retired the remembered host, so every deeper page triggered another discovery cycle. `FetchError` now carries the status; only 5xx/401/403/429/network failures count for the breaker and retire the front, while the adapter still surfaces the error. Two regression tests pin the health path and both sides of the retirement rule.
+- **Docs:** the architecture page in English, Korean and Italian now describes the health/breaker behaviour and what the HTTP client counts as a host failure.
+
 ## [0.37.16] - 2026-12-19
 
 dramacool leaves a parked selection: the community catalogue lane is enabled and reads its live WordPress categories, listings, search, synopsis, poster URL, subtitle tracks and the source's player chain, resolving through the ladder.

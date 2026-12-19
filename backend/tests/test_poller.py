@@ -170,6 +170,29 @@ def test_an_adapter_that_raises_a_plain_exception_is_contained() -> None:
     assert "parser bug" in storage.stats()["adapters"][0]["last_error"]
 
 
+def test_breaker_state_never_triggers_a_discovery_search() -> None:
+    class Silent:
+        def __init__(self) -> None:
+            self.asked = 0
+
+        def host_for(self, name: str) -> str:
+            self.asked += 1
+            raise AssertionError("health must not discover")
+
+        def invalidate(self, name: str, reason: str = "") -> None:
+            pass
+
+        def known(self) -> dict[str, str]:
+            return {}
+
+    hosts = Silent()
+    adapter = DotoritvAdapter(hosts, fetch=lambda url: "")
+    poller = Poller(Storage(":memory:"), {"dotoritv": adapter}, HttpClient(user_agent="t"))
+
+    assert poller.breaker_state(adapter) == "closed"
+    assert hosts.asked == 0
+
+
 def test_breaker_state_is_mirrored_from_the_client() -> None:
     storage = Storage(":memory:")
     storage.ensure_adapter("dotoritv")

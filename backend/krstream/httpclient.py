@@ -34,6 +34,10 @@ RETRYABLE_STATUS = {500, 502, 503, 504}
 class FetchError(AdapterError):
     """One request failed after the retries this client is allowed to spend."""
 
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+
 
 class CircuitOpen(FetchError):
     """The per-host breaker is open: the host keeps failing, stop asking for a while."""
@@ -255,8 +259,12 @@ class HttpClient:
             if self._retry(attempt, response.status):
                 attempt += 1
                 continue
-            self._record_failure(breaker, f"HTTP {response.status}", self._clock())
-            raise FetchError(f"HTTP {response.status}")
+            # A 4xx (except an auth refusal or a rate limiter's "slow down") is an answer from a
+            # healthy host, not a host failure: a page past the end of an archive (400/404) must
+            # neither open the circuit nor send the finder looking for a moved front.
+            if _breaker_failure(response.status):
+                self._record_failure(breaker, f"HTTP {response.status}", self._clock())
+            raise FetchError(f"HTTP {response.status}", status=response.status)
 
     def _retry(self, attempt: int, status: int | None) -> bool:
         if attempt >= self.max_retries:
@@ -352,6 +360,11 @@ def make_url_fetcher(client: HttpClient) -> Callable[[str], tuple[str, str]]:
         return client.get_with_url(url, cache_seconds=0)
 
     return fetch
+
+
+def _breaker_failure(status: int) -> bool:
+    """Whether a final HTTP status says the host is failing rather than answering a refusal."""
+    return status >= 500 or status in (401, 403, 429)
 
 
 def _registrable_host(url: str) -> str:

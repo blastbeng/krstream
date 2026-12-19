@@ -11,6 +11,7 @@ from krstream.adapters.dotoritv import DotoritvAdapter
 from krstream.adapters.dramacool import DramacoolAdapter
 from krstream.adapters.nunoo import NunooAdapter
 from krstream.adapters.viki import VikiAdapter
+from krstream.httpclient import FetchError
 from krstream.models import Category
 
 
@@ -101,6 +102,25 @@ def test_a_failed_fetch_forgets_the_front() -> None:
     with pytest.raises(AdapterError):
         adapter.get("/cat/drama")
     assert hosts.forgotten and hosts.forgotten[0][0] == "dotoritv"
+
+
+def test_a_plain_client_error_does_not_send_the_finder_looking_for_a_new_front() -> None:
+    def page_400(url: str) -> str:
+        raise FetchError("HTTP 400", status=400)
+
+    hosts = StubHosts({"dramacool": "https://front.invalid"})
+    adapter = build_adapters(enabled=["dramacool"], fetch=page_400, hosts=hosts)["dramacool"]
+    with pytest.raises(AdapterError):
+        adapter.get("/wp-json/wp/v2/posts?page=99")
+    assert hosts.forgotten == []
+
+    def page_503(url: str) -> str:
+        raise FetchError("HTTP 503", status=503)
+
+    failing = build_adapters(enabled=["dramacool"], fetch=page_503, hosts=hosts)["dramacool"]
+    with pytest.raises(AdapterError):
+        failing.get("/wp-json/wp/v2/posts?page=1")
+    assert hosts.forgotten and hosts.forgotten[0][0] == "dramacool"
 
 
 def test_a_shell_front_is_counted_by_the_poll_not_retired_by_one_listing() -> None:

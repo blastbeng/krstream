@@ -113,6 +113,23 @@ class SourceAdapter(ABC):
             return self._address
         return self._hosts.host_for(self.name)
 
+    @property
+    def known_base_url(self) -> str:
+        """The address already known, without asking the finder to search the web.
+
+        Health and breaker reporting read this: a status answer must never wait on a discovery
+        cycle, and an unknown front is simply reported as no known address.
+        """
+        if self._hosts is None:
+            return self._address
+        lookup = getattr(self._hosts, "known", None)
+        if lookup is None:
+            return ""
+        try:
+            return str(lookup().get(self.name) or "")
+        except Exception:  # noqa: BLE001 - reporting must not fail on a resolver edge
+            return ""
+
     def forget_host(self, reason: str = "") -> None:
         """Drop the remembered front: the next request discovers where the source is now."""
         if self._hosts is not None:
@@ -275,8 +292,19 @@ class SourceAdapter(ABC):
         except AdapterError as error:
             # A page that stopped answering is the signal that the front moved: forget it here, so
             # the next request discovers where the source is now instead of retrying a dead domain.
-            self.forget_host(str(error)[:120])
+            # A plain 400/404/410/422 from a healthy host (a page past an archive's end, a removed
+            # item) is not a moved front and must not cost a discovery cycle.
+            if _retire_front(error):
+                self.forget_host(str(error)[:120])
             raise
+
+
+def _retire_front(error: AdapterError) -> bool:
+    """Whether this failure says the host itself is gone rather than answering a refusal."""
+    status = getattr(error, "status", None)
+    if isinstance(status, int):
+        return status >= 500 or status in (401, 403, 429)
+    return True
 
 
 def utcnow() -> datetime:

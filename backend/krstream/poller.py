@@ -456,12 +456,15 @@ class Poller:
                 )
 
     def breaker_state(self, adapter: SourceAdapter) -> str:
-        try:
-            host = urlsplit(adapter.base_url).netloc
-        except AdapterError:
-            # No address means no host whose circuit could be open; the reason is the adapter's own
-            # last_error. Reporting it here as a breaker state would invent a second, poorer answer.
-            return "closed"
+        # Only the already-known address: health must answer immediately and never trigger a web
+        # discovery cycle while the finder is still looking for a front.
+        known = getattr(adapter, "known_base_url", None)
+        if known is None:
+            try:
+                known = adapter.base_url
+            except AdapterError:
+                known = ""
+        host = urlsplit(known or "").netloc
         for entry in self.client.breaker_snapshot():
             if entry["host"] == host:
                 return str(entry["state"])
