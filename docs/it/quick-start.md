@@ -90,8 +90,10 @@ backend si può verificare anche con `curl` e `python3` prima di toccare Kodi.
     Usa `--data-urlencode` (o la percent-encoding) per `q=` e `since=`: un `+` grezzo in un timestamp
     viene decodificato come spazio.
 
-6. **Installa l'add-on**, imposta il base URL del backend a `http://<host>:<port>`, poi scegli
-   Autenticazione nelle impostazioni e inserisci la chiave API, oppure nome utente e password. Segui
+6. **Installa l'add-on.** Al primo avvio si apre una breve procedura guidata: scegli la lingua,
+   inserisci il base URL del backend (`http://<host>:<port>`) e, facoltativamente, l'autenticazione
+   — chiave API (LAN e internet) oppure nome utente e password (solo LAN) — poi verifica la
+   connessione. Le modifiche successive stanno nelle impostazioni dell'add-on. Segui
    [Installare l'add-on Kodi](install-addon.md).
 
 ## Come si riconosce che funziona, oggi

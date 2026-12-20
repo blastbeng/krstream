@@ -104,7 +104,9 @@ that source's episode list instead of a player, which is where the choice belong
 
 The last door opens the add-on's own settings: backend address, authentication method (**API key —
 LAN and internet**, or **username and password — LAN only**), language, cache TTL, page size,
-timeout and self-update.
+timeout, source filter, device id, verbose logging and self-update, plus **Reset wizard**, which runs
+the first-run setup again on the next start (language, backend address, optional credentials,
+connection check) pre-filled with the stored values.
 
 ## Empty and broken states
 

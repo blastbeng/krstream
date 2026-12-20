@@ -88,8 +88,9 @@ Language: [English](../en/quick-start.md) · [한국어](quick-start.md) · [Ita
     `q=`와 `since=`에는 `--data-urlencode`(또는 퍼센트 인코딩)를 쓰세요. 타임스탬프의 `+`는 그대로
     보내면 공백으로 해석됩니다.
 
-6. **애드온 설치.** 백엔드 base URL을 `http://<host>:<port>`로 지정한 뒤, 애드온 설정의 인증에서
-   API 키 또는 사용자 이름과 비밀번호를 입력합니다.
+6. **애드온 설치.** 첫 실행에서 짧은 설정 마법사가 열립니다. 언어를 고르고 백엔드 base URL
+   (`http://<host>:<port>`)을 입력한 뒤, 원하면 인증 — API 키(LAN 및 인터넷) 또는 사용자
+   이름과 비밀번호(LAN 전용) — 을 넣고 연결을 확인합니다. 이후 변경은 애드온 설정에서 합니다.
    [Kodi 애드온 설치](install-addon.md)를 따르세요.
 
 ## 오늘 기준 "정상"의 의미

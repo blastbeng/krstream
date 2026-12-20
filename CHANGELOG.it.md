@@ -7,6 +7,20 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.21] - 2026-12-20
+
+La procedura guidata iniziale richiesta dal contratto, e le impostazioni dell'add-on che mancavano.
+
+### Aggiunto
+
+- **Procedura guidata al primo avvio (§11).** Su un'installazione nuova (nessun indirizzo del backend salvato) o con l'interruttore `reset_wizard` attivo, l'add-on si apre prima di qualsiasi menu: benvenuto, lingua (`auto`/`en`/`ko`/`it`, applicata subito), host e porta del backend (il default documentato `krstream.local:8787` oppure un base URL `https://` completo, senza percorso), poi un menu facoltativo (chiave API oppure nome utente e password con i qualificatori §16.2, TTL cache, auto-aggiornamento). La connessione viene verificata prima di concludere; un errore nomina cosa è fallito, conserva ogni campo come digitato e si può riprovare. Parte una volta sola e spegne l'interruttore di reset; riaperta, precompila ogni valore salvato. <!-- secret-check: allow -->
+- **Impostazioni dell'add-on (§11):** `source_filter` (in Canali e nei menu compaiono solo le sorgenti indicate; vuoto mostra tutte quelle attive riportate dal backend), `device_id` (etichetta di questo box nel cursore novità; cambiarla azzera il cursore), `verbose_logging` (righe di debug in `kodi.log`, sempre oscurate), `reset_wizard`.
+- **Documentazione e stringhe:** riferimento impostazioni, quick start, pagine di installazione e navigazione in inglese, coreano e italiano descrivono la procedura e le nuove impostazioni; nuovi id stringa in `en_gb`, `it_it` e `ko_kr`.
+
+### Test
+
+- `addon/tests/test_wizard.py` e `addon/tests/test_plugin_settings.py` coprono il flusso della procedura, la regola no-blank, la precompilazione, l'interruttore di reset, il filtro sorgenti, il cursore per dispositivo e il log dettagliato.
+
 ## [0.37.20] - 2026-12-20
 
 La risposta di resolve porta la traccia dei tentativi che il contratto API nomina.

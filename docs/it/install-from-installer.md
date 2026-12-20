@@ -32,7 +32,8 @@ prodotto dalla CI per quel tag; niente è costruito a mano.
 3. **Add-on → Installa da file zip**, scegli `krstream-installer.zip` e attendi la notifica. Kodi dice
    quale add-on ha installato: krstream.
 4. Apri **krstream** tra gli add-on. L'installazione è finita; non è stato scaricato nulla.
-5. Alla prima esecuzione indica il backend, come descritto in
+5. Alla prima esecuzione la procedura guidata chiede lingua, indirizzo del backend e, facoltativamente,
+   credenziali, e verifica la connessione, come descritto in
    [Installare l'add-on Kodi](install-addon.md).
 
 L'add-on non ha dipendenze da moduli: usa la libreria standard di Python che Kodi porta con sé, quindi

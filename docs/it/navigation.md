@@ -107,7 +107,10 @@ quella sorgente invece del player, che è comunque il posto giusto per la scelta
 
 L'ultima porta apre le impostazioni dell'add-on: indirizzo del backend, metodo di autenticazione
 (**chiave API — LAN e internet**, oppure **nome utente e password — solo LAN**), lingua, TTL della
-cache, dimensione pagina, timeout e auto-aggiornamento.
+cache, dimensione pagina, timeout, filtro sorgenti, id dispositivo, log dettagliato e
+auto-aggiornamento, più **Ripeti procedura guidata**, che al prossimo avvio riapre la configurazione
+iniziale (lingua, indirizzo del backend, credenziali facoltative, controllo della connessione)
+precompilata con i valori salvati.
 
 ## Stati vuoti e guasti
 

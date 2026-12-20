@@ -124,7 +124,11 @@ def test_every_setting_the_code_reads_is_declared(tree):
         "password",
         "cache_ttl",
         "page_size",
+        "device_id",
+        "source_filter",
         "language",
+        "verbose_logging",
+        "reset_wizard",
         "self_update",
     }
     assert required <= declared

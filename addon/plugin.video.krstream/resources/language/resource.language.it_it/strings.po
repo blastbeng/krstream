@@ -479,3 +479,87 @@ msgstr "Riproduzione da %s"
 msgctxt "#30121"
 msgid "Listed for browsing only: the source protects this stream and issues the licence only to its own app, so there is no route to play it."
 msgstr "Solo da sfogliare: la fonte protegge questo stream e rilascia la licenza solo alla propria app, quindi non c'è una via per riprodurlo."
+
+msgctxt "#30122"
+msgid "Welcome to krstream. This short setup asks for the language, the address of your backend and, if you want, your sign-in. Everything can be changed later in the settings."
+msgstr "Benvenuto in krstream. Questa breve configurazione chiede la lingua, l'indirizzo del tuo backend e, se vuoi, le credenziali di accesso. Tutto si può cambiare più tardi nelle impostazioni."
+
+msgctxt "#30123"
+msgid "Backend address (host:port or full https:// address)"
+msgstr "Indirizzo del backend (host:port o indirizzo https:// completo)"
+
+msgctxt "#30124"
+msgid "That address cannot be used. Enter host:port, or a full http:// or https:// base URL with no path."
+msgstr "Questo indirizzo non è utilizzabile. Inserisci host:port, oppure un indirizzo di base http:// o https:// completo senza percorso."
+
+msgctxt "#30125"
+msgid "Optional setup: pick what to change, or finish"
+msgstr "Configurazione facoltativa: scegli cosa cambiare, o termina"
+
+msgctxt "#30126"
+msgid "Sign-in (API key, or username and password)"
+msgstr "Accesso (chiave API, o nome utente e password)"
+
+msgctxt "#30127"
+msgid "List cache lifetime"
+msgstr "Durata della cache degli elenchi"
+
+msgctxt "#30128"
+msgid "Automatic self-update"
+msgstr "Aggiornamento automatico"
+
+msgctxt "#30129"
+msgid "Finish and verify the connection"
+msgstr "Termina e verifica la connessione"
+
+msgctxt "#30130"
+msgid "Enter a whole number of seconds between 0 and 3600. The stored value was left unchanged."
+msgstr "Inserisci un numero intero di secondi tra 0 e 3600. Il valore salvato non è stato toccato."
+
+msgctxt "#30131"
+msgid "On"
+msgstr "Attivo"
+
+msgctxt "#30132"
+msgid "Off"
+msgstr "Spento"
+
+msgctxt "#30133"
+msgid "Connected to the krstream backend. Setup is complete."
+msgstr "Connesso al backend krstream. Configurazione completata."
+
+msgctxt "#30134"
+msgid "Close"
+msgstr "Chiudi"
+
+msgctxt "#30135"
+msgid "Run the setup wizard again on next start"
+msgstr "Riavvia la procedura guidata al prossimo avvio"
+
+msgctxt "#30136"
+msgid "The next time you open the add-on, the setup wizard runs again with the stored values pre-filled. Completing or closing it turns this switch off by itself. No stored value is ever cleared."
+msgstr "La prossima volta che apri l'add-on, la procedura guidata riparte con i valori salvati già compilati. Completarla o chiuderla spegne da sola questa opzione. Nessun valore salvato viene mai cancellato."
+
+msgctxt "#30137"
+msgid "Sources to show (optional)"
+msgstr "Fonti da mostrare (facoltativo)"
+
+msgctxt "#30138"
+msgid "Comma-separated names of the sources you want in Channels and its views, as shown on the Channels screen. Leave it empty to show every source the backend reports enabled."
+msgstr "Nomi delle fonti da mostrare in Canali e nelle sue viste, separati da virgola, come compaiono nella schermata Canali. Lascia vuoto per mostrare tutte le fonti che il backend dichiara attive."
+
+msgctxt "#30139"
+msgid "Device id for the new-since-last-visit cursor"
+msgstr "Id dispositivo per il cursore novità dall'ultima visita"
+
+msgctxt "#30140"
+msgid "A label you choose for this device so its place in the new feed is kept apart from other boxes. Change it to start fresh here; leave it empty for the default."
+msgstr "Un'etichetta scelta da te per questo dispositivo, così il suo punto nel feed delle novità resta separato dagli altri. Cambiala per ripartire da qui; lasciala vuota per il comportamento predefinito."
+
+msgctxt "#30141"
+msgid "Verbose logging"
+msgstr "Log dettagliato"
+
+msgctxt "#30142"
+msgid "Also write debug lines to kodi.log for the add-on's own steps. Credentials stay redacted either way."
+msgstr "Scrive in kodi.log anche righe di debug per i passaggi dell'add-on. Le credenziali restano comunque oscurate."

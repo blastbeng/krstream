@@ -31,13 +31,15 @@ your krstream backend over HTTP.
 3. Go to **Add-ons → Install from zip file**, pick `krstream-installer.zip`, and wait for the
    notification that the add-on is installed: the zip *is* krstream, so Kodi reports that one add-on.
 4. Open **krstream** from your add-ons. Nothing is downloaded at this point.
-5. Open **Add-ons → Program add-ons → krstream → Configure**.
+5. On first start the setup wizard asks for the language, the backend address and, optionally, your
+   credentials, cache TTL and self-update preference, then verifies the connection. The settings
+   screen is under **Add-ons → Program add-ons → krstream → Configure**.
 
 ## Point it at your backend
 
 | Setting | Value | Notes |
 | --- | --- | --- |
-| Backend base URL | `http://<host>:<port>` | No trailing slash needed. Must be reachable from the Kodi box, not just from your laptop. |
+| Backend base URL | `http://<host>:<port>` | No trailing slash needed. Must be reachable from the Kodi box, not just from your laptop. The documented LAN default offered by the wizard is `krstream.local:8787` <!-- secret-check: allow -->. |
 | Authentication method | `API key — LAN and internet` or `Username and password — LAN only` | An API key is the credential for the LAN, a VPN and the internet. Username and password is accepted only from the LAN or a VPN; the backend refuses it over the internet. |
 | API key | the key from `/web` | Create it on the dashboard and paste it here. Shown once. |
 | Username / Password | the approved account | Used when the method is username and password. |
@@ -46,6 +48,10 @@ your krstream backend over HTTP.
 | Retries | default `1` | Repeated catalogue reads when the backend sends no answer. Clicks are never retried. |
 | New-feed page size | default `50` | How many items "New since last visit" shows per request. |
 | Language | default `auto` | The language of the add-on's own menus and messages. `auto` follows the Kodi interface language and falls back to English; `en`, `ko`, `it` pin it. |
+| Source filter | empty | Comma-separated source slugs or names to show in Channels and the menus. Empty shows every source the backend reports enabled. |
+| Device id | empty | A label for this box in the "new since last visit" cursor. Changing it starts a fresh cursor on the next News visit. |
+| Verbose logging | off | Write the add-on's debug lines to `kodi.log`; the log stays redacted either way. |
+| Reset wizard | off | Run the first-run wizard again on the next add-on start; it clears itself once the wizard finishes. |
 
 ## Check that it works
 

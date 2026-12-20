@@ -193,6 +193,16 @@ nothing else, so there is little to misconfigure:
 | `page_size` | `50` | Items per page in "New since last visit" and in the other lists. |
 | `language` | `auto` | Language for the add-on's own menus, labels and notifications: `auto` follows the Kodi interface language and falls back to English when that language is not one of the three shipped; `en`, `ko`, `it` pin it. The settings screen itself follows Kodi's language. |
 | `self_update` | `true` | Check the published repository at launch and install a newer release of the add-on itself. |
+| `device_id` | empty | A label for this box in the "new since last visit" cursor. Changing it starts a fresh cursor on the next News visit; an empty value behaves as before. |
+| `source_filter` | empty | Comma-separated source slugs or names to show in Channels and the menus (for example `dotoritv, nuunuu`). Empty means every source the backend reports enabled. |
+| `verbose_logging` | `false` | Write the add-on's debug lines to `kodi.log`. The log stays redacted either way. |
+| `reset_wizard` | `false` | Run the first-run wizard again on the next add-on start. The switch clears itself once the wizard finishes. |
+
+On a fresh install (no backend address stored yet) or when `reset_wizard` is on, the add-on opens a
+first-run wizard before any menu: it asks for the language, the backend address (the documented
+default `krstream.local:8787` <!-- secret-check: allow --> or a full `http://`/`https://` base URL
+with no path) and, optionally, the credentials, cache TTL and self-update preference. It verifies the
+connection before finishing, and a failure keeps every value as typed and can be retried.
 
 The file is in the shape Kodi 21 reads — one `<section>`, the categories inside it, and a `<default>`
 element per setting. Kodi drops a setting it cannot read without saying anything on screen, so

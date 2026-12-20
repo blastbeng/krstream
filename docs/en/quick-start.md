@@ -92,9 +92,10 @@ be verified with `curl` and `python3` before you touch Kodi.
     Use `--data-urlencode` (or percent-encoding) for `q=` and for `since=`: a raw `+` in a
     timestamp is decoded as a space.
 
-6. **Install the add-on**, set the backend base URL to `http://<host>:<port>`, then choose
-   Authentication in the add-on settings and enter the API key, or the username and password.
-   Follow [Install the Kodi add-on](install-addon.md).
+6. **Install the add-on.** On first start it opens a short setup wizard: pick the language, enter
+   the backend base URL (`http://<host>:<port>`), and optionally the authentication — the API key
+   (LAN and internet) or username and password (LAN only) — before it checks the connection.
+   Later changes live in the add-on settings. Follow [Install the Kodi add-on](install-addon.md).
 
 ## What "working" looks like today
 

@@ -31,13 +31,15 @@ backend krstream via HTTP.
 3. Vai su **Add-on → Installa da file zip**, scegli `krstream-installer.zip` e attendi la notifica di
    installazione: lo zip *è* krstream, quindi Kodi segnala quell'unico add-on.
 4. Apri **krstream** tra gli add-on. A questo punto non viene scaricato nulla.
-5. Apri **Add-on → Add-on di programmi → krstream → Configura**.
+5. Al primo avvio la procedura guidata chiede la lingua, l'indirizzo del backend e, facoltativamente,
+   le credenziali, il TTL della cache e l'auto-aggiornamento, poi verifica la connessione. La schermata
+   delle impostazioni è in **Add-on → Add-on di programmi → krstream → Configura**.
 
 ## Punta al tuo backend
 
 | Impostazione | Valore | Note |
 | --- | --- | --- |
-| Base URL del backend | `http://<host>:<port>` | Lo slash finale non serve. Deve essere raggiungibile dal box Kodi, non solo dal portatile. |
+| Base URL del backend | `http://<host>:<port>` | Lo slash finale non serve. Deve essere raggiungibile dal box Kodi, non solo dal portatile. Il default LAN documentato offerto dalla procedura guidata è `krstream.local:8787` <!-- secret-check: allow -->. |
 | Metodo di autenticazione | `Chiave API — LAN e internet` o `Nome utente e password — solo LAN` | La chiave API è la credenziale per la LAN, una VPN e internet. Nome utente e password sono accettati solo dalla LAN o da una VPN; il backend li rifiuta da internet. |
 | Chiave API | la chiave creata su `/web` | Creala nella dashboard e incollala qui. Mostrata una sola volta. |
 | Nome utente / Password | l'account approvato | Usati quando il metodo è nome utente e password. |
@@ -46,6 +48,10 @@ backend krstream via HTTP.
 | Tentativi | default `1` | Letture ripetute degli elenchi quando il backend non risponde. I clic non vengono mai ripetuti. |
 | Dimensione pagina novità | default `50` | Quanti elementi mostra "Novità dall'ultima visita" per richiesta. |
 | Lingua | default `auto` | La lingua dei menu e dei messaggi dell'add-on. `auto` segue la lingua dell'interfaccia di Kodi e ripiega sull'inglese; `en`, `ko`, `it` la fissano. |
+| Filtro sorgenti | vuoto | Slug o nomi di sorgente separati da virgola da mostrare in Canali e nei menu. Vuoto mostra tutte le sorgenti che il backend riporta attive. |
+| Id dispositivo | vuoto | Un'etichetta per questo box nel cursore "novità dall'ultima visita". Cambiarlo azzera il cursore alla prossima visita a Novità. |
+| Log dettagliato | spento | Scrive le righe di debug dell'add-on in `kodi.log`; il log resta oscurato in ogni caso. |
+| Ripeti procedura guidata | spento | Riapre la procedura guidata al prossimo avvio dell'add-on; si spegne da solo a fine procedura. |
 
 ## Verifica
 

@@ -121,6 +121,26 @@
                         <heading>30018</heading>
                     </control>
                 </setting>
+                <setting id="device_id" type="string" label="30139" help="30140">
+                    <level>0</level>
+                    <default></default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string">
+                        <heading>30139</heading>
+                    </control>
+                </setting>
+                <setting id="source_filter" type="string" label="30137" help="30138">
+                    <level>0</level>
+                    <default></default>
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string">
+                        <heading>30137</heading>
+                    </control>
+                </setting>
             </group>
         </category>
         <category id="interface" label="30037">
@@ -139,6 +159,16 @@
                     <control type="list" format="string">
                         <heading>30038</heading>
                     </control>
+                </setting>
+                <setting id="verbose_logging" type="boolean" label="30141" help="30142">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="reset_wizard" type="boolean" label="30135" help="30136">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
                 </setting>
             </group>
         </category>

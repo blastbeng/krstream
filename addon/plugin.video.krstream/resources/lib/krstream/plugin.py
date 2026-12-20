@@ -19,7 +19,7 @@ import xbmcgui
 import xbmcplugin
 import xbmcvfs
 
-from krstream import __version__, art, i18n, playback, probe, views
+from krstream import __version__, art, i18n, playback, probe, views, wizard
 from krstream.api import ApiError, Client
 from krstream.selfupdate import Updater, addon_icon
 from krstream.state import Cursor
@@ -122,36 +122,40 @@ class Plugin:
 
     # -- settings and services --------------------------------------------
 
+    def _build_client(self) -> Client:
+        """A client built from the settings as they stand now, never from an older snapshot."""
+        try:
+            cache_ttl = int(self._setting("cache_ttl", "300") or 300)
+        except (TypeError, ValueError):
+            cache_ttl = 300
+        try:
+            request_timeout = int(self._setting("request_timeout", "60") or 60)
+        except (TypeError, ValueError):
+            request_timeout = 60
+        try:
+            request_retries = int(self._setting("request_retries", "1") or 1)
+        except (TypeError, ValueError):
+            request_retries = 1
+        # ``api_token`` is the 0.22 setting name, read directly (not through ``_setting``) so a
+        # migration can see the value an upgrade left behind without advertising a setting the
+        # screen no longer shows.
+        legacy = self.addon.getSetting("api_token") or ""
+        api_key = self._setting("api_key") or legacy
+        return Client(
+            self._setting("backend_url"),
+            api_key,
+            username=self._setting("username"),
+            password=self._setting("password"),
+            auth_method=self._setting("auth_method", "api_key") or "api_key",
+            timeout=request_timeout,
+            retries=request_retries,
+            cache_ttl=cache_ttl,
+        )
+
     @property
     def client(self) -> Client:
         if self._client is None:
-            try:
-                cache_ttl = int(self._setting("cache_ttl", "300") or 300)
-            except (TypeError, ValueError):
-                cache_ttl = 300
-            try:
-                request_timeout = int(self._setting("request_timeout", "60") or 60)
-            except (TypeError, ValueError):
-                request_timeout = 60
-            try:
-                request_retries = int(self._setting("request_retries", "1") or 1)
-            except (TypeError, ValueError):
-                request_retries = 1
-            # ``api_token`` is the 0.22 setting name, read directly (not through ``_setting``) so a
-            # migration can see the value an upgrade left behind without advertising a setting the
-            # screen no longer shows.
-            legacy = self.addon.getSetting("api_token") or ""
-            api_key = self._setting("api_key") or legacy
-            self._client = Client(
-                self._setting("backend_url"),
-                api_key,
-                username=self._setting("username"),
-                password=self._setting("password"),
-                auth_method=self._setting("auth_method", "api_key") or "api_key",
-                timeout=request_timeout,
-                retries=request_retries,
-                cache_ttl=cache_ttl,
-            )
+            self._client = self._build_client()
         return self._client
 
     @property
@@ -184,6 +188,15 @@ class Plugin:
     # -- routing -----------------------------------------------------------
 
     def run(self) -> None:
+        # The first-run wizard stands before every menu (§11): a fresh install (no backend
+        # address stored yet) is set up first, and the reset switch re-runs it on the next start.
+        if wizard.due(self.addon, self.cursor):
+            check = (
+                self._client.health
+                if self._client is not None
+                else lambda: self._build_client().health()
+            )
+            wizard.run(self.addon, check=check, state=self.cursor, log=self._log)
         handlers = {
             "": self.root,
             "new": self.show_news,
@@ -201,6 +214,7 @@ class Plugin:
             "play": self.play,
         }
         action = self.params.get("action", "")
+        self._log(f"action={action or 'root'} params={sorted(self.params)}", xbmc.LOGDEBUG)
         handler = handlers.get(action)
         if handler is None:
             self._notify(30024)
@@ -320,6 +334,11 @@ class Plugin:
         """
         since = self.params.get("since") or None
         offset = self._offset() if since is None else 0
+        # A different per-device id starts its own place in the feed; the stored values are never
+        # blanked, only re-scoped to the device that is now asking.
+        device = self._setting("device_id", "").strip()
+        if device and self.cursor.get("device_id") != device:
+            self.cursor.set(device_id=device, new_since=None, last_visit=None)
         # The feed answers at most 200 rows per request, whatever the page-size setting says.
         payload = self.client.news(since=since, limit=min(self._page_size(), 200), offset=offset)
         # The feed's own per-source groups carry the real names, so a badge costs no extra call.
@@ -374,7 +393,10 @@ class Plugin:
                         icon="next",
                     )
                 )
-        self.cursor.set(new_since=_now_iso(), last_visit=_now_iso())
+        cursor_values = {"new_since": _now_iso(), "last_visit": _now_iso()}
+        if device:
+            cursor_values["device_id"] = device
+        self.cursor.set(**cursor_values)
         self._end(rows, content="episodes")
 
     # -- channels ----------------------------------------------------------
@@ -386,6 +408,10 @@ class Plugin:
         row is the adapters' health, which is where troubleshooting starts.
         """
         payload = self.client.sources()
+        entries = payload.get("sources") if isinstance(payload, dict) else None
+        if isinstance(entries, list):
+            payload = dict(payload)
+            payload["sources"] = self._visible_entries(entries)
         rows = views.channel_rows(payload, labels=self._labels())
         if len(rows) == 1:
             # An aggregate entry that leads to nothing is a dead end: drop it, and say on the
@@ -495,13 +521,37 @@ class Plugin:
             return None
         names = {
             entry["name"]
-            for entry in entries
-            if isinstance(entry, dict)
-            and isinstance(entry.get("name"), str)
+            for entry in self._visible_entries(entries)
+            if isinstance(entry.get("name"), str)
             and entry.get("name")
             and entry.get("enabled", True)
         }
         return names
+
+    def _visible_entries(self, entries) -> list[dict]:
+        """The sources the optional ``source_filter`` setting lets through.
+
+        Empty means every enabled source the backend reports. A comma-separated list matches
+        either the backend's identifier or the real display name, all case-insensitive.
+        """
+        rows = [entry for entry in entries if isinstance(entry, dict)]
+        raw = self._setting("source_filter", "")
+        wanted = {
+            part.strip().lower()
+            for part in raw.replace("\n", ",").split(",")
+            if part.strip()
+        }
+        if not wanted:
+            return rows
+        chosen = []
+        for entry in rows:
+            labels = {
+                str(entry.get(key) or "").strip().lower()
+                for key in ("name", "source", "display_name")
+            }
+            if labels & wanted:
+                chosen.append(entry)
+        return chosen
 
     def _available_kinds(self) -> set[str] | None:
         """The kinds some enabled source lists right now, or ``None`` when that cannot be read.
@@ -1063,6 +1113,9 @@ class Plugin:
 
     # -- messages ----------------------------------------------------------
 
+    def _verbose_logging(self) -> bool:
+        return (self._setting("verbose_logging", "false") or "").strip().lower() in ("true", "1")
+
     def _string(self, number: int) -> str:
         # The language setting decides; Kodi's own translator cannot, because it always follows
         # Kodi. The catalogue is authoritative for everything the add-on draws; the native call
@@ -1110,6 +1163,8 @@ class Plugin:
         self._log(f"api error: {error.kind} status={error.status} detail={error.detail}")
 
     def _log(self, message: str, level: int = xbmc.LOGINFO) -> None:
+        if level == xbmc.LOGDEBUG and not self._verbose_logging():
+            return
         for secret in (
             self._setting("api_key"),
             self.addon.getSetting("api_token") or "",

@@ -7,6 +7,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.21] - 2026-12-20
+
+The first-run wizard the contract requires, and the remaining add-on settings.
+
+### Added
+
+- **First-run setup wizard (§11).** On a fresh install (no backend address stored yet), or when the `reset_wizard` switch is on, the add-on opens before any menu: welcome, language (`auto`/`en`/`ko`/`it`, applied immediately), remote host and port (the documented default `krstream.local:8787` or a full `https://` base URL, no path), then one optional-extras menu (API key or username + password with the §16.2 qualifiers, cache TTL, self-update). The connection is verified before finishing; a failure names what failed, keeps every field as typed and can be retried. It runs once and clears the reset switch; opened again it pre-fills every stored value. <!-- secret-check: allow -->
+- **Add-on settings (§11):** `source_filter` (only the listed sources appear in Channels and the menus; empty shows every enabled source the backend reports), `device_id` (labels this box in the new-since cursor; changing it starts a fresh cursor), `verbose_logging` (debug lines in `kodi.log`, still redacted), `reset_wizard`.
+- **Docs and strings:** the settings reference, quick start, install pages and navigation page in English, Korean and Italian describe the wizard and the new settings; new string ids in `en_gb`, `it_it` and `ko_kr`.
+
+### Tests
+
+- `addon/tests/test_wizard.py` and `addon/tests/test_plugin_settings.py` cover the wizard flow, the no-blank rule, prefill, the reset switch, the source filter, the device-id cursor and verbose logging.
+
 ## [0.37.20] - 2026-12-20
 
 The resolve answer carries the attempt trace the API contract names.

@@ -31,8 +31,9 @@ produced by CI for that tag; nothing is built by hand.
 3. **Add-ons → Install from zip file**, pick `krstream-installer.zip`, and wait for the notification.
    Kodi reports the add-on it installed: krstream.
 4. Open **krstream** in your add-ons. That is the whole install; nothing was downloaded.
-5. Point the add-on at your backend on the first run, as described in
-   [Install the Kodi add-on](install-addon.md).
+5. Point the add-on at your backend on the first run: the setup wizard asks for the language, the
+   backend address and, optionally, your credentials, then verifies the connection — as described
+   in [Install the Kodi add-on](install-addon.md).
 
 The add-on needs no module dependency: it runs on the Python standard library that Kodi ships, so
 nothing else has to be present in your repositories for the install to succeed.

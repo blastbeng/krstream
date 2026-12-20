@@ -199,6 +199,17 @@ nulla d'altro, quindi c'è poco da sbagliare:
 | `page_size` | `50` | Elementi per pagina in "Novità dall'ultima visita" e nelle altre liste. |
 | `language` | `auto` | La lingua dei menu, delle etichette e delle notifiche dell'add-on: `auto` segue la lingua dell'interfaccia di Kodi e ripiega sull'inglese quando quella lingua non è una delle tre incluse; `en`, `ko`, `it` la fissano. La schermata delle impostazioni segue la lingua di Kodi. |
 | `self_update` | `true` | Controlla il repository pubblicato all'avvio e installa una release più recente dell'add-on stesso. |
+| `device_id` | vuoto | Un'etichetta per questo box nel cursore "novità dall'ultima visita". Cambiarlo azzera il cursore alla prossima visita a Novità; vuoto si comporta come prima. |
+| `source_filter` | vuoto | Slug o nomi di sorgente separati da virgola da mostrare in Canali e nei menu (per esempio `dotoritv, nuunuu`). Vuoto significa tutte le sorgenti che il backend riporta attive. |
+| `verbose_logging` | `false` | Scrive le righe di debug dell'add-on in `kodi.log`. Il log resta oscurato in ogni caso. |
+| `reset_wizard` | `false` | Riapre la procedura guidata al prossimo avvio dell'add-on. L'interruttore si spegne da solo a fine procedura. |
+
+Su un'installazione nuova (nessun indirizzo del backend salvato) o con `reset_wizard` attivo, l'add-on
+apre una procedura guidata prima di qualsiasi menu: chiede la lingua, l'indirizzo del backend (il
+default documentato `krstream.local:8787` <!-- secret-check: allow --> oppure un base URL completo
+`http://`/`https://` senza percorso) e, facoltativamente, credenziali, TTL della cache e
+auto-aggiornamento. Verifica la connessione prima di concludere e, se fallisce, conserva ogni valore
+così come digitato e permette di riprovare.
 
 Il file è nella forma che Kodi 21 legge: una `<section>`, le categorie dentro, e un elemento `<default>`
 per impostazione. Kodi scarta un'impostazione che non riesce a leggere senza dire nulla a schermo, quindi

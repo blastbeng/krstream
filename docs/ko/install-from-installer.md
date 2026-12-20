@@ -30,7 +30,8 @@ Language: [English](../en/install-from-installer.md) · [한국어](install-from
 3. **애드온 → zip 파일로 설치**에서 `krstream-installer.zip`을 고르고 알림이 뜰 때까지 기다립니다.
    Kodi는 설치한 애드온의 이름을 알려 줍니다. krstream입니다.
 4. 애드온 목록에서 **krstream**을 엽니다. 설치는 이것으로 끝이며, 내려받은 것은 없습니다.
-5. 첫 실행에서 [Kodi 애드온 설치](install-addon.md)에 적힌 대로 백엔드 주소를 지정합니다.
+5. 첫 실행에서 설정 마법사가 언어, 백엔드 주소와 원하면 자격 증명을 묻고 연결을 확인합니다.
+   자세한 내용은 [Kodi 애드온 설치](install-addon.md)에 있습니다.
 
 애드온에는 모듈 의존성이 없습니다. Kodi가 함께 배포하는 파이썬 표준 라이브러리만 쓰므로, 설치가
 성공하는 데 필요한 다른 저장소나 모듈은 없습니다.

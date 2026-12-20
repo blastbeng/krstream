@@ -38,6 +38,9 @@ def _reset() -> None:
     )
     xbmcgui = sys.modules["xbmcgui"]
     xbmcgui.NOTIFICATIONS.clear()
+    xbmcgui.DIALOGS.clear()
+    xbmcgui.SELECT_ANSWERS.clear()
+    xbmcgui.INPUT_ANSWERS.clear()
     xbmcplugin = sys.modules["xbmcplugin"]
     xbmcplugin.DIRECTORIES.clear()
     xbmcplugin.CONTENTS.clear()
@@ -65,6 +68,7 @@ def _reset() -> None:
 
 def _build_xbmc() -> types.ModuleType:
     module = types.ModuleType("xbmc")
+    module.LOGDEBUG = 0
     module.LOGINFO = 1
     module.LOGWARNING = 2
     module.LOGERROR = 3
@@ -136,6 +140,9 @@ def _build_xbmcgui() -> types.ModuleType:
     module.NOTIFICATION_INFO = "info"
     module.NOTIFICATION_ERROR = "error"
     module.NOTIFICATIONS = []
+    # Keyboard types Kodi exposes; the wizard asks for the password one to mask the field.
+    module.INPUT_ALPHANUM = 0
+    module.INPUT_PASSWORD = 5
 
     class VideoInfoTag:
         def __init__(self):
@@ -199,7 +206,23 @@ def _build_xbmcgui() -> types.ModuleType:
         def ok(self, heading, message):
             module.DIALOGS.append((heading, message))
 
+        def select(self, heading, options, autoclose=0, preselect=-1, useDetails=False):
+            module.DIALOGS.append(("select", heading, list(options), preselect))
+            if module.SELECT_ANSWERS:
+                return module.SELECT_ANSWERS.pop(0)
+            return preselect if preselect >= 0 else -1
+
+        def input(self, heading, defaultt="", type=0, option=0, autoclose=0, default=None):
+            module.DIALOGS.append(("input", heading, defaultt))
+            if module.INPUT_ANSWERS:
+                return module.INPUT_ANSWERS.pop(0)
+            # Nothing scripted: behave like a confirmed prefilled field.
+            return defaultt
+
     module.DIALOGS = []
+    # Scripted answers for Dialog.select / Dialog.input, consumed in call order by the tests.
+    module.SELECT_ANSWERS = []
+    module.INPUT_ANSWERS = []
 
     module.ListItem = ListItem
     module.VideoInfoTag = VideoInfoTag
