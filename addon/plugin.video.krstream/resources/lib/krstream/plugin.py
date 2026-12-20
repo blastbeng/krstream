@@ -537,9 +537,7 @@ class Plugin:
         rows = [entry for entry in entries if isinstance(entry, dict)]
         raw = self._setting("source_filter", "")
         wanted = {
-            part.strip().lower()
-            for part in raw.replace("\n", ",").split(",")
-            if part.strip()
+            part.strip().lower() for part in raw.replace("\n", ",").split(",") if part.strip()
         }
         if not wanted:
             return rows

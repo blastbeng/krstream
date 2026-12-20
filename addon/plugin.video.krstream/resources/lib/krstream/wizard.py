@@ -19,7 +19,9 @@ from krstream.api import ApiError, normalize_base_url
 
 # The documented default for a LAN install; the value the user confirms is what gets stored.
 # It is a placeholder offered in the wizard, never a per-deployment setting in the tree.
-DEFAULT_ADDRESS = "krstream.local:8787"  # secret-check: allow (documented default, replaced by the wizard)
+DEFAULT_ADDRESS = (
+    "krstream.local:8787"  # secret-check: allow (documented default, replaced by the wizard)
+)
 
 LANGUAGES = ("auto", "en", "ko", "it")
 LANGUAGE_LABELS = (30040, 30041, 30042, 30043)

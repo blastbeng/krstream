@@ -164,7 +164,9 @@ def test_extras_prefill_the_stored_values_when_the_wizard_runs_again(addon):
     _answers(selects=[2, 0, 1, 0, 3], inputs=["http://stored.example:8080", "viewer", "pw"])
     Wizard(addon, check=_accepting(), state=state).run()
     dialogs = _gui().DIALOGS
-    language_select = next(entry for entry in dialogs if entry[0] == "select" and entry[1] == "언어")
+    language_select = next(
+        entry for entry in dialogs if entry[0] == "select" and entry[1] == "언어"
+    )
     assert language_select[3] == 2  # preselect: ko
     inputs = [entry for entry in dialogs if entry[0] == "input"]
     assert inputs[0][2] == "http://stored.example:8080"
@@ -224,7 +226,11 @@ def test_a_failed_check_names_what_failed_keeps_everything_and_retries(addon):
     _answers(selects=[0, 3, 0], inputs=["http://stored.example:8080"])
     Wizard(addon, check=check, state=state).run()
     dialogs = _gui().DIALOGS
-    failure = [entry for entry in dialogs if entry[0] == "select" and entry[1].startswith("The backend cannot be reached")]
+    failure = [
+        entry
+        for entry in dialogs
+        if entry[0] == "select" and entry[1].startswith("The backend cannot be reached")
+    ]
     assert failure, "the check named what failed"
     assert failure[0][2] == ["Try again", "Close"]
     assert calls == [True, True]
