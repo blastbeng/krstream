@@ -22,7 +22,7 @@ RANGE = "bytes=0-2047"
 # the first byte, so it gets a longer window than the player's own open of the same address.
 TIMEOUT = 6.0
 RELAY_TIMEOUT = 12.0
-RELAY_KINDS = frozenset({"relay", "relay-proxy", "relay-vpn", "relay-vpn-proxy"})
+RELAY_KINDS = frozenset({"relay", "relay-proxy", "relay-vpn", "relay-vpn-proxy", "relay-alt"})
 USER_AGENT = "krstream"
 
 

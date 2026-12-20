@@ -510,6 +510,45 @@ class ProxyPool:
                     best = (memory.last_ok_at, entry)
         return best[1] if best else None
 
+    def proven(
+        self,
+        host: str,
+        *,
+        max_age_seconds: int | None = None,
+        limit: int = 12,
+    ) -> list[ProxyEntry]:
+        """Every entry with a recent success for this exact host, most recent first (§9.2b.1).
+
+        A handed route must be proved for the host it is about to serve: a ranked candidate that
+        has never answered (or whose last outcome was a failure) is only a guess and must not cost
+        the player its opening seconds. The order is deterministic — the newest proof first, then
+        success count and address — so escalation is repeatable across clicks.
+        """
+        now = self._clock()
+        oldest = None if max_age_seconds is None else now - timedelta(seconds=max_age_seconds)
+        found: list[tuple[datetime, int, str, ProxyEntry]] = []
+        with self._lock:
+            for (address, memory_host), memory in self._hosts.items():
+                if memory_host != host or memory.last_ok_at is None or memory.successes == 0:
+                    continue
+                if oldest is not None and memory.last_ok_at < oldest:
+                    continue
+                if memory.consecutive_failures:
+                    continue
+                if memory.banned_until is not None and memory.banned_until > now:
+                    continue
+                entry = self._entries.get(address)
+                if (
+                    entry is None
+                    or entry.retired
+                    or entry.banned(now)
+                    or self.is_blacklisted(entry.address)
+                ):
+                    continue
+                found.append((memory.last_ok_at, memory.successes, address, entry))
+        found.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+        return [item[3] for item in found[: max(0, limit)]]
+
     def unverified(self, limit: int, preferred: Iterable[str] = ()) -> list[ProxyEntry]:
         """Candidates that most need a check: the unproven first, then the stalest proof.
 

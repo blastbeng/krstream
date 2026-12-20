@@ -46,8 +46,13 @@ riproduce il primo e chiede il successivo quando fallisce. La scala sale:
    appena fallita scende in classifica per un po', e la prima richiesta attraverso un tunnel riceve
    un budget più lungo di un proxy prima di essere dichiarata morta. Un tentativo fallito ferma il
    client che ha avviato e rimuove il profilo temporaneo;
-6. **rotte concatenate e alternative** — VPN più proxy, un altro flavour di manifest, un'altra
-   qualità, un altro host pubblicato dalla sorgente, IPv6, un nome TLS diverso;
+6. **trasporti alternativi offerti dalla sorgente** — un altro flavour di manifest (HLS/DASH),
+   un'altra resa, un altro host mirror o endpoint player, IPv6, un altro nome TLS legittimo. La
+   sorgente li dichiara sullo stream risolto e la scala offre ciascuno come candidato relay/diretto
+   dopo il gradino VPN, nell'ordine della sorgente, con un solo percorso di codice senza rami DRM,
+   senza proxy fisso e senza flag per sorgente; un'alternativa fallita viene riportata con la sua
+   etichetta stabile e saltata la volta dopo. La rotta concatenata VPN più proxy resta un passo di
+   roadmap aperto;
 7. **un'altra sorgente** — lo stesso titolo su un'altra sorgente abilitata. Quando i gradini di una
    sorgente sono esauriti, il servizio risponde allo stesso clic con l'episodio corrispondente di una
    sorgente che porta la serie (stesso numero di episodio, altrimenti lo stesso giorno di uscita,

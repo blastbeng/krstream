@@ -678,10 +678,15 @@ class VpnPool:
                 return
             profile.failures += 1
             profile.checks += 1
-            profile.consecutive_failures += 1
             profile.last_checked_at = now
-            if profile.consecutive_failures >= self.ban_failures:
-                profile.banned_until = now + self.ban
+            # A media host refusing one exit is a fact about (endpoint, host), not a verdict on
+            # the endpoint for every other source: only a dial/verification failure (host=None)
+            # advances the endpoint's global failure streak and ban. Otherwise one source that
+            # blocks a country would remove a working exit from every other source's ladder.
+            if host is None:
+                profile.consecutive_failures += 1
+                if profile.consecutive_failures >= self.ban_failures:
+                    profile.banned_until = now + self.ban
             self._save([profile])
             if host is None:
                 return

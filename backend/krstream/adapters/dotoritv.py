@@ -214,10 +214,18 @@ class DotoritvAdapter(SourceAdapter):
             return super().resolve(item)
         path = self.play_path(item, self.fresh_target(item))
         stream = self.parse_play_page(self.get(path), item, referer=path)
+        alternatives: list[ResolvedStream] = []
         for _attempt in range(1, MEDIA_LOOKUPS):
             if self.media_answers(stream):
                 break
+            if stream.url not in {alt.url for alt in alternatives}:
+                alternatives.append(replace(stream, via="alternative:edge"))
             stream = self.parse_play_page(self.get(path, fresh=True), item, referer=path)
+        if alternatives:
+            stream = replace(
+                stream,
+                alternatives=tuple(alt for alt in alternatives if alt.url != stream.url),
+            )
         return stream
 
     # -- parsing ------------------------------------------------------------

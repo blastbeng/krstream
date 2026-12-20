@@ -825,14 +825,21 @@ class RelayEngine:
             # The handshake is not the upstream's time: the fetch window starts once the tunnel
             # carries, or a slow start would leave the first segment three seconds to arrive.
             deadline = time.monotonic() + min(self.timeout_seconds, VPN_OPEN_BUDGET_SECONDS)
-            response = self._fetch_checked(
-                self._vpn.fetch,
-                target,
-                headers,
-                method,
-                body,
-                timeout=self._attempt_timeout(deadline, cap=VPN_ATTEMPT_TIMEOUT_SECONDS),
-            )
+            try:
+                response = self._fetch_checked(
+                    self._vpn.fetch,
+                    target,
+                    headers,
+                    method,
+                    body,
+                    timeout=self._attempt_timeout(deadline, cap=VPN_ATTEMPT_TIMEOUT_SECONDS),
+                )
+            except RelayError:
+                # An endpoint whose handshake completes but carries no traffic (a tarpit) is a
+                # failed route for this host too: without this note the ranking would keep naming
+                # it first on every click, spending the player's start window each time.
+                self._note_vpn(grant.endpoint, host, ok=False)
+                raise
             _relax_body_timeout(response, self._body_timeout())
             self._mark_vpn_use()
             # What this fetch taught is the pool's to keep: an endpoint that carried our bytes for

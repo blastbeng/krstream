@@ -116,11 +116,16 @@ dato che nulla nomina un host, una sorgente che sparisce dai risultati di ricerc
 tale invece di essere servita da una costante vecchia. Nulla qui legge una pagina committata a runtime:
 gli input dei test si generano in codice, in `backend/tests/pages.py`.
 
-La corsia Viki e la corsia kiwidisk sono l'eccezione, e il codice dice perché: un indirizzo API
-pubblicato e un ingresso canonico della piattaforma non ruotano, quindi quei due portano una costante
-`platform_url` invece di una regola di ricerca. L'ingresso kiwidisk reindirizza all'host contro cui
-si risolvono i suoi link relativi e i percorsi delle locandine; entrambi appartengono allo stesso
-servizio pubblico, e non esiste variabile d'ambiente per l'URL di nessuna delle due corsie.
+La corsia Viki e la corsia kiwidisk sono le eccezioni documentate per gli indirizzi canonici:
+l'indirizzo API pubblicato di `viki` e l'ingresso canonico della piattaforma `kiwidisk` sono servizi
+fissi della piattaforma, non front che ruotano, quindi quei moduli portano una costante
+`platform_url` (e `viki` anche il proprio indirizzo pubblico del client web come `web_client_url`)
+invece di una regola di ricerca. L'ingresso kiwidisk reindirizza all'host contro cui si risolvono i
+suoi link relativi e i percorsi delle locandine; entrambi appartengono allo stesso servizio pubblico,
+e non esiste variabile d'ambiente per l'URL di nessuna delle due corsie. `scripts/spec_lint.py`
+ammette letterali URL solo su quelle righe di assegnazione per quei due moduli. Poiché §9.2/§17
+altrimenti vieta un base URL di terzi come default nel codice, questo è registrato come proposta di
+emendamento al contratto nell'audit di sessione.
 
 Regole pratiche:
 

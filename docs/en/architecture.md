@@ -119,6 +119,11 @@ reads JSON and refuses to resolve under its documented protection, and the kiwid
 navigation, browse pages, search, synopsis and poster URL, and refuses `resolve` with the honest
 login/paid blocker the source itself answers — never a fabricated media URL.
 
+Adapter addresses are runtime data resolved by the finder, with two documented canonical-platform
+exceptions: `viki`'s published API address (plus its public web-client address) and `kiwidisk`'s
+canonical platform entry are fixed platform services, not rotating fronts, and carry `platform_url`
+constants instead of a discovery rule (§9.2/§17 amendment proposal recorded in the docs and audit).
+
 ## The add-on's two halves
 
 The Kodi add-on is one installable zip with two entry points, and the split is a measured fact:

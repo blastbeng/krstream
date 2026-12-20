@@ -137,6 +137,9 @@ def rung_name(label) -> str:
         # The country of a tunnel is what makes it readable, and what §9.2b.9 asks to keep.
         country = rest.strip().split(":", 1)[0].strip().upper()
         return f"relay-vpn:{country}" if country.isalpha() else "relay-vpn"
+    if head in ("relay-alt", "alt"):
+        kind = rest.strip().split(":", 1)[0].strip().lower()
+        return f"{head}:{kind}" if kind.isalpha() else head
     return head or "?"
 
 

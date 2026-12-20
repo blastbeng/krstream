@@ -502,7 +502,7 @@ def test_the_trace_names_the_rungs_tried_without_an_address() -> None:
     """
     client = deep_pool_client(depth=0)
     body = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()).json()
-    via = body["methods"][0]["via"]
+    via = next(method["via"] for method in body["methods"] if method["kind"] == "relay-proxy")
     assert "203.0.113." in via  # the method label itself carries the route the player echoes back
 
     answer = client.post(
@@ -517,7 +517,7 @@ def test_the_trace_names_the_rungs_tried_without_an_address() -> None:
     assert answer["trace"] == {
         "attempts": [
             {"rung": "direct", "outcome": "failed"},
-            {"rung": "relay-proxy:pool", "outcome": "failed"},
+            {"rung": "relay-proxy:sticky", "outcome": "failed"},
             {"rung": "relay-vpn", "country": "KR", "outcome": "failed"},
         ]
     }
@@ -694,6 +694,76 @@ def test_an_exhausted_click_asks_the_source_for_another_player_once() -> None:
     assert any("live.invalid" in url for url in seen)
 
 
+class AlternativeAdapter(StubAdapter):
+    """A source that publishes several equivalent media addresses for one item."""
+
+    def resolve(self, item: ContentItem) -> ResolvedStream:
+        base = ResolvedStream(
+            url="https://cdn-a.invalid/v/master.m3u8",
+            headers={"Referer": "https://source.invalid/"},
+            is_direct=True,
+        )
+        alternatives = tuple(
+            ResolvedStream(
+                url=url,
+                headers={"Referer": "https://source.invalid/"},
+                is_direct=True,
+                via=f"alternative:{kind}",
+            )
+            for kind, url in (
+                ("manifest", "https://cdn-a.invalid/v/master.mpd"),
+                ("rendition", "https://cdn-a.invalid/v/720/index.m3u8"),
+                ("mirror", "https://cdn-b.invalid/v/master.m3u8"),
+                ("player", "https://player.invalid/embed.m3u8"),
+                ("ipv6", "https://[2001:db8::1]/v/master.m3u8"),
+                ("tls", "https://cdn-a.invalid/v/tls.m3u8"),
+            )
+        )
+        return replace(base, alternatives=alternatives)
+
+
+def test_rung_h_offers_every_source_alternative_in_order_through_one_path() -> None:
+    storage = Storage(":memory:")
+    adapter = AlternativeAdapter()
+    storage.ensure_adapter(adapter.name)
+    http = HttpClient(user_agent="krstream/test")
+    poller = Poller(storage, {adapter.name: adapter}, http)
+    poller.poll(adapter.name)
+    relay = RelayEngine(
+        fetch_for=lambda proxy, verify: (
+            lambda url, headers, method, body, timeout: MediaResponse(403, {}, io.BytesIO(b"no"))
+        )
+    )
+    app = create_app(
+        Settings(adapters=(adapter.name,)),
+        storage,
+        {adapter.name: adapter},
+        http,
+        poller,
+        relay=relay,
+    )
+    client = TestClient(app)
+    body = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()).json()
+    methods = body["methods"]
+    direct_alts = [m for m in methods if str(m["label"]).startswith("alt:")]
+    relay_alts = [m for m in methods if m["kind"] == "relay-alt"]
+    kinds = [str(m["label"]).split(":")[1] for m in direct_alts]
+    assert kinds == ["manifest", "rendition", "mirror", "player", "ipv6", "tls"]
+    assert [str(m["label"]).split(":")[1] for m in relay_alts] == kinds
+    assert all(m["url"] != body["url"] for m in direct_alts)
+    assert "relay-alt:mirror:" in " ".join(m["label"] for m in relay_alts)
+
+    dead = direct_alts[0]["label"]
+    failed = client.post(
+        "/v1/playback/failed",
+        json={"source": "stub", "id": "v1", "tried": [dead]},
+        headers=auth(),
+    ).json()
+    remaining = [m["label"] for m in failed["methods"] if str(m["label"]).startswith("alt:")]
+    assert dead not in remaining
+    assert failed["trace"]["attempts"][0] == {"rung": "alt:manifest", "outcome": "failed"}
+
+
 class SwitchedOffAdapter(StubAdapter):
     """A source whose own media account is off: every address it names reads the same refusal."""
 
@@ -790,6 +860,7 @@ def suspended_client() -> TestClient:
         poller.poll(name)
     pool = ProxyPool(limit=10)
     pool.add_many([ProxyCandidate(address="203.0.113.9:3128", source="list")])
+    pool.note_success("203.0.113.9:3128", "suspended.invalid")
 
     def transport_for(proxy: str | None, verify_tls: bool):
         def transport(url: str, headers: dict, timeout: int) -> MediaResponse:
@@ -868,10 +939,14 @@ def deep_pool_client(depth: int | None = None, *, vpn: object | None = None) -> 
     pool.add_many(
         [ProxyCandidate(address=f"203.0.113.{index}:3128", source="list") for index in range(9, 19)]
     )
+    # Handed routes require a recent proof for this exact host (§9.2b.1): seed one per candidate
+    # so the depth tests still exercise a full proved ladder.
+    for index in range(9, 19):
+        pool.note_success(f"203.0.113.{index}:3128", "suspended.invalid")
 
     def transport_for(proxy: str | None, verify_tls: bool):
         def transport(url: str, headers: dict, timeout: int) -> MediaResponse:
-            if "live.invalid" in url:
+            if "live.invalid" in url or proxy is not None:
                 body = b"#EXTM3U\n#EXT-X-VERSION:3\n"
                 return MediaResponse(
                     200, {"Content-Type": "application/vnd.apple.mpegurl"}, io.BytesIO(body)
@@ -938,7 +1013,7 @@ def test_the_default_depth_still_reaches_the_relay_vpn_ways() -> None:
     kinds = [method["kind"] for method in body["methods"]]
     assert kinds.count("relay-proxy") == 10
     assert kinds.count("relay-vpn") == 3
-    assert len(body["methods"]) == 13
+    assert len(body["methods"]) == 15
 
 
 def test_a_rescued_click_is_never_handed_back_to_the_source_that_failed() -> None:

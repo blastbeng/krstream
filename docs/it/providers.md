@@ -13,6 +13,25 @@ qui sono i segnaposto configurati, mai quelli reali.
 
 Gli utenti sono responsabili dei diritti sui contenuti a cui accedono.
 
+## Stato attuale (2026-12-20)
+
+Tutti e cinque gli adapter sono abilitati nell'insieme predefinito: `dotoritv` e `nunoo` (primari),
+e `dramacool`, `viki` e `kiwidisk` (secondari). Le voci datate qui sotto sono il registro storico e
+restano come scritte; dove un verdetto più vecchio dice diversamente, questo riepilogo è la verità
+attuale:
+
+- `dotoritv` — primario abilitato; catalogo, metadati e riproduzione attraverso la scala.
+- `nunoo` — primario abilitato; catalogo, metadati e riproduzione attraverso la scala.
+- `dramacool` — secondario abilitato; categorie, browse, ricerca, metadati e riproduzione HLS
+  attraverso la scala.
+- `kiwidisk` — abilitato come indicizzatore live del catalogo (categorie, browse, ricerca,
+  descrizione, locandina); la riproduzione è bloccata dal cancello di login a pagamento della
+  sorgente e `POST /v1/resolve` risponde 501 nominando quel blocco. Non è uno stub disabilitato.
+- `viki` — abilitato per browse, ricerca, feed novità e per la riproduzione di qualsiasi stream non
+  protetto che pubblica; gli stream DRM protetti sono rifiutati con il messaggio progettato perché
+  l'indirizzo della licenza è emesso solo a un client app firmato. Non è disabilitato sul box e la
+  riproduzione dei titoli non protetti non è fuori da questo progetto.
+
 ## 2026-12-19 — la corsia del catalogo comunitario ha risposto con elenco, metadati e una catena di riproduzione
 
 La corsia del catalogo comunitario (`dramacool`) è stata sottoposta a un nuovo spike da zero prima del suo

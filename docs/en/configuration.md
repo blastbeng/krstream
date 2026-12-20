@@ -111,11 +111,14 @@ host, a source that disappears from the search results is reported as such inste
 from a stale constant. Nothing here reads a file at runtime, and no captured page lives in the tree: the tests build their
 inputs in code under `backend/tests/`.
 
-The Viki lane and the kiwidisk lane are the exception, and they say why in code: a published
-API address and a canonical platform entry do not rotate, so those two carry a `platform_url`
-constant instead of a search rule. kiwidisk's entry redirects to the host its relative links and
-poster paths resolve against; both belong to the same public service, and no per-source URL env
-var exists for either lane.
+The Viki lane and the kiwidisk lane are the documented canonical-address exceptions: `viki`'s
+published API address and `kiwidisk`'s canonical platform entry are fixed platform services, not
+rotating fronts, so those modules carry a `platform_url` constant (and `viki` its public web-client
+address as `web_client_url`) instead of a search rule. kiwidisk's entry redirects to the host its
+relative links and poster paths resolve against; both belong to the same public service, and no
+per-source URL env var exists for either lane. `scripts/spec_lint.py` allows URL literals only on
+those assignment lines for those two modules. Because §9.2/§17 otherwise forbid a third-party base
+URL as a default in code, this is recorded as a contract amendment proposal in the session audit.
 
 Rules of thumb:
 

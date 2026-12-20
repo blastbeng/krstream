@@ -82,8 +82,12 @@ OWN_ENV = {
 }
 
 # Adapters whose platform has one canonical address of its own (an API lane and a platform service).
-# A moving front belongs to the finder; these two are the source's own fixed service name.
+# A moving front belongs to the finder; these two are the source's own fixed service names, recorded
+# in docs/*/configuration.md as the contract's documented amendment proposal for §9.2/§17.
 CANONICAL_ADDRESS_ADAPTERS = {"viki", "kiwidisk"}
+# Only the constant assignment itself is exempt (not any line that happens to mention it), so no
+# other third-party address can hide behind the exception.
+CANONICAL_ADDRESS_LINE = re.compile(r"^\s*(?:platform_url|web_client_url)\s*=\s*[\"']https?://")
 
 PER_SOURCE_ENV = re.compile(r"\bKRSTREAM_[A-Z0-9]+_(?:BASE_URL|HOST|HOSTNAME|IP|DOMAIN|URL)\b")
 
@@ -225,9 +229,7 @@ class Lint:
                 # A platform with one canonical address also names its own public web client there,
                 # which is where a lane reads its client identifier at runtime (§13). Neither is a
                 # rotating front dressed up as configuration.
-                if stem in CANONICAL_ADDRESS_ADAPTERS and (
-                    "platform_url" in line or "web_client_url" in line
-                ):
+                if stem in CANONICAL_ADDRESS_ADAPTERS and CANONICAL_ADDRESS_LINE.match(line):
                     continue
                 if self.allowed(lines, index):
                     continue

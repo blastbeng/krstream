@@ -58,7 +58,7 @@ ATTEMPT_WINDOW_SECONDS = 8.0
 # How many discovered endpoints a start is allowed to consider, after the operator's own profiles.
 # A tunnel start is bounded work and a click is waiting for it: the ladder tries a handful, best
 # first, and the rest of the pool is for the next cycle's proof, not for this click.
-POOL_CHOICES = 3
+POOL_CHOICES = 5
 
 _SAFE_INTERFACE = re.compile(r"^[a-z][a-z0-9-]{0,14}$")
 _PROTO_LINE = re.compile(r"^\s*proto\s+(?P<proto>\S+)", re.MULTILINE)

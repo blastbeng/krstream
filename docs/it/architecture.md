@@ -120,6 +120,12 @@ JSON e rifiuta di risolvere sotto la protezione documentata, e la corsia kiwidis
 elenco, ricerca, sinossi e URL della locandina della sorgente, e rifiuta `resolve` con il blocco
 login/a pagamento che la sorgente stessa risponde — mai un URL media inventato.
 
+Gli indirizzi degli adapter sono dati runtime risolti dal finder, con due eccezioni documentate di
+piattaforma canonica: l'indirizzo API pubblicato di `viki` (più il suo indirizzo pubblico del client
+web) e l'ingresso canonico della piattaforma `kiwidisk` sono servizi fissi, non front che ruotano, e
+portano costanti `platform_url` invece di una regola di discovery (proposta di emendamento
+§9.2/§17 registrata nei documenti e nell'audit).
+
 ## Le due metà dell'add-on
 
 L'add-on Kodi è un solo zip installabile con due punti d'ingresso, e la separazione è un fatto

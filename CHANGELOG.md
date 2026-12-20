@@ -7,6 +7,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.23] - 2026-12-20
+
+A handed route must be proved, the tunnel must learn from a tarpit, and the source's own alternatives enter the ladder.
+
+### Fixed
+
+- **Pool stability — only proved routes are handed to a player (§9.2b.1, §9.2b.2, §21.29).** A fresh resolve could name a ranked pool candidate nobody had proved for that host, so the player spent its opening seconds on a 5XX before the ladder reached a working route. The router now hands only an explicit operator proxy and entries with a recent success for that exact host (newest proof first, deterministic order); the click-time probe may still prove one route now, and the pool's per-host memory names the rest. A host proof disproved by a failure is dropped from the hand-off immediately.
+- **Relay-VPN rung — a tarpit and a host refusal teach the ranking (§9.2b.1, §9.2b.2).** A tunnel that completed its handshake but carried no bytes was never noted as failed, so the same endpoint stayed first on every click; the relay now records the failed tunnelled fetch for that (endpoint, host). A media host's refusal is now recorded only against that endpoint for that host, never as a global ban that removes a working exit from every other source's ladder; the answer names up to five ranked tunnel proposals so a working exit stays in reach.
+- **Rung (h) — alternative transports the source itself offers (§9.2b.1, §9.3).** `ResolvedStream` can carry alternative media addresses, and the ladder offers each one after the VPN rung in the source's order: another manifest flavour (HLS/DASH), another rendition, another mirror host, another player endpoint, IPv6, or another legitimate TLS name. One code path for every kind, no DRM branch, no fixed proxy, no per-source flag; a failed alternative is reported under its stable label and skipped next time. The dotoritv and nunoo adapters record the other edges/embeds they already saw while resolving.
+- **Docs drift (§2.2):** the provider log in English, Korean and Italian opens with the current state of all five adapters — all enabled, kiwidisk a live indexer with playback blocked by its paid-login gate (501), viki enabled for browse/search/novelty and any unprotected stream, protected DRM refused with the designed message; the older dated entries stay as history.
+- **Canonical addresses (§1/§9.2/§17):** `viki`'s published API address and `kiwidisk`'s canonical platform entry are documented as the two fixed-platform exceptions in configuration and architecture pages (en/ko/it), and `spec_lint.py` exempts only those constant assignment lines in those two modules. The exact contract amendment proposal is recorded in the session audit, because §9.2/§17 otherwise forbid a third-party base URL as a default in code.
+- **Memory gap:** a new dated audit record states that both stores lacked audit entries for releases 0.36.5–0.36.16 and that earlier state must be re-derived from the tree and changelogs, not from memory.
+
+### Tests
+
+- `backend/tests/test_relay.py` pins the tarpit fetch failure note.
+- `backend/tests/test_proxy_pool.py`, `backend/tests/test_proxy_router.py` and `backend/tests/test_api.py` pin the proved-only hand-off, deterministic order and rung (h) alternatives.
+- `backend/tests/test_vpnsources.py` pins that a host refusal does not ban an endpoint globally.
+
 ## [0.37.22] - 2026-12-20
 
 A route whose "success" is a few bytes of text is a failed route, not a proof.

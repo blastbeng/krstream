@@ -524,3 +524,18 @@ def test_a_host_row_written_only_by_failures_does_not_protect_its_entry_from_evi
     assert instance.get("203.0.113.21:8080") is not None  # the fresh candidate is in
     assert instance.get("203.0.113.2:8080") is not None  # the one that carried our content stays
     assert instance.get("203.0.113.1:8080") is None  # the never-carried row was the one dropped
+
+
+def test_proven_names_only_recent_successes_for_this_host_newest_first() -> None:
+    """A handed route must carry a recent proof for the exact host, never a ranked guess."""
+    instance, clock = pool()
+    seed(instance, "203.0.113.1:8080", "203.0.113.2:8080", "203.0.113.3:8080")
+    instance.note_success("203.0.113.1:8080", HOST, 100)
+    clock.advance(minutes=1)
+    instance.note_success("203.0.113.2:8080", HOST, 100)
+    instance.note_failure("203.0.113.1:8080", HOST)
+    assert [entry.address for entry in instance.proven(HOST, max_age_seconds=900)] == [
+        "203.0.113.2:8080"
+    ]
+    clock.advance(minutes=20)
+    assert instance.proven(HOST, max_age_seconds=900) == []

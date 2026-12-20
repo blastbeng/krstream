@@ -175,3 +175,7 @@ class ResolvedStream:
     subtitles: tuple[Subtitle, ...] = ()
     proxy: dict[str, object] | None = None
     via: str = "direct"
+    # Other media addresses the source itself offered for this same item, in the order the source
+    # published them: another manifest flavour, rendition, mirror host, player embed, address family
+    # or TLS name. The ladder offers each one in the same way after its own rungs (§9.2b.1).
+    alternatives: tuple[ResolvedStream, ...] = ()

@@ -6,6 +6,7 @@ import json
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from krstream.api import create_app
@@ -22,6 +23,7 @@ from krstream.relay import (
     VPN_PLAYBACK_GRACE_SECONDS,
     VPN_START_SECONDS,
     RelayEngine,
+    RelayError,
     RelayLimiter,
     RelayTokens,
     decode_target,
@@ -924,6 +926,36 @@ def test_a_refused_tunnel_fetch_is_the_hosts_own_answer_and_teaches_the_pool() -
     assert response.status == 403
     assert seen == [], "a refused tunnel must not fall back to a route it never promised"
     assert vpn.outcomes == [("198.51.100.11:443", "media.invalid", False)]
+
+
+def test_a_tarpit_tunnel_that_never_answers_teaches_the_pool_it_failed() -> None:
+    """A tunnel whose handshake completed but which carries no bytes is a failed route too.
+
+    Without recording the failed fetch, the ranking kept naming the same tarpit endpoint first on
+    every click and each player start spent its whole open window on it (§9.2b.2, §18).
+    """
+    vpn = PinnedVpn()
+    vpn.fetch = lambda url, headers, method, body, timeout: (_ for _ in ()).throw(  # type: ignore[method-assign]
+        TimeoutError("the tunnel carries nothing")
+    )
+    relay = RelayEngine(fetch_for=fetch_wire([]), vpn=vpn)
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay-vpn",
+        url="https://media.invalid/a/seg1.ts",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+        vpn=True,
+        endpoint="198.51.100.12:443",
+    )
+
+    with pytest.raises(RelayError):
+        relay.open(grant, "https://media.invalid/a/seg1.ts", request_headers={})
+
+    assert vpn.outcomes == [("198.51.100.12:443", "media.invalid", False)]
 
 
 # -- a body that dies between two chunks is resumed, not restarted -------------

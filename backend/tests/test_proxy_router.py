@@ -129,6 +129,15 @@ def test_the_ladder_starts_direct_then_the_static_proxy_then_the_sticky_then_the
     assert len(plan) == len(set(plan))
 
 
+def test_handed_names_only_the_explicit_and_recently_proved_routes() -> None:
+    """A ranked pool candidate nobody proved is not handed to a client (§9.2b.1)."""
+    router, pool, _, _ = build(PROXY_A, PROXY_B, static=STATIC)
+    pool.note_success(PROXY_B, HOST, 90)
+    handed = [route.describe() for route in router.handed(HOST)]
+    assert handed == ["static proxy.invalid:3128", f"sticky {PROXY_B}"]
+    assert f"pool {PROXY_A}" not in handed
+
+
 def test_a_socks_candidate_is_dialled_in_its_own_scheme_and_never_handed_to_the_player() -> None:
     """Most free exits speak SOCKS, and a player's proxy settings speak HTTP: the relay dials it."""
     router, pool, wire, _ = build(parallel=1)

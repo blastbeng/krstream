@@ -12,6 +12,24 @@ are the configured placeholders, never the real ones.
 
 Users are responsible for the rights to the content they access.
 
+## Current state (2026-12-20)
+
+All five adapters are enabled in the default set: `dotoritv` and `nunoo` (primaries), and
+`dramacool`, `viki` and `kiwidisk` (secondaries). The dated entries below are the historical record
+and stay as written; where an older verdict says otherwise, this summary states present truth:
+
+- `dotoritv` — enabled primary; catalogue, metadata and playback through the ladder.
+- `nunoo` — enabled primary; catalogue, metadata and playback through the ladder.
+- `dramacool` — enabled secondary; live categories, browse, search, metadata and HLS playback
+  through the ladder.
+- `kiwidisk` — enabled as a live catalogue indexer (categories, browse, search, description,
+  poster); playback is blocked by the source's paid-login gate and `POST /v1/resolve` answers 501
+  naming that blocker. It is not a disabled stub.
+- `viki` — enabled for browse, search, the novelty feed and playback of any unprotected stream it
+  publishes; protected DRM streams are refused with the designed message because the licence
+  address is issued only to a signed app client. It is not disabled on the box, and playback of
+  unprotected titles is not out of this project.
+
 ## 2026-12-19 — the community catalogue lane answered listing, metadata and a playing chain
 
 The community catalogue lane (`dramacool`) was re-spiked from scratch before its step. Its family

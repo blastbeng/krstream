@@ -7,6 +7,25 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.23] - 2026-12-20
+
+Una rotta consegnata deve essere provata, il tunnel deve imparare da un tarpit, e le alternative della sorgente entrano nella scala.
+
+### Corretto
+
+- **Stabilità del pool — si consegnano al player solo le rotte provate (§9.2b.1, §9.2b.2, §21.29).** Un resolve fresco poteva nominare un candidato del pool che nessuno aveva provato per quell'host, e il player spendeva i primi secondi su un 5XX prima che la scala raggiungesse una rotta funzionante. Il router consegna ora solo un proxy esplicito dell'operatore e le voci con un successo recente per quell'esatto host (prova più recente prima, ordine deterministico); la sonda al click può ancora provare una rotta adesso, e la memoria per host del pool nomina le altre. Una prova per host smentita da un fallimento esce subito dal hand-off.
+- **Gradino relay-VPN — un tarpit e un rifiuto dell'host insegnano alla classifica (§9.2b.1, §9.2b.2).** Un tunnel che aveva completato l'handshake ma non trasportava byte non veniva mai annotato come fallito, quindi lo stesso endpoint restava primo a ogni click; il relay registra ora il fetch tunnellizzato fallito per quella coppia (endpoint, host). Il rifiuto di un host media viene ora registrato solo contro quell'endpoint per quell'host, mai come ban globale che toglie un'uscita funzionante dalla scala di ogni altra sorgente; la risposta nomina fino a cinque proposte tunnel ordinate così un'uscita funzionante resta raggiungibile.
+- **Gradino (h) — trasporti alternativi offerti dalla sorgente (§9.2b.1, §9.3).** `ResolvedStream` può portare indirizzi media alternativi, e la scala offre ciascuno dopo il gradino VPN nell'ordine della sorgente: un'altra varietà di manifest (HLS/DASH), un'altra resa, un altro host mirror, un altro endpoint player, IPv6 o un altro nome TLS legittimo. Un solo percorso di codice per ogni tipo, nessun ramo DRM, nessun proxy fisso, nessun flag per sorgente; un'alternativa fallita viene riportata con la sua etichetta stabile e saltata la volta dopo. Gli adapter dotoritv e nunoo registrano gli altri edge/embed già visti durante il resolve.
+- **Drift della documentazione (§2.2):** il registro dei provider in inglese, coreano e italiano si apre con lo stato attuale di tutti e cinque gli adapter — tutti abilitati, kiwidisk indicizzatore live con riproduzione bloccata dal cancello di login a pagamento (501), viki abilitato per browse/ricerca/novità e qualsiasi stream non protetto, DRM protetto rifiutato con il messaggio previsto; le vecchie voci datate restano come storia.
+- **Indirizzi canonici (§1/§9.2/§17):** l'indirizzo API pubblicato di `viki` e l'ingresso canonico della piattaforma `kiwidisk` sono documentati come le due eccezioni di piattaforma fissa nelle pagine di configurazione e architettura (en/ko/it), e `spec_lint.py` esenta solo quelle righe di assegnazione della costante in quei due moduli. La proposta esatta di emendamento al contratto è registrata nell'audit di sessione, perché §9.2/§17 altrimenti vieta un base URL di terzi come default nel codice.
+- **Gap di memoria:** un nuovo record di audit datato dichiara che entrambi gli store non avevano voci audit per le release 0.36.5–0.36.16 e che lo stato precedente va ri-derivato dall'albero e dai changelog, non dalla memoria.
+
+### Test
+
+- `backend/tests/test_relay.py` fissa l'annotazione del fallimento fetch del tarpit.
+- `backend/tests/test_proxy_pool.py`, `backend/tests/test_proxy_router.py` e `backend/tests/test_api.py` fissano hand-off solo di rotte provate, ordine deterministico e alternative del gradino (h).
+- `backend/tests/test_vpnsources.py` fissa che un rifiuto dell'host non banna l'endpoint globalmente.
+
 ## [0.37.22] - 2026-12-20
 
 Una rotta il cui "successo" sono pochi byte di testo è una rotta fallita, non una prova.

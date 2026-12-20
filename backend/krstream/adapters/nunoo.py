@@ -537,20 +537,30 @@ class NunooAdapter(SourceAdapter):
         embed_url = match.group("url")
         embed_headers = self._embed_headers()
         stream = parse_embed_page(self.get(embed_url, headers=embed_headers), embed_url)
+        alternatives: list[ResolvedStream] = []
         for _attempt in range(MEDIA_LOOKUPS):
             for origin in media_origins(stream.url, embed_url):
                 candidate = replace(stream, headers={"Referer": origin})
                 if self.media_answers(candidate):
-                    return candidate
+                    return self._with_alternatives(candidate, alternatives)
+            if stream.url not in {alt.url for alt in alternatives}:
+                alternatives.append(replace(stream, via="alternative:embed"))
             page = self.get(self.play_path(item), fresh=True)
             match = _EMBED_SRC.search(page)
             if match is None:
-                return stream
+                return self._with_alternatives(stream, alternatives)
             embed_url = match.group("url")
             stream = parse_embed_page(
                 self.get(embed_url, fresh=True, headers=embed_headers), embed_url
             )
-        return stream
+        return self._with_alternatives(stream, alternatives)
+
+    @staticmethod
+    def _with_alternatives(
+        stream: ResolvedStream, alternatives: list[ResolvedStream]
+    ) -> ResolvedStream:
+        kept = tuple(alt for alt in alternatives if alt.url != stream.url)
+        return replace(stream, alternatives=kept) if kept else stream
 
     def _embed_headers(self) -> dict[str, str]:
         """The referer the player host expects on its own embed page, as a browser sends it.

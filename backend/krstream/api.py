@@ -471,6 +471,22 @@ def _address_in_label(label: str) -> str:
     return rest if host and port.isdigit() else ""
 
 
+def _alternative_parts(stream: ResolvedStream) -> tuple[str, str]:
+    """A source-offered alternative's kind and stable digest for its ladder label.
+
+    Every alternative kind (manifest flavour, rendition, mirror, player endpoint, IPv6, TLS name)
+    travels through the same path; only the kind word in its label differs, and the digest keeps
+    two alternatives of the same kind distinguishable without carrying their address in a trace.
+    """
+    via = str(stream.via or "")
+    _, _, kind = via.partition(":")
+    kind = kind.strip().lower()
+    if not kind.isalnum():
+        kind = "media"
+    digest = hashlib.sha256(stream.url.encode("utf-8")).hexdigest()[:8]
+    return kind, digest
+
+
 def _label_of(method: Mapping[str, object]) -> str:
     """A way to play as the client names it back: its explicit label, or the legacy proxy name."""
     explicit = method.get("label")
@@ -622,6 +638,12 @@ def _rung_of(label: str) -> str:
     if head == "relay-vpn":
         country = rest.strip().split(":", 1)[0].strip().upper()
         return f"relay-vpn:{country}" if country else "relay-vpn"
+    if head == "relay-alt":
+        kind = rest.strip().split(":", 1)[0].strip().lower()
+        return f"relay-alt:{kind}" if kind.isalpha() else "relay-alt"
+    if head == "alt":
+        kind = rest.strip().split(":", 1)[0].strip().lower()
+        return f"alt:{kind}" if kind.isalpha() else "alt"
     return head or "?"
 
 
@@ -722,6 +744,21 @@ def create_app(
         skip = avoid or set()
         return [route for route in router.plan(host) if _route_label(route) not in skip]
 
+    def handed_for(host: str, avoid: set[str] | list[str] | None = None) -> list[Route]:
+        """The routes that may actually be named to a client for this host (§9.2b.1).
+
+        Unlike the probe plan, a ranked pool candidate with no recent proof for this exact host is
+        not handed: the probe in ``ways_to_play`` is what may prove one route now, and the pool's
+        host memory is what may name the others. This keeps escalation deterministic and stops a
+        fresh resolve from starting the player on a dead candidate answering 5XX.
+        """
+        if router is None:
+            return [Route("direct")] if "direct" not in (avoid or set()) else []
+        skip = avoid or set()
+        handed = getattr(router, "handed", None)
+        source = handed(host) if callable(handed) else router.plan(host)
+        return [route for route in source if _route_label(route) not in skip]
+
     def ways_to_play(
         stream: ResolvedStream,
         key: tuple[str, str],
@@ -781,6 +818,16 @@ def create_app(
                     continue
                 handed = replace(stream, proxy=hint, via=f"proxy:{route.label}")
                 methods.append(_method(handed, route.describe(), relaxed_tls=relaxed))
+            for alternative in getattr(stream, "alternatives", ()) or ():
+                if not alternative.url or alternative.url == stream.url:
+                    continue
+                kind, digest = _alternative_parts(alternative)
+                label = f"alt:{kind}:{digest}"
+                if label in avoid:
+                    continue
+                methods.append(
+                    _method(replace(alternative, via=label), relaxed_tls=relaxed, label=label)
+                )
             return methods or [_method(stream, relaxed_tls=relaxed)]
 
         methods: list[dict] = []
@@ -795,7 +842,7 @@ def create_app(
 
         full_plan = router.plan(host) if router is not None else [Route("direct")]
         own_egress = any(route.address is None for route in full_plan)
-        plan = routes_for(host, avoid)
+        plan = handed_for(host, avoid)
         # (a)/(b) direct, with the metadata the stream needs. A source that already answered with
         # somebody else's address is still offered as it was published; the relay follows as the
         # path that can manufacture a route when that address is blocked from the client.
@@ -908,6 +955,52 @@ def create_app(
                         vpn=True,
                         endpoint=proposal["endpoint"],
                         egress={"country": proposal.get("country"), "asn": None},
+                    )
+                )
+
+        # (h) alternative transports the source itself offered for this item: another manifest
+        # flavour, rendition, mirror host, player endpoint, address family or TLS name. One path
+        # for every kind and every stream — no DRM branch, no fixed proxy, no per-source flag.
+        for alternative in getattr(stream, "alternatives", ()) or ():
+            if not alternative.url or alternative.url == stream.url:
+                continue
+            kind, digest = _alternative_parts(alternative)
+            alt_host = urlsplit(alternative.url).netloc
+            alt_plan = router.plan(alt_host) if router is not None else [Route("direct")]
+            alt_own_egress = any(route.address is None for route in alt_plan)
+            direct_label = f"alt:{kind}:{digest}"
+            if (
+                alternative.is_direct
+                and alt_own_egress
+                and direct_label not in avoid
+                and direct_label not in seen
+            ):
+                add(
+                    _method(
+                        replace(alternative, via=direct_label),
+                        relaxed_tls=relaxed,
+                        label=direct_label,
+                    )
+                )
+            relay_label = f"relay-alt:{kind}:{digest}"
+            if (
+                relay is not None
+                and alt_own_egress
+                and relay_label not in avoid
+                and relay_label not in seen
+            ):
+                add(
+                    _relay_method(
+                        relay,
+                        alternative,
+                        source=key[0],
+                        item_id=key[1],
+                        route=None,
+                        via=relay_label,
+                        kind="relay-alt",
+                        base_url=base_url,
+                        client=client,
+                        relaxed_tls=relaxed,
                     )
                 )
         return methods if remaining is None else methods[:remaining]

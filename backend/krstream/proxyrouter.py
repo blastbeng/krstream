@@ -271,6 +271,33 @@ class ProxyRouter:
             add(Route("pool", entry.address, entry.scheme))
         return plan
 
+    def handed(self, host: str) -> list[Route]:
+        """Routes that may be named to a client without a fresh probe (§9.2b.1).
+
+        An explicit operator proxy is configuration and is kept; everything else must carry a
+        recent success for this exact media host. A ranked pool candidate nobody has proved is a
+        guess, and handing it first spends the player's start window on a 5XX before the ladder
+        reaches a route that can actually carry bytes.
+        """
+        now = self._clock()
+        routes: list[Route] = []
+        seen: set[tuple[str, str | None]] = set()
+
+        def add(route: Route) -> None:
+            if route.key in seen:
+                return
+            seen.add(route.key)
+            routes.append(route)
+
+        if self.static_proxy and not self._static_resting(now):
+            add(_route_of(self.static_proxy, "static"))
+        sticky = self.pool.sticky(host, max_age_seconds=HANDOFF_SECONDS)
+        if sticky is not None:
+            add(Route("sticky", sticky.address, sticky.scheme))
+        for entry in self.pool.proven(host, max_age_seconds=HANDOFF_SECONDS, limit=self.attempts):
+            add(Route("pool", entry.address, entry.scheme))
+        return routes
+
     def handoff(
         self,
         host: str,

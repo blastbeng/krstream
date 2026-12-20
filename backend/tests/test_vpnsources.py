@@ -407,3 +407,14 @@ def test_stats_carries_counters_and_never_an_endpoint_a_profile_or_a_key() -> No
     rendered = json.dumps(stats)
     assert "203.0.113.1" not in rendered
     assert MARKER not in rendered
+
+
+def test_a_host_refusal_does_not_ban_the_endpoint_for_every_other_source() -> None:
+    """A 403 from one media host sinks that exit for that host, never globally for all hosts."""
+    instance, _ = pool(ban_failures=2)
+    instance.admit([profile("203.0.113.1:443")])
+    instance.note_failure("203.0.113.1:443", HOST)
+    instance.note_failure("203.0.113.1:443", HOST)
+    other = "other.source.invalid"
+    assert [entry.address for entry in instance.candidates(other, limit=1)] == ["203.0.113.1:443"]
+    assert instance._hosts[("203.0.113.1:443", HOST)].banned_until is not None

@@ -45,8 +45,12 @@ first and asks for the next one when it fails. The ladder escalates:
    just failed sinks in the ranking for a while, and the first request through a tunnel gets a
    longer budget than a proxy before it is declared dead. A failed dial stops the client it
    started and removes its temporary profile;
-6. **chained and alternative routes** — VPN plus proxy, another manifest flavour, another rendition,
-   another host the source publishes, IPv6, a different TLS name;
+6. **alternative transports the source offers** — another manifest flavour (HLS/DASH), another
+   rendition, another mirror host or player endpoint, IPv6, a different legitimate TLS name. The
+   source declares them on its resolved stream and the ladder offers each as its own relay/direct
+   candidate after the VPN rung, in source order, through one code path with no DRM branch, no
+   fixed proxy and no per-source flag; a failed alternative is reported by its stable label and
+   skipped next time. Chained VPN plus proxy remains an open roadmap step;
 7. **another source** — the same title on another enabled source. When a source's own rungs are
    spent, the service answers the same click with the counterpart episode from a source that carries
    the series (same episode number, else the same release day, else that series' newest), played
