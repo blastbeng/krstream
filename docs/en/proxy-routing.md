@@ -78,9 +78,14 @@ short route-memory window, not to the pool: a later click starts again from the 
     {"kind": "relay-vpn", "url": "https://krstream.example.org/v1/relay/TOKEN3", "relay_token": "TOKEN3", "via": "relay-vpn:US:1a2b3c4d", "egress": {"country": "US", "asn": null}},
     {"kind": "relay-vpn", "url": "https://krstream.example.org/v1/relay/TOKEN4", "relay_token": "TOKEN4", "via": "relay-vpn:JP:5e6f7a8b", "egress": {"country": "JP", "asn": null}}
   ],
-  "subtitles": []
+  "subtitles": [],
+  "trace": {"attempts": []}
 }
 ```
+
+`trace.attempts` lists, in order, the ways the player already reported dead for this click — the
+rung each belonged to and, for a tunnel, its egress country — with no route address in it. It is
+empty on a fresh click and grows with every `/v1/playback/failed`.
 
 A relay method's token is a capability: short-lived, bound to one item, one method and one client,
 redacted in logs, rejected when expired, reused, foreign or absent. A request that uses a live

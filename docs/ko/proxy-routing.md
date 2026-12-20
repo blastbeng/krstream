@@ -74,9 +74,14 @@ Language: [English](../en/proxy-routing.md) · [한국어](proxy-routing.md) · 
     {"kind": "relay-vpn", "url": "https://krstream.example.org/v1/relay/TOKEN3", "relay_token": "TOKEN3", "via": "relay-vpn:US:1a2b3c4d", "egress": {"country": "US", "asn": null}},
     {"kind": "relay-vpn", "url": "https://krstream.example.org/v1/relay/TOKEN4", "relay_token": "TOKEN4", "via": "relay-vpn:JP:5e6f7a8b", "egress": {"country": "JP", "asn": null}}
   ],
-  "subtitles": []
+  "subtitles": [],
+  "trace": {"attempts": []}
 }
 ```
+
+`trace.attempts`는 이 클릭에 대해 플레이어가 이미 죽었다고 보고한 방법을 차례로 적습니다 — 각
+방법이 속한 사다리 단계와, 터널이면 출구 국가 — 경로 주소는 담지 않습니다. 새 클릭에서는 비어
+있고 `/v1/playback/failed` 때마다 늘어납니다.
 
 릴레이 방법의 토큰은 capability입니다: 수명이 짧고, 항목·방법·클라이언트 하나에 묶이며, 로그에서
 가려지고, 만료·재사용·타 클라이언트·부재 시 거부됩니다. 살아 있는 토큰을 쓰는 요청은 만료를 뒤로

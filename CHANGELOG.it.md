@@ -7,6 +7,15 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.20] - 2026-12-20
+
+La risposta di resolve porta la traccia dei tentativi che il contratto API nomina.
+
+### Aggiunto
+
+- **`trace.attempts` su ogni risposta di resolve (§9.3, §9.2b.1).** `POST /v1/resolve` e `POST /v1/playback/failed` ora rispondono con `trace: {attempts: [...]}`: i modi che il player ha già dichiarato morti per questo clic, in ordine, ridotti al gradino a cui appartenevano (e al paese d'uscita per un tunnel), senza alcun indirizzo di rotta o token (§9.2b.8). Un clic nuovo risponde con una lista vuota; un clic salvato porta i tentativi che hanno portato all'altra sorgente; la risposta esaurita restituisce la traccia completa accanto al verdetto della sorgente. Tre test di regressione fissano la forma.
+- **Documentazione:** la pagina di proxy-routing in inglese, coreano e italiano mostra `trace` nell'esempio della risposta e spiega cosa porta.
+
 ## [0.37.19] - 2026-12-19
 
 La risposta di un click esaurito nomina il verdetto della sorgente senza esporre un indirizzo di rotta.

@@ -18,7 +18,7 @@ import logging
 import re
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
@@ -410,15 +410,45 @@ def _relay_method(
     }
 
 
-def _resolve_payload(methods: list[dict]) -> dict:
+def _attempt_of(label: str) -> dict:
+    """One attempted route as the trace names it: its rung and egress country, never its address.
+
+    §9.2b.8 and §9.2b.9: an attempt is told apart by the rung it belonged to and, for a tunnel, the
+    country it left from. The address after the label is runtime data and never part of an answer.
+    """
+    rung = _rung_of(label)
+    if rung.startswith("relay-vpn:"):
+        country = rung.split(":", 1)[1].strip()
+        return {"rung": "relay-vpn", "country": country or None, "outcome": "failed"}
+    return {"rung": rung, "outcome": "failed"}
+
+
+def _attempts_of(labels: Iterable[str]) -> list[dict]:
+    """The attempt trace of a click, in the order the ways were tried, with no address in it."""
+    trace: list[dict] = []
+    for label in labels:
+        text = str(label or "").strip()
+        if text:
+            trace.append(_attempt_of(text))
+    return trace
+
+
+def _resolve_payload(methods: list[dict], attempts: list[dict] | None = None) -> dict:
     """The resolve answer: the ordered ways to play this item, first one also at the top level.
 
     ``methods`` is the contract: the client plays the first and takes the next one when it fails.
-    The flat keys repeat the first method so a client that only knows the older answer keeps
-    playing until it has been updated; they carry nothing the list does not.
+    ``trace.attempts`` is the other half of the contract (§9.3): the ways already reported dead
+    for this click, distilled to their rung and egress country — empty on a fresh click. The flat
+    keys repeat the first method so a client that only knows the older answer keeps playing until
+    it has been updated; they carry nothing the list does not.
     """
     first = methods[0]
-    return {**first, "subtitles": first["subtitles"], "methods": methods}
+    return {
+        **first,
+        "subtitles": first["subtitles"],
+        "methods": methods,
+        "trace": {"attempts": list(attempts or [])},
+    }
 
 
 def _route_label(route) -> str:
@@ -484,11 +514,12 @@ class MethodMemory:
             labels = self._entries.setdefault(key, {})
             labels[label] = now + self.ttl_seconds
 
-    def labels(self, key: tuple[str, str]) -> set[str]:
+    def labels(self, key: tuple[str, str]) -> list[str]:
+        """The labels reported dead for this item, in the order the player reported them."""
         now = time.monotonic()
         with self._lock:
             labels = self._entries.get(key) or {}
-            return {name for name, until in labels.items() if until > now}
+            return [name for name, until in labels.items() if until > now]
 
 
 class LadderDiagnostics:
@@ -684,7 +715,7 @@ def create_app(
     failed_routes = MethodMemory(settings.resolve_cache_seconds or 900)
     ladders = LadderDiagnostics()
 
-    def routes_for(host: str, avoid: set[str] | None = None) -> list[Route]:
+    def routes_for(host: str, avoid: set[str] | list[str] | None = None) -> list[Route]:
         """The ladder worth offering for this host, in order, without the routes already dead."""
         if router is None:
             return [Route("direct")] if "direct" not in (avoid or set()) else []
@@ -888,6 +919,7 @@ def create_app(
         base_url: str,
         client: str,
         avoid: set[str],
+        attempts: list[dict] | None = None,
     ) -> dict | None:
         """The same title on another enabled source: rung (i) of the ladder (§9.2b.1).
 
@@ -938,7 +970,7 @@ def create_app(
                 "id": other_key[1],
                 "source_name": _label(adapter),
                 "reason": "this source's own ladder is spent",
-                **_resolve_payload(methods),
+                **_resolve_payload(methods, attempts),
             }
         return None
 
@@ -961,6 +993,7 @@ def create_app(
         before the click is refused: a different media address is rung (h) of the ladder — another
         player endpoint of the same item — and it is offered when the first one is exhausted.
         """
+        attempts = _attempts_of(failed_routes.labels(key))
         methods = ways_to_play(stream, key, base_url=base_url, client=client)
         if not methods and not retried:
             adapter = adapters.get(key[0])
@@ -1001,7 +1034,9 @@ def create_app(
             )
             item = storage.find_item(*key)
             if item is not None:
-                rescued = last_resort(item, key, base_url=base_url, client=client, avoid={key[0]})
+                rescued = last_resort(
+                    item, key, base_url=base_url, client=client, avoid={key[0]}, attempts=attempts
+                )
                 if rescued is not None:
                     return rescued
             raise HTTPException(
@@ -1009,7 +1044,7 @@ def create_app(
                 detail=f"{detail}; retry shortly",
                 headers={"Retry-After": "60"},
             )
-        return {"source": key[0], "id": key[1], **_resolve_payload(methods)}
+        return {"source": key[0], "id": key[1], **_resolve_payload(methods, attempts)}
 
     def _basic_credentials(request: Request) -> tuple[str, str] | None:
         scheme, _, presented = request.headers.get("Authorization", "").partition(" ")
@@ -1447,6 +1482,7 @@ def create_app(
             tried.append(payload.method_tried.strip())
         for label in tried:
             failed_routes.add(key, label)
+        attempts = _attempts_of(failed_routes.labels(key))
         host = urlsplit(stream.url).netloc
         if router is not None:
             for label in tried:
@@ -1465,7 +1501,9 @@ def create_app(
             # Rung (i): the same title on another enabled source. A click rescued once is not
             # handed back to the source it was rescued from, so two dead lanes cannot ping-pong.
             avoid = {payload.source, payload.origin_source.strip()} - {""}
-            rescued = last_resort(item, key, base_url=base_url, client=client_id, avoid=avoid)
+            rescued = last_resort(
+                item, key, base_url=base_url, client=client_id, avoid=avoid, attempts=attempts
+            )
             if rescued is not None:
                 return {"exhausted": False, "tried": tried, **rescued}
             # §9.2b.9: the exhausted click leaves a distilled diagnostic behind, not just a body the
@@ -1487,8 +1525,9 @@ def create_app(
                 "tried": tried,
                 "methods": [],
                 "reason": _without_addresses(redact(reason) or ""),
+                "trace": {"attempts": attempts},
             }
-        return {"exhausted": False, "tried": tried, **_resolve_payload(methods)}
+        return {"exhausted": False, "tried": tried, **_resolve_payload(methods, attempts)}
 
     @app.post("/v1/proxy_outcome", dependencies=guard)
     def proxy_outcome(payload: ProxyOutcomeRequest) -> dict:

@@ -7,6 +7,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.20] - 2026-12-20
+
+The resolve answer carries the attempt trace the API contract names.
+
+### Added
+
+- **`trace.attempts` on every resolve answer (§9.3, §9.2b.1).** `POST /v1/resolve` and `POST /v1/playback/failed` now answer with `trace: {attempts: [...]}`: the ways the player has already reported dead for this click, in order, each reduced to the rung it belonged to (and the egress country for a tunnel) with no route address or token in it (§9.2b.8). A fresh click answers an empty list; a rescued click carries the attempts that led to the other source; the exhausted answer returns the complete trace beside the source's own verdict. Three regression tests pin the shape.
+- **Docs:** the proxy-routing page in English, Korean and Italian shows `trace` in the answer example and explains what it carries.
+
 ## [0.37.19] - 2026-12-19
 
 The exhausted-click answer names the source's verdict without exposing a route address.

@@ -81,9 +81,14 @@ successivo riparte dalla scala intera.
     {"kind": "relay-vpn", "url": "https://krstream.example.org/v1/relay/TOKEN3", "relay_token": "TOKEN3", "via": "relay-vpn:US:1a2b3c4d", "egress": {"country": "US", "asn": null}},
     {"kind": "relay-vpn", "url": "https://krstream.example.org/v1/relay/TOKEN4", "relay_token": "TOKEN4", "via": "relay-vpn:JP:5e6f7a8b", "egress": {"country": "JP", "asn": null}}
   ],
-  "subtitles": []
+  "subtitles": [],
+  "trace": {"attempts": []}
 }
 ```
+
+`trace.attempts` elenca, in ordine, i modi che il player ha già dichiarato morti per questo clic —
+il gradino a cui apparteneva ciascuno e, per un tunnel, il paese d'uscita — senza alcun indirizzo di
+rotta. Su un clic nuovo è vuoto e cresce a ogni `/v1/playback/failed`.
 
 Il token di un metodo relay è una capability: a breve scadenza, legata a un elemento, un metodo e un
 client, oscurata nei log, rifiutata se scaduta, riusata, estranea o assente. Una richiesta che usa un

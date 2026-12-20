@@ -488,6 +488,45 @@ def test_resolve_returns_a_live_url_and_caches_it(client: TestClient) -> None:
     assert client.app.state.adapter.play_calls == 1
 
 
+def test_resolve_answers_with_a_trace_of_the_attempts(client: TestClient) -> None:
+    """§9.3: the resolve answer carries ``trace.attempts`` — empty on a fresh click."""
+    body = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()).json()
+    assert body["trace"] == {"attempts": []}
+
+
+def test_the_trace_names_the_rungs_tried_without_an_address() -> None:
+    """§9.3, §9.2b.8: after a dead route is reported, resolve and playback/failed name its rung.
+
+    The attempt's own address is runtime data and never survives in the trace; a tunnel attempt
+    keeps the egress country §9.2b.9 asks for and drops the endpoint's digest.
+    """
+    client = deep_pool_client(depth=0)
+    body = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()).json()
+    via = body["methods"][0]["via"]
+    assert "203.0.113." in via  # the method label itself carries the route the player echoes back
+
+    answer = client.post(
+        "/v1/playback/failed",
+        json={
+            "source": "stub",
+            "id": "v1",
+            "tried": ["direct", via, "relay-vpn:KR:9fe041cc"],
+        },
+        headers=auth(),
+    ).json()
+    assert answer["trace"] == {
+        "attempts": [
+            {"rung": "direct", "outcome": "failed"},
+            {"rung": "relay-proxy:pool", "outcome": "failed"},
+            {"rung": "relay-vpn", "country": "KR", "outcome": "failed"},
+        ]
+    }
+    assert "203.0.113." not in str(answer["trace"])
+
+    again = client.post("/v1/resolve", json={"source": "stub", "id": "v1"}, headers=auth()).json()
+    assert again["trace"]["attempts"] == answer["trace"]["attempts"]
+
+
 def test_resolve_names_a_proved_route_and_drops_a_refused_direct() -> None:
     # The box's media edge answers this network with 403 on a direct fetch: that is an answer, so
     # the probe learns it before the ways are named, and direct is not offered again for the host.
@@ -965,6 +1004,14 @@ def test_a_spent_ladder_leaves_a_diagnostic_without_an_address(
             headers=auth(),
         ).json()
     assert answer["exhausted"] is True
+    # §9.2b.1, §9.3: the exhausted click answers with the complete attempt trace, no address in it.
+    assert answer["trace"] == {
+        "attempts": [
+            {"rung": "direct", "outcome": "failed"},
+            {"rung": "relay", "outcome": "failed"},
+            {"rung": "relay-proxy:pool", "outcome": "failed"},
+        ]
+    }
     # §9.2b.8: the refusal answer names the source's own verdict, never the route address.
     assert "the source's own CDN says" in answer["reason"]
     assert "<route>" in answer["reason"]
