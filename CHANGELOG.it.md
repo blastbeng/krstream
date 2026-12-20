@@ -7,6 +7,19 @@ Tutte le modifiche rilevanti di questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il progetto aderisce al
 [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.37.22] - 2026-12-20
+
+Una rotta il cui "successo" sono pochi byte di testo è una rotta fallita, non una prova.
+
+### Corretto
+
+- **Il `200 OK` di un proxy che intercetta non è più una rotta che ha trasportato media (§9.2b.1, §9.2b.3, §18).** Misurato dal vivo il 2026-12-20: un proxy gratuito che termina il TLS da sé risponde a un indirizzo media con `200 OK`, `Content-Type: text/plain`, tre byte (`OK`) — e il relay lo contava come successo, ricordava il proxy come rotta fissa per quell'host e lo proponeva per primo al click successivo, dove il player falliva su `OK`. Il relay e il suo percorso di ripresa trattano ora un `2xx` il cui corpo è una pagina HTML o JSON, o una piccola pagina di testo per un indirizzo media, come tentativo fallito: la rotta viene annotata come fallimento, la memoria per host del pool non viene avvelenata e il relay chiede la rotta successiva. Una playlist, un sottotitolo o una chiave serviti come `text/plain` restano media — lo dice il loro indirizzo.
+- **Documentazione:** la pagina proxy-routing in inglese, coreano e italiano indica la regola.
+
+### Test
+
+- `backend/tests/test_relay.py` fissa la pagina del proxy, la playlist in testo semplice e la stessa regola sulla risposta del tunnel.
+
 ## [0.37.21] - 2026-12-20
 
 La procedura guidata iniziale richiesta dal contratto, e le impostazioni dell'add-on che mancavano.

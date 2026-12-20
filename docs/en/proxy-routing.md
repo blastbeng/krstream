@@ -131,7 +131,10 @@ the ladder, and no per-source routing switch exists. Which lane needs a route is
 Every outcome is remembered. A success makes a proxy the sticky route for that host and improves its
 score; a failure counts against it, per host and globally, and takes the sticky slot away until the
 proxy succeeds for that host again — a proof our own fetch has just disproven is not a proof to hand
-back first. Nothing answers → the resolve request says so, with the trace of what was tried, instead
+back first. A `2xx` is a success only when the body is media: an address that answers with an HTML or
+JSON page, or a few bytes of plain text for a `.ts` or `.mp4` (the "OK" of a proxy that terminates TLS
+itself), is a failed route — it never becomes the sticky route for that host, and the relay asks the
+next route. Nothing answers → the resolve request says so, with the trace of what was tried, instead
 of serving a stored page.
 
 ## The in-container VPN

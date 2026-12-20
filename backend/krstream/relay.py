@@ -426,6 +426,46 @@ def _is_playlist_target(url: str) -> bool:
     return path.endswith(".m3u8") or path.endswith(".mpd")
 
 
+# An address whose body is text on purpose: a playlist or a subtitle track. Any other media address
+# announced as plain text is a page some route fabricated.
+_TEXT_TARGET_SUFFIXES = (".m3u8", ".mpd", ".vtt", ".webvtt", ".srt", ".ttml", ".key")
+# A page or an envelope: never a piece of the stream, whatever the address asked for.
+_NON_MEDIA_TYPES = (
+    "text/html",
+    "application/xhtml",
+    "application/json",
+    "text/xml",
+    "application/xml",
+)
+
+
+def _answer_is_media(target: str, response: MediaResponse) -> bool:
+    """Whether a 2xx answer carries media, rather than a page a route invented.
+
+    A free proxy that intercepts TLS answers any address with ``200 OK`` and a few bytes of text.
+    Counted as a success it becomes the route this host is remembered with, so the next click is
+    handed it first and the player fails on ``OK`` (§9.2b.1, §9.2b.3). Playlists, subtitles and
+    keys are text on purpose and their own address says so; anything else the route calls HTML,
+    JSON or a small plain-text page is not the source's content.
+    """
+    content_type = _header(response.headers, "content-type").lower().split(";", 1)[0].strip()
+    if not content_type:
+        # No type stated: the source's own answer, let the body speak for itself.
+        return True
+    if content_type.startswith(("video/", "audio/")):
+        return True
+    if content_type.startswith(_NON_MEDIA_TYPES):
+        return False
+    if content_type.startswith("text/plain"):
+        path = urlsplit(target).path.lower()
+        if not path.endswith(_TEXT_TARGET_SUFFIXES):
+            return False
+        length = _content_length(response.headers)
+        # An intercepting proxy's "OK" is a handful of bytes; a playlist says #EXTM3U first.
+        return length is None or length >= 8
+    return True
+
+
 def _header(headers: Mapping[str, str], name: str) -> str:
     lowered = name.lower()
     for key, value in headers.items():
@@ -798,7 +838,11 @@ class RelayEngine:
             # What this fetch taught is the pool's to keep: an endpoint that carried our bytes for
             # this host is preferred for it next time, and one this host refused sinks — that is how
             # the next click's relay-vpn ways are ranked by evidence, not by guess (§9.2b.2).
-            self._note_vpn(grant.endpoint, host, ok=response.status not in RETRY_STATUSES)
+            self._note_vpn(
+                grant.endpoint,
+                host,
+                ok=response.status not in RETRY_STATUSES and _answer_is_media(target, response),
+            )
             return response
         deadline = time.monotonic() + min(self.timeout_seconds, OPEN_BUDGET_SECONDS)
         host = urlsplit(target).netloc
@@ -818,7 +862,11 @@ class RelayEngine:
                 )
             except RelayError as error:
                 response, failure = None, error
-            if response is not None and response.status not in RETRY_STATUSES:
+            if (
+                response is not None
+                and response.status not in RETRY_STATUSES
+                and _answer_is_media(target, response)
+            ):
                 # The route carried the request: it is this grant's route from now on, so the
                 # segments that follow do not walk into the dead one again.
                 _relax_body_timeout(response, self._body_timeout())
@@ -1021,7 +1069,7 @@ class RelayEngine:
             except RelayError:
                 self._note(host, route, ok=False)
                 continue
-            if response.status not in (200, 206):
+            if response.status not in (200, 206) or not _answer_is_media(target, response):
                 with suppress(Exception):
                     response.close()
                 self._note(host, route, ok=False)

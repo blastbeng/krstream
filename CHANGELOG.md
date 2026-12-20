@@ -7,6 +7,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.37.22] - 2026-12-20
+
+A route whose "success" is a few bytes of text is a failed route, not a proof.
+
+### Fixed
+
+- **An intercepting proxy's `200 OK` is no longer a route that carried media (§9.2b.1, §9.2b.3, §18).** Measured live on 2026-12-20: a free proxy that terminates TLS itself answers a media address with `200 OK`, `Content-Type: text/plain`, three bytes (`OK`) — and the relay counted that as a success, remembered the proxy as the sticky route for that host and named it first on the next click, where the player failed on `OK`. The relay and its resume path now treat a `2xx` whose body is an HTML or JSON page, or a small plain-text page for a media address, as a failed attempt: the route is noted as a failure, the pool's host memory is not poisoned with it, and the relay asks the next route. A playlist, subtitle or key served as `text/plain` is still media — its own address says so.
+- **Docs:** the proxy-routing page in English, Korean and Italian states the rule.
+
+### Tests
+
+- `backend/tests/test_relay.py` pins the proxy page, the plain-text playlist and the same rule on the tunnel's answer.
+
 ## [0.37.21] - 2026-12-20
 
 The first-run wizard the contract requires, and the remaining add-on settings.

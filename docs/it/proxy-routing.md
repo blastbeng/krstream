@@ -139,8 +139,11 @@ richieda una rotta lo decidono le prove.
 Ogni esito viene ricordato. Un successo rende quel proxy la rotta fissa per quell'host e migliora il
 punteggio; un fallimento pesa contro, per host e globalmente, e toglie il posto di rotta fissa finché
 quel proxy non riesce di nuovo per quell'host — una prova che il nostro stesso fetch ha appena smentito
-non è una prova da consegnare per prima. Nessuno risponde → la richiesta di resolve lo dice, con la
-traccia di ciò che è stato provato, invece di servire una pagina memorizzata.
+non è una prova da consegnare per prima. Un `2xx` è un successo solo quando il corpo è media: un
+indirizzo che risponde con una pagina HTML o JSON, o con pochi byte di testo semplice per un `.ts` o
+`.mp4` (l'"OK" di un proxy che termina il TLS da sé), è una rotta fallita — non diventa la rotta fissa
+per quell'host e il relay chiede la rotta successiva. Nessuno risponde → la richiesta di resolve lo
+dice, con la traccia di ciò che è stato provato, invece di servire una pagina memorizzata.
 
 ## La VPN nel container
 

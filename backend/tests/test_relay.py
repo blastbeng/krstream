@@ -325,6 +325,116 @@ def test_a_dead_route_is_replaced_inside_the_same_stream() -> None:
     response.close()
 
 
+def test_an_intercepting_proxy_page_is_not_a_route_that_carried_media() -> None:
+    """A proxy that terminates TLS itself answers a media address with a few bytes of text.
+
+    Passed through it is the player's "invalid data"; counted as a success it becomes the route the
+    host is remembered with, so the next click is handed it first. It is a failed route and the
+    next one is asked (§9.2b.1, §9.2b.3).
+    """
+    seen: list[str | None] = []
+    outcomes: list[tuple[str | None, bool]] = []
+
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+            seen.append(route)
+            if route == "203.0.113.9:8080":
+                return MediaResponse(
+                    200,
+                    {"Content-Type": "text/plain; charset=utf-8", "Content-Length": "3"},
+                    io.BytesIO(b"OK"),
+                )
+            return MediaResponse(200, {"Content-Type": "video/mp2t"}, io.BytesIO(SEGMENT))
+
+        return fetch
+
+    relay = RelayEngine(
+        fetch_for=fetch_for,
+        reroute=lambda host, current: ["203.0.113.9:8080", "203.0.113.10:3128"],
+        outcome=lambda host, route, ok: outcomes.append((route, ok)),
+    )
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay-proxy",
+        url="https://media.invalid/a/b/seg1.ts",
+        headers={},
+        route="203.0.113.9:8080",
+        verify_tls=True,
+        client="box",
+    )
+
+    response = relay.open(grant, "https://media.invalid/a/b/seg1.ts", request_headers={})
+
+    assert response.status == 200
+    assert seen == ["203.0.113.9:8080", "203.0.113.10:3128"]
+    assert grant.route == "203.0.113.10:3128", "the page the proxy invented is not the route"
+    assert outcomes == [("203.0.113.9:8080", False), ("203.0.113.10:3128", True)]
+    response.close()
+
+
+def test_a_playlist_served_as_plain_text_is_still_media() -> None:
+    """A source may hand a manifest as text/plain: the address says it is a playlist (§9.2b.5)."""
+    outcomes: list[tuple[str | None, bool]] = []
+
+    def fetch_for(route: str | None, verify_tls: bool):
+        def fetch(url: str, headers: dict, method: str, body, timeout: int) -> MediaResponse:
+            return MediaResponse(200, {"Content-Type": "text/plain"}, io.BytesIO(MANIFEST))
+
+        return fetch
+
+    relay = RelayEngine(
+        fetch_for=fetch_for, outcome=lambda host, route, ok: outcomes.append((route, ok))
+    )
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay-proxy",
+        url="https://media.invalid/a/b/playlist.m3u8",
+        headers={},
+        route="203.0.113.9:8080",
+        verify_tls=True,
+        client="box",
+    )
+
+    response = relay.open(grant, "https://media.invalid/a/b/playlist.m3u8", request_headers={})
+
+    assert response.status == 200
+    assert outcomes == [("203.0.113.9:8080", True)]
+    response.close()
+
+
+def test_an_intercepting_tunnel_page_is_not_a_proof_of_the_exit() -> None:
+    """The tunnel's own answer is judged the same way: a text page proves no exit (§9.2b.4)."""
+
+    class Intercepting(PinnedVpn):
+        def fetch(self, url, headers, method, body, timeout):
+            return MediaResponse(
+                200, {"Content-Type": "text/plain", "Content-Length": "3"}, io.BytesIO(b"OK")
+            )
+
+    vpn = Intercepting()
+    relay = RelayEngine(fetch_for=fetch_wire([]), vpn=vpn)
+    grant = relay.mint(
+        source="stub",
+        item_id="v1",
+        method="relay-vpn",
+        url="https://media.invalid/a/seg1.ts",
+        headers={},
+        route=None,
+        verify_tls=True,
+        client="box",
+        vpn=True,
+        endpoint="198.51.100.11:443",
+    )
+
+    response = relay.open(grant, "https://media.invalid/a/seg1.ts", request_headers={})
+
+    assert response.status == 200
+    assert vpn.outcomes == [("198.51.100.11:443", "media.invalid", False)]
+    response.close()
+
+
 def test_a_direct_refusal_is_remembered_and_the_pool_carries_the_request() -> None:
     seen: list[str | None] = []
     outcomes: list[tuple[str | None, bool]] = []
